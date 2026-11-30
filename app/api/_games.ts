@@ -6,8 +6,27 @@
 import { keccak256, toBytes } from "viem";
 
 // Reihenfolge = `kind` im Gutschein (PetGames). Nur hinten anfuegen, sonst aendern alte Gutscheine ihre Bedeutung.
-export const GAME_KINDS = ["memory", "quiz", "race", "flappy", "simon", "puzzle", "hash", "catch", "snake", "whack", "g2048"] as const;
+export const GAME_KINDS = [
+  "memory",
+  "quiz",
+  "race",
+  "flappy",
+  "simon",
+  "puzzle",
+  "hash",
+  "catch",
+  "snake",
+  "whack",
+  "g2048",
+  "tower",
+  "tetris",
+  "breakout",
+  "space",
+  "mines",
+] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
+// Spiele, die im Smart Contract ueber kind=2 den AGI-Wert trainieren (alle anderen trainieren INT)
+export const AGI_GAMES: ReadonlySet<GameKind> = new Set(["race", "flappy", "catch", "snake", "whack", "tower", "breakout", "space"]);
 export const MAX_XP = 40; // = PetGames.MAX_XP_PER_VOUCHER
 
 /** Deterministischer Zufall aus einem Seed-String (mulberry32 ueber FNV-Hash) */
@@ -591,4 +610,866 @@ export function g2048Result(seed: string, moves: number[]) {
   const maxTile = Math.max(...board);
   const xp = g2048XpForMax(maxTile);
   return { ok: xp > 0, maxTile, score, xp };
+}
+
+// ------------------------------------------------------------------ Pet-Turm (Tower Stack)
+
+export const TOWER = {
+  width: 300,
+  baseW: 120,
+  baseX: 90,
+  tickMs: 20,
+  maxLevels: 45,
+  maxTickPerLevel: 1500,
+  minBlockW: 10,
+  perfectTol: 5,
+  growStep: 6,
+};
+
+export function towerSpeed(level: number): number {
+  return Math.min(7.2, 2.5 + level * 0.22);
+}
+
+export function towerBlockX(level: number, tick: number, w: number): number {
+  const range = TOWER.width - w;
+  if (range <= 0) return 0;
+  const dist = tick * towerSpeed(level);
+  const phase = dist % (2 * range);
+  const pos = phase <= range ? phase : 2 * range - phase;
+  return level % 2 === 0 ? pos : range - pos;
+}
+
+export function towerDrop(prevX: number, prevW: number, level: number, tick: number, combo: number) {
+  const curX = towerBlockX(level, tick, prevW);
+  if (Math.abs(curX - prevX) <= TOWER.perfectTol) {
+    const nextCombo = combo + 1;
+    const nextW = nextCombo >= 3 ? Math.min(TOWER.baseW, prevW + TOWER.growStep) : prevW;
+    const nextX = Math.max(0, Math.min(TOWER.width - nextW, prevX - (nextW - prevW) / 2));
+    return { hit: true, perfect: true, x: nextX, w: nextW, curX, combo: nextCombo };
+  }
+  const left = Math.max(prevX, curX);
+  const right = Math.min(prevX + prevW, curX + prevW);
+  const overlap = right - left;
+  if (overlap < TOWER.minBlockW) {
+    return { hit: false, perfect: false, x: curX, w: 0, curX, combo: 0 };
+  }
+  return { hit: true, perfect: false, x: left, w: overlap, curX, combo: 0 };
+}
+
+export function towerXp(stacked: number, perfects: number): number {
+  if (stacked <= 0) return 0;
+  return Math.min(MAX_XP, stacked * 4 + Math.floor(perfects / 2) * 2);
+}
+
+export function towerResult(_seed: string, dropTicks: number[]) {
+  if (!Array.isArray(dropTicks) || dropTicks.length === 0 || dropTicks.length > TOWER.maxLevels) {
+    return { ok: false, stacked: 0, perfects: 0, totalTicks: 0, xp: 0 };
+  }
+  let prevX = TOWER.baseX;
+  let prevW = TOWER.baseW;
+  let combo = 0;
+  let stacked = 0;
+  let perfects = 0;
+  let totalTicks = 0;
+  for (let level = 0; level < dropTicks.length; level++) {
+    const t = dropTicks[level];
+    if (!Number.isInteger(t) || t < 1 || t > TOWER.maxTickPerLevel) {
+      return { ok: false, stacked: 0, perfects: 0, totalTicks: 0, xp: 0 };
+    }
+    totalTicks += t;
+    const res = towerDrop(prevX, prevW, level, t, combo);
+    if (!res.hit) break;
+    stacked++;
+    if (res.perfect) perfects++;
+    prevX = res.x;
+    prevW = res.w;
+    combo = res.combo;
+  }
+  const xp = towerXp(stacked, perfects);
+  return { ok: xp > 0, stacked, perfects, totalTicks, xp };
+}
+
+// ------------------------------------------------------------------ Pet-Tetris (10x18, 7-Bag + BFS-Pruefung)
+
+export const TETRIS = { cols: 10, rows: 18, maxPieces: 150, minMs: 4000 };
+
+// 7 klassische Tetrominos mit jeweils 4 Drehungen als [dx, dy]-Zellen
+export const TETRIS_SHAPES: readonly (readonly (readonly [number, number][])[])[] = [
+  // 0: I (Cyan)
+  [
+    [[0, 1], [1, 1], [2, 1], [3, 1]],
+    [[2, 0], [2, 1], [2, 2], [2, 3]],
+    [[0, 2], [1, 2], [2, 2], [3, 2]],
+    [[1, 0], [1, 1], [1, 2], [1, 3]],
+  ],
+  // 1: O (Gold)
+  [
+    [[1, 0], [2, 0], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [1, 1], [2, 1]],
+  ],
+  // 2: T (Lila)
+  [
+    [[1, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [1, 1], [2, 1], [1, 2]],
+    [[0, 1], [1, 1], [2, 1], [1, 2]],
+    [[1, 0], [0, 1], [1, 1], [1, 2]],
+  ],
+  // 3: S (Gruen)
+  [
+    [[1, 0], [2, 0], [0, 1], [1, 1]],
+    [[1, 0], [1, 1], [2, 1], [2, 2]],
+    [[1, 1], [2, 1], [0, 2], [1, 2]],
+    [[0, 0], [0, 1], [1, 1], [1, 2]],
+  ],
+  // 4: Z (Pink/Rot)
+  [
+    [[0, 0], [1, 0], [1, 1], [2, 1]],
+    [[2, 0], [1, 1], [2, 1], [1, 2]],
+    [[0, 1], [1, 1], [1, 2], [2, 2]],
+    [[1, 0], [0, 1], [1, 1], [0, 2]],
+  ],
+  // 5: J (Blau)
+  [
+    [[0, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [1, 1], [1, 2]],
+    [[0, 1], [1, 1], [2, 1], [2, 2]],
+    [[1, 0], [1, 1], [0, 2], [1, 2]],
+  ],
+  // 6: L (Orange)
+  [
+    [[2, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [1, 1], [1, 2], [2, 2]],
+    [[0, 1], [1, 1], [2, 1], [0, 2]],
+    [[0, 0], [1, 0], [1, 1], [1, 2]],
+  ],
+];
+
+export const TETRIS_KICKS = [0, -1, 1, -2, 2] as const;
+
+export function tetrisBag(seed: string, count = TETRIS.maxPieces + 5): number[] {
+  const r = rng(seed);
+  const out: number[] = [];
+  while (out.length < count) {
+    const bag = [0, 1, 2, 3, 4, 5, 6];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    out.push(...bag);
+  }
+  return out.slice(0, count);
+}
+
+export function tetrisCollides(board: number[], piece: number, rot: number, x: number, y: number): boolean {
+  const cells = TETRIS_SHAPES[piece][rot & 3];
+  for (const [dx, dy] of cells) {
+    const cx = x + dx;
+    const cy = y + dy;
+    if (cx < 0 || cx >= TETRIS.cols || cy < 0 || cy >= TETRIS.rows) return true;
+    if (board[cy * TETRIS.cols + cx] !== 0) return true;
+  }
+  return false;
+}
+
+export function tetrisGhostY(board: number[], piece: number, rot: number, x: number, y: number): number {
+  let gy = y;
+  while (!tetrisCollides(board, piece, rot, x, gy + 1)) gy++;
+  return gy;
+}
+
+export function tetrisLockAndClear(board: number[], piece: number, rot: number, x: number, y: number) {
+  const next = [...board];
+  for (const [dx, dy] of TETRIS_SHAPES[piece][rot & 3]) {
+    next[(y + dy) * TETRIS.cols + (x + dx)] = piece + 1;
+  }
+  const clearedRows: number[] = [];
+  const kept: number[] = [];
+  for (let row = 0; row < TETRIS.rows; row++) {
+    const start = row * TETRIS.cols;
+    let full = true;
+    for (let c = 0; c < TETRIS.cols; c++) {
+      if (next[start + c] === 0) {
+        full = false;
+        break;
+      }
+    }
+    if (full) clearedRows.push(row);
+    else kept.push(...next.slice(start, start + TETRIS.cols));
+  }
+  const cleared = clearedRows.length;
+  const padded = [...Array(cleared * TETRIS.cols).fill(0), ...kept];
+  return { board: padded, cleared, clearedRows };
+}
+
+/** Prueft per BFS (max 720 Zustaende), ob eine Position vom Spawn aus legal erreichbar ist */
+export function tetrisReachable(board: number[], piece: number, targetRot: number, targetX: number, targetY: number): boolean {
+  if (tetrisCollides(board, piece, targetRot, targetX, targetY)) return false;
+  if (!tetrisCollides(board, piece, targetRot, targetX, targetY + 1)) return false; // muss aufliegen
+  const sx = 3;
+  const sy = 0;
+  if (tetrisCollides(board, piece, 0, sx, sy)) return false;
+
+  const key = (x: number, y: number, r: number) => ((y * (TETRIS.cols + 6) + (x + 3)) << 2) | r;
+  const seen = new Set<number>([key(sx, sy, 0)]);
+  const queue: [number, number, number][] = [[sx, sy, 0]];
+  let head = 0;
+  while (head < queue.length) {
+    const [x, y, r] = queue[head++];
+    if (x === targetX && y === targetY && r === (targetRot & 3)) return true;
+
+    const push = (nx: number, ny: number, nr: number) => {
+      if (tetrisCollides(board, piece, nr, nx, ny)) return;
+      const k = key(nx, ny, nr);
+      if (!seen.has(k)) {
+        seen.add(k);
+        queue.push([nx, ny, nr]);
+      }
+    };
+    push(x - 1, y, r);
+    push(x + 1, y, r);
+    push(x, y + 1, r);
+    for (const dr of [1, 3]) {
+      const nr = (r + dr) & 3;
+      for (const kx of TETRIS_KICKS) {
+        if (!tetrisCollides(board, piece, nr, x + kx, y)) {
+          push(x + kx, y, nr);
+          break;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+export function tetrisXp(lines: number, placed: number): number {
+  if (lines === 0 && placed < 4) return 0;
+  return Math.min(MAX_XP, lines * 8 + Math.min(8, Math.floor(placed / 4) * 2));
+}
+
+export type TetrisPlacement = { rot: number; x: number; y: number };
+
+export function tetrisResult(seed: string, placements: TetrisPlacement[]) {
+  if (!Array.isArray(placements) || placements.length === 0 || placements.length > TETRIS.maxPieces) {
+    return { ok: false, lines: 0, placed: 0, score: 0, xp: 0 };
+  }
+  const bag = tetrisBag(seed, placements.length);
+  let board = Array(TETRIS.cols * TETRIS.rows).fill(0) as number[];
+  let lines = 0;
+  let score = 0;
+  const linePts = [0, 100, 300, 500, 800];
+  for (let i = 0; i < placements.length; i++) {
+    const p = placements[i];
+    if (!p || !Number.isInteger(p.rot) || !Number.isInteger(p.x) || !Number.isInteger(p.y)) {
+      return { ok: false, lines: 0, placed: 0, score: 0, xp: 0 };
+    }
+    const piece = bag[i];
+    const rot = p.rot & 3;
+    if (!tetrisReachable(board, piece, rot, p.x, p.y)) {
+      return { ok: false, lines: 0, placed: 0, score: 0, xp: 0 };
+    }
+    const res = tetrisLockAndClear(board, piece, rot, p.x, p.y);
+    board = res.board;
+    lines += res.cleared;
+    score += (linePts[res.cleared] ?? 800) + 10;
+  }
+  const xp = tetrisXp(lines, placements.length);
+  return { ok: xp > 0, lines, placed: placements.length, score, xp };
+}
+
+// ------------------------------------------------------------------ Pet-Breakout (Brick Breaker, fixe Ticks)
+
+export const BREAKOUT = {
+  w: 324,
+  h: 380,
+  paddleW: 72,
+  paddleH: 12,
+  paddleY: 344,
+  paddleSpeed: 7,
+  ballR: 6,
+  cols: 8,
+  rows: 5,
+  brickW: 34,
+  brickH: 18,
+  brickGap: 4,
+  marginX: 12,
+  brickTop: 42,
+  tickMs: 16,
+  maxTicks: 4200,
+  lives: 3,
+};
+
+export type BreakoutBrick = {
+  id: number;
+  row: number;
+  col: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  bonus: boolean;
+};
+
+export type BreakoutState = {
+  tick: number;
+  paddleX: number;
+  ballX: number;
+  ballY: number;
+  vx: number;
+  vy: number;
+  serveTicks: number;
+  lives: number;
+  score: number;
+  broken: number;
+  done: boolean;
+  won: boolean;
+  bricks: BreakoutBrick[];
+  serveDirs: number[];
+  serveIdx: number;
+  lastHit?: { x: number; y: number; row: number; bonus: boolean } | null;
+};
+
+export function breakoutInit(seed: string): BreakoutState {
+  const r = rng(seed);
+  const bricks: BreakoutBrick[] = [];
+  const total = BREAKOUT.rows * BREAKOUT.cols;
+  const bonusSet = new Set<number>();
+  while (bonusSet.size < 6) bonusSet.add(Math.floor(r() * total));
+
+  let id = 0;
+  for (let row = 0; row < BREAKOUT.rows; row++) {
+    for (let col = 0; col < BREAKOUT.cols; col++) {
+      const x = BREAKOUT.marginX + col * (BREAKOUT.brickW + BREAKOUT.brickGap);
+      const y = BREAKOUT.brickTop + row * (BREAKOUT.brickH + BREAKOUT.brickGap);
+      const maxHp = row === 0 ? 2 : 1;
+      bricks.push({ id, row, col, x, y, hp: maxHp, maxHp, bonus: bonusSet.has(id) });
+      id++;
+    }
+  }
+  const serveDirs = Array.from({ length: 6 }, () => (r() < 0.5 ? -1 : 1) * (1.5 + r() * 1.1));
+  const paddleX = Math.round((BREAKOUT.w - BREAKOUT.paddleW) / 2);
+  return {
+    tick: 0,
+    paddleX,
+    ballX: paddleX + BREAKOUT.paddleW / 2,
+    ballY: BREAKOUT.paddleY - BREAKOUT.ballR - 1,
+    vx: 0,
+    vy: 0,
+    serveTicks: 30,
+    lives: BREAKOUT.lives,
+    score: 0,
+    broken: 0,
+    done: false,
+    won: false,
+    bricks,
+    serveDirs,
+    serveIdx: 0,
+    lastHit: null,
+  };
+}
+
+export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
+  if (s.done) return s;
+  s.lastHit = null;
+  s.tick++;
+
+  const clampedTarget = Math.max(0, Math.min(BREAKOUT.w - BREAKOUT.paddleW, targetX));
+  const diff = clampedTarget - s.paddleX;
+  if (Math.abs(diff) <= BREAKOUT.paddleSpeed) s.paddleX = clampedTarget;
+  else s.paddleX += Math.sign(diff) * BREAKOUT.paddleSpeed;
+
+  if (s.serveTicks > 0) {
+    s.serveTicks--;
+    s.ballX = s.paddleX + BREAKOUT.paddleW / 2;
+    s.ballY = BREAKOUT.paddleY - BREAKOUT.ballR - 1;
+    if (s.serveTicks === 0) {
+      const dx = s.serveDirs[s.serveIdx % s.serveDirs.length];
+      s.serveIdx++;
+      s.vx = dx;
+      s.vy = -4.2;
+    }
+    if (s.tick >= BREAKOUT.maxTicks) s.done = true;
+    return s;
+  }
+
+  s.ballX += s.vx;
+  s.ballY += s.vy;
+
+  // Waende
+  if (s.ballX - BREAKOUT.ballR < 0) {
+    s.ballX = BREAKOUT.ballR;
+    s.vx = Math.abs(s.vx);
+  } else if (s.ballX + BREAKOUT.ballR > BREAKOUT.w) {
+    s.ballX = BREAKOUT.w - BREAKOUT.ballR;
+    s.vx = -Math.abs(s.vx);
+  }
+  if (s.ballY - BREAKOUT.ballR < 0) {
+    s.ballY = BREAKOUT.ballR;
+    s.vy = Math.abs(s.vy);
+  }
+
+  // Paddle
+  if (
+    s.vy > 0 &&
+    s.ballY + BREAKOUT.ballR >= BREAKOUT.paddleY &&
+    s.ballY - BREAKOUT.ballR <= BREAKOUT.paddleY + BREAKOUT.paddleH &&
+    s.ballX + BREAKOUT.ballR >= s.paddleX - 2 &&
+    s.ballX - BREAKOUT.ballR <= s.paddleX + BREAKOUT.paddleW + 2
+  ) {
+    const rel = Math.max(-0.85, Math.min(0.85, (s.ballX - (s.paddleX + BREAKOUT.paddleW / 2)) / (BREAKOUT.paddleW / 2)));
+    const speed = Math.min(5.4, 4.35 + s.broken * 0.025);
+    const angle = rel * 1.15;
+    s.vx = Math.sin(angle) * speed;
+    s.vy = -Math.cos(angle) * speed;
+    s.ballY = BREAKOUT.paddleY - BREAKOUT.ballR - 0.5;
+  }
+
+  // Steine
+  for (const b of s.bricks) {
+    if (b.hp <= 0) continue;
+    if (
+      s.ballX + BREAKOUT.ballR >= b.x &&
+      s.ballX - BREAKOUT.ballR <= b.x + BREAKOUT.brickW &&
+      s.ballY + BREAKOUT.ballR >= b.y &&
+      s.ballY - BREAKOUT.ballR <= b.y + BREAKOUT.brickH
+    ) {
+      const overlapL = s.ballX + BREAKOUT.ballR - b.x;
+      const overlapR = b.x + BREAKOUT.brickW - (s.ballX - BREAKOUT.ballR);
+      const overlapT = s.ballY + BREAKOUT.ballR - b.y;
+      const overlapB = b.y + BREAKOUT.brickH - (s.ballY - BREAKOUT.ballR);
+      const minX = Math.min(overlapL, overlapR);
+      const minY = Math.min(overlapT, overlapB);
+      if (minX < minY) s.vx = -s.vx;
+      else s.vy = -s.vy;
+
+      b.hp--;
+      s.lastHit = { x: b.x + BREAKOUT.brickW / 2, y: b.y + BREAKOUT.brickH / 2, row: b.row, bonus: b.bonus };
+      if (b.hp === 0) {
+        s.broken++;
+        s.score += b.bonus ? 2 : 1;
+      }
+      break;
+    }
+  }
+
+  if (s.broken >= s.bricks.length) {
+    s.done = true;
+    s.won = true;
+    return s;
+  }
+
+  // Verpasst
+  if (s.ballY - BREAKOUT.ballR > BREAKOUT.h) {
+    s.lives--;
+    if (s.lives <= 0) {
+      s.done = true;
+      return s;
+    }
+    s.serveTicks = 40;
+    s.vx = 0;
+    s.vy = 0;
+    s.ballX = s.paddleX + BREAKOUT.paddleW / 2;
+    s.ballY = BREAKOUT.paddleY - BREAKOUT.ballR - 1;
+  }
+
+  if (s.tick >= BREAKOUT.maxTicks) s.done = true;
+  return s;
+}
+
+export function breakoutXp(score: number, won: boolean): number {
+  if (won) return MAX_XP;
+  if (score <= 0) return 0;
+  return Math.min(MAX_XP, Math.round(score * 1.25));
+}
+
+export function breakoutResult(seed: string, answer: { moves: [number, number][]; endTick: number }) {
+  if (!answer || !Array.isArray(answer.moves) || !Number.isInteger(answer.endTick)) {
+    return { ok: false, broken: 0, score: 0, ticks: 0, won: false, xp: 0 };
+  }
+  const maxT = Math.max(0, Math.min(BREAKOUT.maxTicks, answer.endTick));
+  const state = breakoutInit(seed);
+  let targetX = state.paddleX;
+  let mi = 0;
+  const moves = answer.moves;
+  for (let t = 0; t < maxT && !state.done; t++) {
+    while (mi < moves.length && Array.isArray(moves[mi]) && moves[mi][0] <= t) {
+      const tx = Number(moves[mi][1]);
+      if (Number.isFinite(tx)) targetX = tx;
+      mi++;
+    }
+    breakoutStep(state, targetX);
+  }
+  const xp = breakoutXp(state.score, state.won);
+  return { ok: xp > 0, broken: state.broken, score: state.score, ticks: state.tick, won: state.won, xp };
+}
+
+// ------------------------------------------------------------------ Space-Pet (Pixel Invaders, fixe Ticks)
+
+export const SPACE = {
+  w: 320,
+  h: 380,
+  shipW: 34,
+  shipH: 26,
+  shipY: 334,
+  shipSpeed: 6,
+  fireEvery: 14,
+  alienW: 28,
+  alienH: 20,
+  cols: 6,
+  rows: 3,
+  tickMs: 20,
+  maxTicks: 2600,
+  lives: 3,
+};
+
+export type SpaceAlien = { id: number; row: number; col: number; x: number; y: number; hp: number; kind: number };
+export type SpaceBullet = { x: number; y: number; vy: number; enemy: boolean };
+export type SpaceUfo = { x: number; y: number; vx: number; active: boolean };
+
+export type SpaceState = {
+  tick: number;
+  shipX: number;
+  lives: number;
+  invuln: number;
+  wave: number;
+  kills: number;
+  ufos: number;
+  done: boolean;
+  alienDir: number;
+  aliens: SpaceAlien[];
+  bullets: SpaceBullet[];
+  ufo: SpaceUfo | null;
+  shotOrder: number[];
+  shotIdx: number;
+  nextShotTick: number;
+  nextUfoTick: number;
+  hitEvents: { x: number; y: number; color: string }[];
+};
+
+function spawnSpaceWave(wave: number): SpaceAlien[] {
+  const aliens: SpaceAlien[] = [];
+  let id = wave * 100;
+  for (let row = 0; row < SPACE.rows; row++) {
+    for (let col = 0; col < SPACE.cols; col++) {
+      const hp = wave >= 2 && row === 0 ? 2 : 1;
+      aliens.push({
+        id: id++,
+        row,
+        col,
+        x: 34 + col * 44,
+        y: 52 + row * 34,
+        hp,
+        kind: row,
+      });
+    }
+  }
+  return aliens;
+}
+
+export function spaceInit(seed: string): SpaceState {
+  const r = rng(seed);
+  const shotOrder = Array.from({ length: 160 }, () => Math.floor(r() * SPACE.cols));
+  return {
+    tick: 0,
+    shipX: Math.round((SPACE.w - SPACE.shipW) / 2),
+    lives: SPACE.lives,
+    invuln: 0,
+    wave: 1,
+    kills: 0,
+    ufos: 0,
+    done: false,
+    alienDir: 1,
+    aliens: spawnSpaceWave(1),
+    bullets: [],
+    ufo: null,
+    shotOrder,
+    shotIdx: 0,
+    nextShotTick: 32,
+    nextUfoTick: 220,
+    hitEvents: [],
+  };
+}
+
+export function spaceStep(s: SpaceState, targetX: number): SpaceState {
+  if (s.done) return s;
+  s.hitEvents = [];
+  s.tick++;
+  if (s.invuln > 0) s.invuln--;
+
+  // Raumschiff bewegen
+  const clamped = Math.max(8, Math.min(SPACE.w - SPACE.shipW - 8, targetX));
+  const diff = clamped - s.shipX;
+  if (Math.abs(diff) <= SPACE.shipSpeed) s.shipX = clamped;
+  else s.shipX += Math.sign(diff) * SPACE.shipSpeed;
+
+  // Auto-Laser
+  const playerBullets = s.bullets.filter((b) => !b.enemy).length;
+  if (s.tick % SPACE.fireEvery === 1 && playerBullets < 4) {
+    s.bullets.push({ x: s.shipX + SPACE.shipW / 2, y: SPACE.shipY - 4, vy: -7.5, enemy: false });
+  }
+
+  // UFO spawnen & bewegen
+  if (!s.ufo && s.tick >= s.nextUfoTick) {
+    const dir = s.shotOrder[s.shotIdx % s.shotOrder.length] % 2 === 0 ? 1 : -1;
+    s.ufo = { x: dir === 1 ? -32 : SPACE.w + 32, y: 24, vx: dir * 2.2, active: true };
+    s.nextUfoTick = s.tick + 340;
+  }
+  if (s.ufo) {
+    s.ufo.x += s.ufo.vx;
+    if (s.ufo.x < -40 || s.ufo.x > SPACE.w + 40) s.ufo = null;
+  }
+
+  // Aliens bewegen
+  const alive = s.aliens.filter((a) => a.hp > 0);
+  if (alive.length === 0) {
+    s.wave++;
+    s.aliens = spawnSpaceWave(s.wave);
+    s.alienDir = 1;
+    s.bullets = s.bullets.filter((b) => !b.enemy);
+  } else {
+    const speed = Math.min(2.8, 0.9 + s.wave * 0.28 + (18 - alive.length) * 0.055);
+    let edge = false;
+    for (const a of alive) {
+      a.x += s.alienDir * speed;
+      if (a.x <= 8 || a.x + SPACE.alienW >= SPACE.w - 8) edge = true;
+    }
+    if (edge) {
+      s.alienDir = -s.alienDir;
+      for (const a of alive) {
+        a.y += 14;
+        if (a.y + SPACE.alienH >= SPACE.shipY - 4) {
+          s.done = true;
+          return s;
+        }
+      }
+    }
+
+    // Alien-Schuesse
+    if (s.tick >= s.nextShotTick) {
+      const prefCol = s.shotOrder[s.shotIdx % s.shotOrder.length];
+      s.shotIdx++;
+      // Untersten lebenden Alien in der Spalte (oder naechster lebender) suchen
+      let shooter: SpaceAlien | null = null;
+      for (let off = 0; off < SPACE.cols; off++) {
+        const col = (prefCol + off) % SPACE.cols;
+        const inCol = alive.filter((a) => a.col === col);
+        if (inCol.length > 0) {
+          shooter = inCol.reduce((best, cur) => (cur.y > best.y ? cur : best));
+          break;
+        }
+      }
+      if (shooter) {
+        s.bullets.push({
+          x: shooter.x + SPACE.alienW / 2,
+          y: shooter.y + SPACE.alienH + 2,
+          vy: Math.min(5.4, 3.5 + s.wave * 0.35),
+          enemy: true,
+        });
+      }
+      s.nextShotTick = s.tick + Math.max(20, 42 - s.wave * 4);
+    }
+  }
+
+  // Schuesse bewegen & Treffer pruefen
+  const nextBullets: SpaceBullet[] = [];
+  for (const b of s.bullets) {
+    b.y += b.vy;
+    if (b.y < -10 || b.y > SPACE.h + 10) continue;
+
+    if (!b.enemy) {
+      let hit = false;
+      // UFO-Treffer
+      if (s.ufo && Math.abs(b.x - s.ufo.x) < 18 && Math.abs(b.y - s.ufo.y) < 12) {
+        s.hitEvents.push({ x: s.ufo.x, y: s.ufo.y, color: "#f6c177" });
+        s.ufo = null;
+        s.ufos++;
+        hit = true;
+      }
+      // Alien-Treffer
+      if (!hit) {
+        for (const a of s.aliens) {
+          if (a.hp <= 0) continue;
+          if (b.x >= a.x - 2 && b.x <= a.x + SPACE.alienW + 2 && b.y >= a.y && b.y <= a.y + SPACE.alienH) {
+            a.hp--;
+            if (a.hp === 0) s.kills++;
+            s.hitEvents.push({ x: a.x + SPACE.alienW / 2, y: a.y + SPACE.alienH / 2, color: a.kind === 0 ? "#ff7597" : a.kind === 1 ? "#c77dff" : "#78e08f" });
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit) nextBullets.push(b);
+    } else {
+      // Treffer auf Pet-Raumschiff
+      if (
+        s.invuln === 0 &&
+        b.x >= s.shipX + 3 &&
+        b.x <= s.shipX + SPACE.shipW - 3 &&
+        b.y >= SPACE.shipY + 2 &&
+        b.y <= SPACE.shipY + SPACE.shipH
+      ) {
+        s.lives--;
+        s.invuln = 50;
+        s.hitEvents.push({ x: s.shipX + SPACE.shipW / 2, y: SPACE.shipY + SPACE.shipH / 2, color: "#ff7597" });
+        if (s.lives <= 0) {
+          s.done = true;
+          return s;
+        }
+      } else {
+        nextBullets.push(b);
+      }
+    }
+  }
+  s.bullets = nextBullets;
+
+  if (s.tick >= SPACE.maxTicks) s.done = true;
+  return s;
+}
+
+export function spaceXp(kills: number, ufos: number): number {
+  const pts = kills * 2 + ufos * 4;
+  return pts <= 0 ? 0 : Math.min(MAX_XP, pts);
+}
+
+export function spaceResult(seed: string, answer: { moves: [number, number][]; endTick: number }) {
+  if (!answer || !Array.isArray(answer.moves) || !Number.isInteger(answer.endTick)) {
+    return { ok: false, kills: 0, ufos: 0, wave: 1, ticks: 0, xp: 0 };
+  }
+  const maxT = Math.max(0, Math.min(SPACE.maxTicks, answer.endTick));
+  const state = spaceInit(seed);
+  let targetX = state.shipX;
+  let mi = 0;
+  const moves = answer.moves;
+  for (let t = 0; t < maxT && !state.done; t++) {
+    while (mi < moves.length && Array.isArray(moves[mi]) && moves[mi][0] <= t) {
+      const tx = Number(moves[mi][1]);
+      if (Number.isFinite(tx)) targetX = tx;
+      mi++;
+    }
+    spaceStep(state, targetX);
+  }
+  const xp = spaceXp(state.kills, state.ufos);
+  return { ok: xp > 0, kills: state.kills, ufos: state.ufos, wave: state.wave, ticks: state.tick, xp };
+}
+
+// ------------------------------------------------------------------ Minen-Suche (8x8 Minesweeper, sicherer Erstklick)
+
+export const MINES = { n: 8, count: 10, safe: 54, minMs: 3500 };
+
+export function minesLayout(seed: string, firstIdx: number): boolean[] {
+  const n = MINES.n;
+  const r0 = Math.floor(firstIdx / n);
+  const c0 = firstIdx % n;
+  const pool: number[] = [];
+  for (let i = 0; i < n * n; i++) {
+    const r = Math.floor(i / n);
+    const c = i % n;
+    if (Math.abs(r - r0) <= 1 && Math.abs(c - c0) <= 1) continue;
+    pool.push(i);
+  }
+  const rnd = rng(`${seed}:${firstIdx}`);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const mines = Array(n * n).fill(false) as boolean[];
+  for (let i = 0; i < MINES.count; i++) mines[pool[i]] = true;
+  return mines;
+}
+
+export function minesAdjacent(mines: boolean[]): number[] {
+  const n = MINES.n;
+  const adj = Array(n * n).fill(0) as number[];
+  for (let i = 0; i < n * n; i++) {
+    if (mines[i]) {
+      adj[i] = -1;
+      continue;
+    }
+    const r = Math.floor(i / n);
+    const c = i % n;
+    let cnt = 0;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && mines[nr * n + nc]) cnt++;
+      }
+    }
+    adj[i] = cnt;
+  }
+  return adj;
+}
+
+export function minesReveal(mines: boolean[], adj: number[], revealed: boolean[], idx: number): { hitMine: boolean; opened: number } {
+  if (idx < 0 || idx >= mines.length || revealed[idx]) return { hitMine: false, opened: 0 };
+  if (mines[idx]) {
+    revealed[idx] = true;
+    return { hitMine: true, opened: 0 };
+  }
+  const n = MINES.n;
+  const queue: number[] = [idx];
+  revealed[idx] = true;
+  let opened = 1;
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    if (adj[cur] !== 0) continue;
+    const r = Math.floor(cur / n);
+    const c = cur % n;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr < 0 || nr >= n || nc < 0 || nc >= n) continue;
+        const ni = nr * n + nc;
+        if (!revealed[ni] && !mines[ni]) {
+          revealed[ni] = true;
+          opened++;
+          queue.push(ni);
+        }
+      }
+    }
+  }
+  return { hitMine: false, opened };
+}
+
+export function minesXp(safeRevealed: number, won: boolean): number {
+  if (won) return MAX_XP;
+  if (safeRevealed < 10) return 0;
+  return Math.min(32, Math.floor((safeRevealed / MINES.safe) * 34));
+}
+
+export function minesResult(seed: string, clicks: number[]) {
+  if (!Array.isArray(clicks) || clicks.length === 0 || clicks.length > MINES.n * MINES.n) {
+    return { ok: false, revealed: 0, won: false, hitMine: false, xp: 0, clickCount: 0 };
+  }
+  const first = clicks[0];
+  if (!Number.isInteger(first) || first < 0 || first >= MINES.n * MINES.n) {
+    return { ok: false, revealed: 0, won: false, hitMine: false, xp: 0, clickCount: 0 };
+  }
+  const mines = minesLayout(seed, first);
+  const adj = minesAdjacent(mines);
+  const revealed = Array(MINES.n * MINES.n).fill(false) as boolean[];
+  let safeCount = 0;
+  let hitMine = false;
+  let usedClicks = 0;
+  for (const idx of clicks) {
+    if (!Number.isInteger(idx) || idx < 0 || idx >= mines.length) {
+      return { ok: false, revealed: 0, won: false, hitMine: false, xp: 0, clickCount: 0 };
+    }
+    if (revealed[idx]) continue;
+    usedClicks++;
+    const step = minesReveal(mines, adj, revealed, idx);
+    if (step.hitMine) {
+      hitMine = true;
+      break;
+    }
+    safeCount += step.opened;
+    if (safeCount >= MINES.safe) break;
+  }
+  const won = !hitMine && safeCount >= MINES.safe;
+  const xp = minesXp(safeCount, won);
+  return { ok: xp > 0, revealed: safeCount, won, hitMine, xp, clickCount: usedClicks };
 }

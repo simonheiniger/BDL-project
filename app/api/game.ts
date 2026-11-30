@@ -10,6 +10,7 @@ import { keccak256, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   GAME_KINDS,
+  AGI_GAMES,
   memoryLayout,
   memoryResult,
   quizRound,
@@ -40,6 +41,16 @@ import {
   whackResult,
   G2048,
   g2048Result,
+  TOWER,
+  towerResult,
+  TETRIS,
+  tetrisResult,
+  BREAKOUT,
+  breakoutResult,
+  SPACE,
+  spaceResult,
+  MINES,
+  minesResult,
   type GameKind,
 } from "./_games.js";
 
@@ -127,6 +138,11 @@ async function handle(request: Request): Promise<Response> {
       snake: () => ({ seed: r.seed }),
       whack: () => ({ spawns: whackSpawns(r.seed) }),
       g2048: () => ({ seed: r.seed }),
+      tower: () => ({ seed: r.seed }),
+      tetris: () => ({ seed: r.seed }),
+      breakout: () => ({ seed: r.seed }),
+      space: () => ({ seed: r.seed }),
+      mines: () => ({ seed: r.seed }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
   }
@@ -164,6 +180,26 @@ async function handle(request: Request): Promise<Response> {
       },
       whack: () => ({ res: whackResult(r.seed, answer), minMs: WHACK.maxTicks * WHACK.tickMs * 0.85 }),
       g2048: () => ({ res: g2048Result(r.seed, answer), minMs: G2048.minMs }),
+      tower: () => {
+        const res = towerResult(r.seed, answer);
+        return { res, minMs: Math.max(2000, res.totalTicks * TOWER.tickMs * 0.75) };
+      },
+      tetris: () => {
+        const res = tetrisResult(r.seed, answer);
+        return { res, minMs: Math.max(TETRIS.minMs, res.placed * 280) };
+      },
+      breakout: () => {
+        const res = breakoutResult(r.seed, answer);
+        return { res, minMs: Math.max(2500, res.ticks * BREAKOUT.tickMs * 0.75) };
+      },
+      space: () => {
+        const res = spaceResult(r.seed, answer);
+        return { res, minMs: Math.max(2500, res.ticks * SPACE.tickMs * 0.75) };
+      },
+      mines: () => {
+        const res = minesResult(r.seed, answer);
+        return { res, minMs: Math.max(MINES.minMs, res.clickCount * 220) };
+      },
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);
@@ -173,7 +209,8 @@ async function handle(request: Request): Promise<Response> {
     const voucher = {
       player: r.player,
       petId: BigInt(r.petId),
-      kind: GAME_KINDS.indexOf(r.kind),
+      // Smart Contract nutzt kind==2 fuer +AGI, alle anderen kind-Werte fuer +INT
+      kind: AGI_GAMES.has(r.kind) ? 2 : GAME_KINDS.indexOf(r.kind),
       xp: res.xp,
       nonce: BigInt(keccak256(toBytes(`bdl-game:${r.id}`))),
       expiry: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S),

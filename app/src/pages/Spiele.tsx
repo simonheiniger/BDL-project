@@ -7,7 +7,6 @@ import { friendlyError, loadPet, useChainQuery, useMyPets, useTx } from "../hook
 import { PetSelect, StatusBanner, TxStatus, XpBar } from "../components/common";
 import {
   MEMORY_SYMBOLS,
-  RACE,
   FLAPPY,
   flappyStart,
   flappyStep,
@@ -15,10 +14,6 @@ import {
   SIMON,
   PUZZLE,
   puzzleMove,
-  HASH,
-  GENESIS,
-  blockHash,
-  hashBlockText,
   CATCH,
   type CatchDrop,
   SNAKE,
@@ -33,16 +28,45 @@ import {
   g2048Step,
   g2048CanMove,
   g2048XpForMax,
+  TOWER,
+  towerBlockX,
+  towerDrop,
+  towerXp,
+  TETRIS,
+  TETRIS_SHAPES,
+  TETRIS_KICKS,
+  tetrisBag,
+  tetrisCollides,
+  tetrisGhostY,
+  tetrisLockAndClear,
+  tetrisXp,
+  type TetrisPlacement,
+  BREAKOUT,
+  breakoutInit,
+  breakoutStep,
+  breakoutXp,
+  SPACE,
+  spaceInit,
+  spaceStep,
+  spaceXp,
+  MINES,
+  minesLayout,
+  minesAdjacent,
+  minesReveal,
+  minesXp,
 } from "../../api/_games";
 
 type Kind =
+  | "tower"
+  | "tetris"
+  | "breakout"
+  | "space"
+  | "mines"
   | "memory"
   | "quiz"
-  | "race"
   | "flappy"
   | "simon"
   | "puzzle"
-  | "hash"
   | "catch"
   | "snake"
   | "whack"
@@ -52,17 +76,20 @@ type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
 const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: number; focus: string; color: string }[] = [
-  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit deinem Pet – weiche Bomben aus!", maxXp: 40, focus: "🧠 +INT", color: "#ff9f7f" },
-  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 4 XP pro gesammeltem Apfel!", maxXp: 40, focus: "🧠 +INT", color: "#78e08f" },
-  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff auftauchende Bugs & Gold-Coins auf Tempo – Finger weg von Bomben!", maxXp: 40, focus: "🧠 +INT", color: "#ff7597" },
+  { id: "tetris", icon: "🧱", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 5 Reihen = volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
+  { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment und baue den höchsten Pixel-Turm!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
+  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle & zertrümmere alle bunten Retro-Steine!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
+  { id: "space", icon: "🚀", title: "Space-Pet", desc: "Fliege mit deinem Pet im Raumschiff & wehre Pixel-Aliens ab!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
+  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
   { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 256+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
-  { id: "race", icon: "🏃", title: "Hürdenlauf", desc: "Spring über Hindernisse – je weiter du kommst, desto mehr XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
-  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 3 XP pro Röhre.", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
+  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 4 XP pro gesammeltem Apfel!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
+  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit deinem Pet – weiche Bomben aus!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
+  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff auftauchende Bugs & Gold-Coins auf Tempo – Finger weg von Bomben!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
+  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 3 XP pro Röhre.", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
   { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Zügen.", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
-  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir die Farbfolge und tippe sie Runde für Runde nach.", maxXp: 40, focus: "🧠 +INT", color: "#fbbf24" },
-  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Schiebe das durcheinandergewürfelte Bild deines Pets zusammen.", maxXp: 40, focus: "🧠 +INT", color: "#f472b6" },
+  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir die Farbfolge und tippe sie Runde für Runde nach.", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
+  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Schiebe das durcheinandergewürfelte Bild deines Pets zusammen.", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
   { id: "quiz", icon: "❓", title: "Quiz", desc: "5 kurze Fragen – 8 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
-  { id: "hash", icon: "⛏️", title: "Block-Rätsel", desc: "Finde für 3 Blöcke die passende Glückszahl (Mini-Mining).", maxXp: 40, focus: "🧠 +INT", color: "#a5b4fc" },
 ];
 
 /** Berechnet, welches Level & welche Evolution ein Pet nach +gain XP erreicht */
@@ -494,9 +521,6 @@ function GameRound(p: RoundProps) {
       {round && p.game.id === "quiz" && (
         <Quiz questions={round.data.questions as { q: string; options: string[] }[]} onDone={finish} />
       )}
-      {round && p.game.id === "race" && (
-        <Race obstacles={round.data.obstacles as number[]} petImage={p.petImage} onDone={finish} />
-      )}
       {round && p.game.id === "flappy" && (
         <Flappy pipes={round.data.pipes as FlappyPipe[]} petImage={p.petImage} onDone={finish} />
       )}
@@ -504,7 +528,6 @@ function GameRound(p: RoundProps) {
       {round && p.game.id === "puzzle" && (
         <Puzzle board={round.data.board as number[]} petImage={p.petImage} onDone={finish} />
       )}
-      {round && p.game.id === "hash" && <HashGame txs={round.data.txs as string[]} onDone={finish} />}
       {round && p.game.id === "catch" && (
         <CatchGame drops={round.data.drops as CatchDrop[]} petImage={p.petImage} onDone={finish} />
       )}
@@ -513,6 +536,19 @@ function GameRound(p: RoundProps) {
       )}
       {round && p.game.id === "whack" && <WhackGame spawns={round.data.spawns as WhackSpawn[]} onDone={finish} />}
       {round && p.game.id === "g2048" && <G2048Game seed={round.data.seed as string} onDone={finish} />}
+      {round && p.game.id === "tower" && (
+        <TowerGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "tetris" && (
+        <TetrisGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "breakout" && (
+        <BreakoutGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "space" && (
+        <SpaceGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "mines" && <MinesGame seed={round.data.seed as string} onDone={finish} />}
     </section>
   );
 }
@@ -596,94 +632,6 @@ function Quiz({ questions, onDone }: { questions: { q: string; options: string[]
 }
 
 // ---------------------------------------------------------------- Huerdenlauf
-
-function Race({ obstacles, petImage, onDone }: { obstacles: number[]; petImage: string; onDone: (jumps: number[]) => void }) {
-  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
-  const [tick, setTick] = useState(0);
-  const [running, setRunning] = useState(false);
-  const jumps = useRef<number[]>([]);
-  const airUntil = useRef(-1);
-  const startAt = useRef(0);
-  const done = useRef(false);
-  const obs = useRef(new Set(obstacles));
-
-  const airborne = (t: number) => jumps.current.some((j) => t > j && t <= j + RACE.jumpTicks);
-
-  function startOrJump() {
-    if (done.current) return;
-    if (!running) {
-      startAt.current = performance.now();
-      setRunning(true);
-      return;
-    }
-    const t = Math.floor((performance.now() - startAt.current) / RACE.tickMs);
-    if (t > airUntil.current) {
-      jumps.current.push(t);
-      airUntil.current = t + RACE.jumpTicks;
-    }
-  }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.code === "Space" || e.code === "ArrowUp") {
-        e.preventDefault();
-        startOrJump();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
-
-  useEffect(() => {
-    if (!running) return;
-    let raf = 0;
-    let checked = 0;
-    const loop = () => {
-      const t = Math.min(RACE.maxTicks, Math.floor((performance.now() - startAt.current) / RACE.tickMs));
-      for (; checked <= t && !done.current; checked++) {
-        if (checked >= RACE.maxTicks || (obs.current.has(checked) && !airborne(checked))) {
-          done.current = true;
-          setRunning(false);
-          onDone(jumps.current);
-          return;
-        }
-      }
-      setTick(t);
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
-
-  const lastJump = jumps.current[jumps.current.length - 1] ?? -99;
-  const phase = tick > lastJump && tick <= lastJump + RACE.jumpTicks ? (tick - lastJump) / RACE.jumpTicks : 0;
-  const lift = phase ? Math.sin(phase * Math.PI) * 60 : 0;
-  const PX = 14;
-
-  return (
-    <>
-      <p className="muted small">Leertaste, Pfeil hoch oder ins Feld tippen = springen. Ziel: 30 Sekunden durchhalten!</p>
-      <div className="race" onPointerDown={startOrJump}>
-        <img className="runner pixel" src={sprite} style={{ transform: `translateY(${-lift}px)` }} alt="" />
-        {obstacles
-          .filter((o) => o >= tick - 4 && o <= tick + 60)
-          .map((o) => (
-            <div key={o} className="hurdle" style={{ left: 60 + (o - tick) * PX }} />
-          ))}
-        <div className="race-hud">
-          {(tick / (1000 / RACE.tickMs)).toFixed(1)}s / {(RACE.maxTicks * RACE.tickMs) / 1000}s
-        </div>
-        {!running && !done.current && (
-          <div className="game-overlay">
-            <div>🏃 Tippen oder Leertaste zum Loslaufen!</div>
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
 
 // ---------------------------------------------------------------- Flappy-Pet
 
@@ -893,72 +841,6 @@ function Puzzle({ board: start, petImage, onDone }: { board: number[]; petImage:
           </button>
         ))}
       </div>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------- Block-Raetsel
-
-function HashGame({ txs, onDone }: { txs: string[]; onDone: (nonces: number[]) => void }) {
-  const [nonces, setNonces] = useState<number[]>(() => txs.map(() => 0));
-  const [tries, setTries] = useState(0);
-  const blocks = useMemo(() => {
-    let prev = GENESIS;
-    let chainOk = true;
-    return txs.map((tx, i) => {
-      const hash = blockHash(hashBlockText(i, prev, tx, nonces[i]));
-      chainOk = chainOk && hash.startsWith(HASH.prefix);
-      const b = { prev, hash, ok: chainOk };
-      prev = hash;
-      return b;
-    });
-  }, [txs, nonces]);
-  const firstOpen = blocks.findIndex((b) => !b.ok);
-  const allOk = firstOpen === -1;
-
-  const set = (i: number, n: number) => {
-    setTries((t) => t + 1);
-    setNonces((ns) => ns.map((x, k) => (k === i ? Math.max(0, Math.min(HASH.maxNonce, n)) : x)));
-  };
-
-  return (
-    <>
-      <p className="muted small">
-        Klicke bei Block #1 so lange auf <strong>+1</strong>, bis der Code unten <strong>grün</strong> wird (mit{" "}
-        <code>0x0</code> beginnt). Danach machst du Block #2 und #3 genauso! Versuche: <strong>{tries}</strong>
-      </p>
-      <div className="chain">
-        {blocks.map((b, i) => (
-          <div key={i} className={`block ${b.ok ? "ok" : ""} ${i > (allOk ? 99 : firstOpen) ? "locked" : ""}`}>
-            <div className="small">
-              <strong>Block #{i + 1}</strong> {b.ok ? "✅ Gültig!" : "⛏️ Zahl suchen"}
-            </div>
-            <div className="xs muted">{txs[i]}</div>
-            <div className="row small">
-              <button className="btn small" onClick={() => set(i, nonces[i] - 1)}>
-                −
-              </button>
-              <input
-                type="number"
-                min={0}
-                value={nonces[i]}
-                onChange={(e) => set(i, Number(e.target.value) || 0)}
-                style={{ width: "4.8rem", textAlign: "center" }}
-              />
-              <button className="btn secondary small" onClick={() => set(i, nonces[i] + 1)}>
-                +1
-              </button>
-            </div>
-            <div className="mono xs hash">
-              <span className={b.ok ? "good" : "bad"}>{b.hash.slice(0, 3)}</span>
-              {b.hash.slice(3, 18)}…
-            </div>
-          </div>
-        ))}
-      </div>
-      <button className="btn primary" disabled={!allOk} onClick={() => onDone(nonces)}>
-        {allOk ? "⛓️ Fertige Kette abgeben!" : "Löse zuerst alle 3 Blöcke…"}
-      </button>
     </>
   );
 }
@@ -1546,6 +1428,1316 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
               ? `⏳ Noch ${readyWait}s… (+${xpNow} XP)`
               : `🏁 Mit +${xpNow} XP abgeben`}
         </button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Pet-Turm (Tower Stack)
+
+const TOWER_COLORS = ["#ff7597", "#ff9f7f", "#f6c177", "#78e08f", "#7fd4e6", "#a5b4fc", "#c77dff"];
+
+function TowerGame({
+  seed: _seed,
+  petImage,
+  onDone,
+}: {
+  seed: string;
+  petImage: string;
+  onDone: (dropTicks: number[]) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const petImgRef = useRef<HTMLImageElement | null>(null);
+  const [running, setRunning] = useState(false);
+  const [hud, setHud] = useState({ stacked: 0, perfects: 0, combo: 0, xp: 0 });
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  const stateRef = useRef({
+    stack: [{ x: TOWER.baseX, w: TOWER.baseW, color: "#6d5b97" }],
+    dropTicks: [] as number[],
+    combo: 0,
+    perfects: 0,
+    levelStartMs: 0,
+    camY: 0,
+    petHop: 0,
+    debris: [] as { x: number; y: number; w: number; vy: number; color: string; alpha: number }[],
+    popups: [] as { text: string; x: number; y: number; life: number; color: string }[],
+    done: false,
+  });
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = sprite;
+    img.onload = () => (petImgRef.current = img);
+  }, [sprite]);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const submitNow = (ticks: number[], delayMs = 0) => {
+    const s = stateRef.current;
+    s.done = true;
+    setRunning(false);
+    const totalTicks = ticks.reduce((a, b) => a + b, 0);
+    const minNeeded = Math.max(2100, totalTicks * TOWER.tickMs * 0.78);
+    const elapsed = Date.now() - (startedAt || Date.now());
+    const wait = Math.max(delayMs, minNeeded - elapsed);
+    window.setTimeout(() => onDone(ticks), Math.max(0, wait));
+  };
+
+  const drop = () => {
+    const s = stateRef.current;
+    if (s.done) return;
+    if (!running) {
+      s.levelStartMs = performance.now();
+      setStartedAt(Date.now());
+      setRunning(true);
+      return;
+    }
+    const level = s.dropTicks.length;
+    const prev = s.stack[s.stack.length - 1];
+    const t = Math.max(1, Math.min(TOWER.maxTickPerLevel, Math.floor((performance.now() - s.levelStartMs) / TOWER.tickMs)));
+    s.dropTicks.push(t);
+    const res = towerDrop(prev.x, prev.w, level, t, s.combo);
+    const color = TOWER_COLORS[level % TOWER_COLORS.length];
+    const blockH = 22;
+    const blockY = 300 - (level + 1) * blockH;
+
+    if (!res.hit) {
+      s.debris.push({ x: res.curX, y: blockY, w: prev.w, vy: 1, color, alpha: 1 });
+      submitNow([...s.dropTicks], 450);
+      return;
+    }
+
+    if (!res.perfect) {
+      if (res.curX < prev.x) {
+        s.debris.push({ x: res.curX, y: blockY, w: prev.x - res.curX, vy: 0.5, color, alpha: 1 });
+      } else if (res.curX + prev.w > prev.x + prev.w) {
+        const cutStart = prev.x + prev.w;
+        s.debris.push({ x: cutStart, y: blockY, w: res.curX + prev.w - cutStart, vy: 0.5, color, alpha: 1 });
+      }
+    } else {
+      s.perfects++;
+      s.popups.push({
+        text: res.combo >= 2 ? `✨ PERFEKT x${res.combo}!` : "✨ PERFEKT!",
+        x: res.x + res.w / 2,
+        y: blockY - 8,
+        life: 40,
+        color: "#f6c177",
+      });
+    }
+
+    s.combo = res.combo;
+    s.stack.push({ x: res.x, w: res.w, color });
+    s.petHop = 1;
+    s.levelStartMs = performance.now();
+    const stacked = s.stack.length - 1;
+    const xp = towerXp(stacked, s.perfects);
+    setHud({ stacked, perfects: s.perfects, combo: s.combo, xp });
+
+    if (s.dropTicks.length >= TOWER.maxLevels) {
+      submitNow([...s.dropTicks], 350);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowDown") {
+        e.preventDefault();
+        drop();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  useEffect(() => {
+    let raf = 0;
+    const blockH = 22;
+    const draw = () => {
+      const cvs = canvasRef.current;
+      if (cvs) {
+        const ctx = cvs.getContext("2d");
+        if (ctx) {
+          const s = stateRef.current;
+          ctx.imageSmoothingEnabled = false;
+          const W = TOWER.width;
+          const H = 360;
+
+          // Hintergrund (Nachthimmel)
+          const grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, "#100c20");
+          grad.addColorStop(1, "#1e1638");
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, W, H);
+
+          // Sterne
+          ctx.fillStyle = "rgba(255,255,255,0.35)";
+          for (let i = 0; i < 22; i++) {
+            const sx = (i * 53 + 17) % W;
+            const sy = ((i * 71 + 11) % (H - 60)) + 8;
+            ctx.fillRect(sx, sy, 2, 2);
+          }
+
+          // Sanfte Kamera nach oben
+          const targetCam = Math.max(0, (s.stack.length - 6) * blockH);
+          s.camY += (targetCam - s.camY) * 0.14;
+
+          ctx.save();
+          ctx.translate(0, s.camY);
+
+          // Boden
+          ctx.fillStyle = "#2d234a";
+          ctx.fillRect(0, 322, W, 80);
+          ctx.fillStyle = "#53447c";
+          ctx.fillRect(0, 322, W, 3);
+
+          // Gestapelte Bloecke
+          s.stack.forEach((b, i) => {
+            const by = 300 - i * blockH;
+            ctx.fillStyle = b.color;
+            ctx.fillRect(b.x, by, b.w, blockH - 2);
+            ctx.fillStyle = "rgba(255,255,255,0.28)";
+            ctx.fillRect(b.x, by, b.w, 3);
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.fillRect(b.x, by + blockH - 5, b.w, 3);
+          });
+
+          // Pet jubelt auf dem obersten Block
+          const top = s.stack[s.stack.length - 1];
+          const topY = 300 - (s.stack.length - 1) * blockH;
+          if (s.petHop > 0) s.petHop = Math.max(0, s.petHop - 0.08);
+          const hopOffset = Math.sin(s.petHop * Math.PI) * 14;
+          if (petImgRef.current) {
+            const ps = 38;
+            ctx.drawImage(petImgRef.current, top.x + top.w / 2 - ps / 2, topY - ps + 4 - hopOffset, ps, ps);
+          }
+
+          // Schwingender Block
+          if (running && !s.done) {
+            const level = s.dropTicks.length;
+            const t = Math.max(1, Math.min(TOWER.maxTickPerLevel, Math.floor((performance.now() - s.levelStartMs) / TOWER.tickMs)));
+            const mx = towerBlockX(level, t, top.w);
+            const my = 300 - (level + 1) * blockH;
+            const col = TOWER_COLORS[level % TOWER_COLORS.length];
+            ctx.fillStyle = col;
+            ctx.fillRect(mx, my, top.w, blockH - 2);
+            ctx.fillStyle = "rgba(255,255,255,0.38)";
+            ctx.fillRect(mx, my, top.w, 3);
+            ctx.strokeStyle = "#fff";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(mx + 0.5, my + 0.5, top.w - 1, blockH - 3);
+          }
+
+          // Herunterfallende Ueberhaenge
+          s.debris = s.debris.filter((d) => d.alpha > 0.04);
+          for (const d of s.debris) {
+            d.vy += 0.35;
+            d.y += d.vy;
+            d.alpha *= 0.94;
+            ctx.globalAlpha = d.alpha;
+            ctx.fillStyle = d.color;
+            ctx.fillRect(d.x, d.y, d.w, blockH - 2);
+            ctx.globalAlpha = 1;
+          }
+
+          // Perfekt-Popups
+          s.popups = s.popups.filter((p) => p.life > 0);
+          for (const p of s.popups) {
+            p.life--;
+            p.y -= 0.7;
+            ctx.globalAlpha = Math.min(1, p.life / 18);
+            ctx.fillStyle = p.color;
+            ctx.font = "bold 12px Silkscreen, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(p.text, p.x, p.y);
+            ctx.globalAlpha = 1;
+          }
+
+          ctx.restore();
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [running]);
+
+  const readyWait = running ? Math.max(0, Math.ceil((2100 - (now - startedAt)) / 1000)) : 0;
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">Tippen oder Leertaste zum Absetzen · 10 Blöcke = volle 40 XP!</span>
+        <strong>
+          Blöcke: {hud.stacked} · ✨ Perfekt: {hud.perfects} · +{hud.xp} XP
+        </strong>
+      </div>
+      <div className="canvas-stage" style={{ maxWidth: 320 }} onPointerDown={drop}>
+        <canvas ref={canvasRef} width={TOWER.width} height={360} className="retro-canvas" />
+        {!running && !stateRef.current.done && (
+          <div className="game-overlay">
+            <div>🗼 Tippen oder Leertaste zum Starten!</div>
+          </div>
+        )}
+      </div>
+      <div className="row wrap" style={{ marginTop: 10 }}>
+        <button type="button" className="btn secondary" onClick={drop} disabled={stateRef.current.done}>
+          🧱 Block absetzen
+        </button>
+        {hud.xp > 0 && running && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={readyWait > 0}
+            onClick={() => submitNow([...stateRef.current.dropTicks])}
+          >
+            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Pet-Tetris (10x18 Retro)
+
+const TETRIS_COLORS = ["", "#5ce1e6", "#f6c177", "#c77dff", "#78e08f", "#ff7597", "#60a5fa", "#ff9f7f"];
+
+function TetrisGame({
+  seed,
+  petImage,
+  onDone,
+}: {
+  seed: string;
+  petImage: string;
+  onDone: (placements: TetrisPlacement[]) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const bag = useMemo(() => tetrisBag(seed, TETRIS.maxPieces + 5), [seed]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const nextCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [running, setRunning] = useState(false);
+  const [hud, setHud] = useState({ lines: 0, placed: 0, score: 0, xp: 0, level: 1, nextPiece: bag[1] ?? 0 });
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  const g = useRef({
+    board: Array(TETRIS.cols * TETRIS.rows).fill(0) as number[],
+    bagIdx: 0,
+    piece: bag[0],
+    rot: 0,
+    x: 3,
+    y: 0,
+    lines: 0,
+    score: 0,
+    placements: [] as TetrisPlacement[],
+    lastFallMs: 0,
+    lockStartMs: 0,
+    lockResets: 0,
+    flashRows: [] as number[],
+    flashUntil: 0,
+    done: false,
+  });
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const finishGame = () => {
+    const s = g.current;
+    if (s.done) return;
+    s.done = true;
+    setRunning(false);
+    const minNeeded = Math.max(TETRIS.minMs + 150, s.placements.length * 290);
+    const elapsed = Date.now() - (startedAt || Date.now());
+    const wait = Math.max(0, minNeeded - elapsed);
+    window.setTimeout(() => onDone([...s.placements]), wait);
+  };
+
+  const ensureStarted = () => {
+    if (!running && !g.current.done) {
+      g.current.lastFallMs = performance.now();
+      setStartedAt(Date.now());
+      setRunning(true);
+    }
+  };
+
+  const lockCurrent = () => {
+    const s = g.current;
+    if (s.done) return;
+    // Sicherstellen, dass der Stein wirklich aufliegt
+    const gy = tetrisGhostY(s.board, s.piece, s.rot, s.x, s.y);
+    s.y = gy;
+    s.placements.push({ rot: s.rot & 3, x: s.x, y: s.y });
+    const res = tetrisLockAndClear(s.board, s.piece, s.rot, s.x, s.y);
+    s.board = res.board;
+    if (res.cleared > 0) {
+      s.flashRows = res.clearedRows;
+      s.flashUntil = performance.now() + 140;
+    }
+    const linePts = [0, 100, 300, 500, 800];
+    s.lines += res.cleared;
+    s.score += (linePts[res.cleared] ?? 800) + 10;
+
+    s.bagIdx++;
+    const xp = tetrisXp(s.lines, s.placements.length);
+    const level = 1 + Math.floor(s.lines / 3);
+    setHud({
+      lines: s.lines,
+      placed: s.placements.length,
+      score: s.score,
+      xp,
+      level,
+      nextPiece: bag[s.bagIdx + 1] ?? 0,
+    });
+
+    if (s.placements.length >= TETRIS.maxPieces) {
+      finishGame();
+      return;
+    }
+
+    s.piece = bag[s.bagIdx];
+    s.rot = 0;
+    s.x = 3;
+    s.y = 0;
+    s.lockStartMs = 0;
+    s.lockResets = 0;
+    s.lastFallMs = performance.now();
+
+    if (tetrisCollides(s.board, s.piece, 0, 3, 0)) {
+      finishGame();
+    }
+  };
+
+  const tryMove = (dx: number, dy: number) => {
+    ensureStarted();
+    const s = g.current;
+    if (s.done) return false;
+    if (!tetrisCollides(s.board, s.piece, s.rot, s.x + dx, s.y + dy)) {
+      s.x += dx;
+      s.y += dy;
+      if (dy > 0) s.lastFallMs = performance.now();
+      if (dx !== 0 && s.lockStartMs > 0 && s.lockResets < 6) {
+        s.lockStartMs = performance.now();
+        s.lockResets++;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  const tryRotate = (dir: 1 | 3 = 1) => {
+    ensureStarted();
+    const s = g.current;
+    if (s.done) return;
+    const nr = (s.rot + dir) & 3;
+    for (const kx of TETRIS_KICKS) {
+      if (!tetrisCollides(s.board, s.piece, nr, s.x + kx, s.y)) {
+        s.rot = nr;
+        s.x += kx;
+        if (s.lockStartMs > 0 && s.lockResets < 6) {
+          s.lockStartMs = performance.now();
+          s.lockResets++;
+        }
+        return;
+      }
+    }
+  };
+
+  const hardDrop = () => {
+    ensureStarted();
+    const s = g.current;
+    if (s.done) return;
+    s.y = tetrisGhostY(s.board, s.piece, s.rot, s.x, s.y);
+    lockCurrent();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        tryMove(-1, 0);
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        tryMove(1, 0);
+      } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+        e.preventDefault();
+        tryMove(0, 1);
+      } else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "KeyX") {
+        e.preventDefault();
+        tryRotate(1);
+      } else if (e.code === "KeyZ") {
+        e.preventDefault();
+        tryRotate(3);
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        hardDrop();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  // Vorschau fuer naechsten Stein zeichnen
+  useEffect(() => {
+    const cvs = nextCanvasRef.current;
+    if (!cvs) return;
+    const ctx = cvs.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    const cells = TETRIS_SHAPES[hud.nextPiece]?.[0] ?? [];
+    const col = TETRIS_COLORS[hud.nextPiece + 1];
+    const cs = 16;
+    for (const [dx, dy] of cells) {
+      const px = 8 + dx * cs;
+      const py = 14 + dy * cs;
+      ctx.fillStyle = col;
+      ctx.fillRect(px + 1, py + 1, cs - 2, cs - 2);
+      ctx.fillStyle = "rgba(255,255,255,0.32)";
+      ctx.fillRect(px + 1, py + 1, cs - 2, 3);
+    }
+  }, [hud.nextPiece]);
+
+  // Haupt-Loop (Gravitation + Zeichnen)
+  useEffect(() => {
+    let raf = 0;
+    const CS = 24;
+    const drawCell = (ctx: CanvasRenderingContext2D, cx: number, cy: number, color: string) => {
+      const px = cx * CS;
+      const py = cy * CS;
+      ctx.fillStyle = color;
+      ctx.fillRect(px + 1, py + 1, CS - 2, CS - 2);
+      ctx.fillStyle = "rgba(255,255,255,0.32)";
+      ctx.fillRect(px + 1, py + 1, CS - 2, 4);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(px + 1, py + CS - 5, CS - 2, 4);
+    };
+
+    const loop = () => {
+      const s = g.current;
+      const tNow = performance.now();
+
+      if (running && !s.done) {
+        const level = 1 + Math.floor(s.lines / 3);
+        const fallMs = Math.max(160, 640 - (level - 1) * 55);
+        const onFloor = tetrisCollides(s.board, s.piece, s.rot, s.x, s.y + 1);
+        if (onFloor) {
+          if (s.lockStartMs === 0) s.lockStartMs = tNow;
+          else if (tNow - s.lockStartMs >= 380) lockCurrent();
+        } else {
+          s.lockStartMs = 0;
+          if (tNow - s.lastFallMs >= fallMs) {
+            s.y++;
+            s.lastFallMs = tNow;
+          }
+        }
+      }
+
+      const cvs = canvasRef.current;
+      if (cvs) {
+        const ctx = cvs.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#100c20";
+          ctx.fillRect(0, 0, TETRIS.cols * CS, TETRIS.rows * CS);
+
+          // Dezentes Gitter
+          ctx.strokeStyle = "rgba(255,255,255,0.05)";
+          ctx.lineWidth = 1;
+          for (let c = 1; c < TETRIS.cols; c++) {
+            ctx.beginPath();
+            ctx.moveTo(c * CS, 0);
+            ctx.lineTo(c * CS, TETRIS.rows * CS);
+            ctx.stroke();
+          }
+          for (let r = 1; r < TETRIS.rows; r++) {
+            ctx.beginPath();
+            ctx.moveTo(0, r * CS);
+            ctx.lineTo(TETRIS.cols * CS, r * CS);
+            ctx.stroke();
+          }
+
+          // Feste Bloecke
+          for (let row = 0; row < TETRIS.rows; row++) {
+            for (let col = 0; col < TETRIS.cols; col++) {
+              const v = s.board[row * TETRIS.cols + col];
+              if (v > 0) drawCell(ctx, col, row, TETRIS_COLORS[v]);
+            }
+          }
+
+          // Linien-Flash
+          if (tNow < s.flashUntil) {
+            ctx.fillStyle = "rgba(255,255,255,0.45)";
+            for (const row of s.flashRows) ctx.fillRect(0, row * CS, TETRIS.cols * CS, CS);
+          }
+
+          // Ghost-Piece + Aktueller Stein
+          if (!s.done) {
+            const gy = tetrisGhostY(s.board, s.piece, s.rot, s.x, s.y);
+            const cells = TETRIS_SHAPES[s.piece][s.rot & 3];
+            const col = TETRIS_COLORS[s.piece + 1];
+            ctx.strokeStyle = col;
+            ctx.globalAlpha = 0.4;
+            ctx.lineWidth = 2;
+            for (const [dx, dy] of cells) {
+              ctx.strokeRect((s.x + dx) * CS + 3, (gy + dy) * CS + 3, CS - 6, CS - 6);
+            }
+            ctx.globalAlpha = 1;
+            for (const [dx, dy] of cells) {
+              drawCell(ctx, s.x + dx, s.y + dy, col);
+            }
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const minNeededMs = Math.max(TETRIS.minMs, hud.placed * 290);
+  const readyWait = running ? Math.max(0, Math.ceil((minNeededMs - (now - startedAt)) / 1000)) : 0;
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">←/→ Schieben · ↑ Drehen · ↓ Runter · Leertaste = Sofort fallen · 5 Reihen = 40 XP</span>
+        <strong>
+          Reihen: {hud.lines} · Punkte: {hud.score} (+{hud.xp} XP)
+        </strong>
+      </div>
+      <div className="tetris-wrap">
+        <div className="canvas-stage" style={{ width: 244 }} onPointerDown={ensureStarted}>
+          <canvas ref={canvasRef} width={240} height={432} className="retro-canvas" />
+          {!running && !g.current.done && (
+            <div className="game-overlay">
+              <div>🧱 Tippen oder Pfeiltaste zum Starten!</div>
+            </div>
+          )}
+        </div>
+        <div className="tetris-side">
+          <div className="tetris-panel">
+            <div className="xs muted">NÄCHSTER</div>
+            <canvas ref={nextCanvasRef} width={80} height={64} />
+          </div>
+          <div className="tetris-panel">
+            <img src={sprite} className="pixel" alt="" style={{ width: 54, height: 54, objectFit: "contain" }} />
+            <div className="xs muted">Level {hud.level}</div>
+            <strong>+{hud.xp} XP</strong>
+          </div>
+          <div className="tetris-panel xs">
+            <div>
+              Reihen: <strong>{hud.lines}</strong>
+            </div>
+            <div>
+              Steine: <strong>{hud.placed}</strong>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn primary small"
+            disabled={hud.xp === 0 || readyWait > 0 || g.current.done}
+            onClick={finishGame}
+          >
+            {hud.xp === 0
+              ? "Reihen räumen…"
+              : readyWait > 0
+                ? `⏳ ${readyWait}s…`
+                : `🏁 +${hud.xp} XP abgeben`}
+          </button>
+        </div>
+      </div>
+      <div className="tetris-controls">
+        <button type="button" className="btn secondary" onClick={() => tryMove(-1, 0)}>
+          ⬅️
+        </button>
+        <button type="button" className="btn secondary" onClick={() => tryRotate(1)}>
+          🔄 Drehen
+        </button>
+        <button type="button" className="btn secondary" onClick={() => tryMove(1, 0)}>
+          ➡️
+        </button>
+        <button type="button" className="btn secondary" onClick={() => tryMove(0, 1)}>
+          ⬇️
+        </button>
+        <button type="button" className="btn primary" onClick={hardDrop}>
+          ⏬ Fall
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Pet-Breakout (Brick Breaker)
+
+const BRICK_ROW_COLORS = ["#ff7597", "#ff9f7f", "#f6c177", "#78e08f", "#7fd4e6"];
+
+function BreakoutGame({
+  seed,
+  petImage,
+  onDone,
+}: {
+  seed: string;
+  petImage: string;
+  onDone: (answer: { moves: [number, number][]; endTick: number }) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const petImgRef = useRef<HTMLImageElement | null>(null);
+  const [running, setRunning] = useState(false);
+  const [hud, setHud] = useState({ broken: 0, score: 0, lives: BREAKOUT.lives, xp: 0 });
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  const simRef = useRef(breakoutInit(seed));
+  const targetXRef = useRef(simRef.current.paddleX);
+  const lastLoggedX = useRef(Math.round(simRef.current.paddleX));
+  const movesRef = useRef<[number, number][]>([]);
+  const keysRef = useRef({ left: false, right: false });
+  const startMsRef = useRef(0);
+  const submittedRef = useRef(false);
+  const fxRef = useRef({
+    trail: [] as { x: number; y: number }[],
+    particles: [] as { x: number; y: number; vx: number; vy: number; color: string; life: number }[],
+  });
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = sprite;
+    img.onload = () => (petImgRef.current = img);
+  }, [sprite]);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const finishGame = () => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    setRunning(false);
+    const s = simRef.current;
+    const minNeeded = Math.max(2600, s.tick * BREAKOUT.tickMs * 0.78);
+    const elapsed = Date.now() - (startedAt || Date.now());
+    const wait = Math.max(0, minNeeded - elapsed);
+    const payload = { moves: [...movesRef.current], endTick: s.tick };
+    window.setTimeout(() => onDone(payload), wait);
+  };
+
+  const startIfNeeded = () => {
+    if (!running && !submittedRef.current) {
+      startMsRef.current = performance.now();
+      setStartedAt(Date.now());
+      setRunning(true);
+    }
+  };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        keysRef.current.left = true;
+        startIfNeeded();
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        keysRef.current.right = true;
+        startIfNeeded();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        startIfNeeded();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keysRef.current.left = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") keysRef.current.right = false;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const setPointerTarget = (clientX: number) => {
+    const cvs = canvasRef.current;
+    if (!cvs) return;
+    const rect = cvs.getBoundingClientRect();
+    const lx = ((clientX - rect.left) / rect.width) * BREAKOUT.w;
+    targetXRef.current = Math.max(0, Math.min(BREAKOUT.w - BREAKOUT.paddleW, lx - BREAKOUT.paddleW / 2));
+  };
+
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      const s = simRef.current;
+      if (running && !submittedRef.current) {
+        const wantedTick = Math.min(BREAKOUT.maxTicks, Math.floor((performance.now() - startMsRef.current) / BREAKOUT.tickMs));
+        while (s.tick < wantedTick && !s.done) {
+          if (keysRef.current.left) targetXRef.current = Math.max(0, targetXRef.current - BREAKOUT.paddleSpeed);
+          if (keysRef.current.right)
+            targetXRef.current = Math.min(BREAKOUT.w - BREAKOUT.paddleW, targetXRef.current + BREAKOUT.paddleSpeed);
+          const rx = Math.round(targetXRef.current);
+          if (rx !== lastLoggedX.current) {
+            movesRef.current.push([s.tick, rx]);
+            lastLoggedX.current = rx;
+          }
+          breakoutStep(s, lastLoggedX.current);
+          if (s.lastHit) {
+            const col = s.lastHit.bonus ? "#fde047" : BRICK_ROW_COLORS[s.lastHit.row % BRICK_ROW_COLORS.length];
+            for (let i = 0; i < 8; i++) {
+              const a = (Math.PI * 2 * i) / 8;
+              fxRef.current.particles.push({
+                x: s.lastHit.x,
+                y: s.lastHit.y,
+                vx: Math.cos(a) * (1.5 + (i % 3) * 0.7),
+                vy: Math.sin(a) * (1.5 + (i % 2) * 0.8),
+                color: col,
+                life: 18,
+              });
+            }
+          }
+          fxRef.current.trail.push({ x: s.ballX, y: s.ballY });
+          if (fxRef.current.trail.length > 6) fxRef.current.trail.shift();
+        }
+        setHud({ broken: s.broken, score: s.score, lives: s.lives, xp: breakoutXp(s.score, s.won) });
+        if (s.done) finishGame();
+      }
+
+      const cvs = canvasRef.current;
+      if (cvs) {
+        const ctx = cvs.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = "#100c20";
+          ctx.fillRect(0, 0, BREAKOUT.w, BREAKOUT.h);
+
+          // Steine
+          for (const b of s.bricks) {
+            if (b.hp <= 0) continue;
+            const col = BRICK_ROW_COLORS[b.row % BRICK_ROW_COLORS.length];
+            ctx.fillStyle = col;
+            ctx.fillRect(b.x, b.y, BREAKOUT.brickW, BREAKOUT.brickH);
+            ctx.fillStyle = "rgba(255,255,255,0.32)";
+            ctx.fillRect(b.x, b.y, BREAKOUT.brickW, 3);
+            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.fillRect(b.x, b.y + BREAKOUT.brickH - 3, BREAKOUT.brickW, 3);
+            if (b.maxHp === 2 && b.hp === 2) {
+              ctx.strokeStyle = "#fff";
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(b.x + 1, b.y + 1, BREAKOUT.brickW - 2, BREAKOUT.brickH - 2);
+            }
+            if (b.bonus) {
+              ctx.fillStyle = "#100c20";
+              ctx.font = "bold 11px monospace";
+              ctx.textAlign = "center";
+              ctx.fillText("★", b.x + BREAKOUT.brickW / 2, b.y + 13);
+            }
+          }
+
+          // Partikel
+          fxRef.current.particles = fxRef.current.particles.filter((p) => p.life > 0);
+          for (const p of fxRef.current.particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life--;
+            ctx.globalAlpha = p.life / 18;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+            ctx.globalAlpha = 1;
+          }
+
+          // Ball-Spur + Ball
+          fxRef.current.trail.forEach((pt, i) => {
+            ctx.globalAlpha = ((i + 1) / fxRef.current.trail.length) * 0.35;
+            ctx.fillStyle = "#f6c177";
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, BREAKOUT.ballR - 1, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#fff7d6";
+          ctx.beginPath();
+          ctx.arc(s.ballX, s.ballY, BREAKOUT.ballR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#f6c177";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Paddle + Pet
+          ctx.fillStyle = "#7fd4e6";
+          ctx.fillRect(s.paddleX, BREAKOUT.paddleY, BREAKOUT.paddleW, BREAKOUT.paddleH);
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(s.paddleX + 4, BREAKOUT.paddleY + 2, BREAKOUT.paddleW - 8, 3);
+          if (petImgRef.current) {
+            ctx.drawImage(petImgRef.current, s.paddleX + BREAKOUT.paddleW / 2 - 14, BREAKOUT.paddleY + 8, 28, 28);
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">Maus / Finger ziehen oder ←/→ · ★-Steine bringen doppelte Punkte!</span>
+        <strong>
+          {"❤️".repeat(Math.max(0, hud.lives))} · Steine: {hud.broken}/40 (+{hud.xp} XP)
+        </strong>
+      </div>
+      <div
+        className="canvas-stage"
+        style={{ maxWidth: 340, touchAction: "none" }}
+        onPointerDown={(e) => {
+          setPointerTarget(e.clientX);
+          startIfNeeded();
+        }}
+        onPointerMove={(e) => {
+          if (running || e.buttons > 0) setPointerTarget(e.clientX);
+        }}
+      >
+        <canvas ref={canvasRef} width={BREAKOUT.w} height={BREAKOUT.h} className="retro-canvas" />
+        {!running && !submittedRef.current && (
+          <div className="game-overlay">
+            <div>🏓 Tippen oder Pfeiltaste zum Starten!</div>
+          </div>
+        )}
+      </div>
+      {hud.xp > 0 && running && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
+            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Space-Pet (Pixel Invaders)
+
+const ALIEN_PIXELS: string[][] = [
+  ["..X..X..", ".XXXXXX.", "XX.XX.XX", "XXXXXXXX", ".X.XX.X."],
+  ["X..XX..X", ".XXXXXX.", "XX.XX.XX", "XXXXXXXX", "X..XX..X"],
+  ["..XXXX..", ".XXXXXX.", "XX.XX.XX", ".XXXXXX.", "X.X..X.X"],
+];
+
+function SpaceGame({
+  seed,
+  petImage,
+  onDone,
+}: {
+  seed: string;
+  petImage: string;
+  onDone: (answer: { moves: [number, number][]; endTick: number }) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const petImgRef = useRef<HTMLImageElement | null>(null);
+  const [running, setRunning] = useState(false);
+  const [hud, setHud] = useState({ kills: 0, ufos: 0, wave: 1, lives: SPACE.lives, xp: 0 });
+  const [startedAt, setStartedAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  const simRef = useRef(spaceInit(seed));
+  const targetXRef = useRef(simRef.current.shipX);
+  const lastLoggedX = useRef(Math.round(simRef.current.shipX));
+  const movesRef = useRef<[number, number][]>([]);
+  const keysRef = useRef({ left: false, right: false });
+  const startMsRef = useRef(0);
+  const submittedRef = useRef(false);
+  const explosionsRef = useRef<{ x: number; y: number; vx: number; vy: number; color: string; life: number }[]>([]);
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = sprite;
+    img.onload = () => (petImgRef.current = img);
+  }, [sprite]);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const finishGame = () => {
+    if (submittedRef.current) return;
+    submittedRef.current = true;
+    setRunning(false);
+    const s = simRef.current;
+    const minNeeded = Math.max(2600, s.tick * SPACE.tickMs * 0.78);
+    const elapsed = Date.now() - (startedAt || Date.now());
+    const wait = Math.max(0, minNeeded - elapsed);
+    const payload = { moves: [...movesRef.current], endTick: s.tick };
+    window.setTimeout(() => onDone(payload), wait);
+  };
+
+  const startIfNeeded = () => {
+    if (!running && !submittedRef.current) {
+      startMsRef.current = performance.now();
+      setStartedAt(Date.now());
+      setRunning(true);
+    }
+  };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        keysRef.current.left = true;
+        startIfNeeded();
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        keysRef.current.right = true;
+        startIfNeeded();
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        startIfNeeded();
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") keysRef.current.left = false;
+      if (e.code === "ArrowRight" || e.code === "KeyD") keysRef.current.right = false;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const setPointerTarget = (clientX: number) => {
+    const cvs = canvasRef.current;
+    if (!cvs) return;
+    const rect = cvs.getBoundingClientRect();
+    const lx = ((clientX - rect.left) / rect.width) * SPACE.w;
+    targetXRef.current = Math.max(8, Math.min(SPACE.w - SPACE.shipW - 8, lx - SPACE.shipW / 2));
+  };
+
+  useEffect(() => {
+    let raf = 0;
+    const alienCols = ["#ff7597", "#c77dff", "#78e08f"];
+    const loop = () => {
+      const s = simRef.current;
+      if (running && !submittedRef.current) {
+        const wantedTick = Math.min(SPACE.maxTicks, Math.floor((performance.now() - startMsRef.current) / SPACE.tickMs));
+        while (s.tick < wantedTick && !s.done) {
+          if (keysRef.current.left) targetXRef.current = Math.max(8, targetXRef.current - SPACE.shipSpeed);
+          if (keysRef.current.right)
+            targetXRef.current = Math.min(SPACE.w - SPACE.shipW - 8, targetXRef.current + SPACE.shipSpeed);
+          const rx = Math.round(targetXRef.current);
+          if (rx !== lastLoggedX.current) {
+            movesRef.current.push([s.tick, rx]);
+            lastLoggedX.current = rx;
+          }
+          spaceStep(s, lastLoggedX.current);
+          for (const ev of s.hitEvents) {
+            for (let i = 0; i < 8; i++) {
+              const a = (Math.PI * 2 * i) / 8;
+              explosionsRef.current.push({
+                x: ev.x,
+                y: ev.y,
+                vx: Math.cos(a) * (1.6 + (i % 3) * 0.6),
+                vy: Math.sin(a) * (1.6 + (i % 2) * 0.6),
+                color: ev.color,
+                life: 16,
+              });
+            }
+          }
+        }
+        setHud({ kills: s.kills, ufos: s.ufos, wave: s.wave, lives: s.lives, xp: spaceXp(s.kills, s.ufos) });
+        if (s.done) finishGame();
+      }
+
+      const cvs = canvasRef.current;
+      if (cvs) {
+        const ctx = cvs.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = "#0b0818";
+          ctx.fillRect(0, 0, SPACE.w, SPACE.h);
+
+          // Sternenhimmel
+          for (let i = 0; i < 32; i++) {
+            const sx = (i * 47 + 13) % SPACE.w;
+            const sy = ((i * 67 + Math.floor(s.tick * 0.6)) % SPACE.h);
+            ctx.fillStyle = i % 3 === 0 ? "rgba(127,212,230,0.45)" : "rgba(255,255,255,0.28)";
+            ctx.fillRect(sx, sy, 2, 2);
+          }
+
+          // Bonus-UFO
+          if (s.ufo) {
+            ctx.fillStyle = "#f6c177";
+            ctx.fillRect(s.ufo.x - 14, s.ufo.y - 4, 28, 8);
+            ctx.fillStyle = "#7fd4e6";
+            ctx.fillRect(s.ufo.x - 7, s.ufo.y - 9, 14, 5);
+            ctx.fillStyle = "#ff7597";
+            ctx.fillRect(s.ufo.x - 10, s.ufo.y - 1, 4, 2);
+            ctx.fillRect(s.ufo.x - 2, s.ufo.y - 1, 4, 2);
+            ctx.fillRect(s.ufo.x + 6, s.ufo.y - 1, 4, 2);
+          }
+
+          // Aliens (Pixel-Art-Invaders)
+          const wobble = Math.floor(s.tick / 18) % 2;
+          for (const a of s.aliens) {
+            if (a.hp <= 0) continue;
+            const pat = ALIEN_PIXELS[a.kind % ALIEN_PIXELS.length];
+            ctx.fillStyle = a.hp >= 2 ? "#f6c177" : alienCols[a.kind % alienCols.length];
+            const pxW = 3.2;
+            const pxH = 3.2;
+            pat.forEach((rowStr, r) => {
+              for (let c = 0; c < rowStr.length; c++) {
+                if (rowStr[c] === "X") {
+                  const dy = r === 4 && wobble === 1 ? -1.5 : 0;
+                  ctx.fillRect(a.x + 1 + c * pxW, a.y + 2 + r * pxH + dy, pxW, pxH);
+                }
+              }
+            });
+          }
+
+          // Schuesse
+          for (const b of s.bullets) {
+            if (!b.enemy) {
+              ctx.fillStyle = "#7fd4e6";
+              ctx.fillRect(b.x - 2, b.y - 6, 4, 12);
+              ctx.fillStyle = "#fff";
+              ctx.fillRect(b.x - 1, b.y - 4, 2, 6);
+            } else {
+              ctx.fillStyle = "#ff7597";
+              ctx.fillRect(b.x - 2.5, b.y - 5, 5, 10);
+              ctx.fillStyle = "#fde047";
+              ctx.fillRect(b.x - 1, b.y - 3, 2, 6);
+            }
+          }
+
+          // Explosionen
+          explosionsRef.current = explosionsRef.current.filter((p) => p.life > 0);
+          for (const p of explosionsRef.current) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life--;
+            ctx.globalAlpha = p.life / 16;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+            ctx.globalAlpha = 1;
+          }
+
+          // Pet-Raumschiff
+          const blink = s.invuln > 0 && Math.floor(s.invuln / 4) % 2 === 0;
+          if (!blink) {
+            const sx = s.shipX;
+            const sy = SPACE.shipY;
+            // Fluegel & Kanone
+            ctx.fillStyle = "#7fd4e6";
+            ctx.fillRect(sx + SPACE.shipW / 2 - 2, sy - 6, 4, 8);
+            ctx.fillStyle = "#a5b4fc";
+            ctx.fillRect(sx, sy + 12, SPACE.shipW, 10);
+            ctx.fillStyle = "#f6c177";
+            ctx.fillRect(sx + 5, sy + 22, 6, 4);
+            ctx.fillRect(sx + SPACE.shipW - 11, sy + 22, 6, 4);
+            if (petImgRef.current) {
+              ctx.drawImage(petImgRef.current, sx + 2, sy - 4, SPACE.shipW - 4, SPACE.shipW - 4);
+            }
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">Maus / Finger ziehen oder ←/→ · Auto-Laser · 2 XP pro Alien · +4 XP pro UFO!</span>
+        <strong>
+          {"❤️".repeat(Math.max(0, hud.lives))} · Welle {hud.wave} · Treffer: {hud.kills} (+{hud.xp} XP)
+        </strong>
+      </div>
+      <div
+        className="canvas-stage"
+        style={{ maxWidth: 340, touchAction: "none" }}
+        onPointerDown={(e) => {
+          setPointerTarget(e.clientX);
+          startIfNeeded();
+        }}
+        onPointerMove={(e) => {
+          if (running || e.buttons > 0) setPointerTarget(e.clientX);
+        }}
+      >
+        <canvas ref={canvasRef} width={SPACE.w} height={SPACE.h} className="retro-canvas" />
+        {!running && !submittedRef.current && (
+          <div className="game-overlay">
+            <div>🚀 Tippen oder Pfeiltaste zum Abheben!</div>
+          </div>
+        )}
+      </div>
+      {hud.xp > 0 && running && (
+        <div className="row" style={{ marginTop: 10 }}>
+          <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
+            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Minen-Suche (8x8 Minesweeper)
+
+function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) => void }) {
+  const [mines, setMines] = useState<boolean[] | null>(null);
+  const [adj, setAdj] = useState<number[] | null>(null);
+  const [revealed, setRevealed] = useState<boolean[]>(() => Array(MINES.n * MINES.n).fill(false));
+  const [flagged, setFlagged] = useState<boolean[]>(() => Array(MINES.n * MINES.n).fill(false));
+  const [flagMode, setFlagMode] = useState(false);
+  const [clicks, setClicks] = useState<number[]>([]);
+  const [status, setStatus] = useState<"play" | "won" | "boom">("play");
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const submitted = useRef(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, []);
+
+  const safeRevealed = useMemo(
+    () => revealed.reduce((acc, r, i) => acc + (r && !(mines && mines[i]) ? 1 : 0), 0),
+    [revealed, mines],
+  );
+  const flagCount = useMemo(() => flagged.filter(Boolean).length, [flagged]);
+  const xpNow = minesXp(safeRevealed, status === "won");
+  const minNeeded = Math.max(MINES.minMs, clicks.length * 230);
+  const readyWait = Math.max(0, Math.ceil((minNeeded - (now - startedAt)) / 1000));
+
+  const submitClicks = (cls: number[], delay = 0) => {
+    if (submitted.current) return;
+    submitted.current = true;
+    const wait = Math.max(delay, Math.max(MINES.minMs + 150, cls.length * 240) - (Date.now() - startedAt));
+    window.setTimeout(() => onDone(cls), Math.max(0, wait));
+  };
+
+  const toggleFlag = (idx: number) => {
+    if (status !== "play" || revealed[idx]) return;
+    setFlagged((prev) => prev.map((f, i) => (i === idx ? !f : f)));
+  };
+
+  const openCell = (idx: number) => {
+    if (status !== "play" || revealed[idx]) return;
+    if (flagMode) {
+      toggleFlag(idx);
+      return;
+    }
+    if (flagged[idx]) return;
+
+    let m = mines;
+    let a = adj;
+    if (!m || !a) {
+      m = minesLayout(seed, idx);
+      a = minesAdjacent(m);
+      setMines(m);
+      setAdj(a);
+    }
+
+    const nextRev = [...revealed];
+    const step = minesReveal(m, a, nextRev, idx);
+    const nextClicks = [...clicks, idx];
+    setRevealed(nextRev);
+    setClicks(nextClicks);
+
+    if (step.hitMine) {
+      setStatus("boom");
+      submitClicks(nextClicks, 950);
+      return;
+    }
+    const totalSafe = nextRev.reduce((acc, r, i) => acc + (r && !m![i] ? 1 : 0), 0);
+    if (totalSafe >= MINES.safe) {
+      setStatus("won");
+      submitClicks(nextClicks, 500);
+    }
+  };
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">Erster Klick ist immer sicher! Rechtsklick oder Flaggen-Modus markiert Bomben.</span>
+        <strong>
+          💣 {Math.max(0, MINES.count - flagCount)} · ✅ {safeRevealed}/{MINES.safe} (+{xpNow} XP)
+        </strong>
+      </div>
+      <div className="row wrap" style={{ marginBottom: 10 }}>
+        <button
+          type="button"
+          className={`btn small ${!flagMode ? "primary" : "ghost"}`}
+          onClick={() => setFlagMode(false)}
+        >
+          ⛏️ Aufdecken
+        </button>
+        <button
+          type="button"
+          className={`btn small ${flagMode ? "primary" : "ghost"}`}
+          onClick={() => setFlagMode(true)}
+        >
+          🚩 Flagge setzen
+        </button>
+        {status === "play" && xpNow > 0 && (
+          <button
+            type="button"
+            className="btn secondary small"
+            disabled={readyWait > 0}
+            onClick={() => submitClicks(clicks)}
+          >
+            {readyWait > 0 ? `⏳ ${readyWait}s…` : `🏁 Mit +${xpNow} XP abgeben`}
+          </button>
+        )}
+      </div>
+      <div className="mines-grid">
+        {Array.from({ length: MINES.n * MINES.n }, (_, i) => {
+          const isMine = mines ? mines[i] : false;
+          const isOpen = revealed[i] || (status === "boom" && isMine);
+          const isFlag = !isOpen && flagged[i];
+          const num = adj ? adj[i] : 0;
+          const boomHit = status === "boom" && isMine && revealed[i];
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`mine-cell ${isOpen ? "open" : ""} ${boomHit ? "boom" : ""} ${num > 0 && isOpen ? `n${num}` : ""}`}
+              onClick={() => openCell(i)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                toggleFlag(i);
+              }}
+            >
+              {isOpen ? (isMine ? "💣" : num > 0 ? num : "") : isFlag ? "🚩" : ""}
+            </button>
+          );
+        })}
       </div>
     </>
   );

@@ -2424,6 +2424,109 @@ tr.mine {
 .g2048-tile.v256 { background: #5a2da8; border-color: #c77dff; color: #fff; font-size: 1rem; box-shadow: 0 0 12px rgba(199, 125, 255, 0.5); }
 .g2048-tile.v512 { background: #c98d12; border-color: #ffe27a; color: #151226; font-size: 1rem; box-shadow: 0 0 14px rgba(255, 200, 61, 0.6); }
 
+/* Canvas-Spiele (Pet-Turm, Pet-Tetris, Pet-Breakout, Space-Pet) */
+.canvas-stage {
+  position: relative;
+  border: 3px solid var(--line-bright);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #100c20;
+  box-shadow: var(--pixel-shadow);
+  user-select: none;
+  cursor: pointer;
+}
+.retro-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.tetris-wrap {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.tetris-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 132px;
+}
+.tetris-panel {
+  background: var(--bg-deep);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.tetris-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Minen-Suche (8x8 quadratisches Retro-Gitter) */
+.mines-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  width: min(352px, 100%);
+  aspect-ratio: 1;
+  background: var(--bg-deep);
+  border: 3px solid var(--line-bright);
+  border-radius: 8px;
+  padding: 6px;
+  user-select: none;
+  box-shadow: var(--pixel-shadow);
+}
+.mine-cell {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+  border: 2px solid var(--line-bright);
+  background: #2c244d;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.12), inset -2px -2px 0 rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font-family: var(--font-pixel);
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.08s;
+}
+.mine-cell:hover:not(.open) {
+  background: #3a3066;
+  border-color: var(--accent);
+}
+.mine-cell.open {
+  background: #141026;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+  cursor: default;
+}
+.mine-cell.boom {
+  background: #6b1d35;
+  border-color: var(--err);
+}
+.mine-cell.n1 { color: #7fd4e6; }
+.mine-cell.n2 { color: #78e08f; }
+.mine-cell.n3 { color: #ff7597; }
+.mine-cell.n4 { color: #c77dff; }
+.mine-cell.n5 { color: #f6c177; }
+.mine-cell.n6 { color: #6ee7b7; }
+.mine-cell.n7 { color: #f8fafc; }
+.mine-cell.n8 { color: #94a3b8; }
+
 /* ================================================================ Responsive */
 
 @media (max-width: 640px) {
