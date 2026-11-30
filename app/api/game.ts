@@ -30,6 +30,16 @@ import {
   HASH,
   hashTxs,
   hashResult,
+  CATCH,
+  catchDrops,
+  catchResult,
+  SNAKE,
+  snakeResult,
+  WHACK,
+  whackSpawns,
+  whackResult,
+  G2048,
+  g2048Result,
   type GameKind,
 } from "./_games.js";
 
@@ -113,6 +123,10 @@ async function handle(request: Request): Promise<Response> {
       simon: () => ({ sequence: simonSequence(r.seed) }),
       puzzle: () => ({ board: puzzleBoard(r.seed) }),
       hash: () => ({ txs: hashTxs(r.seed) }),
+      catch: () => ({ drops: catchDrops(r.seed) }),
+      snake: () => ({ seed: r.seed }),
+      whack: () => ({ spawns: whackSpawns(r.seed) }),
+      g2048: () => ({ seed: r.seed }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
   }
@@ -140,6 +154,16 @@ async function handle(request: Request): Promise<Response> {
       },
       puzzle: () => ({ res: puzzleResult(r.seed, answer), minMs: PUZZLE.minMs }),
       hash: () => ({ res: hashResult(r.seed, answer), minMs: HASH.minMs }),
+      catch: () => {
+        const res = catchResult(r.seed, answer);
+        return { res, minMs: res.ticks * CATCH.tickMs * 0.85 };
+      },
+      snake: () => {
+        const res = snakeResult(r.seed, answer);
+        return { res, minMs: res.steps * SNAKE.stepMs * 0.8 };
+      },
+      whack: () => ({ res: whackResult(r.seed, answer), minMs: WHACK.maxTicks * WHACK.tickMs * 0.85 }),
+      g2048: () => ({ res: g2048Result(r.seed, answer), minMs: G2048.minMs }),
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);

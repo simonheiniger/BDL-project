@@ -6,7 +6,7 @@
 import { keccak256, toBytes } from "viem";
 
 // Reihenfolge = `kind` im Gutschein (PetGames). Nur hinten anfuegen, sonst aendern alte Gutscheine ihre Bedeutung.
-export const GAME_KINDS = ["memory", "quiz", "race", "flappy", "simon", "puzzle", "hash"] as const;
+export const GAME_KINDS = ["memory", "quiz", "race", "flappy", "simon", "puzzle", "hash", "catch", "snake", "whack", "g2048"] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 export const MAX_XP = 40; // = PetGames.MAX_XP_PER_VOUCHER
 
@@ -310,4 +310,285 @@ export function hashResult(seed: string, nonces: number[]) {
     }
   }
   return { ok: blocks > 0, blocks, xp: blocks === HASH.blocks ? MAX_XP : blocks * 13 };
+}
+
+// ------------------------------------------------------------------ Snack-Faenger (5 Spuren, 25 s)
+
+export const CATCH = { lanes: 5, tickMs: 50, maxTicks: 500, fallTicks: 24, lives: 3 };
+export type CatchDrop = { t: number; lane: number; kind: 0 | 1 | 2 }; // 0 Apfel (+1), 1 Stern (+2), 2 Bombe (-1 Leben)
+
+export function catchDrops(seed: string): CatchDrop[] {
+  const r = rng(seed);
+  const out: CatchDrop[] = [];
+  let t = 28;
+  while (t < CATCH.maxTicks - 6) {
+    const lane = Math.floor(r() * CATCH.lanes);
+    const roll = r();
+    const kind: 0 | 1 | 2 = roll < 0.56 ? 0 : roll < 0.76 ? 1 : 2;
+    out.push({ t, lane, kind });
+    const tighten = Math.floor((t / CATCH.maxTicks) * 5);
+    t += 11 + Math.floor(r() * (11 - tighten));
+  }
+  return out;
+}
+
+/** `moves`: [tick, lane] Liste aller Spurwechsel. Server spielt exakt dieselben Ticks nach. */
+export function catchSimulate(seed: string, moves: [number, number][]) {
+  const drops = catchDrops(seed);
+  const byTick = new Map<number, CatchDrop[]>();
+  for (const d of drops) {
+    const arr = byTick.get(d.t) ?? [];
+    arr.push(d);
+    byTick.set(d.t, arr);
+  }
+  const cleanMoves = Array.isArray(moves)
+    ? moves
+        .filter((m) => Array.isArray(m) && Number.isInteger(m[0]) && Number.isInteger(m[1]) && m[0] >= 0 && m[0] < CATCH.maxTicks && m[1] >= 0 && m[1] < CATCH.lanes)
+        .sort((a, b) => a[0] - b[0])
+    : [];
+  let mi = 0;
+  let lane = 2;
+  let score = 0;
+  let lives = CATCH.lives;
+  let t = 0;
+  for (; t < CATCH.maxTicks && lives > 0; t++) {
+    while (mi < cleanMoves.length && cleanMoves[mi][0] <= t) {
+      // Max 1 Spur pro Tick erlaubt (verhindert Teleport-Bots)
+      const target = cleanMoves[mi][1];
+      if (Math.abs(target - lane) <= 1) lane = target;
+      mi++;
+    }
+    const list = byTick.get(t);
+    if (list) {
+      for (const d of list) {
+        if (d.lane === lane) {
+          if (d.kind === 0) score += 1;
+          else if (d.kind === 1) score += 2;
+          else lives -= 1;
+        }
+      }
+    }
+  }
+  return { ticks: t, score, lives };
+}
+
+export function catchResult(seed: string, moves: [number, number][]) {
+  if (!Array.isArray(moves) || moves.length > CATCH.maxTicks * 2) return { ok: false, ticks: 0, score: 0, xp: 0 };
+  const s = catchSimulate(seed, moves);
+  return { ok: s.score > 0, ticks: s.ticks, score: s.score, xp: Math.min(MAX_XP, s.score * 3) };
+}
+
+// ------------------------------------------------------------------ Pet-Snake (10x10 Grid, deterministische Aepfel)
+
+export const SNAKE = { size: 10, stepMs: 175, maxSteps: 450 };
+// Richtungen: 0 oben, 1 rechts, 2 unten, 3 links
+export const SNAKE_DX = [0, 1, 0, -1] as const;
+export const SNAKE_DY = [-1, 0, 1, 0] as const;
+
+export function snakeNextApple(r: () => number, body: number[]): number {
+  const occupied = new Set(body);
+  const free: number[] = [];
+  for (let i = 0; i < SNAKE.size * SNAKE.size; i++) if (!occupied.has(i)) free.push(i);
+  if (free.length === 0) return -1;
+  return free[Math.floor(r() * free.length)];
+}
+
+export function snakeInit(seed: string) {
+  const r = rng(seed);
+  const start = 5 * SNAKE.size + 4; // Mitte (4,5)
+  const body = [start, start - 1, start - 2];
+  const apple = snakeNextApple(r, body);
+  return { r, body, dir: 1, apple };
+}
+
+/** `turns`: [step, dir] Liste der Richtungswechsel vor dem jeweiligen Schritt */
+export function snakeSimulate(seed: string, turns: [number, number][]) {
+  const { r, body, apple: initApple } = snakeInit(seed);
+  let dir = 1;
+  let apple = initApple;
+  let eaten = 0;
+  const turnMap = new Map<number, number>();
+  if (Array.isArray(turns)) {
+    for (const t of turns) {
+      if (Array.isArray(t) && Number.isInteger(t[0]) && Number.isInteger(t[1]) && t[1] >= 0 && t[1] <= 3) {
+        turnMap.set(t[0], t[1]);
+      }
+    }
+  }
+  let step = 0;
+  for (; step < SNAKE.maxSteps; step++) {
+    const req = turnMap.get(step);
+    // Keine 180-Grad-Wende in sich selbst
+    if (req !== undefined && (req + 2) % 4 !== dir) dir = req;
+    const head = body[0];
+    const nx = (head % SNAKE.size) + SNAKE_DX[dir];
+    const ny = Math.floor(head / SNAKE.size) + SNAKE_DY[dir];
+    if (nx < 0 || nx >= SNAKE.size || ny < 0 || ny >= SNAKE.size) break;
+    const next = ny * SNAKE.size + nx;
+    const willEat = next === apple;
+    const checkBody = willEat ? body : body.slice(0, -1);
+    if (checkBody.includes(next)) break;
+    body.unshift(next);
+    if (willEat) {
+      eaten++;
+      apple = snakeNextApple(r, body);
+      if (apple < 0) {
+        step++;
+        break;
+      }
+    } else {
+      body.pop();
+    }
+  }
+  return { steps: step, eaten };
+}
+
+export function snakeResult(seed: string, turns: [number, number][]) {
+  if (!Array.isArray(turns) || turns.length > SNAKE.maxSteps) return { ok: false, steps: 0, eaten: 0, xp: 0 };
+  const s = snakeSimulate(seed, turns);
+  return { ok: s.eaten > 0, steps: s.steps, eaten: s.eaten, xp: Math.min(MAX_XP, s.eaten * 4) };
+}
+
+// ------------------------------------------------------------------ Ziel-Jagd / Whack-a-Bug (3x3, 20 s)
+
+export const WHACK = { holes: 9, tickMs: 100, maxTicks: 200 };
+export type WhackSpawn = { id: number; t: number; dur: number; hole: number; kind: 0 | 1 | 2 }; // 0 Bug (+1), 1 Gold-Coin (+2), 2 Bombe (-2)
+
+export function whackSpawns(seed: string): WhackSpawn[] {
+  const r = rng(seed);
+  const out: WhackSpawn[] = [];
+  let t = 6;
+  let id = 0;
+  let lastHole = -1;
+  while (t < WHACK.maxTicks - 12) {
+    let hole = Math.floor(r() * WHACK.holes);
+    if (hole === lastHole) hole = (hole + 1) % WHACK.holes;
+    lastHole = hole;
+    const roll = r();
+    const kind: 0 | 1 | 2 = roll < 0.62 ? 0 : roll < 0.8 ? 1 : 2;
+    const dur = kind === 1 ? 10 : 13; // 1.0 s bzw. 1.3 s sichtbar
+    out.push({ id: id++, t, dur, hole, kind });
+    t += 7 + Math.floor(r() * 5);
+  }
+  return out;
+}
+
+/** `hits`: [tick, hole] Liste der Klicks */
+export function whackResult(seed: string, hits: [number, number][]) {
+  if (!Array.isArray(hits) || hits.length > 100) return { ok: false, score: 0, xp: 0 };
+  const spawns = whackSpawns(seed);
+  const claimed = new Set<number>();
+  let score = 0;
+  let lastTick = -1;
+  for (const h of hits) {
+    if (!Array.isArray(h) || !Number.isInteger(h[0]) || !Number.isInteger(h[1])) continue;
+    const [tick, hole] = h;
+    if (tick < lastTick || tick < 0 || tick >= WHACK.maxTicks || hole < 0 || hole >= WHACK.holes) continue;
+    lastTick = tick;
+    const target = spawns.find((s) => !claimed.has(s.id) && s.hole === hole && tick >= s.t && tick < s.t + s.dur);
+    if (!target) continue;
+    claimed.add(target.id);
+    if (target.kind === 0) score += 1;
+    else if (target.kind === 1) score += 2;
+    else score = Math.max(0, score - 2);
+  }
+  return { ok: score > 0, score, xp: Math.min(MAX_XP, score * 3) };
+}
+
+// ------------------------------------------------------------------ 2048 Retro (4x4, deterministische Spawns)
+
+export const G2048 = { n: 4, maxMoves: 400, minMs: 6000 };
+
+function g2048Spawn(r: () => number, board: number[]) {
+  const free: number[] = [];
+  for (let i = 0; i < 16; i++) if (board[i] === 0) free.push(i);
+  if (free.length === 0) return;
+  const idx = free[Math.floor(r() * free.length)];
+  board[idx] = r() < 0.9 ? 2 : 4;
+}
+
+/** Schiebt eine einzelne Zeile nach links + mergt gleiche Nachbarn */
+function slideLine(line: number[]): { out: number[]; gain: number; moved: boolean } {
+  const nz = line.filter((x) => x !== 0);
+  const out: number[] = [];
+  let gain = 0;
+  for (let i = 0; i < nz.length; i++) {
+    if (i + 1 < nz.length && nz[i] === nz[i + 1]) {
+      const v = nz[i] * 2;
+      out.push(v);
+      gain += v;
+      i++;
+    } else {
+      out.push(nz[i]);
+    }
+  }
+  while (out.length < 4) out.push(0);
+  const moved = out.some((v, i) => v !== line[i]);
+  return { out, gain, moved };
+}
+
+/** dir: 0 oben, 1 rechts, 2 unten, 3 links */
+export function g2048Slide(board: number[], dir: number): { board: number[]; gain: number; moved: boolean } {
+  const next = [...board];
+  let moved = false;
+  let gain = 0;
+  for (let k = 0; k < 4; k++) {
+    const idxs: number[] = [];
+    for (let j = 0; j < 4; j++) {
+      if (dir === 3) idxs.push(k * 4 + j); // links
+      else if (dir === 1) idxs.push(k * 4 + (3 - j)); // rechts
+      else if (dir === 0) idxs.push(j * 4 + k); // oben
+      else idxs.push((3 - j) * 4 + k); // unten
+    }
+    const res = slideLine(idxs.map((i) => next[i]));
+    if (res.moved) moved = true;
+    gain += res.gain;
+    idxs.forEach((pos, j) => (next[pos] = res.out[j]));
+  }
+  return { board: next, gain, moved };
+}
+
+export function g2048CanMove(board: number[]): boolean {
+  for (let d = 0; d < 4; d++) if (g2048Slide(board, d).moved) return true;
+  return false;
+}
+
+export function g2048Init(seed: string) {
+  const r = rng(seed);
+  const board = Array(16).fill(0) as number[];
+  g2048Spawn(r, board);
+  g2048Spawn(r, board);
+  return { r, board };
+}
+
+export function g2048Step(r: () => number, board: number[], dir: number) {
+  const res = g2048Slide(board, dir);
+  if (res.moved) g2048Spawn(r, res.board);
+  return res;
+}
+
+export function g2048XpForMax(maxTile: number): number {
+  if (maxTile >= 256) return MAX_XP;
+  if (maxTile >= 128) return 32;
+  if (maxTile >= 64) return 22;
+  if (maxTile >= 32) return 14;
+  if (maxTile >= 16) return 8;
+  return 0;
+}
+
+export function g2048Result(seed: string, moves: number[]) {
+  if (!Array.isArray(moves) || moves.length > G2048.maxMoves) return { ok: false, maxTile: 0, score: 0, xp: 0 };
+  const { r, board: start } = g2048Init(seed);
+  let board = start;
+  let score = 0;
+  for (const d of moves) {
+    if (!Number.isInteger(d) || d < 0 || d > 3) return { ok: false, maxTile: 0, score: 0, xp: 0 };
+    const step = g2048Step(r, board, d);
+    if (!step.moved) continue;
+    board = step.board;
+    score += step.gain;
+  }
+  const maxTile = Math.max(...board);
+  const xp = g2048XpForMax(maxTile);
+  return { ok: xp > 0, maxTile, score, xp };
 }

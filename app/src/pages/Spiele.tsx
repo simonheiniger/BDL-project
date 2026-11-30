@@ -19,20 +19,49 @@ import {
   GENESIS,
   blockHash,
   hashBlockText,
+  CATCH,
+  type CatchDrop,
+  SNAKE,
+  SNAKE_DX,
+  SNAKE_DY,
+  snakeInit,
+  snakeNextApple,
+  WHACK,
+  type WhackSpawn,
+  G2048,
+  g2048Init,
+  g2048Step,
+  g2048CanMove,
+  g2048XpForMax,
 } from "../../api/_games";
 
-type Kind = "memory" | "quiz" | "race" | "flappy" | "simon" | "puzzle" | "hash";
+type Kind =
+  | "memory"
+  | "quiz"
+  | "race"
+  | "flappy"
+  | "simon"
+  | "puzzle"
+  | "hash"
+  | "catch"
+  | "snake"
+  | "whack"
+  | "g2048";
 type Voucher = { player: Address; petId: string; kind: number; xp: number; nonce: string; expiry: string; chainId: number };
 type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
 const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: number; focus: string; color: string }[] = [
-  { id: "race", icon: "🏃", title: "Hürdenlauf", desc: "Spring über Hindernisse – je weiter du kommst, desto mehr XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
+  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit deinem Pet – weiche Bomben aus!", maxXp: 40, focus: "🧠 +INT", color: "#ff9f7f" },
+  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 4 XP pro gesammeltem Apfel!", maxXp: 40, focus: "🧠 +INT", color: "#78e08f" },
+  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff auftauchende Bugs & Gold-Coins auf Tempo – Finger weg von Bomben!", maxXp: 40, focus: "🧠 +INT", color: "#ff7597" },
+  { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 256+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
+  { id: "race", icon: "🏃", title: "Hürdenlauf", desc: "Spring über Hindernisse – je weiter du kommst, desto mehr XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
   { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 3 XP pro Röhre.", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
   { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Zügen.", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
-  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir die Farbfolge und tippe sie Runde für Runde nach.", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
-  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Schiebe das durcheinandergewürfelte Bild deines Pets zusammen.", maxXp: 40, focus: "🧠 +INT", color: "#ff9f7f" },
-  { id: "quiz", icon: "❓", title: "Quiz", desc: "5 kurze Fragen – 8 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#ff7597" },
+  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir die Farbfolge und tippe sie Runde für Runde nach.", maxXp: 40, focus: "🧠 +INT", color: "#fbbf24" },
+  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Schiebe das durcheinandergewürfelte Bild deines Pets zusammen.", maxXp: 40, focus: "🧠 +INT", color: "#f472b6" },
+  { id: "quiz", icon: "❓", title: "Quiz", desc: "5 kurze Fragen – 8 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
   { id: "hash", icon: "⛏️", title: "Block-Rätsel", desc: "Finde für 3 Blöcke die passende Glückszahl (Mini-Mining).", maxXp: 40, focus: "🧠 +INT", color: "#a5b4fc" },
 ];
 
@@ -476,6 +505,14 @@ function GameRound(p: RoundProps) {
         <Puzzle board={round.data.board as number[]} petImage={p.petImage} onDone={finish} />
       )}
       {round && p.game.id === "hash" && <HashGame txs={round.data.txs as string[]} onDone={finish} />}
+      {round && p.game.id === "catch" && (
+        <CatchGame drops={round.data.drops as CatchDrop[]} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "snake" && (
+        <SnakeGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
+      )}
+      {round && p.game.id === "whack" && <WhackGame spawns={round.data.spawns as WhackSpawn[]} onDone={finish} />}
+      {round && p.game.id === "g2048" && <G2048Game seed={round.data.seed as string} onDone={finish} />}
     </section>
   );
 }
@@ -922,6 +959,513 @@ function HashGame({ txs, onDone }: { txs: string[]; onDone: (nonces: number[]) =
       <button className="btn primary" disabled={!allOk} onClick={() => onDone(nonces)}>
         {allOk ? "⛓️ Fertige Kette abgeben!" : "Löse zuerst alle 3 Blöcke…"}
       </button>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Snack-Faenger (deterministisch)
+
+function CatchGame({
+  drops,
+  petImage,
+  onDone,
+}: {
+  drops: CatchDrop[];
+  petImage: string;
+  onDone: (moves: [number, number][]) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const [running, setRunning] = useState(false);
+  const [view, setView] = useState({ t: 0, lane: 2, score: 0, lives: CATCH.lives });
+  const laneRef = useRef(2);
+  const targetLaneRef = useRef(2);
+  const movesRef = useRef<[number, number][]>([]);
+  const startAt = useRef(0);
+  const done = useRef(false);
+
+  const byTick = useMemo(() => {
+    const m = new Map<number, CatchDrop[]>();
+    for (const d of drops) {
+      const a = m.get(d.t) ?? [];
+      a.push(d);
+      m.set(d.t, a);
+    }
+    return m;
+  }, [drops]);
+
+  function startIfNeeded() {
+    if (!running && !done.current) {
+      startAt.current = performance.now();
+      setRunning(true);
+    }
+  }
+
+  function stepDir(delta: -1 | 1) {
+    startIfNeeded();
+    targetLaneRef.current = Math.max(0, Math.min(CATCH.lanes - 1, targetLaneRef.current + delta));
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        stepDir(-1);
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        stepDir(1);
+      } else if (e.code === "Space") {
+        e.preventDefault();
+        startIfNeeded();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) return;
+    let next = 0;
+    let score = 0;
+    let lives = CATCH.lives;
+    let raf = 0;
+    const loop = () => {
+      const t = Math.min(CATCH.maxTicks, Math.floor((performance.now() - startAt.current) / CATCH.tickMs));
+      for (; next < t && !done.current; next++) {
+        // Max 1 Spur pro Tick in Richtung targetLaneRef -> exakt identisch zur Server-Simulation
+        if (laneRef.current !== targetLaneRef.current) {
+          laneRef.current += Math.sign(targetLaneRef.current - laneRef.current);
+          movesRef.current.push([next, laneRef.current]);
+        }
+        const list = byTick.get(next);
+        if (list) {
+          for (const d of list) {
+            if (d.lane === laneRef.current) {
+              if (d.kind === 0) score += 1;
+              else if (d.kind === 1) score += 2;
+              else lives -= 1;
+            }
+          }
+        }
+        if (lives <= 0 || next + 1 >= CATCH.maxTicks) {
+          done.current = true;
+          setRunning(false);
+          onDone(movesRef.current);
+          return;
+        }
+      }
+      setView({ t: next, lane: laneRef.current, score, lives });
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const lanePct = (l: number) => ((l + 0.5) / CATCH.lanes) * 100;
+  const visible = drops.filter((d) => view.t >= d.t - CATCH.fallTicks && view.t <= d.t);
+  const secsLeft = Math.max(0, ((CATCH.maxTicks - view.t) * CATCH.tickMs) / 1000);
+
+  return (
+    <>
+      <p className="muted small">
+        ← / → (oder Spur antippen) bewegt dein Pet. 🍎 = +1 · ⭐ = +2 · 💣 = −1 Leben!
+      </p>
+      <div
+        className="catch-board"
+        onPointerDown={(e) => {
+          startIfNeeded();
+          const r = e.currentTarget.getBoundingClientRect();
+          const clicked = Math.min(CATCH.lanes - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * CATCH.lanes)));
+          targetLaneRef.current = clicked;
+        }}
+      >
+        {Array.from({ length: CATCH.lanes - 1 }, (_, i) => (
+          <div key={i} className="catch-lane-line" style={{ left: `${((i + 1) / CATCH.lanes) * 100}%` }} />
+        ))}
+        {visible.map((d, idx) => {
+          const progress = (view.t - (d.t - CATCH.fallTicks)) / CATCH.fallTicks;
+          const top = Math.max(-10, Math.min(248, progress * 244));
+          return (
+            <div key={`${d.t}-${d.lane}-${idx}`} className="catch-drop" style={{ left: `${lanePct(d.lane)}%`, top }}>
+              {d.kind === 0 ? "🍎" : d.kind === 1 ? "⭐" : "💣"}
+            </div>
+          );
+        })}
+        <img className="catch-pet pixel" src={sprite} alt="" style={{ left: `${lanePct(view.lane)}%` }} />
+        <div className="race-hud">
+          🍎 {view.score} · {"❤️".repeat(Math.max(0, view.lives))} · {secsLeft.toFixed(1)}s
+        </div>
+        {!running && !done.current && (
+          <div className="game-overlay">
+            <div>🍎 Tippen oder ← / → drücken zum Starten!</div>
+          </div>
+        )}
+      </div>
+      <div className="row">
+        <button type="button" className="btn secondary" onClick={() => stepDir(-1)}>
+          ⬅️ Links
+        </button>
+        <button type="button" className="btn secondary" onClick={() => stepDir(1)}>
+          Rechts ➡️
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Pet-Snake (10x10 deterministisch)
+
+function SnakeGame({
+  seed,
+  petImage,
+  onDone,
+}: {
+  seed: string;
+  petImage: string;
+  onDone: (turns: [number, number][]) => void;
+}) {
+  const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const init = useMemo(() => snakeInit(seed), [seed]);
+  const [running, setRunning] = useState(false);
+  const [view, setView] = useState(() => ({ body: [...init.body], apple: init.apple, eaten: 0 }));
+  const stateRef = useRef<{ r: () => number; body: number[]; dir: number; apple: number; step: number; eaten: number } | null>(null);
+  const pendingDir = useRef<number | null>(null);
+  const turnsRef = useRef<[number, number][]>([]);
+  const done = useRef(false);
+
+  if (!stateRef.current) {
+    const s = snakeInit(seed);
+    stateRef.current = { ...s, step: 0, eaten: 0 };
+  }
+
+  function queueDir(d: number) {
+    if (done.current) return;
+    if (!running) setRunning(true);
+    pendingDir.current = d;
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        queueDir(0);
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        queueDir(1);
+      } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+        e.preventDefault();
+        queueDir(2);
+      } else if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        queueDir(3);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      const s = stateRef.current!;
+      if (done.current) return;
+      const req = pendingDir.current;
+      pendingDir.current = null;
+      if (req !== null && (req + 2) % 4 !== s.dir) {
+        s.dir = req;
+        turnsRef.current.push([s.step, req]);
+      }
+      const head = s.body[0];
+      const nx = (head % SNAKE.size) + SNAKE_DX[s.dir];
+      const ny = Math.floor(head / SNAKE.size) + SNAKE_DY[s.dir];
+      const hitWall = nx < 0 || nx >= SNAKE.size || ny < 0 || ny >= SNAKE.size;
+      const next = ny * SNAKE.size + nx;
+      const willEat = !hitWall && next === s.apple;
+      const checkBody = willEat ? s.body : s.body.slice(0, -1);
+      if (hitWall || checkBody.includes(next) || s.step >= SNAKE.maxSteps) {
+        done.current = true;
+        setRunning(false);
+        onDone(turnsRef.current);
+        return;
+      }
+      s.body.unshift(next);
+      s.step++;
+      if (willEat) {
+        s.eaten++;
+        s.apple = snakeNextApple(s.r, s.body);
+        if (s.apple < 0) {
+          done.current = true;
+          setRunning(false);
+          onDone(turnsRef.current);
+          return;
+        }
+      } else {
+        s.body.pop();
+      }
+      setView({ body: [...s.body], apple: s.apple, eaten: s.eaten });
+    }, SNAKE.stepMs);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  const bodySet = new Set(view.body.slice(1));
+  const head = view.body[0];
+
+  return (
+    <>
+      <p className="muted small">
+        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. 🍎 = +4 XP (10 Äpfel = volle 40 XP)! Aktuell:{" "}
+        <strong>🍎 {view.eaten} ({Math.min(40, view.eaten * 4)} XP)</strong>
+      </p>
+      <div className="snake-grid" onPointerDown={() => !running && !done.current && setRunning(true)}>
+        {Array.from({ length: SNAKE.size * SNAKE.size }, (_, idx) => {
+          const isHead = idx === head;
+          const isBody = bodySet.has(idx);
+          const isApple = idx === view.apple;
+          return (
+            <div key={idx} className={`snake-cell ${isHead ? "head" : isBody ? "body" : ""}`}>
+              {isHead ? <img src={sprite} alt="" /> : isApple ? "🍎" : ""}
+            </div>
+          );
+        })}
+        {!running && !done.current && (
+          <div className="game-overlay">
+            <div>🐍 Tippen oder Pfeiltaste zum Starten!</div>
+          </div>
+        )}
+      </div>
+      <div className="dpad">
+        <span />
+        <button type="button" className="btn secondary" onClick={() => queueDir(0)} aria-label="Hoch">
+          ⬆️
+        </button>
+        <span />
+        <button type="button" className="btn secondary" onClick={() => queueDir(3)} aria-label="Links">
+          ⬅️
+        </button>
+        <button type="button" className="btn secondary" onClick={() => queueDir(2)} aria-label="Runter">
+          ⬇️
+        </button>
+        <button type="button" className="btn secondary" onClick={() => queueDir(1)} aria-label="Rechts">
+          ➡️
+        </button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Ziel-Jagd / Whack-a-Bug (3x3, 20 s)
+
+function WhackGame({
+  spawns,
+  onDone,
+}: {
+  spawns: WhackSpawn[];
+  onDone: (hits: [number, number][]) => void;
+}) {
+  const [running, setRunning] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [score, setScore] = useState(0);
+  const [claimed, setClaimed] = useState<Set<number>>(new Set());
+  const hitsRef = useRef<[number, number][]>([]);
+  const startAt = useRef(0);
+  const done = useRef(false);
+
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      const now = Math.floor((performance.now() - startAt.current) / WHACK.tickMs);
+      if (now >= WHACK.maxTicks && !done.current) {
+        done.current = true;
+        setRunning(false);
+        onDone(hitsRef.current);
+        return;
+      }
+      setTick(now);
+    }, 50);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
+
+  function start() {
+    if (running || done.current) return;
+    startAt.current = performance.now();
+    setRunning(true);
+  }
+
+  function bonk(hole: number) {
+    if (!running || done.current) return;
+    const now = Math.min(WHACK.maxTicks - 1, Math.floor((performance.now() - startAt.current) / WHACK.tickMs));
+    hitsRef.current.push([now, hole]);
+    const target = spawns.find((s) => !claimed.has(s.id) && s.hole === hole && now >= s.t && now < s.t + s.dur);
+    if (!target) return;
+    setClaimed((prev) => new Set([...prev, target.id]));
+    setScore((sc) => (target.kind === 0 ? sc + 1 : target.kind === 1 ? sc + 2 : Math.max(0, sc - 2)));
+  }
+
+  const secsLeft = Math.max(0, ((WHACK.maxTicks - tick) * WHACK.tickMs) / 1000);
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">👾 Bug = +1 · 🪙 Coin = +2 · 💣 Bombe = −2</span>
+        <strong>
+          🎯 {score} Punkte · ⏳ {secsLeft.toFixed(1)}s
+        </strong>
+      </div>
+      {!running && !done.current ? (
+        <button className="btn primary" onClick={start}>
+          🔨 Los geht’s! (20 Sekunden)
+        </button>
+      ) : (
+        <div className="whack-grid">
+          {Array.from({ length: WHACK.holes }, (_, hole) => {
+            const active = spawns.find((s) => !claimed.has(s.id) && s.hole === hole && tick >= s.t && tick < s.t + s.dur);
+            const cls = active
+              ? active.kind === 0
+                ? "active-good"
+                : active.kind === 1
+                  ? "active-gold"
+                  : "active-bomb"
+              : "";
+            return (
+              <button
+                key={hole}
+                type="button"
+                className={`whack-hole ${cls}`}
+                onPointerDown={() => bonk(hole)}
+              >
+                {active ? (active.kind === 0 ? "👾" : active.kind === 1 ? "🪙" : "💣") : ""}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- 2048 Retro (4x4 deterministisch)
+
+function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) => void }) {
+  const stateRef = useRef<{ r: () => number; board: number[]; moves: number[]; score: number } | null>(null);
+  if (!stateRef.current) {
+    const s = g2048Init(seed);
+    stateRef.current = { ...s, moves: [], score: 0 };
+  }
+  const [board, setBoard] = useState<number[]>(() => [...stateRef.current!.board]);
+  const [score, setScore] = useState(0);
+  const [startedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const submitted = useRef(false);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+
+  function finish() {
+    if (submitted.current) return;
+    submitted.current = true;
+    onDone(stateRef.current!.moves);
+  }
+
+  function move(dir: number) {
+    if (submitted.current) return;
+    const s = stateRef.current!;
+    const res = g2048Step(s.r, s.board, dir);
+    if (!res.moved) return;
+    s.board = res.board;
+    s.moves.push(dir);
+    s.score += res.gain;
+    setBoard([...s.board]);
+    setScore(s.score);
+    if (!g2048CanMove(s.board) || s.moves.length >= G2048.maxMoves) {
+      setTimeout(finish, 400);
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "ArrowUp" || e.code === "KeyW") {
+        e.preventDefault();
+        move(0);
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        move(1);
+      } else if (e.code === "ArrowDown" || e.code === "KeyS") {
+        e.preventDefault();
+        move(2);
+      } else if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        move(3);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const maxTile = Math.max(...board);
+  const xpNow = g2048XpForMax(maxTile);
+  const readyWait = Math.max(0, Math.ceil((G2048.minMs - (now - startedAt)) / 1000));
+
+  return (
+    <>
+      <div className="row between wrap small" style={{ marginBottom: 8 }}>
+        <span className="muted">Pfeiltasten / WASD / Wischen · 16→8 XP · 32→14 · 64→22 · 128→32 · 256+→40 XP</span>
+        <strong>
+          Punkte: {score} · Beste Zahl: {maxTile} ({xpNow} XP)
+        </strong>
+      </div>
+      <div
+        className="g2048-board"
+        onPointerDown={(e) => (touchRef.current = { x: e.clientX, y: e.clientY })}
+        onPointerUp={(e) => {
+          const st = touchRef.current;
+          touchRef.current = null;
+          if (!st) return;
+          const dx = e.clientX - st.x;
+          const dy = e.clientY - st.y;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+          if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : 3);
+          else move(dy > 0 ? 2 : 0);
+        }}
+      >
+        {board.map((v, i) => (
+          <div key={i} className={`g2048-tile ${v ? `v${Math.min(512, v)}` : ""}`}>
+            {v || ""}
+          </div>
+        ))}
+      </div>
+      <div className="row wrap" style={{ alignItems: "center", gap: 16 }}>
+        <div className="dpad" style={{ marginTop: 0 }}>
+          <span />
+          <button type="button" className="btn secondary" onClick={() => move(0)} aria-label="Hoch">
+            ⬆️
+          </button>
+          <span />
+          <button type="button" className="btn secondary" onClick={() => move(3)} aria-label="Links">
+            ⬅️
+          </button>
+          <button type="button" className="btn secondary" onClick={() => move(2)} aria-label="Runter">
+            ⬇️
+          </button>
+          <button type="button" className="btn secondary" onClick={() => move(1)} aria-label="Rechts">
+            ➡️
+          </button>
+        </div>
+        <button className="btn primary" disabled={xpNow === 0 || readyWait > 0} onClick={finish}>
+          {xpNow === 0
+            ? "Erreiche mind. 16 für XP…"
+            : readyWait > 0
+              ? `⏳ Noch ${readyWait}s… (+${xpNow} XP)`
+              : `🏁 Mit +${xpNow} XP abgeben`}
+        </button>
+      </div>
     </>
   );
 }
