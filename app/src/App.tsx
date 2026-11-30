@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import { useAccount, useChainId, useConnect, useDisconnect, useSwitchChain, useBalance } from "wagmi";
 import { formatEther } from "viem";
 import { useContracts } from "./contracts";
 import { config, local, demoWallet } from "./wagmi";
+import { useChainQuery } from "./hooks";
 import Home from "./pages/Home";
 import PetPage from "./pages/PetPage";
 import Fusion from "./pages/Fusion";
@@ -19,6 +21,40 @@ import { hasWallet, isMobile, metamaskLink } from "./nfc";
 import Companion from "./companion/Companion";
 import { isNative } from "./native";
 import { AppGate } from "./components/AppGate";
+import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
+import { Modal } from "./components/common";
+
+/** Zaehlt lokal gespeicherte, noch gueltige Spiel-Gutscheine fuer die Nav-Badge */
+function useVoucherCount(): number {
+  const { address } = useAccount();
+  const chainId = useChainId();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    const read = () => {
+      if (!address) return setCount(0);
+      try {
+        const raw = localStorage.getItem(`game-vouchers:${chainId}:${address.toLowerCase()}`);
+        const list = JSON.parse(raw ?? "[]") as { v?: { expiry?: string } }[];
+        const now = Date.now() / 1000;
+        setCount(list.filter((s) => Number(s.v?.expiry ?? 0) > now).length);
+      } catch {
+        setCount(0);
+      }
+    };
+    read();
+    const t = setInterval(read, 2500);
+    window.addEventListener("storage", read);
+    window.addEventListener("bdl-vouchers", read);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("storage", read);
+      window.removeEventListener("bdl-vouchers", read);
+    };
+  }, [address, chainId]);
+
+  return count;
+}
 
 function Wallet() {
   const { address, isConnected } = useAccount();
@@ -26,37 +62,38 @@ function Wallet() {
   const { disconnect } = useDisconnect();
   const { data: bal } = useBalance({ address });
   if (!isConnected) {
-    // Handy-Browser (Chrome/Safari) hat kein window.ethereum -> Seite im MetaMask-App-Browser oeffnen (inkl. #k=)
     if (isMobile() && !hasWallet() && !getPhonePair()) {
       return (
-        <a className="btn" href={metamaskLink()}>
-          In MetaMask öffnen
+        <a className="btn primary small" href={metamaskLink()}>
+          🦊 In MetaMask öffnen
         </a>
       );
     }
     if (isMobile() && !hasWallet()) {
       return (
-        <NavLink className="btn" to="/phone">
+        <NavLink className="btn secondary small" to="/phone">
           📱 Handy-Modus
         </NavLink>
       );
     }
     return (
       <div className="row">
-        <button className="btn" disabled={isPending} onClick={() => connect({ connector: connectors[0] })}>
-          MetaMask verbinden
+        <button className="btn primary small" disabled={isPending} onClick={() => connect({ connector: connectors[0] })}>
+          🦊 Verbinden
         </button>
-        {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && <button
-          className="btn small"
-          disabled={isPending}
-          title="Unlocked Hardhat-Account (nur lokaler Node)"
-          onClick={() => {
-            demoWallet.set(true);
-            connect({ connector: connectors[1], chainId: local.id });
-          }}
-        >
-          Demo-Wallet
-        </button>}
+        {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && (
+          <button
+            className="btn ghost small"
+            disabled={isPending}
+            title="Test-Account (nur auf lokalem Hardhat-Server)"
+            onClick={() => {
+              demoWallet.set(true);
+              connect({ connector: connectors[1], chainId: local.id });
+            }}
+          >
+            Demo
+          </button>
+        )}
       </div>
     );
   }
@@ -67,9 +104,9 @@ function Wallet() {
         demoWallet.set(false);
         disconnect();
       }}
-      title="Trennen"
+      title="Klicken zum Abmelden"
     >
-      {address!.slice(0, 6)}…{address!.slice(-4)}
+      🦊 {address!.slice(0, 6)}…{address!.slice(-4)}
       {bal && <span className="muted"> · {Number(formatEther(bal.value)).toFixed(3)} ETH</span>}
     </button>
   );
@@ -83,50 +120,126 @@ function ChainGuard() {
   const appChain = config.chains.find((c) => c.id === chainId);
   if (isConnected && walletChain !== chainId) {
     return (
-      <div className="card warn">
-        ⚠️ Deine Wallet ist auf einem anderen Netzwerk (Chain {walletChain}) als die App ({appChain?.name ?? chainId}).
-        Transaktionen würden dort landen.{" "}
-        <button className="btn small" onClick={() => switchChain({ chainId })}>
-          Zu {appChain?.name ?? chainId} wechseln
+      <div className="card warn row between wrap">
+        <div className="grow">
+          <strong>⚠️ Falsches Netzwerk in MetaMask</strong>
+          <div className="small">
+            Bitte wechsle zu <strong>{appChain?.name ?? `Chain ${chainId}`}</strong>, damit deine Aktionen ankommen.
+          </div>
+        </div>
+        <button className="btn primary small" onClick={() => switchChain({ chainId })}>
+          Jetzt wechseln
         </button>
       </div>
     );
   }
   if (contracts) return null;
   return (
-    <div className="card warn">
-      Auf Chain {chainId} ist nichts deployt. Netzwerk wechseln:{" "}
-      {config.chains.map((c) => (
-        <button key={c.id} className="btn small" onClick={() => switchChain({ chainId: c.id })}>
-          {c.name}
-        </button>
-      ))}
+    <div className="card warn row between wrap">
+      <span>⚠️ Auf diesem Netzwerk läuft BDL Pets nicht. Bitte wechseln:</span>
+      <div className="row wrap">
+        {config.chains.map((c) => (
+          <button key={c.id} className="btn primary small" onClick={() => switchChain({ chainId: c.id })}>
+            {c.name}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
-export default function App() {
-  if (isNative) return <Companion />;
+function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <AppGate>
+    <Modal open={open} title="❓ So funktioniert BDL Pets" onClose={onClose}>
+      <div className="stack">
+        <div className="guide-grid" style={{ margin: 0 }}>
+          <div className="guide-card">
+            <div className="guide-icon">🏠</div>
+            <strong>1. Haus & Pet</strong>
+            <p>Jedes Pet braucht ein 3D-gedrucktes Haus mit NFC-Chip. Grössere Häuser haben mehr Plätze und halten dein Pet länger gut gelaunt.</p>
+          </div>
+          <div className="guide-card">
+            <div className="guide-icon">📱</div>
+            <strong>2. Mit Handy pflegen</strong>
+            <p>Verbinde einmalig die Android-App mit deinem PC. Halte danach dein Handy ans 3D-Haus und füttere oder trainiere deine Pets!</p>
+          </div>
+          <div className="guide-card">
+            <div className="guide-icon">🎮</div>
+            <strong>3. Minispiele & XP</strong>
+            <p>Spiele kostenlos Minispiele für XP-Gutscheine. Sammle mehrere Gutscheine und löse sie zusammen mit einem Klick ein.</p>
+          </div>
+          <div className="guide-card">
+            <div className="guide-icon">🧬</div>
+            <strong>4. Fusion & Arena</strong>
+            <p>Ab Level 5 kannst du 2 Pets zu einem stärkeren (oder seltenen Mischling!) verschmelzen und in regionalen Turnieren antreten.</p>
+          </div>
+        </div>
+        <div className="card subtle mb-0">
+          <strong className="small">💡 Gut zu wissen</strong>
+          <ul className="xs muted" style={{ paddingLeft: 18, margin: "6px 0 0" }}>
+            <li>Hier wird nur mit kostenlosem <strong>Test-ETH</strong> gespielt – niemals echtes Geld benutzen!</li>
+            <li>Jedes Pet hat seinen eigenen Rucksack: Hüte, Trophäen und Preisgeld gehören dem Pet und ziehen beim Verkauf automatisch mit.</li>
+            <li>Wenn ein Button grau ist, steht direkt daneben, was noch fehlt (z. B. NFC-Scan oder Cooldown).</li>
+          </ul>
+        </div>
+        <button className="btn primary full" onClick={onClose}>
+          Alles klar!
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function Shell() {
+  const { address, isConnected } = useAccount();
+  const openPhone = useOpenPhoneModal();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const vouchers = useVoucherCount();
+
+  // Admin-Tab automatisch einblenden, wenn verbundene Wallet Haeuser praegen darf
+  const { data: isAdmin } = useChainQuery(
+    ["canMintNav", address],
+    async (pc, c) => (await pc.readContract({ ...c.PetHouse, functionName: "canMint", args: [address] })) as boolean,
+    !!address,
+  );
+
+  return (
     <div className="app">
-      <header>
+      <header className="topbar">
         <NavLink to="/" className="logo">
-          🥚 BDL Pets
+          <span>🥚</span>
+          <span>BDL Pets</span>
         </NavLink>
-        <Wallet />
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => setHelpOpen(true)}
+            title="Kurzanleitung öffnen"
+          >
+            ❓ Hilfe
+          </button>
+          {isConnected && !isMobile() && <PhoneStatusChip onClick={openPhone} />}
+          <Wallet />
+        </div>
       </header>
-      <nav>
+
+      <nav className="mainnav" aria-label="Hauptnavigation">
         <NavLink to="/" end>
-          Pets
+          🐾 Pets
         </NavLink>
-        <NavLink to="/spiele">Spiele</NavLink>
-        <NavLink to="/fusion">Fusion</NavLink>
-        <NavLink to="/market">Markt</NavLink>
-        <NavLink to="/arena">Arena</NavLink>
-        <NavLink to="/galerie">Galerie</NavLink>
+        <NavLink to="/spiele">
+          🎮 Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
+        </NavLink>
+        <NavLink to="/fusion">🧬 Fusion</NavLink>
+        <NavLink to="/market">🏪 Markt</NavLink>
+        <NavLink to="/arena">⚔️ Arena</NavLink>
+        <NavLink to="/galerie">🖼️ Galerie</NavLink>
+        {isAdmin && <NavLink to="/admin">🛠️ Admin</NavLink>}
       </nav>
+
       <PhoneSigner />
+
       <main>
         <ChainGuard />
         <Routes>
@@ -141,9 +254,23 @@ export default function App() {
           <Route path="/arena" element={<Arena />} />
           <Route path="/galerie" element={<Galerie />} />
           <Route path="/spiele" element={<Spiele />} />
+          {import.meta.env.DEV && <Route path="/companion" element={<Companion />} />}
         </Routes>
       </main>
+
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
+  );
+}
+
+export default function App() {
+  const devCompanion = import.meta.env.DEV && new URLSearchParams(location.search).get("companion") === "1";
+  if (isNative || devCompanion) return <Companion />;
+  return (
+    <AppGate>
+      <PhoneModalProvider>
+        <Shell />
+      </PhoneModalProvider>
     </AppGate>
   );
 }

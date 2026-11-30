@@ -66,15 +66,30 @@ export type PetView = {
 type Meta = { name: string; image: string; attrs: Record<string, string | number> };
 const metaMem = new Map<string, Meta>();
 
+/** Wandelt bekannte on-chain ASCII-Umschreibungen (Loewe, Legendaer, Baer, ...) in echte deutsche Umlaute um */
+const UMLAUT_MAP: [RegExp, string][] = [
+  [/Schildkroete/g, "Schildkröte"],
+  [/Legendaer/g, "Legendär"],
+  [/Schlaefrig/g, "Schläfrig"],
+  [/Laecheln/g, "Lächeln"],
+  [/Fluegel/g, "Flügel"],
+  [/Raetsel/g, "Rätsel"],
+  [/Loewe/g, "Löwe"],
+  [/Baer/g, "Bär"],
+];
+export function prettyDe(text: string): string {
+  let out = text;
+  for (const [re, rep] of UMLAUT_MAP) out = out.replace(re, rep);
+  return out;
+}
+
 /**
  * Metadaten-Cache: tokenURI rendert die Pixel-Art on-chain (~0.7 s pro Pet, der Node arbeitet seriell).
  * Das Bild haengt nur von DNA, Level, Generation, angezogenem Item und dem Renderer ab -> nur neu laden,
  * wenn sich davon etwas aendert. Speicher: RAM + localStorage (zweiter Besuch laedt sofort).
- * Grenzfall: Wird ein angezogenes Item aus der Pet-Wallet verkauft, aktualisiert sich das Bild erst beim
- * naechsten Level-/Equip-Wechsel oder nach "Cache leeren" im Browser.
  */
 async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet): Promise<Meta> {
-  const key = `petmeta:${c.PetRenderer.address}:${c.PetNFT.address}:${id}:${pet.dna}:${pet.level}:${pet.generation}:${pet.equipped}`;
+  const key = `petmeta2:${c.PetRenderer.address}:${c.PetNFT.address}:${id}:${pet.dna}:${pet.level}:${pet.generation}:${pet.equipped}`;
   const mem = metaMem.get(key);
   if (mem) return mem;
   try {
@@ -90,9 +105,12 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet): Pr
   const uri = await read<string>(pc, c.PetNFT.address, c.PetNFT.abi, "tokenURI", [id]);
   const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0))));
   const attrs = Object.fromEntries(
-    (json.attributes as { trait_type: string; value: string | number }[]).map((a) => [a.trait_type, a.value]),
+    (json.attributes as { trait_type: string; value: string | number }[]).map((a) => [
+      a.trait_type,
+      typeof a.value === "string" ? prettyDe(a.value) : a.value,
+    ]),
   );
-  const m: Meta = { name: json.name, image: json.image, attrs };
+  const m: Meta = { name: prettyDe(String(json.name)), image: json.image, attrs };
   metaMem.set(key, m);
   try {
     localStorage.setItem(key, JSON.stringify(m));
@@ -200,7 +218,7 @@ export function useShopItems() {
         "items",
         [BigInt(i)],
       );
-      items.push({ id: i, name, price, maxSupply, minted });
+      items.push({ id: i, name: prettyDe(name), price, maxSupply, minted });
     }
     return items;
   });
@@ -267,12 +285,46 @@ export function friendlyError(e: unknown): string {
   if (/ScanExpired/.test(raw)) return "Der Scan ist abgelaufen. Chip erneut scannen.";
   if (/BadScan/.test(raw)) return "Scan ungültig (falscher oder bereits ersetzter Chip). Chip erneut scannen.";
   if (/HouseNotEmpty/.test(raw)) return "Haus erst leeren: alle Pets ausziehen lassen.";
+  if (/BadSignature/.test(raw)) return "Ungültiger Spiel-Gutschein (Signatur passt nicht zum Netzwerk – z.B. lokal mit Test-Schlüssel gespielt).";
+  if (/AlreadyUsed/.test(raw)) return "Dieser Gutschein wurde bereits eingelöst.";
+  if (/Expired/.test(raw)) return "Dieser Gutschein ist abgelaufen.";
+  if (/exceeds transaction gas cap/i.test(raw)) {
+    return "Die Transaktion wurde vorab abgelehnt (ungültige Parameter oder fehlende Berechtigung – MetaMask konnte das Gas nicht schätzen).";
+  }
   if (/insufficient funds/i.test(raw)) return "Zu wenig TEST-ETH auf diesem Account.";
   if (/user rejected|denied/i.test(raw)) return "In MetaMask abgebrochen.";
   return e instanceof BaseError ? e.shortMessage : (e as Error).message;
 }
 
-/** Transaktion senden + auf Receipt warten + UI-Status (pending/Fehler) */
+/** Pflege-Infos fuer ein Pet (Gebuehr, Tageslimit, erledigte Aktionen, Pflegeprodukte, Level-Cooldown) */
+export function useCareMeta(petId: bigint | undefined, level: number | undefined, owner?: Address) {
+  const { address: me } = useAccount();
+  const who = owner ?? me;
+  const info = useChainQuery(
+    ["careInfo", petId?.toString(), who],
+    async (pc, c) => {
+      const rd = <T,>(functionName: string, args: unknown[] = []) =>
+        pc.readContract({ ...c.PetNFT, functionName, args } as never) as Promise<T>;
+      const [fee, productPrice, maxPerDay, done, products] = await Promise.all([
+        rd<bigint>("careFee"),
+        rd<bigint>("productPrice"),
+        rd<bigint>("maxActionsPerDay"),
+        rd<readonly number[]>("doneToday", [petId]),
+        who ? rd<bigint>("careProducts", [who]) : Promise.resolve(0n),
+      ]);
+      return { fee, productPrice, maxPerDay: Number(maxPerDay), done: done.map(Number), products };
+    },
+    petId !== undefined,
+  );
+  const cd = useChainQuery(
+    ["cdLevel", level?.toString()],
+    async (pc, c) => Number((await pc.readContract({ ...c.PetNFT, functionName: "cooldownFor", args: [level!] })) as bigint),
+    level !== undefined,
+  );
+  return { careInfo: info.data, cooldownSec: cd.data };
+}
+
+/** Transaktion senden + auf Receipt warten + UI-Status (pending/Erfolg/Fehler) */
 export function useTx() {
   const { writeContractAsync } = useWriteContract();
   const { switchChainAsync } = useSwitchChain();
@@ -282,24 +334,27 @@ export function useTx() {
   const qc = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   // Eigener Request-Typ: ABIs kommen als JSON, viem kann "payable" darum nicht statisch ableiten
   type Req = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint };
   async function send(label: string, req: Req) {
     setError(null);
+    setSuccess(null);
     setPending(label);
     try {
       // Sicherheit: Wallet muss auf derselben Chain sein, von der die App liest.
       // Sonst wuerde die Tx z.B. im Ethereum-Mainnet landen (echtes Geld, Contract existiert dort nicht).
       if (walletChain !== appChain) {
-        setPending("Netzwerk in der Wallet wechseln");
+        setPending("Netzwerk in MetaMask wechseln");
         await switchChainAsync({ chainId: appChain });
         setPending(label);
       }
       const hash = await writeContractAsync({ ...req, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
       const rc = await pc!.waitForTransactionReceipt({ hash });
-      if (rc.status !== "success") throw new Error("Transaktion revertiert");
+      if (rc.status !== "success") throw new Error("Transaktion wurde abgelehnt");
       await qc.invalidateQueries();
+      setSuccess(`${label} erfolgreich!`);
       return rc;
     } catch (e) {
       setError(friendlyError(e));
@@ -308,7 +363,11 @@ export function useTx() {
       setPending(null);
     }
   }
-  return { send, pending, error, setError, setPending };
+  const clear = () => {
+    setError(null);
+    setSuccess(null);
+  };
+  return { send, pending, error, success, setError, setPending, setSuccess, clear };
 }
 
 /**

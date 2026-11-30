@@ -1,12 +1,14 @@
 import { useState } from "react";
+import { useAccount } from "wagmi";
 import { useContracts } from "../contracts";
 import { fusePreview } from "../gamemath";
 import { loadPet, useChainQuery, useInventory, useMyPets, useTx } from "../hooks";
-import { NftCard, StatBars, TxStatus } from "../components/common";
+import { Modal, NftCard, StatBars, StatusBanner, TxStatus } from "../components/common";
 
 const MIN_LEVEL = 5;
 
 export default function Fusion() {
+  const { isConnected } = useAccount();
   const c = useContracts();
   const { data: ids } = useMyPets();
   const { data: views } = useChainQuery(
@@ -16,94 +18,325 @@ export default function Fusion() {
   );
   const [keepId, setKeepId] = useState<string>("");
   const [burnId, setBurnId] = useState<string>("");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overSlot, setOverSlot] = useState<"keep" | "burn" | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const tx = useTx();
 
+  if (!isConnected) {
+    return <StatusBanner kind="info">🦊 Verbinde zuerst deine Wallet, um deine Pets zu verschmelzen.</StatusBanner>;
+  }
+
   const eligible = views?.filter((v) => Number(v.pet.level) >= MIN_LEVEL) ?? [];
+  const tooLow = views?.filter((v) => Number(v.pet.level) < MIN_LEVEL) ?? [];
   const keep = eligible.find((v) => v.id.toString() === keepId);
   const burn = eligible.find((v) => v.id.toString() === burnId);
   const { data: burnInv } = useInventory(burn?.account);
+
   const preview =
     keep && burn && keep.id !== burn.id
       ? fusePreview(
-          { ...keep.pet, level: Number(keep.pet.level), xp: Number(keep.pet.xp), fusionCount: Number(keep.pet.fusionCount), stats: keep.pet.stats.map(Number) },
-          { ...burn.pet, level: Number(burn.pet.level), xp: Number(burn.pet.xp), fusionCount: Number(burn.pet.fusionCount), stats: burn.pet.stats.map(Number) },
+          {
+            ...keep.pet,
+            level: Number(keep.pet.level),
+            xp: Number(keep.pet.xp),
+            fusionCount: Number(keep.pet.fusionCount),
+            stats: keep.pet.stats.map(Number),
+          },
+          {
+            ...burn.pet,
+            level: Number(burn.pet.level),
+            xp: Number(burn.pet.xp),
+            fusionCount: Number(burn.pet.fusionCount),
+            stats: burn.pet.stats.map(Number),
+          },
         )
       : null;
 
-  const select = (value: string, set: (s: string) => void, label: string) => (
-    <label className="grow">
-      {label}
-      <select value={value} onChange={(e) => set(e.target.value)}>
-        <option value="">– wählen –</option>
-        {eligible.map((v) => (
-          <option key={v.id.toString()} value={v.id.toString()}>
-            Pet #{v.id.toString()} (Lv {Number(v.pet.level)})
-          </option>
-        ))}
-      </select>
-    </label>
-  );
+  function assignSlot(slot: "keep" | "burn", idStr: string) {
+    if (!idStr) return;
+    if (slot === "keep") {
+      if (burnId === idStr) setBurnId(keepId); // tauschen, wenn es im anderen Slot war
+      setKeepId(idStr);
+    } else {
+      if (keepId === idStr) setKeepId(burnId);
+      setBurnId(idStr);
+    }
+  }
+
+  function pickPet(idStr: string) {
+    if (keepId === idStr) return setKeepId("");
+    if (burnId === idStr) return setBurnId("");
+    if (!keepId) return setKeepId(idStr);
+    if (!burnId) return setBurnId(idStr);
+    setBurnId(idStr);
+  }
+
+  function swap() {
+    setKeepId(burnId);
+    setBurnId(keepId);
+  }
+
+  function onDragStart(e: React.DragEvent, idStr: string) {
+    e.dataTransfer.setData("text/plain", idStr);
+    e.dataTransfer.effectAllowed = "move";
+    setDraggingId(idStr);
+  }
+
+  function onDragEnd() {
+    setDraggingId(null);
+    setOverSlot(null);
+  }
+
+  function onDropSlot(e: React.DragEvent, slot: "keep" | "burn") {
+    e.preventDefault();
+    const idStr = e.dataTransfer.getData("text/plain") || draggingId || "";
+    assignSlot(slot, idStr);
+    setDraggingId(null);
+    setOverSlot(null);
+  }
+
+  async function doFuse() {
+    if (!keep || !burn || !c) return;
+    setConfirmOpen(false);
+    const ok = await tx.send(`${keep.name} & ${burn.name} verschmolzen!`, {
+      ...c.PetNFT,
+      functionName: "fuse",
+      args: [keep.id, burn.id],
+    });
+    if (ok) setBurnId("");
+  }
 
   return (
     <>
-      <h2>Fusion 2 → 1</h2>
-      <p className="muted">
-        Zwei eigene Pets ab Level {MIN_LEVEL} verschmelzen. Das zweite Pet wird <strong>verbrannt</strong>; sein ganzes
-        Inventar (Cosmetics, Trophäen, ETH) wandert automatisch in die Wallet des ersten.
+      <h2>🧬 Fusion (2 Pets → 1 stärkeres Pet)</h2>
+      <p className="muted small">
+        Ziehe zwei Pets ab <strong>Level {MIN_LEVEL}</strong> oben in die beiden Felder (oder tippe sie an). Chance auf
+        seltene <strong>Mischlinge</strong> – Kleidung, Trophäen & Preisgeld werden automatisch übernommen!
       </p>
+
       <TxStatus {...tx} />
-      {eligible.length < 2 && <p className="card warn">Du brauchst mindestens zwei Pets mit Level ≥ {MIN_LEVEL}.</p>}
-      <div className="row">
-        {select(keepId, setKeepId, "Bleibt bestehen")}
-        {select(burnId, setBurnId, "Wird verbrannt 🔥")}
+
+      {eligible.length < 2 && (
+        <StatusBanner kind="warn">
+          <strong>Noch nicht genug Pets bereit:</strong> Du brauchst mindestens <strong>2 Pets ab Level {MIN_LEVEL}</strong>{" "}
+          (aktuell bereit: {eligible.length}).
+          {tooLow.length > 0 && ` Pflege oder spiele Minispiele, um deine anderen ${tooLow.length} Pets hochzuleveln!`}
+        </StatusBanner>
+      )}
+
+      {/* Visuelle 2-Slot-Dropzonen */}
+      <div className="fusion-slots">
+        <div
+          className={`fusion-slot ${keep ? "filled" : ""} ${overSlot === "keep" ? "drag-over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (overSlot !== "keep") setOverSlot("keep");
+          }}
+          onDragLeave={() => setOverSlot((s) => (s === "keep" ? null : s))}
+          onDrop={(e) => onDropSlot(e, "keep")}
+        >
+          <div className="pixel-font xs" style={{ color: "var(--accent)" }}>
+            1. Bleibt bestehen ⭐
+          </div>
+          {keep ? (
+            <div
+              className="row between drag-pet"
+              draggable
+              onDragStart={(e) => onDragStart(e, keep.id.toString())}
+              onDragEnd={onDragEnd}
+            >
+              <div className="row">
+                <img
+                  src={keep.image}
+                  alt={keep.name}
+                  width={56}
+                  height={56}
+                  className="pixel"
+                  style={{ borderRadius: 6, border: "2px solid var(--accent)" }}
+                />
+                <div>
+                  <strong className="nft-name">{keep.name}</strong>
+                  <div className="row xs muted mt-1">
+                    <span className={`lv tier-${String(keep.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
+                      Lv {Number(keep.pet.level)}
+                    </span>
+                    <span>{String(keep.attrs.Seltenheit)}</span>
+                  </div>
+                </div>
+              </div>
+              <button className="btn ghost small" onClick={() => setKeepId("")} title="Entfernen">
+                ✕
+              </button>
+            </div>
+          ) : (
+            <div className="small muted">
+              {overSlot === "keep" ? "✨ Hier loslassen!" : "👉 Pet hier hineinziehen oder unten anklicken"}
+            </div>
+          )}
+        </div>
+
+        <div className="stack-sm" style={{ alignItems: "center" }}>
+          <span className="big">+</span>
+          {keep && burn && (
+            <button type="button" className="btn ghost small" onClick={swap} title="Rollen tauschen">
+              ⇄ Tauschen
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`fusion-slot burn ${burn ? "filled" : ""} ${overSlot === "burn" ? "drag-over" : ""}`}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (overSlot !== "burn") setOverSlot("burn");
+          }}
+          onDragLeave={() => setOverSlot((s) => (s === "burn" ? null : s))}
+          onDrop={(e) => onDropSlot(e, "burn")}
+        >
+          <div className="pixel-font xs" style={{ color: "var(--danger)" }}>
+            2. Verschmilzt hinein 🔥
+          </div>
+          {burn ? (
+            <div
+              className="row between drag-pet"
+              draggable
+              onDragStart={(e) => onDragStart(e, burn.id.toString())}
+              onDragEnd={onDragEnd}
+            >
+              <div className="row">
+                <img
+                  src={burn.image}
+                  alt={burn.name}
+                  width={56}
+                  height={56}
+                  className="pixel"
+                  style={{ borderRadius: 6, border: "2px solid var(--danger)" }}
+                />
+                <div>
+                  <strong className="nft-name">{burn.name}</strong>
+                  <div className="xs warn-text">Verschwindet dauerhaft</div>
+                </div>
+              </div>
+              <button className="btn ghost small" onClick={() => setBurnId("")} title="Entfernen">
+                ✕
+              </button>
+            </div>
+          ) : (
+            <div className="small muted">
+              {overSlot === "burn" ? "🔥 Hier loslassen!" : "👉 Zweites Pet hier hineinziehen oder unten anklicken"}
+            </div>
+          )}
+        </div>
       </div>
 
-      {keep && burn && keep.id === burn.id && <p className="card warn">Zwei verschiedene Pets wählen.</p>}
-
-      {preview && keep && burn && (
+      {/* Ziehbare & anklickbare Pet-Auswahl */}
+      {eligible.length > 0 && (
         <section className="card">
+          <div className="row between wrap" style={{ marginBottom: 10 }}>
+            <h3 style={{ margin: 0 }}>Deine bereiten Pets (ab Level {MIN_LEVEL})</h3>
+            <span className="xs muted">✋ Ziehen oder antippen</span>
+          </div>
+          <div className="pet-picker">
+            {eligible.map((v) => {
+              const idStr = v.id.toString();
+              const isKeep = keepId === idStr;
+              const isBurn = burnId === idStr;
+              const tierCls = `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`;
+              return (
+                <button
+                  key={idStr}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => onDragStart(e, idStr)}
+                  onDragEnd={onDragEnd}
+                  onClick={() => pickPet(idStr)}
+                  className={`pet-mini drag-pet ${isKeep ? "selected" : isBurn ? "selected-danger" : ""} ${draggingId === idStr ? "dragging" : ""}`}
+                >
+                  <img src={v.image} alt={v.name} style={{ width: 54, height: 54 }} />
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <div className="row between" style={{ gap: 6 }}>
+                      <strong className="nft-name">{v.name}</strong>
+                      <span className={`lv ${tierCls}`}>Lv {Number(v.pet.level)}</span>
+                    </div>
+                    <div className="xs muted" style={{ marginTop: 2 }}>
+                      {String(v.attrs.Seltenheit)} · {String(v.attrs.Stufe)}
+                    </div>
+                    <div className="xs" style={{ color: isBurn ? "var(--danger)" : "var(--accent2)", marginTop: 2 }}>
+                      {isKeep ? "⭐ In Slot 1" : isBurn ? "🔥 In Slot 2" : "✋ Ziehen oder klicken"}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Ergebnis-Vorschau */}
+      {preview && keep && burn && (
+        <section className="card highlight stack">
+          <h3 style={{ margin: 0 }}>✨ Vorschau des Ergebnisses</h3>
           <div className="row fusionrow">
             <NftCard view={keep} size="sm" link={false} />
             <span className="big">+</span>
             <NftCard view={burn} size="sm" link={false} />
             <span className="big">→</span>
-            <div>
-              <strong>Pet #{keep.id.toString()}</strong>
-              <div>
-                Level {Number(keep.pet.level)} → <strong>{preview.level}</strong> ({preview.xp} XP)
+            <div className="card subtle mb-0">
+              <strong className="pixel-font small">{keep.name} (verstärkt)</strong>
+              <div className="small mt-1">
+                Level {Number(keep.pet.level)} → <strong className="up">Level {preview.level}</strong> ({preview.xp} XP)
               </div>
-              <div className="muted small">Fusion #{preview.fusionCount} · {preview.burnedPct}% XP-Wert vernichtet (Token-Sink)</div>
+              <div className="xs muted">Fusion Nr. {preview.fusionCount}</div>
             </div>
           </div>
+
           <StatBars stats={preview.stats} compare={keep.pet.stats.map(Number)} />
-          <p className="muted small">
-            Vererbung: Stat = max + 30% × min / (1 + bisherige Fusionen) · XP = XP₁ + 50% × XP₂
-          </p>
-          <p className="small">
-            🧬 Breeding: Jedes der 8 Gene (Spezies, Ohren, Schwanz, Farbe, Augen, Mund, Muster, Hintergrund) kommt
-            zufällig von einem der beiden Eltern – mit 1/16 Chance pro Gen auf eine <strong>Mutation</strong>. Erbt das
-            Pet Ohren oder Schwanz von einer anderen Spezies, wird es ein <strong>Mischling</strong> (z.B. Katze mit
-            Fuchsschwanz) – Mischlinge gibt es nur durch Fusion und sie sind seltener. 
-          </p>
-          {burnInv && (
-            <p className="small">
-              Migration aus Pet #{burn.id.toString()}: {burnInv.cosmetics.reduce((a, c) => a + Number(c.amount), 0)} Cosmetics,{" "}
-              {burnInv.trophies.length} Trophäen, {(Number(burnInv.eth) / 1e18).toFixed(4)} ETH
-            </p>
-          )}
-          <button
-            className="btn danger"
-            disabled={!!tx.pending || !c}
-            onClick={async () => {
-              if (!confirm(`Pet #${burn.id} wird unwiderruflich verbrannt. Fortfahren?`)) return;
-              const ok = await tx.send("Fusion", { ...c!.PetNFT, functionName: "fuse", args: [keep.id, burn.id] });
-              if (ok) setBurnId("");
-            }}
-          >
-            🔥 Verschmelzen
+
+          <div className="card subtle mb-0 stack-sm small">
+            <div>
+              🧬 <strong>Mischlings-Chance:</strong> Aussehen, Ohren, Schwanz, Farbe & Muster werden neu aus beiden Eltern
+              gemischt (inkl. Chance auf seltene Mutation!).
+            </div>
+            {burnInv && (
+              <div>
+                🎒 <strong>Wird automatisch aus {burn.name} gerettet:</strong>{" "}
+                <strong>{burnInv.cosmetics.reduce((a, x) => a + Number(x.amount), 0)}</strong> Kleidungsteile ·{" "}
+                <strong>{burnInv.trophies.length}</strong> Trophäen ·{" "}
+                <strong>{(Number(burnInv.eth) / 1e18).toFixed(4)} ETH</strong>
+              </div>
+            )}
+          </div>
+
+          <button className="btn danger full" disabled={!!tx.pending || !c} onClick={() => setConfirmOpen(true)}>
+            🔥 Jetzt unwiderruflich verschmelzen
           </button>
         </section>
       )}
+
+      <Modal open={confirmOpen} title="🔥 Fusion bestätigen" onClose={() => setConfirmOpen(false)}>
+        {keep && burn && (
+          <div className="stack">
+            <StatusBanner kind="warn">
+              <strong>Achtung – nicht rückgängig machbar:</strong> <strong>{burn.name}</strong> verschmilzt dauerhaft in{" "}
+              <strong>{keep.name}</strong> und existiert danach nicht mehr einzeln.
+            </StatusBanner>
+            <p className="small mb-0">
+              Alle Accessoires, Trophäen und Preisgelder aus {burn.name} ziehen automatisch in {keep.name} um.
+            </p>
+            <div className="row wrap">
+              <button className="btn danger grow" disabled={!!tx.pending} onClick={doFuse}>
+                Ja, jetzt verschmelzen
+              </button>
+              <button className="btn ghost" onClick={() => setConfirmOpen(false)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

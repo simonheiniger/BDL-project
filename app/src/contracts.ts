@@ -52,6 +52,7 @@ export const ITEM_EMOJI: Record<string, string> = {
   Krone: "👑",
   Schal: "🧣",
   Fluegel: "🪽",
+  Flügel: "🪽",
 };
 
 export type Pet = {

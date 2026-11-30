@@ -1,15 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAccount } from "wagmi";
 import { formatEther, type Address } from "viem";
-import { useContracts, zoneString } from "../contracts";
+import { STAT_NAMES, useContracts, zoneString } from "../contracts";
 import { winProbabilities } from "../gamemath";
-import { useChainQuery, useMyPets, useTx } from "../hooks";
-import { TxStatus, short } from "../components/common";
+import { loadPet, prettyDe, useChainQuery, useMyPets, useTx } from "../hooks";
+import { PetMiniCard, StatusBanner, TxStatus, formatDuration, short } from "../components/common";
 
 const CHECKIN_URL = import.meta.env.VITE_CHECKIN_URL ?? `http://${location.hostname}:8787`;
-const STATUS = ["–", "Offen", "Geschlossen", "Entschieden", "Erstattet"];
-// Nur lokal: Fallback-Standort, falls Geolocation fehlt (http). Oeffentlich (https) waere das ein
-// Freifahrtschein durch den Geofence – dort ist der echte Standort Pflicht.
+const STATUS_LABEL = ["–", "🟢 Offen", "⏳ Läuft", "🏆 Entschieden", "↩️ Erstattet"];
 const ZHAW = { lat: 47.4973, lon: 8.7293 };
 const ALLOW_FALLBACK = import.meta.env.DEV;
 
@@ -42,23 +41,39 @@ function getPosition(): Promise<{ lat: number; lon: number; real: boolean } | nu
 export default function Arena() {
   const { address } = useAccount();
   const c = useContracts();
-  const { data: myPets } = useMyPets();
+  const { data: myPetIds } = useMyPets();
+  const { data: myPetViews } = useChainQuery(
+    ["arenaMyPets", myPetIds?.join(",")],
+    async (pc, c) => (await Promise.all(myPetIds!.map((id) => loadPet(pc, c, id)))).filter((v) => v !== null),
+    !!myPetIds,
+  );
   const tx = useTx();
   const [petFor, setPetFor] = useState<Record<string, string>>({});
-  const [info, setInfo] = useState<string | null>(null);
+  const [info, setInfo] = useState<{ kind: "info" | "ok" | "err"; text: string } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const { data } = useChainQuery(["arena"], async (pc, c) => {
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const { data, isLoading } = useChainQuery(["arena"], async (pc, c) => {
     const n = Number(await pc.readContract({ ...c.Arena, functionName: "tournamentCount" }));
     const nCh = Number(await pc.readContract({ ...c.Arena, functionName: "challengeCount" }));
     const challenges = [];
     for (let i = 0; i < nCh; i++) {
-      const [name, weights] = (await pc.readContract({ ...c.Arena, functionName: "getChallenge", args: [BigInt(i)] })) as [string, readonly number[]];
-      challenges.push({ name, weights: weights.map(Number) });
+      const [name, weights] = (await pc.readContract({ ...c.Arena, functionName: "getChallenge", args: [BigInt(i)] })) as [
+        string,
+        readonly number[],
+      ];
+      challenges.push({ name: prettyDe(name), weights: weights.map(Number) });
     }
     const list: T[] = [];
+    const seenPets = new Set<string>();
     for (let i = n; i >= 1; i--) {
       const t = (await pc.readContract({ ...c.Arena, functionName: "tournaments", args: [BigInt(i)] })) as readonly unknown[];
       const entries = (await pc.readContract({ ...c.Arena, functionName: "getEntries", args: [BigInt(i)] })) as Entry[];
+      entries.forEach((e) => seenPets.add(e.petId.toString()));
       list.push({
         id: BigInt(i),
         zone: zoneString(t[0] as string),
@@ -72,8 +87,15 @@ export default function Arena() {
         entries: entries.map((e) => ({ ...e, stats: e.stats.map(Number), level: Number(e.level) })),
       });
     }
+    const petNames: Record<string, string> = {};
+    await Promise.all(
+      [...seenPets].map(async (pid) => {
+        const v = await loadPet(pc, c, BigInt(pid)).catch(() => null);
+        if (v) petNames[pid] = v.name;
+      }),
+    );
     const block = await pc.getBlock();
-    return { list, challenges, now: Number(block.timestamp) };
+    return { list, challenges, petNames, now: Number(block.timestamp) };
   });
 
   const { data: pending } = useChainQuery(
@@ -83,12 +105,15 @@ export default function Arena() {
   );
 
   async function join(t: T) {
-    const petId = petFor[t.id.toString()] ?? myPets?.[0]?.toString();
+    const petId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString();
     if (!petId || !c || !address) return;
-    setInfo("📍 Standort wird geprüft …");
+    setInfo({ kind: "info", text: "📍 Dein Standort wird geprüft – bitte im Browser erlauben, falls gefragt…" });
     const pos = await getPosition();
     if (!pos) {
-      setInfo("📍 Standort-Freigabe nötig: Das Turnier ist an eine Zone gebunden (Browser fragt nach dem Standort).");
+      setInfo({
+        kind: "err",
+        text: "📍 Standort-Freigabe nötig: Turniere finden in einer bestimmten Region statt. Bitte erlaube den Standort im Browser und versuche es erneut.",
+      });
       return;
     }
     let res: Response;
@@ -99,16 +124,19 @@ export default function Arena() {
         body: JSON.stringify({ player: address, petId: Number(petId), tournamentId: Number(t.id), lat: pos.lat, lon: pos.lon }),
       });
     } catch {
-      setInfo(`Check-in-Service nicht erreichbar (${CHECKIN_URL})`);
+      setInfo({ kind: "err", text: "Check-in-Server ist gerade nicht erreichbar. Bitte später nochmal versuchen." });
       return;
     }
     const body = await res.json();
     if (!res.ok) {
-      setInfo(`❌ Check-in abgelehnt: ${body.error}`);
+      setInfo({ kind: "err", text: `Standort-Check fehlgeschlagen: ${body.error}` });
       return;
     }
-    setInfo(`✅ Check-in in Zone ${body.zone}${pos.real ? "" : " (Demo-Standort ZHAW)"} – Signatur erhalten, jetzt anmelden.`);
-    await tx.send("Anmelden", {
+    setInfo({
+      kind: "ok",
+      text: `✅ Standort bestätigt (Zone ${body.zone}${pos.real ? "" : " · Demo-Standort"}) – bestätige jetzt die Anmeldung in MetaMask!`,
+    });
+    await tx.send(`Für Turnier #${t.id} angemeldet`, {
       ...c.Arena,
       functionName: "join",
       args: [t.id, BigInt(petId), BigInt(body.expiry), body.signature],
@@ -118,87 +146,158 @@ export default function Arena() {
 
   return (
     <>
-      <h2>Arena – regionale Turniere</h2>
-      <p className="muted">
-        Anmelden nur mit Check-in in der Zone (Geohash). Die Challenge wird erst beim Reveal ausgelost; höhere Stats
-        und Level erhöhen die Gewinnchance, garantieren aber keinen Sieg.
+      <h2>⚔️ Arena – Regionale Turniere</h2>
+      <p className="muted small">
+        Tritt mit deinem Pet gegen andere Spieler aus deiner Umgebung an! Die Disziplin wird erst am Ende ausgelost –
+        stärkere Werte erhöhen deine Gewinnchance, aber auch kleinere Pets haben eine Chance auf den Pokal!
       </p>
+
       <TxStatus {...tx} />
-      {info && <div className="toast">{info}</div>}
+      {info && (
+        <StatusBanner kind={info.kind} onClose={() => setInfo(null)}>
+          {info.text}
+        </StatusBanner>
+      )}
+
       {c && pending !== undefined && pending > 0n && (
-        <div className="card row between">
-          <span>Guthaben (Erstattungen/Host-Anteil): {formatEther(pending)} ETH</span>
-          <button className="btn small" onClick={() => tx.send("Auszahlen", { ...c.Arena, functionName: "withdraw" })}>
-            Auszahlen
+        <div className="card ok-card row between wrap">
+          <div>
+            <strong>💰 Arena-Guthaben bereit: {formatEther(pending)} ETH</strong>
+            <div className="xs muted">Erstattungen oder Host-Belohnung abholen</div>
+          </div>
+          <button
+            className="btn primary small"
+            disabled={!!tx.pending}
+            onClick={() => tx.send("Arena-Guthaben ausgezahlt", { ...c.Arena, functionName: "withdraw" })}
+          >
+            💸 Auszahlen
           </button>
         </div>
       )}
-      {data?.list.length === 0 && <p className="muted">Noch keine Turniere.</p>}
+
+      {isLoading && <p className="muted small">Lade Turniere…</p>}
+      {!isLoading && data?.list.length === 0 && (
+        <StatusBanner kind="info">Gerade laufen noch keine Turniere. Schau bald wieder vorbei!</StatusBanner>
+      )}
+
       {data?.list.map((t) => {
+        const nowSec = Math.max(data.now, Math.floor(nowMs / 1000));
         const open = t.status === 1 && data.now >= t.start && data.now <= t.end;
+        const leftSec = Math.max(0, t.end - nowSec);
         const joined = t.entries.some((e) => e.player.toLowerCase() === address?.toLowerCase());
+        const pool = t.entryFee * BigInt(t.entries.length);
+        const selId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString() ?? "";
+
         return (
-          <section key={t.id.toString()} className="card">
-            <div className="row between">
-              <h3>
-                Turnier #{t.id.toString()} · Zone <code>{t.zone}</code>
-              </h3>
-              <span className={`badge s${t.status}`}>{STATUS[t.status]}</span>
+          <section key={t.id.toString()} className={`card ${open ? "highlight" : ""}`}>
+            <div className="row between wrap">
+              <div>
+                <h3 style={{ margin: 0 }}>
+                  🏟️ Turnier #{t.id.toString()} · Standort-Zone <code>{t.zone}</code>
+                </h3>
+                <div className="xs muted mt-1">
+                  {new Date(t.start * 1000).toLocaleString("de-CH")} – {new Date(t.end * 1000).toLocaleString("de-CH")}
+                  {open && leftSec > 0 && (
+                    <strong style={{ color: "var(--accent)", marginLeft: 8 }}>
+                      · ⏳ noch {formatDuration(leftSec)}
+                    </strong>
+                  )}
+                </div>
+              </div>
+              <span className={`badge s${t.status}`}>{STATUS_LABEL[t.status] ?? "–"}</span>
             </div>
-            <div className="muted small">
-              {new Date(t.start * 1000).toLocaleString("de-CH")} – {new Date(t.end * 1000).toLocaleString("de-CH")} ·
-              Startgeld {formatEther(t.entryFee)} ETH · Pool {formatEther(t.entryFee * BigInt(t.entries.length))} ETH
-              (70% Sieger-Pet, 20% Host {short(t.host)}, 10% Treasury)
+
+            <div className="row wrap mt-2">
+              <span className="badge">🎟️ Startgeld: {formatEther(t.entryFee)} ETH</span>
+              <span className="badge gold">🏆 Preispool: {formatEther(pool)} ETH</span>
+              <span className="badge">👥 {t.entries.length} Teilnehmer</span>
+              <span className="xs muted">70 % Sieger-Pet · 20 % Host ({short(t.host)}) · 10 % Kasse</span>
             </div>
 
             {t.status === 3 && (
-              <p>
-                🏆 Challenge <strong>{data.challenges[t.challenge]?.name}</strong> – Sieger: Pet #{t.winnerPet.toString()}
-              </p>
+              <div className="mt-2">
+                <StatusBanner kind="ok">
+                  👑 <strong>Sieger:</strong>{" "}
+                  <Link to={`/pet/${t.winnerPet}`}>
+                    {data.petNames[t.winnerPet.toString()] ?? `Pet #${t.winnerPet.toString()}`}
+                  </Link>{" "}
+                  in der Disziplin <strong>{data.challenges[t.challenge]?.name}</strong>!
+                </StatusBanner>
+              </div>
             )}
 
             {t.entries.length > 0 && (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Pet</th>
-                    <th>Lv</th>
-                    {data.challenges.map((ch) => (
-                      <th key={ch.name} title={`Gewichte STR/AGI/INT/VIT: ${ch.weights.join("/")}`}>
-                        {ch.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {t.entries.map((e, i) => (
-                    <tr key={e.petId.toString()} className={t.status === 3 && e.petId === t.winnerPet ? "winner" : ""}>
-                      <td>#{e.petId.toString()}</td>
-                      <td>{e.level}</td>
+              <div className="table-wrap mt-2">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Teilnehmer</th>
+                      <th>Level</th>
                       {data.challenges.map((ch) => (
-                        <td key={ch.name}>{(winProbabilities(t.entries, ch.weights)[i] * 100).toFixed(1)}%</td>
+                        <th key={ch.name} title={`Gewichtung ${STAT_NAMES.join("/")}: ${ch.weights.join("/")}`}>
+                          {ch.name}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {t.entries.map((e, i) => {
+                      const isWinner = t.status === 3 && e.petId === t.winnerPet;
+                      const isMine = e.player.toLowerCase() === address?.toLowerCase();
+                      const label = data.petNames[e.petId.toString()] ?? `Pet #${e.petId.toString()}`;
+                      return (
+                        <tr key={e.petId.toString()} className={isWinner ? "winner" : isMine ? "mine" : ""}>
+                          <td>
+                            {isWinner && "👑 "}
+                            <Link to={`/pet/${e.petId}`}>{label}</Link>
+                            {isMine && <span className="badge cyan" style={{ marginLeft: 6 }}>Du</span>}
+                          </td>
+                          <td>Lv {e.level}</td>
+                          {data.challenges.map((ch) => (
+                            <td key={ch.name}>{(winProbabilities(t.entries, ch.weights)[i] * 100).toFixed(1)}%</td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
 
-            {open && address && !joined && (myPets?.length ?? 0) > 0 && (
-              <div className="row">
-                <select value={petFor[t.id.toString()] ?? ""} onChange={(e) => setPetFor({ ...petFor, [t.id.toString()]: e.target.value })}>
-                  {myPets!.map((id) => (
-                    <option key={id.toString()} value={id.toString()}>
-                      Pet #{id.toString()}
-                    </option>
-                  ))}
-                </select>
-                <button className="btn" disabled={!!tx.pending} onClick={() => join(t)}>
-                  📍 Einchecken & anmelden
+            {open && address && !joined && (myPetViews?.length ?? 0) > 0 && (
+              <div className="card subtle mt-2 mb-0 stack-sm">
+                <strong className="small">🐾 Welches Pet soll antreten?</strong>
+                <div className="pet-picker">
+                  {myPetViews!.map((v) => {
+                    const idStr = v.id.toString();
+                    const topIdx = v.pet.stats.reduce(
+                      (best, val, idx, arr) => (Number(val) > Number(arr[best]) ? idx : best),
+                      0,
+                    );
+                    return (
+                      <PetMiniCard
+                        key={idStr}
+                        view={v}
+                        selected={selId === idStr}
+                        subtitle={`Stärke: ${STAT_NAMES[topIdx]} ${Number(v.pet.stats[topIdx])}`}
+                        onClick={() => setPetFor({ ...petFor, [t.id.toString()]: idStr })}
+                      />
+                    );
+                  })}
+                </div>
+                <button className="btn primary" disabled={!!tx.pending || !selId} onClick={() => join(t)}>
+                  📍 Standort prüfen & anmelden ({formatEther(t.entryFee)} ETH)
                 </button>
               </div>
             )}
-            {joined && t.status === 1 && <p className="muted">Angemeldet ✔ – warte auf Auslosung.</p>}
+
+            {joined && t.status === 1 && (
+              <div className="mt-2">
+                <StatusBanner kind="ok">
+                  ✅ Du bist für dieses Turnier angemeldet! Sobald die Zeit abläuft, wird der Sieger ausgelost.
+                </StatusBanner>
+              </div>
+            )}
           </section>
         );
       })}

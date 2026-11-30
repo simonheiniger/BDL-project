@@ -2,11 +2,37 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAccount, useChainId } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
-import { ACTIONS, ITEM_EMOJI, STAT_NAMES, ZERO, accountAbi, useContracts, zoneString } from "../contracts";
-import { useCare, useChainQuery, useHouse, useInventory, usePet, usePetHousing, useShopItems, useTx } from "../hooks";
+import { ACTIONS, ITEM_EMOJI, ZERO, accountAbi, useContracts, zoneString } from "../contracts";
+import {
+  useCare,
+  useCareMeta,
+  useChainQuery,
+  useHouse,
+  useInventory,
+  useMyHouses,
+  usePet,
+  usePetHousing,
+  useShopItems,
+  useTx,
+} from "../hooks";
 import { usePhoneStatus } from "../relay";
 import { useScan } from "../scan";
-import { MoodBar, NftCard, StatBars, Traits, TxStatus, XpBar, short, tierInfo } from "../components/common";
+import { useOpenPhoneModal } from "../components/PhonePanel";
+import {
+  MoodBar,
+  NftCard,
+  StatBars,
+  StatusBanner,
+  Tabs,
+  Traits,
+  TxStatus,
+  XpBar,
+  formatDuration,
+  short,
+  tierInfo,
+} from "../components/common";
+
+type PetTab = "care" | "bag" | "details";
 
 export default function PetPage() {
   const { id: idParam } = useParams();
@@ -14,9 +40,11 @@ export default function PetPage() {
   const id = idParam ? BigInt(idParam) : undefined;
   const { address } = useAccount();
   const c = useContracts();
+  const openPhone = useOpenPhoneModal();
   const { data: view, isLoading } = usePet(id);
   const { data: inv } = useInventory(view?.account);
   const { data: items } = useShopItems();
+  const { data: myHouses } = useMyHouses();
   const tx = useTx();
   const care = useCare(tx);
   const chainId = useChainId();
@@ -24,10 +52,12 @@ export default function PetPage() {
   const { data: house } = useHouse(housing && housing.houseId > 0n ? housing.houseId : undefined);
   const scan = useScan(chainId, housing?.houseId);
   const phone = usePhoneStatus();
-  // Scan lokal (dieses Geraet) oder ueber das gekoppelte Handy (signiert Anfragen des PCs)
   const canCare = !!scan || (phone.online && !!housing && phone.houses.includes(Number(housing.houseId)));
   const [awake, setAwake] = useState(search.has("nfc"));
   const [price, setPrice] = useState("0.05");
+  const [tab, setTab] = useState<PetTab>("care");
+
+  const { careInfo, cooldownSec } = useCareMeta(id, view ? Number(view.pet.level) : undefined, address);
 
   useEffect(() => {
     if (!awake) return;
@@ -38,264 +68,466 @@ export default function PetPage() {
   const { data: listing } = useChainQuery(
     ["listing", id?.toString()],
     async (pc, c) => {
-      const [seller, price] = (await pc.readContract({ ...c.Marketplace, functionName: "listings", args: [id] })) as [Address, bigint, bigint];
+      const [seller, price] = (await pc.readContract({ ...c.Marketplace, functionName: "listings", args: [id] })) as [
+        Address,
+        bigint,
+        bigint,
+      ];
       return seller === ZERO ? null : { seller, price };
     },
     id !== undefined,
   );
-  const { data: care_ } = useChainQuery(
-    ["careInfo", id?.toString(), address],
-    async (pc, c) => {
-      const rd = <T,>(functionName: string, args: unknown[] = []) => pc.readContract({ ...c.PetNFT, functionName, args } as never) as Promise<T>;
-      const [fee, productPrice, maxPerDay, done, products] = await Promise.all([
-        rd<bigint>("careFee"),
-        rd<bigint>("productPrice"),
-        rd<bigint>("maxActionsPerDay"),
-        rd<readonly number[]>("doneToday", [id]),
-        address ? rd<bigint>("careProducts", [address]) : Promise.resolve(0n),
-      ]);
-      return { fee, productPrice, maxPerDay: Number(maxPerDay), done: done.map(Number), products };
-    },
-    id !== undefined,
-  );
-  // Cooldown laeuft clientseitig mit (Contract: 5 s bei Lv1 bis cooldown bei Lv50)
-  const { data: cd } = useChainQuery(["cdLevel", view?.pet.level?.toString()], async (pc, c) =>
-    Number((await pc.readContract({ ...c.PetNFT, functionName: "cooldownFor", args: [view!.pet.level] })) as bigint),
-    !!view,
-  );
+
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const cdLeft = view && cd !== undefined ? Math.max(0, Number(view.pet.lastAction) + cd - Math.floor(now / 1000)) : 0;
 
-  if (isLoading) return <p className="muted">Lade…</p>;
-  if (!view || !c) return <p>Pet #{idParam} existiert nicht (verbrannt oder nie gemintet).</p>;
+  const isOwner = !!view && address?.toLowerCase() === view.owner.toLowerCase();
+
+  // Falls Besucher nicht der Besitzer ist, auf Rucksack-Tab statt Pflege starten
+  useEffect(() => {
+    if (view && !isOwner && tab === "care") setTab("bag");
+  }, [view, isOwner, tab]);
+
+  if (isLoading) return <p className="muted">Lade Pet…</p>;
+  if (!view || !c) return <StatusBanner kind="err">Pet #{idParam} existiert nicht (evtl. verschmolzen oder ungültige Nummer).</StatusBanner>;
 
   const { pet } = view;
-  const isOwner = address?.toLowerCase() === view.owner.toLowerCase();
-
+  const cdLeft =
+    cooldownSec !== undefined
+      ? Math.max(0, Number(pet.lastAction) + cooldownSec - Math.floor(now / 1000))
+      : 0;
+  const freeHouses = (myHouses ?? []).filter((h) => h.occupants < tierInfo(h.tier).capacity);
   const equippedId = Number(pet.equipped);
   const equip = (itemId: number) =>
-    tx.send(itemId ? "Anziehen" : "Ausziehen", { ...c.PetNFT, functionName: "equip", args: [id, itemId] });
+    tx.send(itemId ? "Kleidung angezogen" : "Kleidung ausgezogen", { ...c.PetNFT, functionName: "equip", args: [id, itemId] });
+
+  const tabItems: { id: PetTab; label: string; badge?: number }[] = [
+    ...(isOwner ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
+    {
+      id: "bag",
+      label: "🎒 Rucksack & Shop",
+      badge: (inv?.cosmetics.length ?? 0) + (inv?.trophies.length ?? 0),
+    },
+    { id: "details", label: isOwner ? "🧬 Steckbrief & Verkauf" : "🧬 Steckbrief" },
+  ];
 
   return (
     <>
+      <div className="breadcrumb">
+        <Link to="/">← Meine Pets</Link>
+        {housing && housing.houseId > 0n && (
+          <>
+            <span>/</span>
+            <Link to={`/house/${housing.houseId}`}>🏠 Haus #{housing.houseId.toString()}</Link>
+          </>
+        )}
+      </div>
+
       <TxStatus {...tx} />
+
+      {search.has("nfc") && (
+        <StatusBanner kind="ok">📡 NFC-Haus gescannt – dein Pet ist wach und bereit!</StatusBanner>
+      )}
+
+      {/* Kompakter Hero */}
       <section className="pethero">
         <NftCard view={view} size="lg" awake={awake} link={false} />
-        <div className="grow card">
-          {search.has("nfc") && <div className="badge nfc">📡 NFC-Haus gescannt – Pet aufgeweckt!</div>}
+        <div className="grow card stack">
+          <div className="row between wrap">
+            <div>
+              <h2 style={{ margin: 0 }}>{view.name}</h2>
+              <div className="xs muted">
+                Token #{view.id.toString()} · {Number(pet.fusionCount)}× verschmolzen ·{" "}
+                {isOwner ? "Gehört dir" : `Besitzer ${short(view.owner)}`}
+              </div>
+            </div>
+            {listing && <span className="badge gold">🏷️ {formatEther(listing.price)} ETH</span>}
+          </div>
+
           {housing && (
-            <>
+            <div className="card subtle mb-0 stack-sm">
               <div className="row between small">
                 <span>
                   {housing.houseId > 0n && house ? (
                     <>
                       {tierInfo(house.tier).emoji}{" "}
-                      <Link to={`/house/${housing.houseId}`}>
+                      <Link to={`/house/${housing.houseId}`} style={{ fontWeight: 600 }}>
                         {tierInfo(house.tier).name} #{housing.houseId.toString()}
                       </Link>
                     </>
                   ) : (
-                    "⛺ Kein Haus"
+                    <span className="warn-text">⛺ Wohnt in keinem Haus</span>
                   )}
                 </span>
-                <span className="muted">Zufriedenheit{housing.houseId === 0n && " (eingefroren)"}</span>
+                <span className="xs muted">
+                  {housing.houseId === 0n ? "Laune eingefroren" : "Zufriedenheit"}
+                </span>
               </div>
               <MoodBar mood={housing.mood} />
-            </>
+            </div>
           )}
-          <div className="muted small">
-            Token #{view.id.toString()} · {Number(pet.fusionCount)} Fusionen · Owner {short(view.owner)} {isOwner && "(du)"}
-          </div>
+
+          {/* Direktes Einziehen fuer obdachlose Pets */}
+          {isOwner && housing && housing.houseId === 0n && (
+            <div className="card highlight mb-0 stack-sm">
+              <strong className="small">🏠 Dieses Pet braucht ein Zuhause!</strong>
+              <p className="xs muted mb-0">Ohne Haus kann es nicht gepflegt werden. Lass es direkt hier einziehen:</p>
+              {freeHouses.length > 0 ? (
+                <div className="row wrap">
+                  {freeHouses.map((h) => (
+                    <button
+                      key={h.id.toString()}
+                      className="btn primary small"
+                      disabled={!!tx.pending}
+                      onClick={() =>
+                        tx.send(`${view.name} zieht in Haus #${h.id} ein`, {
+                          ...c.PetHouse,
+                          functionName: "moveIn",
+                          args: [id, h.id],
+                        })
+                      }
+                    >
+                      {tierInfo(h.tier).emoji} In {tierInfo(h.tier).name} #{h.id.toString()} einziehen
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="xs warn-text mb-0">
+                  Du hast aktuell keinen freien Platz in deinen Häusern. Lass erst ein anderes Pet ausziehen oder hol dir
+                  ein grösseres Haus.
+                </p>
+              )}
+            </div>
+          )}
+
           <XpBar pet={pet} />
           <StatBars stats={pet.stats} />
-          <h4>Traits (on-chain aus DNA)</h4>
-          <p className="muted small">
-            Pixel-Art wird komplett on-chain aus der DNA erzeugt ·{" "}
-            <a href={view.image} target="_blank" rel="noreferrer">
-              Bild direkt öffnen
-            </a>
-          </p>
-          <Traits view={view} />
         </div>
       </section>
 
-      {isOwner && (
-        <section className="card">
-          <h3>Pflegen</h3>
-          {housing && housing.houseId === 0n && (
-            <p className="warn-text">
-              ⛺ Dieses Pet wohnt in keinem Haus und kann nicht gepflegt werden. Lass es in ein Haus mit freiem Platz
-              einziehen (Hausseite) – Pets leben in physischen NFC-Häusern.
-            </p>
-          )}
-          {housing && housing.houseId > 0n && !canCare && (
-            <p className="warn-text">
-              📡 <strong>Scanne den NFC-Chip von Haus #{housing.houseId.toString()}</strong> mit dem Handy, um dieses Pet zu
-              pflegen. Der Scan gilt 15 Minuten.
-            </p>
-          )}
-          <p className="muted small">
-            +20 XP pro Aktion (bei Zufriedenheit unter 50 weniger). Die meistgenutzte Aktion bestimmt den Fokus-Stat beim
-            nächsten Level-Up (+3 statt +1).
-            {care_ && ` Jede Aktion ${care_.maxPerDay}× pro Tag, Cooldown ${cd ?? "…"}s bei diesem Level, Gebühr ${formatEther(care_.fee)} ETH pro Pflege.`}
-          </p>
-          {cdLeft > 0 && <p className="small">⏳ Cooldown noch {cdLeft}s{care_ && care_.products > 0n ? " (Pflegeprodukt verkürzt auf ¼)" : ""}</p>}
-          {care_ && (
-            <div className="row wrap small">
-              <span>🧴 Pflegeprodukte: {care_.products.toString()}</span>
-              <button
-                className="btn small"
-                disabled={!!tx.pending}
-                onClick={() => tx.send("Pflegeprodukt kaufen", { ...c.PetNFT, functionName: "buyProducts", args: [1n], value: care_.productPrice })}
-              >
-                +1 kaufen ({formatEther(care_.productPrice)} ETH)
-              </button>
-              <span className="muted">Verkürzt den Cooldown einer Pflege auf ¼ – wird nur verbraucht, wenn nötig.</span>
-            </div>
-          )}
-          <div className="row wrap">
-            {ACTIONS.map((a, i) => (
-              <button
-                key={a.label}
-                className="btn"
-                disabled={!!tx.pending || !canCare || !housing || housing.houseId === 0n || (care_ ? (care_.done[i] ?? 0) >= care_.maxPerDay : false)}
-                onClick={async () => {
-                  setAwake(true);
-                  await care(id!, housing!.houseId, i, a.label);
-                }}
-              >
-                {a.emoji} {a.label}{" "}
-                <span className="muted">
-                  ({a.stat}, Fokus {Number(pet.focus[i])}
-                  {care_ && (care_.done[i] ?? 0) >= care_.maxPerDay ? ", heute erledigt" : ""})
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Tab-Leiste */}
+      <Tabs items={tabItems} active={tab} onChange={setTab} />
 
-      <section className="card">
-        <h3>Pet-Wallet (ERC-6551)</h3>
-        <p className="muted small">
-          Adresse <code>{view.account}</code> · state {inv?.state.toString() ?? "…"}
-        </p>
-        <div className="row between">
-          <span>💰 {inv ? formatEther(inv.eth) : "…"} ETH (Preisgelder)</span>
-          {isOwner && inv && inv.eth > 0n && (
-            <button
-              className="btn small"
-              onClick={() =>
-                tx.send("ETH auszahlen", {
-                  address: view.account,
-                  abi: accountAbi,
-                  functionName: "execute",
-                  args: [address, inv.eth, "0x", 0],
-                })
-              }
-            >
-              Auszahlen
-            </button>
-          )}
-        </div>
-
-        <h4>Cosmetics {isOwner && <span className="muted small">– antippen zum An-/Ausziehen (on-chain, sichtbar im NFT-Bild)</span>}</h4>
-        {inv?.cosmetics.length === 0 && <p className="muted">Keine.</p>}
-        <div className="row wrap">
-          {inv?.cosmetics.map(({ item, amount }) => (
-            <button
-              key={item.id}
-              className={`chip ${equippedId === item.id ? "active" : ""}`}
-              disabled={!isOwner || !!tx.pending}
-              onClick={() => equip(equippedId === item.id ? 0 : item.id)}
-              title="Anziehen = on-chain, erscheint im NFT-Bild. Kein Einfluss auf Stats."
-            >
-              {ITEM_EMOJI[item.name] ?? "✨"} {item.name} ×{amount.toString()}
-            </button>
-          ))}
-        </div>
-
-        <h4>Trophäen (Soulbound)</h4>
-        {inv?.trophies.length === 0 && <p className="muted">Noch keine Siege.</p>}
-        <ul className="trophies">
-          {inv?.trophies.map((t) => (
-            <li key={t.id.toString()}>
-              🏆 Turnier #{t.tournamentId.toString()} · Zone {zoneString(t.zone)} · {t.entrants} Teilnehmer ·{" "}
-              {new Date(Number(t.timestamp) * 1000).toLocaleDateString("de-CH")}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card">
-        <h3>Shop</h3>
-        <p className="muted small">Items werden direkt in die Wallet dieses Pets gekauft. Nur Kosmetik – kein Pay-to-Win.</p>
-        <div className="row wrap">
-          {items?.map((it) => (
-            <button
-              key={it.id}
-              className="btn"
-              disabled={!!tx.pending || it.minted >= it.maxSupply}
-              onClick={() =>
-                tx.send(`${it.name} kaufen`, {
-                  ...c.Cosmetics,
-                  functionName: "buy",
-                  args: [BigInt(it.id), 1n, view.account],
-                  value: it.price,
-                })
-              }
-            >
-              {ITEM_EMOJI[it.name] ?? "✨"} {it.name} · {formatEther(it.price)} ETH
-              <span className="muted small">
-                {" "}
-                ({(it.maxSupply - it.minted).toString()} übrig)
+      {/* -------------------- TAB 1: PFLEGEN -------------------- */}
+      {tab === "care" && isOwner && (
+        <section className="card stack">
+          <div className="row between wrap">
+            <h3 style={{ margin: 0 }}>❤️ Pet pflegen</h3>
+            {careInfo && (
+              <span className="xs muted">
+                Gebühr: {formatEther(careInfo.fee)} ETH · jede Aktion {careInfo.maxPerDay}× pro Tag
               </span>
-            </button>
-          ))}
-        </div>
-      </section>
+            )}
+          </div>
 
-      {isOwner && (
-        <section className="card">
-          <h3>Marktplatz</h3>
-          {listing ? (
-            <div className="row between">
-              <span>Gelistet für {formatEther(listing.price)} ETH</span>
-              <button className="btn small" onClick={() => tx.send("Listing entfernen", { ...c.Marketplace, functionName: "cancel", args: [id] })}>
-                Zurückziehen
-              </button>
-            </div>
-          ) : (
-            <div className="row">
-              <input value={price} onChange={(e) => setPrice(e.target.value)} size={8} /> ETH
+          {housing && housing.houseId === 0n && (
+            <StatusBanner kind="warn">
+              ⛺ Lass dein Pet zuerst oben in eines deiner Häuser einziehen – danach kannst du es pflegen.
+            </StatusBanner>
+          )}
+
+          {housing && housing.houseId > 0n && !canCare && (
+            <StatusBanner kind="info">
+              <div className="row between wrap">
+                <div className="grow">
+                  <strong>📡 NFC-Scan nötig:</strong> Halte dein Handy an den Chip von{" "}
+                  <strong>Haus #{housing.houseId.toString()}</strong> (am einfachsten direkt in der Android-App!).
+                </div>
+                <button className="btn secondary small" onClick={openPhone}>
+                  📱 Handy verbinden
+                </button>
+              </div>
+            </StatusBanner>
+          )}
+
+          {cdLeft > 0 && (
+            <StatusBanner kind="warn">
+              ⏳ Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
+              {careInfo && careInfo.products > 0n
+                ? " (Du hast ein Pflegeprodukt – es verkürzt die Pause automatisch auf ¼!)"
+                : ""}
+            </StatusBanner>
+          )}
+
+          <p className="xs muted mb-0">
+            Jede Pflege gibt <strong>+20 XP</strong> (bei Laune unter 50 % etwas weniger). Die Aktion, die du am häufigsten
+            nutzt, stärkt beim nächsten Level-Up diesen Wert besonders (+3 statt +1)!
+          </p>
+
+          <div className="action-grid">
+            {ACTIONS.map((a, i) => {
+              const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;
+              const disabled = !!tx.pending || !canCare || !housing || housing.houseId === 0n || doneToday;
+              return (
+                <button
+                  key={a.label}
+                  type="button"
+                  className={`action-btn ${doneToday ? "done" : ""}`}
+                  disabled={disabled}
+                  onClick={async () => {
+                    setAwake(true);
+                    await care(id!, housing!.houseId, i, a.label);
+                  }}
+                >
+                  <div className="action-btn-top">
+                    <span className="action-btn-title">
+                      {a.emoji} {a.label}
+                    </span>
+                    <span className="badge">{doneToday ? "✔ Erledigt" : a.stat}</span>
+                  </div>
+                  <span className="xs muted">
+                    {doneToday
+                      ? "Heute schon gemacht"
+                      : !canCare
+                        ? "Erst NFC-Haus scannen"
+                        : `Stärkt ${a.stat} · Fokus ${Number(pet.focus[i])}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {careInfo && (
+            <div className="card subtle mb-0 row between wrap">
+              <div>
+                <strong className="small">🧴 Pflegeprodukte: {careInfo.products.toString()}</strong>
+                <div className="xs muted">
+                  Verkürzt die Wartezeit zwischen Pflegen auf ¼ – wird automatisch nur benutzt, wenn nötig.
+                </div>
+              </div>
               <button
-                className="btn"
+                className="btn secondary small"
                 disabled={!!tx.pending}
-                onClick={async () => {
-                  const ok = await tx.send("Marktplatz freigeben", {
+                onClick={() =>
+                  tx.send("Pflegeprodukt gekauft", {
                     ...c.PetNFT,
-                    functionName: "approve",
-                    args: [c.Marketplace.address, id],
-                  });
-                  if (ok) await tx.send("Listen", { ...c.Marketplace, functionName: "list", args: [id, parseEther(price)] });
-                }}
+                    functionName: "buyProducts",
+                    args: [1n],
+                    value: careInfo.productPrice,
+                  })
+                }
               >
-                Verkaufen (inkl. Inventar)
+                +1 kaufen ({formatEther(careInfo.productPrice)} ETH)
               </button>
             </div>
           )}
-          <p className="muted small">
-            Käufer erhält Pet + gesamte Wallet. Wird das Inventar nach dem Listing verändert, schlägt der Kauf fehl
-            (Schutz über ERC-6551 <code>state</code>).
-          </p>
         </section>
       )}
 
-      <p className="muted small">Stats: {STAT_NAMES.join(", ")} – Kosmetik beeinflusst sie nie.</p>
+      {/* -------------------- TAB 2: RUCKSACK & SHOP -------------------- */}
+      {tab === "bag" && (
+        <div className="stack">
+          <section className="card stack">
+            <h3 style={{ margin: 0 }}>🎒 Rucksack & Sparschwein dieses Pets</h3>
+            <p className="xs muted mb-0">
+              Alles hier drin gehört direkt deinem Pet – bei einem Verkauf wechselt der gesamte Rucksack automatisch mit.
+            </p>
+
+            <div className="card subtle mb-0 row between wrap">
+              <div>
+                <div className="xs muted">Gewonnenes Preisgeld</div>
+                <strong className="pixel-font" style={{ color: "var(--accent)" }}>
+                  💰 {inv ? formatEther(inv.eth) : "…"} ETH
+                </strong>
+              </div>
+              {isOwner && inv && inv.eth > 0n && (
+                <button
+                  className="btn primary small"
+                  disabled={!!tx.pending}
+                  onClick={() =>
+                    tx.send("Preisgeld ausgezahlt", {
+                      address: view.account,
+                      abi: accountAbi,
+                      functionName: "execute",
+                      args: [address, inv.eth, "0x", 0],
+                    })
+                  }
+                >
+                  💸 Auf mein Konto auszahlen
+                </button>
+              )}
+            </div>
+
+            <div>
+              <h4>🎩 Kleidung & Accessoires</h4>
+              {isOwner && (
+                <p className="xs muted">Tippe auf ein Teil, um es deinem Pet anzuziehen oder auszuziehen (erscheint direkt im Bild).</p>
+              )}
+              {inv?.cosmetics.length === 0 ? (
+                <p className="muted small">Noch keine Kleidung im Rucksack – schau unten im Shop vorbei!</p>
+              ) : (
+                <div className="row wrap">
+                  {inv?.cosmetics.map(({ item, amount }) => {
+                    const on = equippedId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        className={`chip ${on ? "active" : ""}`}
+                        disabled={!isOwner || !!tx.pending}
+                        onClick={() => equip(on ? 0 : item.id)}
+                      >
+                        {ITEM_EMOJI[item.name] ?? "✨"} {item.name} ×{amount.toString()}
+                        {on && " · Angezogen ✓"}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h4>🏆 Gewonnene Trophäen</h4>
+              {inv?.trophies.length === 0 ? (
+                <p className="muted small mb-0">Noch keine Turniersiege. Probier die Arena aus!</p>
+              ) : (
+                <ul className="trophies">
+                  {inv?.trophies.map((t) => (
+                    <li key={t.id.toString()} className="trophy-item small">
+                      <span>
+                        🏆 <strong>Turnier #{t.tournamentId.toString()}</strong> · Zone <code>{zoneString(t.zone)}</code>
+                      </span>
+                      <span className="xs muted">
+                        {t.entrants} Teilnehmer · {new Date(Number(t.timestamp) * 1000).toLocaleDateString("de-CH")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <section className="card">
+            <h3>🛍️ Kleider-Shop für {view.name}</h3>
+            <p className="xs muted">
+              Gekaufte Accessoires landen direkt im Rucksack dieses Pets. Nur fürs Aussehen – kein Pay-to-Win!
+            </p>
+            <div className="shop-grid">
+              {items?.map((it) => {
+                const left = it.maxSupply - it.minted;
+                return (
+                  <div key={it.id} className="shop-item">
+                    <div>
+                      <div className="shop-item-emoji">{ITEM_EMOJI[it.name] ?? "✨"}</div>
+                      <strong className="pixel-font small">{it.name}</strong>
+                      <div className="xs muted">{left.toString()} Stück verfügbar</div>
+                    </div>
+                    <button
+                      className="btn secondary small full"
+                      disabled={!!tx.pending || left <= 0n}
+                      onClick={() =>
+                        tx.send(`${it.name} gekauft`, {
+                          ...c.Cosmetics,
+                          functionName: "buy",
+                          args: [BigInt(it.id), 1n, view.account],
+                          value: it.price,
+                        })
+                      }
+                    >
+                      {left <= 0n ? "Ausverkauft" : `Kaufen · ${formatEther(it.price)} ETH`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* -------------------- TAB 3: STECKBRIEF & VERKAUF -------------------- */}
+      {tab === "details" && (
+        <div className="stack">
+          <section className="card">
+            <div className="row between wrap" style={{ marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>🧬 Eigenschaften (Steckbrief)</h3>
+              <a className="btn ghost small" href={view.image} target="_blank" rel="noreferrer">
+                🖼️ Originalbild öffnen
+              </a>
+            </div>
+            <Traits view={view} />
+          </section>
+
+          {isOwner && (
+            <section className="card stack">
+              <h3 style={{ margin: 0 }}>🏪 Auf dem Marktplatz verkaufen</h3>
+              {listing ? (
+                <div className="row between wrap">
+                  <div>
+                    <div className="small">
+                      <strong>Aktuell angeboten für {formatEther(listing.price)} ETH</strong>
+                    </div>
+                    <div className="xs muted">Andere Spieler können dieses Pet im Marktplatz kaufen.</div>
+                  </div>
+                  <button
+                    className="btn danger small"
+                    disabled={!!tx.pending}
+                    onClick={() =>
+                      tx.send("Angebot zurückgezogen", { ...c.Marketplace, functionName: "cancel", args: [id] })
+                    }
+                  >
+                    Angebot zurückziehen
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className="xs muted mb-0">
+                    Der Käufer erhält dein Pet <strong>inklusive komplettem Rucksack</strong> (Kleidung, Trophäen,
+                    Preisgeld). Hinweis: Es sind 2 kurze Bestätigungen in MetaMask nötig (Freigeben + Einstellen).
+                  </p>
+                  <div className="row wrap">
+                    <input
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      style={{ width: "7rem" }}
+                      inputMode="decimal"
+                      aria-label="Verkaufspreis in ETH"
+                    />
+                    <span className="small">ETH</span>
+                    <button
+                      className="btn primary"
+                      disabled={!!tx.pending}
+                      onClick={async () => {
+                        const ok = await tx.send("Schritt 1/2: Marktplatz freigeben", {
+                          ...c.PetNFT,
+                          functionName: "approve",
+                          args: [c.Marketplace.address, id],
+                        });
+                        if (ok) {
+                          await tx.send("Schritt 2/2: Auf Marktplatz gestellt", {
+                            ...c.Marketplace,
+                            functionName: "list",
+                            args: [id, parseEther(price)],
+                          });
+                        }
+                      }}
+                    >
+                      🏷️ Jetzt verkaufen
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          <details className="tech-box">
+            <summary>🔧 Technische Blockchain-Details (ERC-6551)</summary>
+            <div className="stack-sm xs muted">
+              <div>
+                Besitzer-Adresse: <code>{view.owner}</code>
+              </div>
+              <div>
+                Pet-Wallet (ERC-6551 TBA): <code>{view.account}</code>
+              </div>
+              <div>
+                Inventar-Schutz-Zähler (state): <code>{inv?.state.toString() ?? "…"}</code>
+              </div>
+              <div>Pixel-Art und Eigenschaften werden vollständig on-chain aus der DNA berechnet.</div>
+            </div>
+          </details>
+        </div>
+      )}
     </>
   );
 }

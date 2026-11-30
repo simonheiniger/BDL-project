@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Chip, chipUrl, newChip, nfcSupported, parseWriteLink, readChip, writeChip, metamaskLink, hasWallet } from "../nfc";
+import { StatusBanner } from "../components/common";
 
-/**
- * NFC-Chip initialisieren – ohne Wallet nutzbar (laeuft in Chrome auf Android).
- * 1. Chip-Schluessel erzeugen, 2. URL auf den Chip schreiben, 3. Adresse on-chain eintragen (Link in MetaMask).
- */
 export default function NfcSetup() {
   const [params] = useSearchParams();
   const [houseId, setHouseId] = useState(params.get("house") ?? "");
   const [lock, setLock] = useState(false);
   const [chip, setChip] = useState<Chip | null>(null);
+  const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "err" | "busy"; text: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const supported = nfcSupported();
-  // Entwickler-Ablauf: Chip-URL kommt fertig aus dem Admin-Tool (QR-Code), das Haus ist on-chain schon gepraegt
   const [job, setJob] = useState<{ url: string; houseId: string } | null>(null);
+
   useEffect(() => {
     const w = parseWriteLink(location.hash);
     if (w) {
@@ -29,16 +27,19 @@ export default function NfcSetup() {
     if (!job) return;
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    setStatus({ kind: "busy", text: "Chip an die Rückseite des Handys halten …" });
+    setStatus({ kind: "busy", text: "📡 Halte jetzt den leeren NFC-Sticker an die Rückseite deines Handys…" });
     try {
       await writeChip(job.url, { lock, signal: ctl.signal });
-      setStatus({ kind: "busy", text: "Geschrieben. Zur Kontrolle Chip noch einmal auflegen …" });
+      setStatus({ kind: "busy", text: "✔ Geschrieben! Halte den Sticker zur Kontrolle noch einmal kurz ans Handy…" });
       const back = await readChip(ctl.signal);
-      if (back !== job.url) throw new Error("Kontrolle fehlgeschlagen: Chip enthält nicht die erwartete URL.");
-      setStatus({ kind: "ok", text: `✅ Chip für Haus #${job.houseId} geschrieben und geprüft. Jetzt am PC „erledigt“ markieren.` });
+      if (back !== job.url) throw new Error("Kontrolle fehlgeschlagen: Sticker enthält nicht die erwartete URL.");
+      setStatus({
+        kind: "ok",
+        text: `✅ Sticker für Haus #${job.houseId} ist fertig beschrieben und geprüft! Am PC jetzt auf „✔ Chip ist beschrieben“ klicken.`,
+      });
     } catch (e) {
       const err = e as Error;
-      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : `⚠️ ${err.message}` });
+      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : err.message });
     } finally {
       ctl.abort();
     }
@@ -47,25 +48,20 @@ export default function NfcSetup() {
   async function program() {
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    // Neuer Schluessel pro Schreibvorgang: ein halb beschriebener Chip hat nie einen schon verwendeten Schluessel
     const next = newChip();
     const url = chipUrl(houseId, next.key);
     setChip(null);
-    setStatus({ kind: "busy", text: "Chip an die Rückseite des Handys halten …" });
+    setStatus({ kind: "busy", text: "📡 Halte jetzt den NFC-Sticker an die Rückseite deines Handys…" });
     try {
       await writeChip(url, { lock, signal: ctl.signal });
-      // Gegenprobe: Chip nochmal lesen
-      setStatus({ kind: "busy", text: "Geschrieben. Zur Kontrolle Chip noch einmal auflegen …" });
+      setStatus({ kind: "busy", text: "✔ Geschrieben! Halte den Sticker zur Kontrolle noch einmal kurz ans Handy…" });
       const back = await readChip(ctl.signal);
-      if (!back.includes(next.key.slice(2))) throw new Error("Kontrolle fehlgeschlagen: Chip enthält nicht den neuen Schlüssel.");
+      if (!back.includes(next.key.slice(2))) throw new Error("Kontrolle fehlgeschlagen: Schlüssel stimmt nicht überein.");
       setChip(next);
-      setStatus({ kind: "ok", text: "✅ Chip programmiert und geprüft." });
+      setStatus({ kind: "ok", text: "✅ Sticker erfolgreich programmiert und geprüft! Jetzt weiter zu Schritt 3 unten." });
     } catch (e) {
       const err = e as Error;
-      setStatus({
-        kind: "err",
-        text: err.name === "AbortError" ? "Abgebrochen." : `⚠️ ${err.message}`,
-      });
+      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : err.message });
     } finally {
       ctl.abort();
     }
@@ -76,26 +72,37 @@ export default function NfcSetup() {
   if (job) {
     return (
       <>
-        <h2>Chip für Haus #{job.houseId} beschreiben</h2>
-        <section className="card">
+        <h2>📡 NFC-Chip für Haus #{job.houseId} beschreiben</h2>
+        <section className="card stack">
           {!supported && (
-            <p className="warn card">⚠️ Dieser Browser kann keine NFC-Chips beschreiben. Chrome auf Android mit NFC verwenden.</p>
+            <StatusBanner kind="err">
+              Dieser Browser unterstützt kein NFC-Schreiben. Bitte öffne diesen Link in <strong>Chrome auf Android</strong>{" "}
+              mit eingeschaltetem NFC.
+            </StatusBanner>
           )}
-          <p className="small">Leeren Sticker (NTAG213/215/216) bereithalten, dann „Chip beschreiben“ und den Sticker an die Handy-Rückseite halten.</p>
+          <p className="small mb-0">
+            Lege einen leeren NFC-Sticker (NTAG213/215/216) bereit, tippe auf <strong>„Chip beschreiben“</strong> und
+            halte ihn an die Handy-Rückseite.
+          </p>
           <label className="row small">
-            <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Chip danach sperren (nicht mehr überschreibbar)
+            <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Chip danach dauerhaft
+            sperren (nicht mehr überschreibbar)
           </label>
-          <div className="row">
-            <button className="btn" disabled={!supported || status?.kind === "busy"} onClick={writeJob}>
+          <div className="row wrap">
+            <button className="btn primary" disabled={!supported || status?.kind === "busy"} onClick={writeJob}>
               📡 Chip beschreiben
             </button>
             {status?.kind === "busy" && (
-              <button className="btn small" onClick={() => abort.current?.abort()}>
+              <button className="btn ghost small" onClick={() => abort.current?.abort()}>
                 Abbrechen
               </button>
             )}
           </div>
-          {status && <p className={status.kind === "err" ? "badge" : "badge nfc"}>{status.text}</p>}
+          {status && (
+            <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
+              {status.text}
+            </StatusBanner>
+          )}
         </section>
       </>
     );
@@ -103,75 +110,92 @@ export default function NfcSetup() {
 
   return (
     <>
-      <h2>NFC-Chip initialisieren</h2>
-      <section className="card">
+      <div className="breadcrumb">
+        <Link to="/">← Zurück zur Übersicht</Link>
+      </div>
+      <h2>📡 NFC-Chip neu programmieren</h2>
+      <section className="card stack">
         {!supported && (
-          <p className="warn card">
-            ⚠️ Dieser Browser kann keine NFC-Chips beschreiben. Nötig: <strong>Chrome auf Android</strong> mit aktiviertem NFC,
-            Seite über HTTPS. (Nicht im MetaMask-Browser, nicht iOS.) Alternative: URL aus der <code>houses-*.csv</code> mit der
-            App „NFC Tools“ als URL-Record auf den Chip schreiben.
-          </p>
+          <StatusBanner kind="warn">
+            Dieser Browser kann keine NFC-Chips beschreiben. Dafür brauchst du <strong>Chrome auf Android</strong> mit
+            aktiviertem NFC (über HTTPS). Alternativ kannst du die App „NFC Tools“ verwenden.
+          </StatusBanner>
         )}
-        <ol className="small">
-          <li>Haus-Nummer eingeben (die ID des Haus-NFTs).</li>
-          <li>„Chip programmieren“, Chip (NTAG213/215/216) an die Handy-Rückseite halten.</li>
-          <li>Danach den Link zum Eintragen in MetaMask öffnen und die Transaktion bestätigen.</li>
-        </ol>
+        <div className="stack-sm">
+          <div className="onboarding-step">
+            <span className="step-num">1</span>
+            <div className="small">Haus-Nummer eingeben (z. B. <code>1</code>).</div>
+          </div>
+          <div className="onboarding-step">
+            <span className="step-num">2</span>
+            <div className="small">„Chip programmieren“ tippen und den Sticker an die Handy-Rückseite halten.</div>
+          </div>
+          <div className="onboarding-step">
+            <span className="step-num">3</span>
+            <div className="small">Danach auf der Haus-Seite „Neuen Chip übernehmen“ bestätigen.</div>
+          </div>
+        </div>
+
         <label className="row wrap">
-          Haus #
+          <strong>Haus #</strong>
           <input
             inputMode="numeric"
             value={houseId}
             onChange={(e) => setHouseId(e.target.value.trim())}
             placeholder="z.B. 1"
-            style={{ width: "6rem" }}
+            style={{ width: "6.5rem" }}
           />
         </label>
         <label className="row small">
-          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Chip danach sperren (nicht mehr
-          überschreibbar – dann kann er auch nicht rotiert werden)
+          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} /> Chip danach sperren
+          (kann dann nie wieder überschrieben werden)
         </label>
-        <div className="row">
-          <button className="btn" disabled={!supported || !idOk || status?.kind === "busy"} onClick={program}>
+        <div className="row wrap">
+          <button className="btn primary" disabled={!supported || !idOk || status?.kind === "busy"} onClick={program}>
             📡 Chip programmieren
           </button>
           {status?.kind === "busy" && (
-            <button className="btn small" onClick={() => abort.current?.abort()}>
+            <button className="btn ghost small" onClick={() => abort.current?.abort()}>
               Abbrechen
             </button>
           )}
         </div>
-        {status && <p className={status.kind === "err" ? "badge" : "badge nfc"}>{status.text}</p>}
+        {status && (
+          <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
+            {status.text}
+          </StatusBanner>
+        )}
       </section>
 
       {chip && (
-        <section className="card">
-          <h3>Schritt 3: Adresse on-chain eintragen</h3>
-          <p className="small">
-            Chip-Adresse: <code>{chip.address}</code>
-          </p>
-          <p className="small">
-            Der Contract-Owner trägt sie ein (<code>mintHouse(…, tag)</code> bei neuen Häusern) oder du als Hausbesitzer mit
-            „Chip übernehmen“ auf der Hausseite:
+        <section className="card highlight stack-sm">
+          <h3 style={{ margin: 0 }}>Schritt 3: Neuen Chip im Haus aktivieren</h3>
+          <p className="small mb-0">
+            Wichtig: Öffne jetzt deine Haus-Seite und klicke dort auf <strong>„Neuen Chip übernehmen“</strong>, damit der
+            Chip für Haus #{houseId} akzeptiert wird.
           </p>
           <div className="row wrap">
             {hasWallet() ? (
-              <Link className="btn" to={`/house/${houseId}?settag=${chip.address}`}>
-                Haus #{houseId} öffnen
+              <Link className="btn primary" to={`/house/${houseId}?settag=${chip.address}`}>
+                🏠 Haus #{houseId} öffnen
               </Link>
             ) : (
-              <a className="btn" href={metamaskLink(setTagLink)}>
-                In MetaMask öffnen
+              <a className="btn primary" href={metamaskLink(setTagLink)}>
+                🦊 In MetaMask öffnen
               </a>
             )}
-            <button className="btn small" onClick={() => navigator.clipboard?.writeText(setTagLink)}>
-              Link kopieren
+            <button
+              className="btn secondary small"
+              onClick={() => {
+                navigator.clipboard?.writeText(setTagLink);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+            >
+              {copied ? "✔ Kopiert!" : "📋 Link kopieren"}
             </button>
           </div>
-          <p className="muted small">
-            Der private Schlüssel steht nur auf dem Chip. Wird dieser Schritt vergessen, bleibt der Chip wirkungslos („passt
-            nicht zum Haus“).
-          </p>
+          <p className="xs muted mb-0">Chip-Adresse: <code>{chip.address}</code></p>
         </section>
       )}
     </>

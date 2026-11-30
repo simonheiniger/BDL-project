@@ -6,11 +6,8 @@ import deployments from "../contracts/deployments.json";
 import { hasWallet, isMobile } from "../nfc";
 import { clearPhonePair, isPairId, phoneHello, phoneNext, phoneRespond, setPhonePair, usePair, type ScanRequest } from "../relay";
 import { listScans, signScanWithKey } from "../scan";
+import { StatusBanner } from "../components/common";
 
-/**
- * Handy-Seite des gekoppelten Modus: haelt den gescannten Chip-Schluessel und signiert Anfragen vom PC.
- * Der Schluessel verlaesst das Handy nie – gesendet wird nur die EIP-712-Signatur.
- */
 const LOG_EVENT = "bdl-signlog";
 const signLog: string[] = [];
 const log = (m: string) => {
@@ -59,7 +56,7 @@ export function PhoneSigner() {
           expiry,
         });
         await phoneRespond(pair, item.id, signature, expiry);
-        log(`✅ Haus #${houseId}, Pet #${req.petId} signiert`);
+        log(`✅ Haus #${houseId}, Pet #${req.petId} bestätigt`);
       } catch (e) {
         log(`⚠️ ${(e as Error).message}`);
       }
@@ -82,7 +79,6 @@ export default function PhonePage() {
   const [, tick] = useState(0);
   useEffect(() => {
     const m = /p=([0-9a-f]{32})/.exec(location.hash);
-    // Ein PC mit Wallet ist kein Handy: sonst bleibt er "gekoppelt" und blendet die PC-Funktionen aus
     if (m && isPairId(m[1]) && (isMobile() || !hasWallet())) {
       setPhonePair(m[1]);
     }
@@ -90,7 +86,6 @@ export default function PhonePage() {
     const f = () => tick((n) => n + 1);
     window.addEventListener(LOG_EVENT, f);
     const t = setInterval(f, 5000);
-    // Bildschirm anlassen: schlafende Tabs liefern keine Signaturen
     let lock: { release(): Promise<void> } | null = null;
     (navigator as unknown as { wakeLock?: { request(t: string): Promise<{ release(): Promise<void> }> } }).wakeLock
       ?.request("screen")
@@ -106,43 +101,57 @@ export default function PhonePage() {
   const scans = listScans(chainId);
   return (
     <>
-      <h2>Handy als NFC-Scanner</h2>
+      <h2>📱 Handy als NFC-Scanner</h2>
       {!isMobile() && hasWallet() && (
-        <p className="card warn">Dieser Link ist für das Handy. Am PC bleibt alles wie es ist – QR-Code mit dem Handy scannen.</p>
+        <StatusBanner kind="warn">
+          Dieser Link ist für das Handy gedacht. Bitte scanne den QR-Code am PC mit deiner Handy-Kamera!
+        </StatusBanner>
       )}
       {!pair ? (
-        <p className="card warn">
-          Nicht gekoppelt. Am PC in der App „Handy koppeln“ wählen und den QR-Code mit der Handy-Kamera scannen.
-        </p>
+        <StatusBanner kind="info">
+          Noch nicht verbunden. Klicke am PC oben auf <strong>„📱 Handy koppeln“</strong> und scanne dort den QR-Code
+          mit deinem Handy.
+        </StatusBanner>
       ) : (
-        <section className="card">
-          <p className="small">✅ Mit dem PC gekoppelt. Diese Seite offen lassen.</p>
-          <p className="small">
-            Jetzt den NFC-Chip des Hauses scannen. Pflegen und Bezahlen machst du am PC; das Handy signiert nur.
-          </p>
-          <h3>Gescannte Häuser</h3>
-          {scans.length === 0 ? (
-            <p className="muted small">Noch keiner (Scan gilt 15 min).</p>
-          ) : (
-            scans.map((s) => (
-              <p key={s.houseId.toString()} className="small">
-                📡 <Link to={`/house/${s.houseId}`}>Haus #{s.houseId.toString()}</Link>
-              </p>
-            ))
-          )}
+        <section className="card stack">
+          <StatusBanner kind="ok">
+            ✅ <strong>Mit dem PC verbunden!</strong> Lass diese Seite offen und halte dein Handy ans 3D-Haus – danach
+            kannst du am PC pflegen.
+          </StatusBanner>
+
+          <div>
+            <h3>📡 Gescannte Häuser</h3>
+            {scans.length === 0 ? (
+              <p className="muted small mb-0">Noch kein Haus gescannt (ein Scan gilt 15 Minuten).</p>
+            ) : (
+              <div className="row wrap">
+                {scans.map((s) => (
+                  <Link key={s.houseId.toString()} className="badge ok" to={`/house/${s.houseId}`}>
+                    🏠 Haus #{s.houseId.toString()}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+
           {signLog.length > 0 && (
-            <>
+            <div>
               <h3>Aktivität</h3>
-              {signLog.map((l, i) => (
-                <p key={i} className="muted small">
-                  {l}
-                </p>
-              ))}
-            </>
+              <div className="card subtle mb-0 stack-sm">
+                {signLog.map((l, i) => (
+                  <div key={i} className="muted xs">
+                    {l}
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
-          <button className="btn small" onClick={clearPhonePair}>
-            Kopplung lösen
-          </button>
+
+          <div>
+            <button className="btn ghost small" onClick={clearPhonePair}>
+              Verbindung trennen
+            </button>
+          </div>
         </section>
       )}
     </>
