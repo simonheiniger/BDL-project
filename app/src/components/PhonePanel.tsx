@@ -89,7 +89,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
   async function authorize() {
     if (!c || !pc || gasWei === null) return;
     const now = (await pc.getBlock()).timestamp;
-    await tx.send(active ? "Handy-Freigabe verlängert" : "Handy freigegeben", {
+    await tx.send(active ? "Verlängerung & Aufladung" : "Handy-Freigabe", {
       ...c.PetNFT,
       functionName: "authorizeCaretaker",
       args: [phone, now + GRANT_DAYS * 86400n],
@@ -206,6 +206,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
 
   const apkFullUrl = `${location.origin}${APK_URL}`;
   const effectivePhone: Address | null = st.caretaker ?? (!pairingNew ? onChainActive?.phone ?? null : null);
+  const { active: isAuthorized } = useCaretakerInfo(effectivePhone);
   const activeStep: 1 | 2 | 3 = effectivePhone ? 3 : step === 2 && pair ? 2 : 1;
 
   // APK-QR erzeugen fuer Schritt 1
@@ -296,8 +297,8 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
           <span className="step-num">{activeStep > 2 ? "✓" : "2"}</span>
           <span>Verbinden</span>
         </div>
-        <div className={`step-item ${activeStep === 3 ? "active" : ""}`}>
-          <span className="step-num">3</span>
+        <div className={`step-item ${activeStep === 3 ? (isAuthorized ? "done" : "active") : ""}`}>
+          <span className="step-num">{activeStep === 3 && isAuthorized ? "✓" : "3"}</span>
           <span>Freigeben</span>
         </div>
       </div>

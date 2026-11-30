@@ -778,14 +778,150 @@ input[type="checkbox"] {
   overflow-y: auto;
 }
 .modal-panel {
-  width: min(560px, 100%);
-  max-height: 90vh;
+  width: min(620px, 100%);
+  max-height: 92vh;
   overflow-y: auto;
   background: var(--card);
   border: 3px solid var(--accent);
   border-radius: 8px;
-  padding: 18px 20px;
+  padding: 20px 22px;
   box-shadow: 8px 8px 0 #070511;
+}
+
+/* ================================================================ Tournament Creator Modal */
+
+.modal-section {
+  background: var(--bg-deep);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.modal-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-pixel);
+  font-size: 0.8rem;
+  color: var(--text);
+}
+.zone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.zone-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.12s, background 0.12s, transform 0.08s;
+}
+.zone-card:hover:not(:disabled) {
+  border-color: var(--accent2);
+  background: var(--card-2);
+}
+.zone-card.active {
+  border-color: var(--accent);
+  background: #332952;
+  box-shadow: var(--pixel-shadow-sm);
+}
+.zone-card .zone-ico {
+  font-size: 1.45rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.zone-card strong {
+  display: block;
+  font-size: 0.88rem;
+  line-height: 1.25;
+}
+.seg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+.seg-btn {
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s, background 0.12s;
+}
+.seg-btn:hover {
+  border-color: var(--accent2);
+  background: var(--card-2);
+}
+.seg-btn.active {
+  border-color: var(--accent);
+  background: #382e59;
+  color: var(--accent);
+  box-shadow: var(--pixel-shadow-sm);
+}
+.split-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--card);
+}
+.split-bar > span {
+  display: block;
+  height: 100%;
+}
+.split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.split-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ticket-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 2px dashed var(--accent);
+  background: rgba(246, 193, 119, 0.08);
+  font-size: 0.86rem;
+}
+@media (max-width: 520px) {
+  .zone-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .modal-head {
   display: flex;

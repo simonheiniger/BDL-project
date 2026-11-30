@@ -25,9 +25,9 @@ const REVEAL_WINDOW = 200;
 const SEED_STORAGE_KEY = "bdl.arena.seeds";
 
 const ZONE_PRESETS = [
-  { code: "u0qnnw", label: "🏫 ZHAW Winterthur (~1 km)" },
-  { code: "u0qn", label: "🏙️ Grossraum Winterthur (~40 km)" },
-  { code: "u0q", label: "🇨🇭 Region Zürich / Ostschweiz (~150 km)" },
+  { code: "u0qnnw", icon: "🏫", title: "ZHAW Winterthur", sub: "Campus · ~1 km" },
+  { code: "u0qn", icon: "🏙️", title: "Winterthur", sub: "Grossraum · ~40 km" },
+  { code: "u0q", icon: "🇨🇭", title: "Region Zürich", sub: "Ostschweiz · ~150 km" },
 ] as const;
 
 const DURATION_PRESETS = [
@@ -38,7 +38,11 @@ const DURATION_PRESETS = [
   { min: 10080, label: "7 Tage" },
 ] as const;
 
-const FEE_PRESETS = ["0", "0.001", "0.01"] as const;
+const FEE_PRESETS = [
+  { val: "0", label: "Gratis" },
+  { val: "0.001", label: "0.001 ETH" },
+  { val: "0.01", label: "0.01 ETH" },
+] as const;
 
 type Entry = { petId: bigint; player: Address; stats: readonly number[]; level: number };
 type T = {
@@ -114,11 +118,15 @@ export default function Arena() {
 
   // Modal: Neues Turnier eroeffnen
   const [createOpen, setCreateOpen] = useState(false);
+  const [zoneMode, setZoneMode] = useState<"preset" | "gps">("preset");
   const [zoneCode, setZoneCode] = useState("u0qnnw");
   const [zonePrecision, setZonePrecision] = useState<4 | 5 | 6>(5);
+  const [gpsPos, setGpsPos] = useState<{ lat: number; lon: number } | null>(null);
   const [locBusy, setLocBusy] = useState(false);
   const [minutes, setMinutes] = useState(60);
+  const [customDuration, setCustomDuration] = useState(false);
   const [feeStr, setFeeStr] = useState("0.001");
+  const [customFee, setCustomFee] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 1000);
@@ -174,19 +182,25 @@ export default function Arena() {
     !!address,
   );
 
-  async function pickMyLocation() {
+  async function pickMyLocation(prec = zonePrecision) {
+    setZoneMode("gps");
+    if (gpsPos) {
+      setZoneCode(encodeGeohash(gpsPos.lat, gpsPos.lon, prec));
+      return;
+    }
     setLocBusy(true);
     const pos = await getPosition();
     setLocBusy(false);
     if (!pos) {
       setInfo({
         kind: "err",
-        text: "📍 Standort konnte nicht ermittelt werden. Bitte erlaube den Standort im Browser oder wähle eine Zone aus der Liste.",
+        text: "📍 Standort konnte nicht ermittelt werden. Bitte erlaube den Standort im Browser oder wähle eine fertige Region.",
       });
+      setZoneMode("preset");
       return;
     }
-    const gh = encodeGeohash(pos.lat, pos.lon, zonePrecision);
-    setZoneCode(gh);
+    setGpsPos({ lat: pos.lat, lon: pos.lon });
+    setZoneCode(encodeGeohash(pos.lat, pos.lon, prec));
   }
 
   async function createTournament() {
@@ -598,122 +612,236 @@ export default function Arena() {
 
       {/* Modal: Neues Turnier eroeffnen */}
       <Modal open={createOpen} title="🏟️ Neues Turnier eröffnen" onClose={() => setCreateOpen(false)}>
-        <div className="stack">
-          <div className="card subtle mb-0 stack-sm">
-            <strong className="small">1. 📍 Wo findet das Turnier statt?</strong>
-            <p className="xs muted mb-0">
-              Nur Spieler in dieser Region können einchecken. Klicke auf deinen Standort oder wähle eine fertige Region:
-            </p>
-            <div className="row wrap">
-              <button type="button" className="btn secondary small" disabled={locBusy} onClick={pickMyLocation}>
-                {locBusy ? "⏳ Suche Standort…" : "📍 Meinen aktuellen Standort nutzen"}
-              </button>
-              <div className="row xs">
-                <span className="muted">Radius:</span>
-                {(
-                  [
-                    [6, "~1 km"],
-                    [5, "~5 km"],
-                    [4, "~40 km"],
-                  ] as const
-                ).map(([p, lbl]) => (
+        {(() => {
+          const matchedPreset = ZONE_PRESETS.find((z) => z.code === zoneCode);
+          const durLabel =
+            DURATION_PRESETS.find((d) => d.min === minutes)?.label ??
+            (minutes >= 60 ? `${(minutes / 60).toFixed(minutes % 60 === 0 ? 0 : 1)} Std` : `${minutes} Min`);
+          const feeLabel = Number(feeStr || 0) === 0 ? "Gratis" : `${feeStr} ETH`;
+          return (
+            <div className="stack">
+              {/* Schritt 1: Standort */}
+              <div className="modal-section">
+                <div className="modal-section-head">
+                  <span className="modal-section-title">
+                    <span className="step-num">1</span>
+                    <span>Standort-Region</span>
+                  </span>
+                  <span className="badge cyan">Zone {zoneCode || "–"}</span>
+                </div>
+                <p className="xs muted mb-0">Nur Spieler in dieser Umgebung können am Turnier teilnehmen.</p>
+
+                <div className="zone-grid">
+                  {ZONE_PRESETS.map((z) => {
+                    const active = zoneMode === "preset" && zoneCode === z.code;
+                    return (
+                      <button
+                        key={z.code}
+                        type="button"
+                        className={`zone-card ${active ? "active" : ""}`}
+                        onClick={() => {
+                          setZoneMode("preset");
+                          setZoneCode(z.code);
+                        }}
+                      >
+                        <span className="zone-ico">{z.icon}</span>
+                        <div>
+                          <strong>{z.title}</strong>
+                          <span className="xs muted">{z.sub}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                   <button
-                    key={p}
                     type="button"
-                    className={`chip small ${zonePrecision === p ? "active" : ""}`}
-                    onClick={() => setZonePrecision(p)}
+                    className={`zone-card ${zoneMode === "gps" ? "active" : ""}`}
+                    disabled={locBusy}
+                    onClick={() => pickMyLocation()}
                   >
-                    {lbl}
+                    <span className="zone-ico">📍</span>
+                    <div>
+                      <strong>{locBusy ? "Suche Ort…" : "Mein Standort"}</strong>
+                      <span className="xs muted">
+                        {zoneMode === "gps" ? `Aktiv · ${zoneCode}` : "Per GPS erkennen"}
+                      </span>
+                    </div>
                   </button>
-                ))}
+                </div>
+
+                {zoneMode === "gps" && (
+                  <div className="row between wrap" style={{ paddingTop: 4 }}>
+                    <span className="xs muted">Radius um deinen Standort:</span>
+                    <div className="row">
+                      {(
+                        [
+                          [6, "~1 km"],
+                          [5, "~5 km"],
+                          [4, "~40 km"],
+                        ] as const
+                      ).map(([p, lbl]) => (
+                        <button
+                          key={p}
+                          type="button"
+                          className={`chip small ${zonePrecision === p ? "active" : ""}`}
+                          onClick={() => {
+                            setZonePrecision(p);
+                            pickMyLocation(p);
+                          }}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <details className="tech-box" style={{ marginTop: 2 }}>
+                  <summary>🔧 Eigenen Zonen-Code (Geohash) eingeben</summary>
+                  <div className="row wrap">
+                    <input
+                      value={zoneCode}
+                      onChange={(e) => {
+                        setZoneMode("preset");
+                        setZoneCode(e.target.value.trim().toLowerCase());
+                      }}
+                      placeholder="z.B. u0qnnw"
+                      style={{ width: "9rem", fontFamily: "monospace" }}
+                      maxLength={8}
+                    />
+                    <span className="xs muted">2–8 Zeichen (weniger Zeichen = grössere Region)</span>
+                  </div>
+                </details>
               </div>
+
+              {/* Schritt 2: Dauer */}
+              <div className="modal-section">
+                <div className="modal-section-head">
+                  <span className="modal-section-title">
+                    <span className="step-num">2</span>
+                    <span>Anmelde-Dauer</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => setCustomDuration((v) => !v)}
+                  >
+                    {customDuration ? "Schnellwahl" : "✏️ Eigene Zeit"}
+                  </button>
+                </div>
+
+                {!customDuration ? (
+                  <div className="seg-grid">
+                    {DURATION_PRESETS.map((d) => (
+                      <button
+                        key={d.min}
+                        type="button"
+                        className={`seg-btn ${minutes === d.min ? "active" : ""}`}
+                        onClick={() => setMinutes(d.min)}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="row">
+                    <input
+                      type="number"
+                      min={2}
+                      max={43200}
+                      value={minutes}
+                      onChange={(e) => setMinutes(Number(e.target.value) || 15)}
+                      style={{ width: "7rem" }}
+                    />
+                    <span className="small muted">Minuten (2 – 43'200)</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Schritt 3: Startgeld & Preispool */}
+              <div className="modal-section">
+                <div className="modal-section-head">
+                  <span className="modal-section-title">
+                    <span className="step-num">3</span>
+                    <span>Startgeld (Test-ETH)</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => setCustomFee((v) => !v)}
+                  >
+                    {customFee ? "Schnellwahl" : "✏️ Eigener Betrag"}
+                  </button>
+                </div>
+
+                {!customFee ? (
+                  <div className="seg-grid">
+                    {FEE_PRESETS.map((f) => (
+                      <button
+                        key={f.val}
+                        type="button"
+                        className={`seg-btn ${feeStr === f.val ? "active" : ""}`}
+                        onClick={() => setFeeStr(f.val)}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="row">
+                    <input
+                      value={feeStr}
+                      onChange={(e) => setFeeStr(e.target.value)}
+                      style={{ width: "7rem" }}
+                      inputMode="decimal"
+                    />
+                    <span className="small muted">ETH pro Teilnehmer</span>
+                  </div>
+                )}
+
+                <div className="stack-sm" style={{ marginTop: 2 }}>
+                  <div className="split-bar" aria-label="Preispool-Aufteilung">
+                    <span style={{ width: "70%", background: "var(--accent)" }} />
+                    <span style={{ width: "20%", background: "var(--accent2)" }} />
+                    <span style={{ width: "10%", background: "#c77dff" }} />
+                  </div>
+                  <div className="split-legend">
+                    <span>
+                      <span className="split-dot" style={{ background: "var(--accent)" }} />
+                      <strong>70 %</strong> Sieger-Pet
+                    </span>
+                    <span>
+                      <span className="split-dot" style={{ background: "var(--accent2)" }} />
+                      <strong>20 %</strong> Du (Veranstalter)
+                    </span>
+                    <span>
+                      <span className="split-dot" style={{ background: "#c77dff" }} />
+                      <strong>10 %</strong> Kasse
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Ticket-Vorschau + CTA */}
+              <div className="ticket-preview">
+                <span>
+                  <strong>{matchedPreset ? `${matchedPreset.icon} ${matchedPreset.title}` : `📍 Zone ${zoneCode}`}</strong>
+                </span>
+                <span className="row" style={{ gap: 12 }}>
+                  <span>⏱️ {durLabel}</span>
+                  <span>🎟️ {feeLabel}</span>
+                </span>
+              </div>
+
+              <button className="btn primary full" disabled={!!tx.pending || !c} onClick={createTournament}>
+                🏟️ Turnier jetzt eröffnen
+              </button>
+
+              <p className="xs muted mb-0" style={{ textAlign: "center" }}>
+                🔒 Fairer Zufalls-Seed wird automatisch in diesem Browser für die spätere Auslosung gespeichert.
+              </p>
             </div>
-
-            <div className="row wrap">
-              {ZONE_PRESETS.map((z) => (
-                <button
-                  key={z.code}
-                  type="button"
-                  className={`chip small ${zoneCode === z.code ? "active" : ""}`}
-                  onClick={() => setZoneCode(z.code)}
-                >
-                  {z.label}
-                </button>
-              ))}
-            </div>
-
-            <label className="row small">
-              <span>Zonen-Code:</span>
-              <input
-                value={zoneCode}
-                onChange={(e) => setZoneCode(e.target.value.trim().toLowerCase())}
-                style={{ width: "8rem", fontFamily: "monospace" }}
-                maxLength={8}
-              />
-            </label>
-          </div>
-
-          <div className="card subtle mb-0 stack-sm">
-            <strong className="small">2. ⏱️ Wie lange bleibt die Anmeldung offen?</strong>
-            <div className="row wrap">
-              {DURATION_PRESETS.map((d) => (
-                <button
-                  key={d.min}
-                  type="button"
-                  className={`chip small ${minutes === d.min ? "active" : ""}`}
-                  onClick={() => setMinutes(d.min)}
-                >
-                  {d.label}
-                </button>
-              ))}
-              <input
-                type="number"
-                min={2}
-                max={43200}
-                value={minutes}
-                onChange={(e) => setMinutes(Number(e.target.value) || 15)}
-                style={{ width: "5.5rem" }}
-              />
-              <span className="xs muted">Min.</span>
-            </div>
-          </div>
-
-          <div className="card subtle mb-0 stack-sm">
-            <strong className="small">3. 🎟️ Startgeld pro Pet (Test-ETH)</strong>
-            <div className="row wrap">
-              {FEE_PRESETS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  className={`chip small ${feeStr === f ? "active" : ""}`}
-                  onClick={() => setFeeStr(f)}
-                >
-                  {f === "0" ? "Gratis (0 ETH)" : `${f} ETH`}
-                </button>
-              ))}
-              <input
-                value={feeStr}
-                onChange={(e) => setFeeStr(e.target.value)}
-                style={{ width: "6rem" }}
-                inputMode="decimal"
-              />
-              <span className="xs muted">ETH</span>
-            </div>
-            <p className="xs muted mb-0">
-              Aufteilung des Preispools: <strong>70 %</strong> Sieger-Pet · <strong>20 %</strong> für dich als
-              Veranstalter · <strong>10 %</strong> Kasse.
-            </p>
-          </div>
-
-          <p className="xs muted mb-0">
-            🔒 Ein geheimer Zufalls-Seed wird automatisch erzeugt und in diesem Browser gespeichert – damit lost du nach
-            Turnierende fair den Sieger aus.
-          </p>
-
-          <button className="btn primary full" disabled={!!tx.pending || !c} onClick={createTournament}>
-            🏟️ Turnier jetzt eröffnen
-          </button>
-        </div>
+          );
+        })()}
       </Modal>
     </>
   );
