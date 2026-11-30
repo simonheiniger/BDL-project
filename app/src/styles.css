@@ -2318,23 +2318,56 @@ tr.mine {
   transform: scale(0.95);
 }
 
-/* 2048 Retro */
+/* 2048 Retro (smooth slide + merge pop + spawn appear) */
 .g2048-board {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(62px, 84px));
-  gap: 8px;
+  --g2048-tile: 78px;
+  --g2048-gap: 8px;
+  position: relative;
+  width: calc(4 * var(--g2048-tile) + 3 * var(--g2048-gap) + 20px);
+  height: calc(4 * var(--g2048-tile) + 3 * var(--g2048-gap) + 20px);
   padding: 10px;
-  width: max-content;
-  max-width: 100%;
   background: var(--bg-deep);
   border: 3px solid var(--line-bright);
   border-radius: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   touch-action: none;
   user-select: none;
 }
+.g2048-bg {
+  display: grid;
+  grid-template-columns: repeat(4, var(--g2048-tile));
+  grid-template-rows: repeat(4, var(--g2048-tile));
+  gap: var(--g2048-gap);
+}
+.g2048-slot {
+  border-radius: 6px;
+  border: 2px solid var(--line);
+  background: #1a1630;
+}
+.g2048-layer {
+  position: absolute;
+  inset: 10px;
+  pointer-events: none;
+}
+.g2048-tile-wrap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--g2048-tile);
+  height: var(--g2048-tile);
+  transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+  z-index: 2;
+}
+.g2048-tile-wrap.dying {
+  z-index: 1;
+}
+.g2048-tile-wrap.merged {
+  z-index: 3;
+}
 .g2048-tile {
-  aspect-ratio: 1;
+  width: 100%;
+  height: 100%;
   border-radius: 6px;
   border: 2px solid var(--line);
   background: #1a1630;
@@ -2345,6 +2378,41 @@ tr.mine {
   font-weight: 700;
   font-size: 1.15rem;
   color: var(--text);
+}
+.g2048-tile.is-new {
+  animation: g2048-appear 170ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: 75ms;
+}
+.g2048-tile.is-merged {
+  animation: g2048-pop 190ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: 85ms;
+}
+@keyframes g2048-appear {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes g2048-pop {
+  0% {
+    transform: scale(0.75);
+  }
+  55% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (max-width: 420px) {
+  .g2048-board {
+    --g2048-tile: 64px;
+    --g2048-gap: 6px;
+  }
 }
 .g2048-tile.v2 { background: #302a54; border-color: #52498a; }
 .g2048-tile.v4 { background: #26415c; border-color: #538bb8; }

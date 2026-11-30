@@ -1347,24 +1347,43 @@ function WhackGame({
   );
 }
 
-// ---------------------------------------------------------------- 2048 Retro (4x4 deterministisch)
+// ---------------------------------------------------------------- 2048 Retro (4x4 deterministisch mit smooth Slide-Animation)
+
+type Tile2048 = { id: number; val: number; row: number; col: number; isNew?: boolean; isMerged?: boolean; dying?: boolean };
 
 function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) => void }) {
-  const stateRef = useRef<{ r: () => number; board: number[]; moves: number[]; score: number } | null>(null);
+  const stateRef = useRef<{
+    r: () => number;
+    board: number[];
+    grid: (Tile2048 | null)[];
+    nextId: number;
+    moves: number[];
+    score: number;
+  } | null>(null);
+
   if (!stateRef.current) {
     const s = g2048Init(seed);
-    stateRef.current = { ...s, moves: [], score: 0 };
+    let nextId = 1;
+    const grid = s.board.map((val, i) =>
+      val ? { id: nextId++, val, row: Math.floor(i / 4), col: i % 4, isNew: true } : null,
+    );
+    stateRef.current = { ...s, grid, nextId, moves: [], score: 0 };
   }
-  const [board, setBoard] = useState<number[]>(() => [...stateRef.current!.board]);
+
+  const [tiles, setTiles] = useState<Tile2048[]>(() => stateRef.current!.grid.filter((t): t is Tile2048 => !!t));
   const [score, setScore] = useState(0);
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const touchRef = useRef<{ x: number; y: number } | null>(null);
+  const cleanupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submitted = useRef(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      if (cleanupTimer.current) clearTimeout(cleanupTimer.current);
+    };
   }, []);
 
   function finish() {
@@ -1378,13 +1397,60 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
     const s = stateRef.current!;
     const res = g2048Step(s.r, s.board, dir);
     if (!res.moved) return;
+
+    // Identische 4-Zeilen-Schiebelogik auf den getrackten Tile-IDs fuer fluessige Slide- & Merge-Animation
+    const nextGrid: (Tile2048 | null)[] = Array(16).fill(null);
+    const dying: Tile2048[] = [];
+    for (let k = 0; k < 4; k++) {
+      const idxs: number[] = [];
+      for (let j = 0; j < 4; j++) {
+        if (dir === 3) idxs.push(k * 4 + j);
+        else if (dir === 1) idxs.push(k * 4 + (3 - j));
+        else if (dir === 0) idxs.push(j * 4 + k);
+        else idxs.push((3 - j) * 4 + k);
+      }
+      const nz = idxs.map((i) => s.grid[i]).filter((t): t is Tile2048 => !!t);
+      let outIdx = 0;
+      for (let i = 0; i < nz.length; i++) {
+        const dest = idxs[outIdx++];
+        const row = Math.floor(dest / 4);
+        const col = dest % 4;
+        if (i + 1 < nz.length && nz[i].val === nz[i + 1].val) {
+          dying.push({ ...nz[i], row, col, isNew: false, isMerged: false, dying: true });
+          dying.push({ ...nz[i + 1], row, col, isNew: false, isMerged: false, dying: true });
+          nextGrid[dest] = { id: s.nextId++, val: nz[i].val * 2, row, col, isMerged: true };
+          i++;
+        } else {
+          nextGrid[dest] = { ...nz[i], row, col, isNew: false, isMerged: false };
+        }
+      }
+    }
+
+    // Neu gespawnte Kachel exakt an der Stelle uebernehmen, die g2048Step erzeugt hat
+    for (let p = 0; p < 16; p++) {
+      if (!nextGrid[p] && res.board[p] !== 0) {
+        nextGrid[p] = { id: s.nextId++, val: res.board[p], row: Math.floor(p / 4), col: p % 4, isNew: true };
+      }
+    }
+
     s.board = res.board;
+    s.grid = nextGrid;
     s.moves.push(dir);
     s.score += res.gain;
-    setBoard([...s.board]);
+
+    const live = nextGrid.filter((t): t is Tile2048 => !!t);
+    setTiles([...dying, ...live]);
     setScore(s.score);
+
+    if (cleanupTimer.current) clearTimeout(cleanupTimer.current);
+    if (dying.length > 0) {
+      cleanupTimer.current = setTimeout(() => {
+        setTiles((prev) => prev.filter((t) => !t.dying));
+      }, 145);
+    }
+
     if (!g2048CanMove(s.board) || s.moves.length >= G2048.maxMoves) {
-      setTimeout(finish, 400);
+      setTimeout(finish, 420);
     }
   }
 
@@ -1409,7 +1475,7 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const maxTile = Math.max(...board);
+  const maxTile = Math.max(...stateRef.current!.board);
   const xpNow = g2048XpForMax(maxTile);
   const readyWait = Math.max(0, Math.ceil((G2048.minMs - (now - startedAt)) / 1000));
 
@@ -1435,11 +1501,26 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
           else move(dy > 0 ? 2 : 0);
         }}
       >
-        {board.map((v, i) => (
-          <div key={i} className={`g2048-tile ${v ? `v${Math.min(512, v)}` : ""}`}>
-            {v || ""}
-          </div>
-        ))}
+        <div className="g2048-bg">
+          {Array.from({ length: 16 }, (_, i) => (
+            <div key={i} className="g2048-slot" />
+          ))}
+        </div>
+        <div className="g2048-layer">
+          {tiles.map((t) => (
+            <div
+              key={t.id}
+              className={`g2048-tile-wrap ${t.dying ? "dying" : ""} ${t.isMerged ? "merged" : ""}`}
+              style={{
+                transform: `translate3d(calc(${t.col} * (var(--g2048-tile) + var(--g2048-gap))), calc(${t.row} * (var(--g2048-tile) + var(--g2048-gap))), 0)`,
+              }}
+            >
+              <div className={`g2048-tile v${Math.min(512, t.val)} ${t.isNew ? "is-new" : ""} ${t.isMerged ? "is-merged" : ""}`}>
+                {t.val}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
       <div className="row wrap" style={{ alignItems: "center", gap: 16 }}>
         <div className="dpad" style={{ marginTop: 0 }}>
