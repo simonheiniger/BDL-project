@@ -67,7 +67,7 @@ export function memoryResult(seed: string, moves: [number, number][]) {
   }
   const ok = matched.size === 16;
   const misses = moves.length - 8;
-  return { ok, moves: moves.length, xp: ok ? Math.max(6, MAX_XP - 4 * misses) : 0 };
+  return { ok, moves: moves.length, xp: ok ? Math.max(8, MAX_XP - 3 * misses) : 0 };
 }
 
 // ------------------------------------------------------------------ Quiz (Stoff aus dem BDL-Kurs)
@@ -168,15 +168,15 @@ export function raceResult(seed: string, jumps: number[]) {
 
 export const FLAPPY = {
   tickMs: 40,
-  maxTicks: 900, // 36 s
+  maxTicks: 1000, // 40 s (gemuetliche Luecke, laengere Strecke fuer 40 XP)
   height: 1000, // Spielfeldhoehe in Einheiten (0 = oben)
   gravity: 4,
   flap: -38, // Geschwindigkeit nach einem Fluegelschlag
   maxFall: 40,
-  gapHalf: 172, // engere Lueckenhoehe fuer echte Herausforderung
+  gapHalf: 200, // faire Lueckenhoehe
   r: 45, // Trefferradius des Pets
   pipeHalf: 3, // Ticks, die eine Roehre das Pet ueberdeckt (vor/nach)
-  firstPipe: 55,
+  firstPipe: 60,
 };
 
 export type FlappyPipe = { t: number; g: number }; // t = Tick, an dem die Roehre beim Pet ist; g = Lueckenmitte
@@ -225,7 +225,7 @@ export function flappyResult(seed: string, flaps: number[]) {
 
 // ------------------------------------------------------------------ Simon Says
 
-export const SIMON = { colors: 4, maxLen: 14, stepMs: 460 };
+export const SIMON = { colors: 4, maxLen: 14, stepMs: 540 };
 
 export function simonSequence(seed: string): number[] {
   const r = rng(seed);
@@ -289,8 +289,8 @@ export function puzzleResult(seed: string, moves: number[]) {
   if (!Array.isArray(moves) || moves.length > PUZZLE.maxMoves) return { ok: false, moves: 0, xp: 0 };
   for (const m of moves) if (!puzzleMove(b, m)) return { ok: false, moves: moves.length, xp: 0 };
   const ok = solved(b);
-  // Anspruchsvoller: <= 24 Zuege = volle 40 XP; pro 2 Zuege darueber 1 XP weniger, mindestens 8
-  return { ok, moves: moves.length, xp: ok ? Math.max(8, Math.min(MAX_XP, MAX_XP - Math.floor(Math.max(0, moves.length - 24) / 2))) : 0 };
+  // Fair: <= 28 Zuege = volle 40 XP; pro 3 Zuege darueber 1 XP weniger, mindestens 10
+  return { ok, moves: moves.length, xp: ok ? Math.max(10, Math.min(MAX_XP, MAX_XP - Math.floor(Math.max(0, moves.length - 28) / 3))) : 0 };
 }
 
 // ------------------------------------------------------------------ Hash-Raetsel: Mini-Proof-of-Work
@@ -334,20 +334,20 @@ export function hashResult(seed: string, nonces: number[]) {
 
 // ------------------------------------------------------------------ Snack-Faenger (5 Spuren, 25 s)
 
-export const CATCH = { lanes: 5, tickMs: 50, maxTicks: 500, fallTicks: 20, lives: 2 };
+export const CATCH = { lanes: 5, tickMs: 50, maxTicks: 700, fallTicks: 24, lives: 3 };
 export type CatchDrop = { t: number; lane: number; kind: 0 | 1 | 2 }; // 0 Apfel (+1), 1 Stern (+2), 2 Bombe (-1 Leben)
 
 export function catchDrops(seed: string): CatchDrop[] {
   const r = rng(seed);
   const out: CatchDrop[] = [];
-  let t = 24;
+  let t = 28;
   while (t < CATCH.maxTicks - 6) {
     const lane = Math.floor(r() * CATCH.lanes);
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.52 ? 0 : roll < 0.72 ? 1 : 2;
+    const kind: 0 | 1 | 2 = roll < 0.56 ? 0 : roll < 0.76 ? 1 : 2;
     out.push({ t, lane, kind });
     const tighten = Math.floor((t / CATCH.maxTicks) * 5);
-    t += 10 + Math.floor(r() * (10 - tighten));
+    t += 11 + Math.floor(r() * (11 - tighten));
   }
   return out;
 }
@@ -400,7 +400,7 @@ export function catchResult(seed: string, moves: [number, number][]) {
 
 // ------------------------------------------------------------------ Pet-Snake (10x10 Grid, deterministische Aepfel)
 
-export const SNAKE = { size: 10, stepMs: 140, maxSteps: 650 };
+export const SNAKE = { size: 10, stepMs: 170, maxSteps: 650 };
 // Richtungen: 0 oben, 1 rechts, 2 unten, 3 links
 export const SNAKE_DX = [0, 1, 0, -1] as const;
 export const SNAKE_DY = [-1, 0, 1, 0] as const;
@@ -471,7 +471,7 @@ export function snakeResult(seed: string, turns: [number, number][]) {
 
 // ------------------------------------------------------------------ Ziel-Jagd / Whack-a-Bug (3x3, 20 s)
 
-export const WHACK = { holes: 9, tickMs: 100, maxTicks: 200 };
+export const WHACK = { holes: 9, tickMs: 100, maxTicks: 280 };
 export type WhackSpawn = { id: number; t: number; dur: number; hole: number; kind: 0 | 1 | 2 }; // 0 Bug (+1), 1 Gold-Coin (+2), 2 Bombe (-2)
 
 export function whackSpawns(seed: string): WhackSpawn[] {
@@ -480,15 +480,15 @@ export function whackSpawns(seed: string): WhackSpawn[] {
   let t = 6;
   let id = 0;
   let lastHole = -1;
-  while (t < WHACK.maxTicks - 10) {
+  while (t < WHACK.maxTicks - 12) {
     let hole = Math.floor(r() * WHACK.holes);
     if (hole === lastHole) hole = (hole + 1) % WHACK.holes;
     lastHole = hole;
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.57 ? 0 : roll < 0.75 ? 1 : 2;
-    const dur = kind === 1 ? 7 : 10; // 0.7 s bzw. 1.0 s sichtbar (knackig!)
+    const kind: 0 | 1 | 2 = roll < 0.62 ? 0 : roll < 0.8 ? 1 : 2;
+    const dur = kind === 1 ? 10 : 13; // 1.0 s bzw. 1.3 s sichtbar (fair, aber laengere Runde fuer 40 XP)
     out.push({ id: id++, t, dur, hole, kind });
-    t += 6 + Math.floor(r() * 4);
+    t += 7 + Math.floor(r() * 5);
   }
   return out;
 }
@@ -617,18 +617,18 @@ export function g2048Result(seed: string, moves: number[]) {
 
 export const TOWER = {
   width: 300,
-  baseW: 112,
-  baseX: 94,
+  baseW: 120,
+  baseX: 90,
   tickMs: 20,
   maxLevels: 45,
   maxTickPerLevel: 1500,
   minBlockW: 10,
-  perfectTol: 3.5,
-  growStep: 4,
+  perfectTol: 5,
+  growStep: 6,
 };
 
 export function towerSpeed(level: number): number {
-  return Math.min(8.2, 2.9 + level * 0.25);
+  return Math.min(7.0, 2.5 + level * 0.2);
 }
 
 export function towerBlockX(level: number, tick: number, w: number): number {
@@ -884,7 +884,7 @@ export function tetrisResult(seed: string, placements: TetrisPlacement[]) {
 export const BREAKOUT = {
   w: 324,
   h: 380,
-  paddleW: 62,
+  paddleW: 72,
   paddleH: 12,
   paddleY: 344,
   paddleSpeed: 7,
@@ -897,8 +897,8 @@ export const BREAKOUT = {
   marginX: 12,
   brickTop: 42,
   tickMs: 16,
-  maxTicks: 4200,
-  lives: 2,
+  maxTicks: 4600,
+  lives: 3,
 };
 
 export type BreakoutBrick = {
@@ -988,7 +988,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
       const dx = s.serveDirs[s.serveIdx % s.serveDirs.length];
       s.serveIdx++;
       s.vx = dx;
-      s.vy = -4.6;
+      s.vy = -4.2;
     }
     if (s.tick >= BREAKOUT.maxTicks) s.done = true;
     return s;
@@ -1019,7 +1019,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
     s.ballX - BREAKOUT.ballR <= s.paddleX + BREAKOUT.paddleW + 2
   ) {
     const rel = Math.max(-0.85, Math.min(0.85, (s.ballX - (s.paddleX + BREAKOUT.paddleW / 2)) / (BREAKOUT.paddleW / 2)));
-    const speed = Math.min(5.9, 4.7 + s.broken * 0.03);
+    const speed = Math.min(5.4, 4.35 + s.broken * 0.025);
     const angle = rel * 1.15;
     s.vx = Math.sin(angle) * speed;
     s.vy = -Math.cos(angle) * speed;
@@ -1120,8 +1120,8 @@ export const SPACE = {
   cols: 6,
   rows: 3,
   tickMs: 20,
-  maxTicks: 3000,
-  lives: 2,
+  maxTicks: 3200,
+  lives: 3,
 };
 
 export type SpaceAlien = { id: number; row: number; col: number; x: number; y: number; hp: number; kind: number };
@@ -1268,7 +1268,7 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
           enemy: true,
         });
       }
-      s.nextShotTick = s.tick + Math.max(16, 34 - s.wave * 4);
+      s.nextShotTick = s.tick + Math.max(20, 42 - s.wave * 4);
     }
   }
 
@@ -1356,7 +1356,7 @@ export function spaceResult(seed: string, answer: { moves: [number, number][]; e
 
 // ------------------------------------------------------------------ Minen-Suche (8x8 Minesweeper, sicherer Erstklick)
 
-export const MINES = { n: 8, count: 13, safe: 51, minMs: 3500 };
+export const MINES = { n: 8, count: 10, safe: 54, minMs: 3500 };
 
 export function minesLayout(seed: string, firstIdx: number): boolean[] {
   const n = MINES.n;

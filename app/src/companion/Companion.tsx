@@ -492,7 +492,7 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
         const s = loadScan(chainId, h.id);
         const mins = s ? Math.max(0, Math.ceil((s.expiresAt - Date.now()) / 60000)) : 0;
         return (
-          <div key={h.id.toString()} className="card subtle mb-0 row between wrap">
+          <div key={h.id.toString()} className="card subtle mb-0 stack-sm">
             <div className="row">
               <span style={{ fontSize: "1.45rem" }}>{t.emoji}</span>
               <div>
@@ -507,11 +507,13 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
                 </div>
               </div>
             </div>
-            {s ? (
-              <span className="badge ok">📡 Entsperrt · {mins}m</span>
-            ) : (
-              <span className="badge">Bereit zum Scannen</span>
-            )}
+            <div>
+              {s ? (
+                <span className="badge ok">📡 Entsperrt · {mins}m</span>
+              ) : (
+                <span className="badge">Bereit zum Scannen</span>
+              )}
+            </div>
           </div>
         );
       })}

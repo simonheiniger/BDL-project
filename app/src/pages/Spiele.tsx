@@ -78,18 +78,18 @@ const API = "/api/game";
 const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: number; focus: string; color: string }[] = [
   { id: "tetris", icon: "🧱", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 10 Reihen = volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
   { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
-  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle mit 2 Leben – alle 40 Steine = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
+  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle & räume alle 40 Retro-Steine ab für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
   { id: "space", icon: "🚀", title: "Space-Pet", desc: "Wehre Wellen von Pixel-Aliens & UFOs ab – 40 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
-  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle 51 sicheren Felder auf – ohne eine der 13 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
+  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle 54 sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
   { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 512+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
-  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Flotter Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
-  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit 2 Leben – weiche Bomben aus!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
-  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff schnelle Bugs & Gold-Coins auf Tempo – 20 Punkte = 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
-  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege durch enge Lücken – 16 Röhren für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
-  { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare – jeder Fehlversuch kostet 4 XP!", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
-  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir bis zu 14 schnelle Farbschritte in Folge!", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
-  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 24 Zügen für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
-  { id: "quiz", icon: "❓", title: "Quiz", desc: "8 knackige Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
+  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
+  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne – 27 Punkte in 35s für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
+  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff Bugs & Gold-Coins auf Tempo – 20 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
+  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 16 Röhren = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
+  { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Fehlversuchen.", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
+  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir bis zu 14 Farbschritte in Folge für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
+  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 28 Zügen für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
+  { id: "quiz", icon: "❓", title: "Quiz", desc: "8 kurze Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
 ];
 
 /** Berechnet, welches Level & welche Evolution ein Pet nach +gain XP erreicht */
@@ -1199,7 +1199,7 @@ function WhackGame({
       </div>
       {!running && !done.current ? (
         <button className="btn primary" onClick={start}>
-          🔨 Los geht’s! (20 Sekunden)
+          🔨 Los geht’s! ({Math.round((WHACK.maxTicks * WHACK.tickMs) / 1000)} Sekunden)
         </button>
       ) : (
         <div className="whack-grid">
@@ -1928,8 +1928,8 @@ function TetrisGame({
       const tNow = performance.now();
 
       if (running && !s.done) {
-        const level = 1 + Math.floor(s.lines / 3);
-        const fallMs = Math.max(130, 560 - (level - 1) * 55);
+        const level = 1 + Math.floor(s.lines / 4);
+        const fallMs = Math.max(180, 650 - (level - 1) * 45);
         const onFloor = tetrisCollides(s.board, s.piece, s.rot, s.x, s.y + 1);
         if (onFloor) {
           if (s.lockStartMs === 0) s.lockStartMs = tNow;
