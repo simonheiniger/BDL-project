@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { useAccount, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
@@ -201,6 +201,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
   const [code, setCode] = useState<{ pair: string; code: string; until: number } | null>(null);
   const [codeErr, setCodeErr] = useState<string | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
+  const codeReqFor = useRef<string | null>(null);
   const [, tick] = useState(0);
 
   const apkFullUrl = `${location.origin}${APK_URL}`;
@@ -224,26 +225,25 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
     return () => clearInterval(t);
   }, []);
 
-  // 8-stelligen Code in Schritt 2 automatisch anfordern (kein Extra-Klick, keine Race-Condition)
+  // 8-stelligen Code in Schritt 2 automatisch anfordern (via Ref ohne Cleanup-Race)
   useEffect(() => {
-    if (activeStep !== 2 || !pair || codeBusy || codeErr) return;
+    if (activeStep !== 2 || !pair) return;
     if (code && code.pair === pair && code.until > Date.now()) return;
-    let alive = true;
+    if (codeReqFor.current === pair) return;
+    codeReqFor.current = pair;
+    setCodeErr(null);
     setCodeBusy(true);
     requestPairCode(pair)
       .then((r) => {
-        if (alive) setCode({ pair, code: r.code, until: Date.now() + r.ttl * 1000 });
+        setCode({ pair, code: r.code, until: Date.now() + r.ttl * 1000 });
       })
       .catch((e) => {
-        if (alive) setCodeErr((e as Error).message);
+        setCodeErr((e as Error).message);
       })
       .finally(() => {
-        if (alive) setCodeBusy(false);
+        setCodeBusy(false);
       });
-    return () => {
-      alive = false;
-    };
-  }, [activeStep, pair, code, codeBusy, codeErr]);
+  }, [activeStep, pair, code]);
 
   // Wenn ein neues Handy ueber den Relay reinkommt, pairingNew wieder beenden
   useEffect(() => {
@@ -252,6 +252,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
 
   async function refreshCode() {
     if (!pair) return;
+    codeReqFor.current = pair;
     setCodeErr(null);
     setCodeBusy(true);
     try {
@@ -266,12 +267,14 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
 
   function startConnectStep() {
     if (!pair) newPcPair();
+    codeReqFor.current = null;
     setCodeErr(null);
     setStep(2);
   }
 
   function pairAnother() {
     setPairingNew(true);
+    codeReqFor.current = null;
     setCode(null);
     setCodeErr(null);
     newPcPair();
