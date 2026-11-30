@@ -78,7 +78,7 @@ export async function sendAsCaretaker(args: {
     abi: args.target.abi,
     functionName: args.functionName,
     args: args.args,
-    value: args.value,
+    ...(args.value && args.value > 0n ? { value: args.value } : {}),
   });
   const rc = await args.pc.waitForTransactionReceipt({ hash });
   if (rc.status !== "success") throw new Error("Transaktion revertiert");
@@ -95,14 +95,14 @@ export async function sendCare(args: {
   expiry: bigint;
   signature: Hex;
 }) {
-  // Pflegegebuehr zahlt der Caretaker-Schluessel (Guthaben vom PC beim Koppeln)
-  const value = (await args.pc.readContract({ ...args.pets, functionName: "careFee" })) as bigint;
+  // Abwaertskompatibel: aelteres Deployment ohne careFee() nutzt kostenlose, non-payable interact()
+  const value = (await args.pc.readContract({ ...args.pets, functionName: "careFee" }).catch(() => 0n)) as bigint;
   return sendAsCaretaker({
     pc: args.pc,
     chain: args.chain,
     target: args.pets,
     functionName: "interact",
     args: [args.petId, args.action, args.expiry, args.signature],
-    value,
+    ...(value > 0n ? { value } : {}),
   });
 }

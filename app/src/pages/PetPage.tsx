@@ -216,7 +216,7 @@ export default function PetPage() {
         <section className="card stack">
           <div className="row between wrap">
             <h3 style={{ margin: 0 }}>❤️ Pet pflegen</h3>
-            {careInfo && (
+            {careInfo && careInfo.productPrice > 0n && (
               <span className="xs muted">
                 Gebühr: {formatEther(careInfo.fee)} ETH · jede Aktion {careInfo.maxPerDay}× pro Tag
               </span>
@@ -290,7 +290,7 @@ export default function PetPage() {
             })}
           </div>
 
-          {careInfo && (
+          {careInfo && careInfo.productPrice > 0n && (
             <div className="card subtle mb-0 row between wrap">
               <div>
                 <strong className="small">🧴 Pflegeprodukte: {careInfo.products.toString()}</strong>

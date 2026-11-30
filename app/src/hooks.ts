@@ -323,11 +323,11 @@ export function useCareMeta(petId: bigint | undefined, level: number | undefined
       const rd = <T,>(functionName: string, args: unknown[] = []) =>
         pc.readContract({ ...c.PetNFT, functionName, args } as never) as Promise<T>;
       const [fee, productPrice, maxPerDay, done, products] = await Promise.all([
-        rd<bigint>("careFee"),
-        rd<bigint>("productPrice"),
-        rd<bigint>("maxActionsPerDay"),
-        rd<readonly number[]>("doneToday", [petId]),
-        who ? rd<bigint>("careProducts", [who]) : Promise.resolve(0n),
+        rd<bigint>("careFee").catch(() => 0n),
+        rd<bigint>("productPrice").catch(() => 0n),
+        rd<bigint>("maxActionsPerDay").catch(() => 1000n),
+        rd<readonly number[]>("doneToday", [petId]).catch(() => [0, 0, 0, 0]),
+        who ? rd<bigint>("careProducts", [who]).catch(() => 0n) : Promise.resolve(0n),
       ]);
       return { fee, productPrice, maxPerDay: Number(maxPerDay), done: done.map(Number), products };
     },
@@ -335,7 +335,12 @@ export function useCareMeta(petId: bigint | undefined, level: number | undefined
   );
   const cd = useChainQuery(
     ["cdLevel", level?.toString()],
-    async (pc, c) => Number((await pc.readContract({ ...c.PetNFT, functionName: "cooldownFor", args: [level!] })) as bigint),
+    async (pc, c) => {
+      const v = (await pc
+        .readContract({ ...c.PetNFT, functionName: "cooldownFor", args: [level!] })
+        .catch(() => pc.readContract({ ...c.PetNFT, functionName: "cooldown" }).catch(() => 0n))) as bigint;
+      return Number(v);
+    },
     level !== undefined,
   );
   return { careInfo: info.data, cooldownSec: cd.data };
@@ -433,7 +438,12 @@ export function useCare(tx: ReturnType<typeof useTx>) {
     } finally {
       tx.setPending(null);
     }
-    const value = (await pc.readContract({ ...c.PetNFT, functionName: "careFee" })) as bigint;
-    return tx.send(label, { ...c.PetNFT, functionName: "interact", args: [petId, action, expiry, signature], value });
+    const value = (await pc.readContract({ ...c.PetNFT, functionName: "careFee" }).catch(() => 0n)) as bigint;
+    return tx.send(label, {
+      ...c.PetNFT,
+      functionName: "interact",
+      args: [petId, action, expiry, signature],
+      ...(value > 0n ? { value } : {}),
+    });
   };
 }
