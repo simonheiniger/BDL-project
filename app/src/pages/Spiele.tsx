@@ -76,20 +76,20 @@ type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
 const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: number; focus: string; color: string }[] = [
-  { id: "tetris", icon: "🧱", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 5 Reihen = volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
-  { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment und baue den höchsten Pixel-Turm!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
-  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle & zertrümmere alle bunten Retro-Steine!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
-  { id: "space", icon: "🚀", title: "Space-Pet", desc: "Fliege mit deinem Pet im Raumschiff & wehre Pixel-Aliens ab!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
-  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
-  { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 256+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
-  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 4 XP pro gesammeltem Apfel!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
-  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit deinem Pet – weiche Bomben aus!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
-  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff auftauchende Bugs & Gold-Coins auf Tempo – Finger weg von Bomben!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
-  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 3 XP pro Röhre.", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
-  { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Zügen.", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
-  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir die Farbfolge und tippe sie Runde für Runde nach.", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
-  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Schiebe das durcheinandergewürfelte Bild deines Pets zusammen.", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
-  { id: "quiz", icon: "❓", title: "Quiz", desc: "5 kurze Fragen – 8 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
+  { id: "tetris", icon: "🧱", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 10 Reihen = volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
+  { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
+  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle mit 2 Leben – alle 40 Steine = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
+  { id: "space", icon: "🚀", title: "Space-Pet", desc: "Wehre Wellen von Pixel-Aliens & UFOs ab – 40 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
+  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle 51 sicheren Felder auf – ohne eine der 13 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
+  { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 512+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
+  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Flotter Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
+  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne mit 2 Leben – weiche Bomben aus!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
+  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff schnelle Bugs & Gold-Coins auf Tempo – 20 Punkte = 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
+  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege durch enge Lücken – 16 Röhren für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
+  { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare – jeder Fehlversuch kostet 4 XP!", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
+  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir bis zu 14 schnelle Farbschritte in Folge!", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
+  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 24 Zügen für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
+  { id: "quiz", icon: "❓", title: "Quiz", desc: "8 knackige Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
 ];
 
 /** Berechnet, welches Level & welche Evolution ein Pet nach +gain XP erreicht */
@@ -607,7 +607,7 @@ function Quiz({ questions, onDone }: { questions: { q: string; options: string[]
   return (
     <>
       <p className="muted small">
-        Frage <strong>{i + 1}</strong> von {questions.length} · 8 XP pro richtiger Antwort
+        Frage <strong>{i + 1}</strong> von {questions.length} · 5 XP pro richtiger Antwort
       </p>
       <p style={{ fontSize: "1.05rem" }}>
         <strong>{q.q}</strong>
@@ -700,7 +700,7 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
   const passed = pipes.filter((p) => p.t + FLAPPY.pipeHalf < view.t).length;
   return (
     <>
-      <p className="muted small">Leertaste, Pfeil hoch oder ins Feld tippen = Flügelschlag. 3 XP pro Röhre!</p>
+      <p className="muted small">Leertaste, Pfeil hoch oder ins Feld tippen = Flügelschlag. 16 Röhren = volle 40 XP!</p>
       <div className="flappy" style={{ height: H }} onPointerDown={startOrFlap}>
         {pipes
           .filter((p) => Math.abs(p.t - view.t) < 120)
@@ -1098,8 +1098,8 @@ function SnakeGame({
   return (
     <>
       <p className="muted small">
-        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. 🍎 = +4 XP (10 Äpfel = volle 40 XP)! Aktuell:{" "}
-        <strong>🍎 {view.eaten} ({Math.min(40, view.eaten * 4)} XP)</strong>
+        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. 🍎 = +2 XP (20 Äpfel = volle 40 XP)! Aktuell:{" "}
+        <strong>🍎 {view.eaten} ({Math.min(40, view.eaten * 2)} XP)</strong>
       </p>
       <div className="snake-grid" onPointerDown={() => !running && !done.current && setRunning(true)}>
         {Array.from({ length: SNAKE.size * SNAKE.size }, (_, idx) => {
@@ -1364,7 +1364,7 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
   return (
     <>
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Pfeiltasten / WASD / Wischen · 16→8 XP · 32→14 · 64→22 · 128→32 · 256+→40 XP</span>
+        <span className="muted">Pfeiltasten / WASD / Wischen · 32→6 XP · 64→12 · 128→20 · 256→30 · 512+→40 XP</span>
         <strong>
           Punkte: {score} · Beste Zahl: {maxTile} ({xpNow} XP)
         </strong>
@@ -1423,7 +1423,7 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
         </div>
         <button className="btn primary" disabled={xpNow === 0 || readyWait > 0} onClick={finish}>
           {xpNow === 0
-            ? "Erreiche mind. 16 für XP…"
+            ? "Erreiche mind. 32 für XP…"
             : readyWait > 0
               ? `⏳ Noch ${readyWait}s… (+${xpNow} XP)`
               : `🏁 Mit +${xpNow} XP abgeben`}
@@ -1674,7 +1674,7 @@ function TowerGame({
   return (
     <>
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Tippen oder Leertaste zum Absetzen · 10 Blöcke = volle 40 XP!</span>
+        <span className="muted">Tippen oder Leertaste zum Absetzen · 20 Blöcke = volle 40 XP!</span>
         <strong>
           Blöcke: {hud.stacked} · ✨ Perfekt: {hud.perfects} · +{hud.xp} XP
         </strong>
@@ -1929,7 +1929,7 @@ function TetrisGame({
 
       if (running && !s.done) {
         const level = 1 + Math.floor(s.lines / 3);
-        const fallMs = Math.max(160, 640 - (level - 1) * 55);
+        const fallMs = Math.max(130, 560 - (level - 1) * 55);
         const onFloor = tetrisCollides(s.board, s.piece, s.rot, s.x, s.y + 1);
         if (onFloor) {
           if (s.lockStartMs === 0) s.lockStartMs = tNow;
@@ -2011,7 +2011,7 @@ function TetrisGame({
   return (
     <>
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">←/→ Schieben · ↑ Drehen · ↓ Runter · Leertaste = Sofort fallen · 5 Reihen = 40 XP</span>
+        <span className="muted">←/→ Schieben · ↑ Drehen · ↓ Runter · Leertaste = Sofort fallen · 10 Reihen = 40 XP</span>
         <strong>
           Reihen: {hud.lines} · Punkte: {hud.score} (+{hud.xp} XP)
         </strong>
@@ -2573,7 +2573,7 @@ function SpaceGame({
   return (
     <>
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Maus / Finger ziehen oder ←/→ · Auto-Laser · 2 XP pro Alien · +4 XP pro UFO!</span>
+        <span className="muted">Maus / Finger ziehen oder ←/→ · Auto-Laser · 1 XP pro Alien · +3 XP pro UFO!</span>
         <strong>
           {"❤️".repeat(Math.max(0, hud.lives))} · Welle {hud.wave} · Treffer: {hud.kills} (+{hud.xp} XP)
         </strong>

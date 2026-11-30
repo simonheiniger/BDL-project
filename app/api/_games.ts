@@ -67,7 +67,7 @@ export function memoryResult(seed: string, moves: [number, number][]) {
   }
   const ok = matched.size === 16;
   const misses = moves.length - 8;
-  return { ok, moves: moves.length, xp: ok ? Math.max(10, MAX_XP - 2 * misses) : 0 };
+  return { ok, moves: moves.length, xp: ok ? Math.max(6, MAX_XP - 4 * misses) : 0 };
 }
 
 // ------------------------------------------------------------------ Quiz (Stoff aus dem BDL-Kurs)
@@ -101,9 +101,9 @@ export const QUIZ: Question[] = [
   { q: "Wo liegt bei BDL Pets das Bild des Pets?", options: ["On-chain, aus der DNA erzeugt", "Auf IPFS", "Auf einem ZHAW-Server", "In MetaMask"], answer: 0 },
 ];
 
-export const QUIZ_LEN = 5;
+export const QUIZ_LEN = 8;
 
-/** 5 Fragen aus dem Seed (ohne Wiederholung), Antwortreihenfolge pro Frage neu gemischt */
+/** 8 Fragen aus dem Seed (ohne Wiederholung), Antwortreihenfolge pro Frage neu gemischt */
 export function quizRound(seed: string): { id: number; order: number[] }[] {
   const r = rng(seed);
   const shuffle = (xs: number[]) => {
@@ -121,7 +121,7 @@ export function quizRound(seed: string): { id: number; order: number[] }[] {
 export function quizResult(seed: string, answers: number[]) {
   const round = quizRound(seed);
   const correct = round.filter(({ id, order }, i) => order[answers[i]] === QUIZ[id].answer).length;
-  return { ok: answers.length === QUIZ_LEN, correct, xp: answers.length === QUIZ_LEN ? correct * 8 : 0 };
+  return { ok: answers.length === QUIZ_LEN, correct, xp: answers.length === QUIZ_LEN ? correct * 5 : 0 };
 }
 
 // ------------------------------------------------------------------ Rennen (Huerdenlauf, deterministisch)
@@ -168,15 +168,15 @@ export function raceResult(seed: string, jumps: number[]) {
 
 export const FLAPPY = {
   tickMs: 40,
-  maxTicks: 750, // 30 s
+  maxTicks: 900, // 36 s
   height: 1000, // Spielfeldhoehe in Einheiten (0 = oben)
   gravity: 4,
   flap: -38, // Geschwindigkeit nach einem Fluegelschlag
   maxFall: 40,
-  gapHalf: 200, // halbe Lueckenhoehe
+  gapHalf: 172, // engere Lueckenhoehe fuer echte Herausforderung
   r: 45, // Trefferradius des Pets
   pipeHalf: 3, // Ticks, die eine Roehre das Pet ueberdeckt (vor/nach)
-  firstPipe: 60,
+  firstPipe: 55,
 };
 
 export type FlappyPipe = { t: number; g: number }; // t = Tick, an dem die Roehre beim Pet ist; g = Lueckenmitte
@@ -220,12 +220,12 @@ export function flappySimulate(seed: string, flaps: number[]) {
 export function flappyResult(seed: string, flaps: number[]) {
   if (!Array.isArray(flaps) || flaps.length > FLAPPY.maxTicks) return { ok: false, ticks: 0, passed: 0, xp: 0 };
   const s = flappySimulate(seed, flaps);
-  return { ok: s.passed > 0, ticks: s.ticks, passed: s.passed, xp: Math.min(MAX_XP, 4 + s.passed * 3) };
+  return { ok: s.passed > 0, ticks: s.ticks, passed: s.passed, xp: Math.min(MAX_XP, Math.floor(s.passed * 2.5)) };
 }
 
 // ------------------------------------------------------------------ Simon Says
 
-export const SIMON = { colors: 4, maxLen: 12, stepMs: 550 };
+export const SIMON = { colors: 4, maxLen: 14, stepMs: 460 };
 
 export function simonSequence(seed: string): number[] {
   const r = rng(seed);
@@ -242,7 +242,8 @@ export function simonResult(seed: string, attempts: number[][]) {
       rounds++;
     }
   }
-  return { ok: rounds > 0, rounds, xp: Math.min(MAX_XP, rounds * 4) };
+  const xp = rounds >= SIMON.maxLen ? MAX_XP : Math.min(MAX_XP, Math.floor(rounds * 2.8));
+  return { ok: rounds > 0, rounds, xp };
 }
 
 /** Zeit, die allein das Vorspielen der geschafften Runden dauert (Plausibilitaet) */
@@ -288,8 +289,8 @@ export function puzzleResult(seed: string, moves: number[]) {
   if (!Array.isArray(moves) || moves.length > PUZZLE.maxMoves) return { ok: false, moves: 0, xp: 0 };
   for (const m of moves) if (!puzzleMove(b, m)) return { ok: false, moves: moves.length, xp: 0 };
   const ok = solved(b);
-  // Optimum liegt bei <= 31 Zuegen; pro 5 Zuege darueber 1 XP weniger, mindestens 10
-  return { ok, moves: moves.length, xp: ok ? Math.max(10, Math.min(MAX_XP, MAX_XP - Math.floor((moves.length - 30) / 5))) : 0 };
+  // Anspruchsvoller: <= 24 Zuege = volle 40 XP; pro 2 Zuege darueber 1 XP weniger, mindestens 8
+  return { ok, moves: moves.length, xp: ok ? Math.max(8, Math.min(MAX_XP, MAX_XP - Math.floor(Math.max(0, moves.length - 24) / 2))) : 0 };
 }
 
 // ------------------------------------------------------------------ Hash-Raetsel: Mini-Proof-of-Work
@@ -333,20 +334,20 @@ export function hashResult(seed: string, nonces: number[]) {
 
 // ------------------------------------------------------------------ Snack-Faenger (5 Spuren, 25 s)
 
-export const CATCH = { lanes: 5, tickMs: 50, maxTicks: 500, fallTicks: 24, lives: 3 };
+export const CATCH = { lanes: 5, tickMs: 50, maxTicks: 500, fallTicks: 20, lives: 2 };
 export type CatchDrop = { t: number; lane: number; kind: 0 | 1 | 2 }; // 0 Apfel (+1), 1 Stern (+2), 2 Bombe (-1 Leben)
 
 export function catchDrops(seed: string): CatchDrop[] {
   const r = rng(seed);
   const out: CatchDrop[] = [];
-  let t = 28;
+  let t = 24;
   while (t < CATCH.maxTicks - 6) {
     const lane = Math.floor(r() * CATCH.lanes);
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.56 ? 0 : roll < 0.76 ? 1 : 2;
+    const kind: 0 | 1 | 2 = roll < 0.52 ? 0 : roll < 0.72 ? 1 : 2;
     out.push({ t, lane, kind });
     const tighten = Math.floor((t / CATCH.maxTicks) * 5);
-    t += 11 + Math.floor(r() * (11 - tighten));
+    t += 10 + Math.floor(r() * (10 - tighten));
   }
   return out;
 }
@@ -394,12 +395,12 @@ export function catchSimulate(seed: string, moves: [number, number][]) {
 export function catchResult(seed: string, moves: [number, number][]) {
   if (!Array.isArray(moves) || moves.length > CATCH.maxTicks * 2) return { ok: false, ticks: 0, score: 0, xp: 0 };
   const s = catchSimulate(seed, moves);
-  return { ok: s.score > 0, ticks: s.ticks, score: s.score, xp: Math.min(MAX_XP, s.score * 3) };
+  return { ok: s.score > 0, ticks: s.ticks, score: s.score, xp: Math.min(MAX_XP, Math.floor(s.score * 1.5)) };
 }
 
 // ------------------------------------------------------------------ Pet-Snake (10x10 Grid, deterministische Aepfel)
 
-export const SNAKE = { size: 10, stepMs: 175, maxSteps: 450 };
+export const SNAKE = { size: 10, stepMs: 140, maxSteps: 650 };
 // Richtungen: 0 oben, 1 rechts, 2 unten, 3 links
 export const SNAKE_DX = [0, 1, 0, -1] as const;
 export const SNAKE_DY = [-1, 0, 1, 0] as const;
@@ -465,7 +466,7 @@ export function snakeSimulate(seed: string, turns: [number, number][]) {
 export function snakeResult(seed: string, turns: [number, number][]) {
   if (!Array.isArray(turns) || turns.length > SNAKE.maxSteps) return { ok: false, steps: 0, eaten: 0, xp: 0 };
   const s = snakeSimulate(seed, turns);
-  return { ok: s.eaten > 0, steps: s.steps, eaten: s.eaten, xp: Math.min(MAX_XP, s.eaten * 4) };
+  return { ok: s.eaten > 0, steps: s.steps, eaten: s.eaten, xp: Math.min(MAX_XP, s.eaten * 2) };
 }
 
 // ------------------------------------------------------------------ Ziel-Jagd / Whack-a-Bug (3x3, 20 s)
@@ -479,15 +480,15 @@ export function whackSpawns(seed: string): WhackSpawn[] {
   let t = 6;
   let id = 0;
   let lastHole = -1;
-  while (t < WHACK.maxTicks - 12) {
+  while (t < WHACK.maxTicks - 10) {
     let hole = Math.floor(r() * WHACK.holes);
     if (hole === lastHole) hole = (hole + 1) % WHACK.holes;
     lastHole = hole;
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.62 ? 0 : roll < 0.8 ? 1 : 2;
-    const dur = kind === 1 ? 10 : 13; // 1.0 s bzw. 1.3 s sichtbar
+    const kind: 0 | 1 | 2 = roll < 0.57 ? 0 : roll < 0.75 ? 1 : 2;
+    const dur = kind === 1 ? 7 : 10; // 0.7 s bzw. 1.0 s sichtbar (knackig!)
     out.push({ id: id++, t, dur, hole, kind });
-    t += 7 + Math.floor(r() * 5);
+    t += 6 + Math.floor(r() * 4);
   }
   return out;
 }
@@ -511,12 +512,12 @@ export function whackResult(seed: string, hits: [number, number][]) {
     else if (target.kind === 1) score += 2;
     else score = Math.max(0, score - 2);
   }
-  return { ok: score > 0, score, xp: Math.min(MAX_XP, score * 3) };
+  return { ok: score > 0, score, xp: Math.min(MAX_XP, score * 2) };
 }
 
 // ------------------------------------------------------------------ 2048 Retro (4x4, deterministische Spawns)
 
-export const G2048 = { n: 4, maxMoves: 400, minMs: 6000 };
+export const G2048 = { n: 4, maxMoves: 600, minMs: 6000 };
 
 function g2048Spawn(r: () => number, board: number[]) {
   const free: number[] = [];
@@ -587,11 +588,11 @@ export function g2048Step(r: () => number, board: number[], dir: number) {
 }
 
 export function g2048XpForMax(maxTile: number): number {
-  if (maxTile >= 256) return MAX_XP;
-  if (maxTile >= 128) return 32;
-  if (maxTile >= 64) return 22;
-  if (maxTile >= 32) return 14;
-  if (maxTile >= 16) return 8;
+  if (maxTile >= 512) return MAX_XP;
+  if (maxTile >= 256) return 30;
+  if (maxTile >= 128) return 20;
+  if (maxTile >= 64) return 12;
+  if (maxTile >= 32) return 6;
   return 0;
 }
 
@@ -616,18 +617,18 @@ export function g2048Result(seed: string, moves: number[]) {
 
 export const TOWER = {
   width: 300,
-  baseW: 120,
-  baseX: 90,
+  baseW: 112,
+  baseX: 94,
   tickMs: 20,
   maxLevels: 45,
   maxTickPerLevel: 1500,
   minBlockW: 10,
-  perfectTol: 5,
-  growStep: 6,
+  perfectTol: 3.5,
+  growStep: 4,
 };
 
 export function towerSpeed(level: number): number {
-  return Math.min(7.2, 2.5 + level * 0.22);
+  return Math.min(8.2, 2.9 + level * 0.25);
 }
 
 export function towerBlockX(level: number, tick: number, w: number): number {
@@ -658,7 +659,7 @@ export function towerDrop(prevX: number, prevW: number, level: number, tick: num
 
 export function towerXp(stacked: number, perfects: number): number {
   if (stacked <= 0) return 0;
-  return Math.min(MAX_XP, stacked * 4 + Math.floor(perfects / 2) * 2);
+  return Math.min(MAX_XP, stacked * 2 + Math.floor(perfects / 2));
 }
 
 export function towerResult(_seed: string, dropTicks: number[]) {
@@ -844,8 +845,8 @@ export function tetrisReachable(board: number[], piece: number, targetRot: numbe
 }
 
 export function tetrisXp(lines: number, placed: number): number {
-  if (lines === 0 && placed < 4) return 0;
-  return Math.min(MAX_XP, lines * 8 + Math.min(8, Math.floor(placed / 4) * 2));
+  if (lines === 0 && placed < 10) return 0;
+  return Math.min(MAX_XP, lines * 4 + Math.min(4, Math.floor(placed / 10) * 2));
 }
 
 export type TetrisPlacement = { rot: number; x: number; y: number };
@@ -883,7 +884,7 @@ export function tetrisResult(seed: string, placements: TetrisPlacement[]) {
 export const BREAKOUT = {
   w: 324,
   h: 380,
-  paddleW: 72,
+  paddleW: 62,
   paddleH: 12,
   paddleY: 344,
   paddleSpeed: 7,
@@ -897,7 +898,7 @@ export const BREAKOUT = {
   brickTop: 42,
   tickMs: 16,
   maxTicks: 4200,
-  lives: 3,
+  lives: 2,
 };
 
 export type BreakoutBrick = {
@@ -987,7 +988,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
       const dx = s.serveDirs[s.serveIdx % s.serveDirs.length];
       s.serveIdx++;
       s.vx = dx;
-      s.vy = -4.2;
+      s.vy = -4.6;
     }
     if (s.tick >= BREAKOUT.maxTicks) s.done = true;
     return s;
@@ -1018,7 +1019,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
     s.ballX - BREAKOUT.ballR <= s.paddleX + BREAKOUT.paddleW + 2
   ) {
     const rel = Math.max(-0.85, Math.min(0.85, (s.ballX - (s.paddleX + BREAKOUT.paddleW / 2)) / (BREAKOUT.paddleW / 2)));
-    const speed = Math.min(5.4, 4.35 + s.broken * 0.025);
+    const speed = Math.min(5.9, 4.7 + s.broken * 0.03);
     const angle = rel * 1.15;
     s.vx = Math.sin(angle) * speed;
     s.vy = -Math.cos(angle) * speed;
@@ -1080,7 +1081,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
 export function breakoutXp(score: number, won: boolean): number {
   if (won) return MAX_XP;
   if (score <= 0) return 0;
-  return Math.min(MAX_XP, Math.round(score * 1.25));
+  return Math.min(36, Math.floor(score * 0.75));
 }
 
 export function breakoutResult(seed: string, answer: { moves: [number, number][]; endTick: number }) {
@@ -1119,8 +1120,8 @@ export const SPACE = {
   cols: 6,
   rows: 3,
   tickMs: 20,
-  maxTicks: 2600,
-  lives: 3,
+  maxTicks: 3000,
+  lives: 2,
 };
 
 export type SpaceAlien = { id: number; row: number; col: number; x: number; y: number; hp: number; kind: number };
@@ -1267,7 +1268,7 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
           enemy: true,
         });
       }
-      s.nextShotTick = s.tick + Math.max(20, 42 - s.wave * 4);
+      s.nextShotTick = s.tick + Math.max(16, 34 - s.wave * 4);
     }
   }
 
@@ -1328,7 +1329,7 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
 }
 
 export function spaceXp(kills: number, ufos: number): number {
-  const pts = kills * 2 + ufos * 4;
+  const pts = kills + ufos * 3;
   return pts <= 0 ? 0 : Math.min(MAX_XP, pts);
 }
 
@@ -1355,7 +1356,7 @@ export function spaceResult(seed: string, answer: { moves: [number, number][]; e
 
 // ------------------------------------------------------------------ Minen-Suche (8x8 Minesweeper, sicherer Erstklick)
 
-export const MINES = { n: 8, count: 10, safe: 54, minMs: 3500 };
+export const MINES = { n: 8, count: 13, safe: 51, minMs: 3500 };
 
 export function minesLayout(seed: string, firstIdx: number): boolean[] {
   const n = MINES.n;
@@ -1437,8 +1438,8 @@ export function minesReveal(mines: boolean[], adj: number[], revealed: boolean[]
 
 export function minesXp(safeRevealed: number, won: boolean): number {
   if (won) return MAX_XP;
-  if (safeRevealed < 10) return 0;
-  return Math.min(32, Math.floor((safeRevealed / MINES.safe) * 34));
+  if (safeRevealed < 18) return 0;
+  return Math.min(24, Math.floor(((safeRevealed - 14) / (MINES.safe - 14)) * 24));
 }
 
 export function minesResult(seed: string, clicks: number[]) {

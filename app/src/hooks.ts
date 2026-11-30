@@ -285,7 +285,24 @@ export function friendlyError(e: unknown): string {
   if (/ScanExpired/.test(raw)) return "Der Scan ist abgelaufen. Chip erneut scannen.";
   if (/BadScan/.test(raw)) return "Scan ungültig (falscher oder bereits ersetzter Chip). Chip erneut scannen.";
   if (/HouseNotEmpty/.test(raw)) return "Haus erst leeren: alle Pets ausziehen lassen.";
-  if (/BadSignature/.test(raw)) return "Ungültiger Spiel-Gutschein (Signatur passt nicht zum Netzwerk – z.B. lokal mit Test-Schlüssel gespielt).";
+  if (/BadSignature|0x5cd5d233/i.test(raw)) {
+    return "Ungültige Signatur (Gutschein oder Standort-Check abgelaufen bzw. falsches Netzwerk).";
+  }
+  if (/AlreadyJoined|0x003b2682/i.test(raw)) {
+    return "Du bist bei diesem Turnier bereits mit einem Pet angemeldet (max. 1 Pet pro Wallet).";
+  }
+  if (/NotInWindow|0xe4670404/i.test(raw)) {
+    return "Die Anmeldefrist für dieses Turnier ist nicht aktiv (noch nicht offen oder schon abgelaufen).";
+  }
+  if (/WrongStatus|0x8e78f0cb/i.test(raw)) {
+    return "Diese Aktion ist im aktuellen Turnier-Status nicht möglich.";
+  }
+  if (/0xf36efb6f|\bFull\(\)/.test(raw)) {
+    return "Dieses Turnier ist leider schon voll (max. 32 Teilnehmer).";
+  }
+  if (/BadReveal|0x8ff14e0d/i.test(raw)) {
+    return "Der Auslosungs-Seed passt nicht zu diesem Turnier.";
+  }
   if (/AlreadyUsed/.test(raw)) return "Dieser Gutschein wurde bereits eingelöst.";
   if (/Expired/.test(raw)) return "Dieser Gutschein ist abgelaufen.";
   if (/exceeds transaction gas cap/i.test(raw)) {

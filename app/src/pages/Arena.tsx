@@ -110,6 +110,7 @@ export default function Arena() {
   );
   const tx = useTx();
   const [petFor, setPetFor] = useState<Record<string, string>>({});
+  const [joiningId, setJoiningId] = useState<string | null>(null);
   const [info, setInfo] = useState<{ kind: "info" | "ok" | "err"; text: string } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [seeds, setSeeds] = useState<Record<string, Hex>>(loadSeeds);
@@ -263,42 +264,58 @@ export default function Arena() {
 
   async function join(t: T) {
     const petId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString();
-    if (!petId || !c || !address) return;
-    setInfo({ kind: "info", text: "📍 Dein Standort wird geprüft – bitte im Browser erlauben, falls gefragt…" });
-    const pos = await getPosition();
-    if (!pos) {
-      setInfo({
-        kind: "err",
-        text: "📍 Standort-Freigabe nötig: Turniere finden in einer bestimmten Region statt. Bitte erlaube den Standort im Browser und versuche es erneut.",
-      });
-      return;
-    }
-    let res: Response;
+    if (!petId || !c || !pc || !address || joiningId) return;
+    setJoiningId(t.id.toString());
     try {
-      res = await fetch(`${CHECKIN_URL}/checkin`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ player: address, petId: Number(petId), tournamentId: Number(t.id), lat: pos.lat, lon: pos.lon }),
+      // Vorab on-chain pruefen, ob Wallet bereits angemeldet ist (verhindert doppelte MetaMask-Popups)
+      const already = (await pc
+        .readContract({ ...c.Arena, functionName: "playerJoined", args: [t.id, address] })
+        .catch(() => false)) as boolean;
+      if (already) {
+        setInfo({
+          kind: "ok",
+          text: "✅ Du bist bei diesem Turnier bereits angemeldet! (Max. 1 Pet pro Wallet.)",
+        });
+        return;
+      }
+      setInfo({ kind: "info", text: "📍 Dein Standort wird geprüft – bitte im Browser erlauben, falls gefragt…" });
+      const pos = await getPosition();
+      if (!pos) {
+        setInfo({
+          kind: "err",
+          text: "📍 Standort-Freigabe nötig: Turniere finden in einer bestimmten Region statt. Bitte erlaube den Standort im Browser und versuche es erneut.",
+        });
+        return;
+      }
+      let res: Response;
+      try {
+        res = await fetch(`${CHECKIN_URL}/checkin`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ player: address, petId: Number(petId), tournamentId: Number(t.id), lat: pos.lat, lon: pos.lon }),
+        });
+      } catch {
+        setInfo({ kind: "err", text: "Check-in-Server ist gerade nicht erreichbar. Bitte später nochmal versuchen." });
+        return;
+      }
+      const body = await res.json();
+      if (!res.ok) {
+        setInfo({ kind: "err", text: `Standort-Check fehlgeschlagen: ${body.error}` });
+        return;
+      }
+      setInfo({
+        kind: "ok",
+        text: `✅ Standort bestätigt (Zone ${body.zone}${pos.real ? "" : " · Demo-Standort"}) – bestätige jetzt die Anmeldung in MetaMask!`,
       });
-    } catch {
-      setInfo({ kind: "err", text: "Check-in-Server ist gerade nicht erreichbar. Bitte später nochmal versuchen." });
-      return;
+      await tx.send(`Für Turnier #${t.id} angemeldet`, {
+        ...c.Arena,
+        functionName: "join",
+        args: [t.id, BigInt(petId), BigInt(body.expiry), body.signature],
+        value: t.entryFee,
+      });
+    } finally {
+      setJoiningId(null);
     }
-    const body = await res.json();
-    if (!res.ok) {
-      setInfo({ kind: "err", text: `Standort-Check fehlgeschlagen: ${body.error}` });
-      return;
-    }
-    setInfo({
-      kind: "ok",
-      text: `✅ Standort bestätigt (Zone ${body.zone}${pos.real ? "" : " · Demo-Standort"}) – bestätige jetzt die Anmeldung in MetaMask!`,
-    });
-    await tx.send(`Für Turnier #${t.id} angemeldet`, {
-      ...c.Arena,
-      functionName: "join",
-      args: [t.id, BigInt(petId), BigInt(body.expiry), body.signature],
-      value: t.entryFee,
-    });
   }
 
   return (
@@ -593,8 +610,14 @@ export default function Arena() {
                     );
                   })}
                 </div>
-                <button className="btn primary" disabled={!!tx.pending || !selId} onClick={() => join(t)}>
-                  📍 Standort prüfen & anmelden ({formatEther(t.entryFee)} ETH)
+                <button
+                  className="btn primary"
+                  disabled={!!tx.pending || !!joiningId || !selId}
+                  onClick={() => join(t)}
+                >
+                  {joiningId === t.id.toString()
+                    ? "⏳ Standort wird geprüft…"
+                    : `📍 Standort prüfen & anmelden (${formatEther(t.entryFee)} ETH)`}
                 </button>
               </div>
             )}
