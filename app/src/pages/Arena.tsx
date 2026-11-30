@@ -179,14 +179,34 @@ export default function Arena() {
       {!isLoading && data?.list.length === 0 && (
         <StatusBanner kind="info">Gerade laufen noch keine Turniere. Schau bald wieder vorbei!</StatusBanner>
       )}
+      {!isLoading &&
+        data &&
+        data.list.length > 0 &&
+        !data.list.some((t) => {
+          const nowSec = Math.max(data.now, Math.floor(nowMs / 1000));
+          return t.status === 1 && nowSec >= t.start && nowSec <= t.end;
+        }) && (
+          <StatusBanner kind="info">
+            <strong>⏰ Aktuell ist kein Turnier zur Anmeldung offen.</strong> Sobald ein Veranstalter ein neues Turnier
+            startet, kannst du hier direkt dein Pet anmelden!
+          </StatusBanner>
+        )}
 
       {data?.list.map((t) => {
         const nowSec = Math.max(data.now, Math.floor(nowMs / 1000));
-        const open = t.status === 1 && data.now >= t.start && data.now <= t.end;
+        const upcoming = t.status === 1 && nowSec < t.start;
+        const expired = t.status === 1 && nowSec > t.end;
+        const open = t.status === 1 && !upcoming && !expired;
         const leftSec = Math.max(0, t.end - nowSec);
         const joined = t.entries.some((e) => e.player.toLowerCase() === address?.toLowerCase());
         const pool = t.entryFee * BigInt(t.entries.length);
         const selId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString() ?? "";
+
+        const badge = upcoming
+          ? { cls: "cyan", text: "🕒 Startet bald" }
+          : expired
+            ? { cls: "", text: "⏰ Abgelaufen" }
+            : { cls: `s${t.status}`, text: STATUS_LABEL[t.status] ?? "–" };
 
         return (
           <section key={t.id.toString()} className={`card ${open ? "highlight" : ""}`}>
@@ -204,7 +224,7 @@ export default function Arena() {
                   )}
                 </div>
               </div>
-              <span className={`badge s${t.status}`}>{STATUS_LABEL[t.status] ?? "–"}</span>
+              <span className={`badge ${badge.cls}`}>{badge.text}</span>
             </div>
 
             <div className="row wrap mt-2">
@@ -213,6 +233,18 @@ export default function Arena() {
               <span className="badge">👥 {t.entries.length} Teilnehmer</span>
               <span className="xs muted">70 % Sieger-Pet · 20 % Host ({short(t.host)}) · 10 % Kasse</span>
             </div>
+
+            {expired && (
+              <p className="xs muted mt-2 mb-0">
+                ⏰ Anmeldefrist ist abgelaufen
+                {t.entries.length === 0 ? " (keine Teilnehmer)." : " – wartet auf Auslosung durch den Veranstalter."}
+              </p>
+            )}
+            {upcoming && (
+              <p className="xs muted mt-2 mb-0">
+                🕒 Anmeldung öffnet am {new Date(t.start * 1000).toLocaleString("de-CH")}.
+              </p>
+            )}
 
             {t.status === 3 && (
               <div className="mt-2">
