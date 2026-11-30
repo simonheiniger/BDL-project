@@ -76,6 +76,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
   const pc = usePublicClient();
   const tx = useTx();
   const [gas, setGas] = useState("0.02");
+  const [customGas, setCustomGas] = useState(false);
   const { until, bal, active, daysLeft } = useCaretakerInfo(phone);
 
   const code = phone.slice(2, 6).toUpperCase();
@@ -101,26 +102,46 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
     <div className="stack">
       <TxStatus {...tx} />
       {active ? (
-        <StatusBanner kind="ok">
-          <strong>✅ Dein Handy ist verbunden und startklar!</strong>
-          <div className="small">
-            Freigabe gültig bis <strong>{new Date((until ?? 0) * 1000).toLocaleDateString("de-CH")}</strong> (noch {daysLeft}{" "}
-            Tage) · Pflege-Guthaben auf dem Handy:{" "}
-            <strong>{bal !== undefined ? Number(formatEther(bal)).toFixed(4) : "…"} ETH</strong>
+        <div className="modal-section ok-section">
+          <div className="modal-section-head">
+            <span className="modal-section-title" style={{ color: "#c8ffd6" }}>
+              ✅ Handy verbunden
+            </span>
+            <span className="badge ok">Startklar</span>
           </div>
-          <div className="xs" style={{ marginTop: 4 }}>
-            Du kannst jetzt einfach dein 3D-Haus mit dem Handy scannen und deine Pets dort füttern & pflegen.
+          <div className="phone-kpi-grid">
+            <div className="phone-kpi">
+              <span className="phone-kpi-label">📅 Gültig bis</span>
+              <span className="phone-kpi-val">{new Date((until ?? 0) * 1000).toLocaleDateString("de-CH")}</span>
+              <span className="xs" style={{ color: "#b6f7c6" }}>
+                noch {daysLeft} Tage aktiv
+              </span>
+            </div>
+            <div className="phone-kpi">
+              <span className="phone-kpi-label">⛽ Pflege-Guthaben</span>
+              <span className="phone-kpi-val">
+                {bal !== undefined ? `${Number(formatEther(bal)).toFixed(4)} ETH` : "…"}
+              </span>
+              <span className="xs" style={{ color: "#b6f7c6" }}>
+                direkt auf dem Handy
+              </span>
+            </div>
           </div>
-        </StatusBanner>
+          <p className="xs mb-0" style={{ color: "#c8ffd6" }}>
+            Halte dein Handy einfach an ein 3D-Haus, um deine Pets dort zu füttern & pflegen.
+          </p>
+        </div>
       ) : (
-        <div className="card highlight mb-0">
-          <div className="small">
-            <strong>Schritt 3: Sicherheits-Code vergleichen</strong>
+        <div className="modal-section highlight-section">
+          <div className="modal-section-head">
+            <span className="modal-section-title" style={{ color: "var(--accent)" }}>
+              🔐 Schritt 3: Code vergleichen
+            </span>
           </div>
-          <p className="small muted">
+          <p className="small muted mb-0">
             Dein Handy hat sich gemeldet! Schau auf dein Handy-Display – steht dort genau dieser 4-stellige Code?
           </p>
-          <div style={{ textAlign: "center", margin: "10px 0" }}>
+          <div style={{ textAlign: "center", margin: "6px 0" }}>
             <span className="code-display">{code}</span>
           </div>
           <p className="xs muted mb-0">
@@ -130,41 +151,58 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
         </div>
       )}
 
-      <div className="card subtle mb-0">
-        <div className="small" style={{ fontWeight: 600, marginBottom: 6 }}>
-          {active ? "Pflege-Guthaben nachladen oder 30 Tage verlängern" : "Kleines Pflege-Guthaben mitschicken (Test-ETH)"}
+      <div className="modal-section">
+        <div className="modal-section-head">
+          <span className="modal-section-title">
+            {active ? "⛽ Nachladen + 30 Tage verlängern" : "⛽ Pflege-Guthaben mitschicken"}
+          </span>
+          <span className="badge">{gas || "0"} ETH</span>
         </div>
-        <p className="xs muted">
-          Damit du am Handy ohne MetaMask pflegen kannst, schickt dein PC einmalig etwas Test-ETH für Gebühren aufs Handy.
+        <p className="xs muted mb-0">
+          Damit du am Handy ohne MetaMask pflegen kannst, schickt dein PC etwas Test-ETH für Gebühren aufs Handy.
         </p>
-        <div className="row wrap" style={{ marginBottom: 10 }}>
+        <div className="seg-grid">
           {GAS_PRESETS.map((p) => (
             <button
               key={p}
               type="button"
-              className={`chip small ${gas === p ? "active" : ""}`}
-              onClick={() => setGas(p)}
+              className={`seg-btn ${!customGas && gas === p ? "active" : ""}`}
+              onClick={() => {
+                setCustomGas(false);
+                setGas(p);
+              }}
             >
               {p} ETH
             </button>
           ))}
-          <input
-            value={gas}
-            onChange={(e) => setGas(e.target.value)}
-            style={{ width: "6.5rem" }}
-            inputMode="decimal"
-            aria-label="Eigenes Guthaben in ETH"
-          />
-          <span className="xs muted">ETH</span>
+          <button
+            type="button"
+            className={`seg-btn ${customGas ? "active" : ""}`}
+            onClick={() => setCustomGas(true)}
+          >
+            ✏️ Eigener
+          </button>
         </div>
+        {customGas && (
+          <div className="row" style={{ gap: 8 }}>
+            <input
+              value={gas}
+              onChange={(e) => setGas(e.target.value)}
+              style={{ width: "8rem" }}
+              inputMode="decimal"
+              aria-label="Eigenes Guthaben in ETH"
+            />
+            <span className="xs muted">Test-ETH</span>
+          </div>
+        )}
         <button className="btn primary full" disabled={!c || !!tx.pending || gasWei === null} onClick={authorize}>
-          {active ? "🔄 Um 30 Tage verlängern & aufladen" : "✅ Code stimmt – Handy jetzt freigeben"}
+          {active ? "🔄 +30 Tage verlängern + aufladen" : "✅ Code stimmt – Handy freigeben"}
         </button>
       </div>
 
       <details className="tech-box">
         <summary>⚙️ Weitere Optionen (Handy wechseln / entfernen)</summary>
-        <p className="xs muted">
+        <p className="xs muted mt-1">
           Geräte-Code: <strong>{code}</strong> · Handy-Adresse: <code>{short(phone)}</code>
         </p>
         <div className="row wrap">
@@ -290,15 +328,15 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
     <div className="stack">
       <div className="stepper">
         <div className={`step-item ${activeStep === 1 ? "active" : "done"}`}>
-          <span className="step-num">{activeStep > 1 ? "✓" : "1"}</span>
+          <span className="step-num">{activeStep > 1 ? "✔" : "1"}</span>
           <span>App holen</span>
         </div>
         <div className={`step-item ${activeStep === 2 ? "active" : activeStep > 2 ? "done" : ""}`}>
-          <span className="step-num">{activeStep > 2 ? "✓" : "2"}</span>
+          <span className="step-num">{activeStep > 2 ? "✔" : "2"}</span>
           <span>Verbinden</span>
         </div>
         <div className={`step-item ${activeStep === 3 ? (isAuthorized ? "done" : "active") : ""}`}>
-          <span className="step-num">{activeStep === 3 && isAuthorized ? "✓" : "3"}</span>
+          <span className="step-num">{activeStep === 3 && isAuthorized ? "✔" : "3"}</span>
           <span>Freigeben</span>
         </div>
       </div>
@@ -307,11 +345,14 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
         <CaretakerAuth phone={effectivePhone} onChangePhone={pairAnother} />
       ) : activeStep === 1 ? (
         <div className="stack">
-          <p className="small">
+          <p className="small mb-0">
             Mit der <strong>BDL Pets Android-App</strong> hältst du einfach dein Handy ans 3D-Haus und pflegst deine Pets
             mit einem Tipp – ganz ohne MetaMask am Handy.
           </p>
-          <div className="card subtle mb-0">
+          <div className="modal-section">
+            <div className="modal-section-head">
+              <span className="modal-section-title">⬇️ Android-App herunterladen</span>
+            </div>
             <div className="row wrap start">
               {qrApk && (
                 <img
@@ -319,11 +360,10 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
                   alt="QR-Code zum App-Download"
                   width={148}
                   height={148}
-                  style={{ background: "#fff", borderRadius: 6, padding: 4 }}
+                  style={{ background: "#fff", borderRadius: 6, padding: 4, border: "2px solid var(--line-bright)" }}
                 />
               )}
               <div className="grow stack-sm">
-                <strong>Android-App herunterladen</strong>
                 <p className="xs muted mb-0">
                   Scanne den QR-Code mit deiner Handy-Kamera (oder lade die Datei herunter) und installiere die App.
                 </p>
@@ -352,9 +392,9 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
             Öffne die <strong>BDL Pets App</strong> auf deinem Handy. Verbinde sie auf eine dieser zwei Arten:
           </p>
           <div className="grid-2">
-            <div className="card subtle mb-0" style={{ textAlign: "center" }}>
-              <div className="pixel-font xs" style={{ color: "var(--accent)", marginBottom: 8 }}>
-                Option A: QR scannen
+            <div className="modal-section" style={{ alignItems: "center", textAlign: "center" }}>
+              <div className="modal-section-title" style={{ color: "var(--accent)" }}>
+                📷 Option A: QR scannen
               </div>
               {qrPair && (
                 <img
@@ -362,14 +402,14 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
                   alt="QR-Code zum Koppeln"
                   width={175}
                   height={175}
-                  style={{ background: "#fff", borderRadius: 6, padding: 4 }}
+                  style={{ background: "#fff", borderRadius: 6, padding: 4, border: "2px solid var(--line-bright)" }}
                 />
               )}
-              <p className="xs muted mt-1 mb-0">Mit der normalen Handy-Kamera scannen – öffnet die App.</p>
+              <p className="xs muted mb-0">Mit der normalen Handy-Kamera scannen – öffnet die App.</p>
             </div>
-            <div className="card subtle mb-0 stack-sm" style={{ justifyContent: "center", textAlign: "center" }}>
-              <div className="pixel-font xs" style={{ color: "var(--accent2)" }}>
-                Option B: 8-stelligen Code eintippen
+            <div className="modal-section" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
+              <div className="modal-section-title" style={{ color: "var(--accent2)" }}>
+                🔢 Option B: 8-stelliger Code
               </div>
               {validCode ? (
                 <>
@@ -380,7 +420,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
                 </>
               ) : (
                 <button className="btn secondary" disabled={codeBusy} onClick={refreshCode}>
-                  {codeBusy ? "⏳ Erzeuge Code…" : "🔢 Neuen 8-stelligen Code holen"}
+                  {codeBusy ? "⏳ Erzeuge Code…" : "🔢 Neuen Code holen"}
                 </button>
               )}
               {codeErr && <div className="xs warn-text">⚠️ {codeErr}</div>}
