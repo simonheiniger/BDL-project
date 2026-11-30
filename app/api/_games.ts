@@ -181,14 +181,19 @@ export const FLAPPY = {
 
 export type FlappyPipe = { t: number; g: number }; // t = Tick, an dem die Roehre beim Pet ist; g = Lueckenmitte
 
-/** Roehren aus dem Seed. Sprung der Lueckenmitte begrenzt -> immer schaffbar (siehe Bot-Test). */
+/** Roehren aus dem Seed. Werden ueber den Flug enger & abwechslungsreicher, bleiben aber schaffbar. */
 export function flappyPipes(seed: string): FlappyPipe[] {
   const r = rng(seed);
   const out: FlappyPipe[] = [];
   let g = 500;
-  for (let t = FLAPPY.firstPipe; t < FLAPPY.maxTicks; t += 38 + Math.floor(r() * 14)) {
-    g = Math.max(260, Math.min(740, g + Math.floor((r() - 0.5) * 440)));
+  let t = FLAPPY.firstPipe;
+  while (t < FLAPPY.maxTicks) {
+    const prog = t / FLAPPY.maxTicks; // 0 -> 1
+    const swing = 360 + prog * 180;
+    g = Math.max(250, Math.min(750, g + Math.floor((r() - 0.5) * swing)));
     out.push({ t, g });
+    const baseStep = Math.round(44 - prog * 14); // 44 -> 30 Ticks Abstand
+    t += baseStep + Math.floor(r() * 10);
   }
   return out;
 }
@@ -342,12 +347,15 @@ export function catchDrops(seed: string): CatchDrop[] {
   const out: CatchDrop[] = [];
   let t = 28;
   while (t < CATCH.maxTicks - 6) {
+    const prog = t / CATCH.maxTicks; // 0 -> 1: startet locker, wird spuerbar flotter & mehr Bomben
     const lane = Math.floor(r() * CATCH.lanes);
+    const bombChance = 0.16 + prog * 0.18; // 16 % -> 34 % Bomben
+    const starChance = 0.2;
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.56 ? 0 : roll < 0.76 ? 1 : 2;
+    const kind: 0 | 1 | 2 = roll < bombChance ? 2 : roll < bombChance + starChance ? 1 : 0;
     out.push({ t, lane, kind });
-    const tighten = Math.floor((t / CATCH.maxTicks) * 5);
-    t += 11 + Math.floor(r() * (11 - tighten));
+    const baseGap = Math.round(16 - prog * 9); // 16 -> 7 Ticks
+    t += baseGap + Math.floor(r() * 6);
   }
   return out;
 }
@@ -400,7 +408,11 @@ export function catchResult(seed: string, moves: [number, number][]) {
 
 // ------------------------------------------------------------------ Pet-Snake (10x10 Grid, deterministische Aepfel)
 
-export const SNAKE = { size: 10, stepMs: 170, maxSteps: 650 };
+export const SNAKE = { size: 10, stepMs: 185, minStepMs: 82, maxSteps: 650 };
+/** Wird mit jedem gegessenen Apfel spuerbar schneller (185 ms -> 82 ms) */
+export function snakeStepMs(eaten: number): number {
+  return Math.max(SNAKE.minStepMs, SNAKE.stepMs - eaten * 5);
+}
 // Richtungen: 0 oben, 1 rechts, 2 unten, 3 links
 export const SNAKE_DX = [0, 1, 0, -1] as const;
 export const SNAKE_DY = [-1, 0, 1, 0] as const;
@@ -436,7 +448,9 @@ export function snakeSimulate(seed: string, turns: [number, number][]) {
     }
   }
   let step = 0;
+  let durationMs = 0;
   for (; step < SNAKE.maxSteps; step++) {
+    durationMs += snakeStepMs(eaten);
     const req = turnMap.get(step);
     // Keine 180-Grad-Wende in sich selbst
     if (req !== undefined && (req + 2) % 4 !== dir) dir = req;
@@ -460,16 +474,16 @@ export function snakeSimulate(seed: string, turns: [number, number][]) {
       body.pop();
     }
   }
-  return { steps: step, eaten };
+  return { steps: step, eaten, durationMs };
 }
 
 export function snakeResult(seed: string, turns: [number, number][]) {
-  if (!Array.isArray(turns) || turns.length > SNAKE.maxSteps) return { ok: false, steps: 0, eaten: 0, xp: 0 };
+  if (!Array.isArray(turns) || turns.length > SNAKE.maxSteps) return { ok: false, steps: 0, eaten: 0, durationMs: 0, xp: 0 };
   const s = snakeSimulate(seed, turns);
-  return { ok: s.eaten > 0, steps: s.steps, eaten: s.eaten, xp: Math.min(MAX_XP, s.eaten * 2) };
+  return { ok: s.eaten > 0, steps: s.steps, eaten: s.eaten, durationMs: s.durationMs, xp: Math.min(MAX_XP, s.eaten * 2) };
 }
 
-// ------------------------------------------------------------------ Ziel-Jagd / Whack-a-Bug (3x3, 20 s)
+// ------------------------------------------------------------------ Ziel-Jagd / Whack-a-Bug (3x3, 28 s, wird schneller)
 
 export const WHACK = { holes: 9, tickMs: 100, maxTicks: 280 };
 export type WhackSpawn = { id: number; t: number; dur: number; hole: number; kind: 0 | 1 | 2 }; // 0 Bug (+1), 1 Gold-Coin (+2), 2 Bombe (-2)
@@ -480,15 +494,19 @@ export function whackSpawns(seed: string): WhackSpawn[] {
   let t = 6;
   let id = 0;
   let lastHole = -1;
-  while (t < WHACK.maxTicks - 12) {
+  while (t < WHACK.maxTicks - 10) {
+    const prog = t / WHACK.maxTicks; // 0 -> 1: am Anfang 1.4 s sichtbar, gegen Ende nur noch 0.8 s
     let hole = Math.floor(r() * WHACK.holes);
     if (hole === lastHole) hole = (hole + 1) % WHACK.holes;
     lastHole = hole;
+    const bombChance = 0.14 + prog * 0.16; // 14 % -> 30 % Bomben
     const roll = r();
-    const kind: 0 | 1 | 2 = roll < 0.62 ? 0 : roll < 0.8 ? 1 : 2;
-    const dur = kind === 1 ? 10 : 13; // 1.0 s bzw. 1.3 s sichtbar (fair, aber laengere Runde fuer 40 XP)
+    const kind: 0 | 1 | 2 = roll < bombChance ? 2 : roll < bombChance + 0.2 ? 1 : 0;
+    const baseDur = Math.round(14 - prog * 6); // 14 -> 8 Ticks
+    const dur = Math.max(6, kind === 1 ? baseDur - 2 : baseDur);
     out.push({ id: id++, t, dur, hole, kind });
-    t += 7 + Math.floor(r() * 5);
+    const baseStep = Math.round(10 - prog * 5); // 10 -> 5 Ticks Pause
+    t += baseStep + Math.floor(r() * 3);
   }
   return out;
 }
@@ -628,7 +646,7 @@ export const TOWER = {
 };
 
 export function towerSpeed(level: number): number {
-  return Math.min(7.0, 2.5 + level * 0.2);
+  return Math.min(9.0, 2.4 + level * 0.32);
 }
 
 export function towerBlockX(level: number, tick: number, w: number): number {
@@ -1019,7 +1037,7 @@ export function breakoutStep(s: BreakoutState, targetX: number): BreakoutState {
     s.ballX - BREAKOUT.ballR <= s.paddleX + BREAKOUT.paddleW + 2
   ) {
     const rel = Math.max(-0.85, Math.min(0.85, (s.ballX - (s.paddleX + BREAKOUT.paddleW / 2)) / (BREAKOUT.paddleW / 2)));
-    const speed = Math.min(5.4, 4.35 + s.broken * 0.025);
+    const speed = Math.min(6.6, 4.0 + s.broken * 0.065);
     const angle = rel * 1.15;
     s.vx = Math.sin(angle) * speed;
     s.vy = -Math.cos(angle) * speed;
@@ -1229,7 +1247,7 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
     s.alienDir = 1;
     s.bullets = s.bullets.filter((b) => !b.enemy);
   } else {
-    const speed = Math.min(2.8, 0.9 + s.wave * 0.28 + (18 - alive.length) * 0.055);
+    const speed = Math.min(3.5, 0.85 + (s.wave - 1) * 0.45 + (18 - alive.length) * 0.065);
     let edge = false;
     for (const a of alive) {
       a.x += s.alienDir * speed;
@@ -1246,7 +1264,7 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
       }
     }
 
-    // Alien-Schuesse
+    // Alien-Schuesse (werden von Welle zu Welle schneller & haeufiger)
     if (s.tick >= s.nextShotTick) {
       const prefCol = s.shotOrder[s.shotIdx % s.shotOrder.length];
       s.shotIdx++;
@@ -1264,11 +1282,11 @@ export function spaceStep(s: SpaceState, targetX: number): SpaceState {
         s.bullets.push({
           x: shooter.x + SPACE.alienW / 2,
           y: shooter.y + SPACE.alienH + 2,
-          vy: Math.min(5.4, 3.5 + s.wave * 0.35),
+          vy: Math.min(6.0, 3.4 + (s.wave - 1) * 0.55),
           enemy: true,
         });
       }
-      s.nextShotTick = s.tick + Math.max(20, 42 - s.wave * 4);
+      s.nextShotTick = s.tick + Math.max(15, 44 - (s.wave - 1) * 8);
     }
   }
 

@@ -176,7 +176,7 @@ async function handle(request: Request): Promise<Response> {
       },
       snake: () => {
         const res = snakeResult(r.seed, answer);
-        return { res, minMs: res.steps * SNAKE.stepMs * 0.8 };
+        return { res, minMs: res.durationMs * 0.75 };
       },
       whack: () => ({ res: whackResult(r.seed, answer), minMs: WHACK.maxTicks * WHACK.tickMs * 0.85 }),
       g2048: () => ({ res: g2048Result(r.seed, answer), minMs: G2048.minMs }),

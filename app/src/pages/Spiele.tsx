@@ -21,6 +21,7 @@ import {
   SNAKE_DY,
   snakeInit,
   snakeNextApple,
+  snakeStepMs,
   WHACK,
   type WhackSpawn,
   G2048,
@@ -1050,7 +1051,8 @@ function SnakeGame({
 
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => {
+    let timer = 0;
+    const tick = () => {
       const s = stateRef.current!;
       if (done.current) return;
       const req = pendingDir.current;
@@ -1087,19 +1089,24 @@ function SnakeGame({
         s.body.pop();
       }
       setView({ body: [...s.body], apple: s.apple, eaten: s.eaten });
-    }, SNAKE.stepMs);
-    return () => clearInterval(t);
+      timer = window.setTimeout(tick, snakeStepMs(s.eaten));
+    };
+    timer = window.setTimeout(tick, snakeStepMs(stateRef.current!.eaten));
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
   const bodySet = new Set(view.body.slice(1));
   const head = view.body[0];
+  const speedMult = (SNAKE.stepMs / snakeStepMs(view.eaten)).toFixed(1);
 
   return (
     <>
       <p className="muted small">
-        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. 🍎 = +2 XP (20 Äpfel = volle 40 XP)! Aktuell:{" "}
-        <strong>🍎 {view.eaten} ({Math.min(40, view.eaten * 2)} XP)</strong>
+        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. Wird mit jedem Apfel schneller! Aktuell:{" "}
+        <strong>
+          🍎 {view.eaten} ({Math.min(40, view.eaten * 2)} XP) · ⚡ Tempo {speedMult}×
+        </strong>
       </p>
       <div className="snake-grid" onPointerDown={() => !running && !done.current && setRunning(true)}>
         {Array.from({ length: SNAKE.size * SNAKE.size }, (_, idx) => {
@@ -1790,7 +1797,8 @@ function TetrisGame({
 
     s.bagIdx++;
     const xp = tetrisXp(s.lines, s.placements.length);
-    const level = 1 + Math.floor(s.lines / 3);
+    const elapsedSec = startedAt ? Math.max(0, (Date.now() - startedAt) / 1000) : 0;
+    const level = 1 + Math.floor(s.lines / 2) + Math.floor(s.placements.length / 8) + Math.floor(elapsedSec / 25);
     setHud({
       lines: s.lines,
       placed: s.placements.length,
@@ -1928,12 +1936,13 @@ function TetrisGame({
       const tNow = performance.now();
 
       if (running && !s.done) {
-        const level = 1 + Math.floor(s.lines / 4);
-        const fallMs = Math.max(180, 650 - (level - 1) * 45);
+        const elapsedSec = startedAt ? Math.max(0, (Date.now() - startedAt) / 1000) : 0;
+        const level = 1 + Math.floor(s.lines / 2) + Math.floor(s.placements.length / 8) + Math.floor(elapsedSec / 25);
+        const fallMs = Math.max(95, Math.round(620 * Math.pow(0.83, level - 1)));
         const onFloor = tetrisCollides(s.board, s.piece, s.rot, s.x, s.y + 1);
         if (onFloor) {
           if (s.lockStartMs === 0) s.lockStartMs = tNow;
-          else if (tNow - s.lockStartMs >= 380) lockCurrent();
+          else if (tNow - s.lockStartMs >= Math.max(240, 380 - (level - 1) * 14)) lockCurrent();
         } else {
           s.lockStartMs = 0;
           if (tNow - s.lastFallMs >= fallMs) {
@@ -2007,6 +2016,10 @@ function TetrisGame({
 
   const minNeededMs = Math.max(TETRIS.minMs, hud.placed * 290);
   const readyWait = running ? Math.max(0, Math.ceil((minNeededMs - (now - startedAt)) / 1000)) : 0;
+  const elapsedSec = running && startedAt ? Math.max(0, (now - startedAt) / 1000) : 0;
+  const liveLevel = 1 + Math.floor(hud.lines / 2) + Math.floor(hud.placed / 8) + Math.floor(elapsedSec / 25);
+  const liveFallMs = Math.max(95, Math.round(620 * Math.pow(0.83, liveLevel - 1)));
+  const tempoMult = (620 / liveFallMs).toFixed(1);
 
   return (
     <>
@@ -2032,7 +2045,9 @@ function TetrisGame({
           </div>
           <div className="tetris-panel">
             <img src={sprite} className="pixel" alt="" style={{ width: 54, height: 54, objectFit: "contain" }} />
-            <div className="xs muted">Level {hud.level}</div>
+            <div className="xs muted">
+              Level {liveLevel} · ⚡ {tempoMult}×
+            </div>
             <strong>+{hud.xp} XP</strong>
           </div>
           <div className="tetris-panel xs">
