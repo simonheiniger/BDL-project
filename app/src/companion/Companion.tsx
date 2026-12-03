@@ -165,7 +165,7 @@ function PocketPetCard({
         <div className="grow stack-sm" style={{ minWidth: 0 }}>
           <div className="row between">
             <strong className="nft-name">{view.name}</strong>
-            <span className={`lv tier-${String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
+            <span className={`lv tier-${view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
               Lv {Number(view.pet.level)}
             </span>
           </div>
@@ -174,7 +174,13 @@ function PocketPetCard({
         </div>
       </div>
 
-      {housed && mood < 50 && (
+      {view.egg && (
+        <div className="xs" style={{ color: "var(--accent)" }}>
+          🥚 Noch ein Mystery-Ei – erst am PC unter „Pets“ ausbrüten, dann kannst du es hier pflegen.
+        </div>
+      )}
+
+      {housed && !view.egg && mood < 50 && (
         <div className="xs warn-text">
           ⚠️ Laune unter 50 % – Pflege bringt weniger XP. Jede Pflege per NFC bringt +25 % Laune!
         </div>
@@ -188,7 +194,7 @@ function PocketPetCard({
       )}
 
       {/* Pflege-Buttons nur anzeigen, wenn das Haus per NFC entsperrt ist -> viel uebersichtlicher! */}
-      {housed && scanKey && (
+      {housed && scanKey && !view.egg && (
         <div className="action-grid">
           {ACTIONS.map((a, i) => {
             const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;

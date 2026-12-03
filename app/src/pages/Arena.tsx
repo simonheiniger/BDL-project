@@ -13,7 +13,7 @@ import {
 } from "viem";
 import { STAT_NAMES, useContracts, zoneString } from "../contracts";
 import { winProbabilities } from "../gamemath";
-import { loadPet, prettyDe, useChainQuery, useMyPets, useTx } from "../hooks";
+import { loadPet, prettyDe, useChainQuery, useMyPets, useTx, type PetView } from "../hooks";
 import { Modal, PetMiniCard, StatusBanner, TxStatus, formatDuration, short } from "../components/common";
 import { encodeGeohash } from "../../api/_geohash";
 
@@ -105,7 +105,8 @@ export default function Arena() {
   const { data: myPetIds } = useMyPets();
   const { data: myPetViews } = useChainQuery(
     ["arenaMyPets", myPetIds?.join(",")],
-    async (pc, c) => (await Promise.all(myPetIds!.map((id) => loadPet(pc, c, id)))).filter((v) => v !== null),
+    // Eier (noch ohne Stats) koennen nicht antreten
+    async (pc, c) => (await Promise.all(myPetIds!.map((id) => loadPet(pc, c, id)))).filter((v): v is PetView => v !== null && !v.egg),
     !!myPetIds,
   );
   const tx = useTx();

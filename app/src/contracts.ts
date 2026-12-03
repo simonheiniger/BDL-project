@@ -4,7 +4,17 @@ import deployments from "./contracts/deployments.json";
 import abis from "./contracts/abis.json";
 
 // deployments.json + abis.json werden von contracts/scripts/deploy.ts geschrieben.
-type Name = "PetNFT" | "PetRenderer" | "PetAccount" | "Cosmetics" | "Trophy" | "Arena" | "Marketplace" | "PetHouse" | "PetGames";
+type Name =
+  | "PetNFT"
+  | "PetRenderer"
+  | "PetAccount"
+  | "Cosmetics"
+  | "Trophy"
+  | "Arena"
+  | "Marketplace"
+  | "PetHouse"
+  | "PetGames"
+  | "GiftBoxes";
 
 export type Contracts = Record<Name, { address: Address; abi: Abi }>;
 
@@ -23,6 +33,7 @@ export function useContracts(): Contracts | null {
     Marketplace: c("Marketplace"),
     PetHouse: c("PetHouse"),
     PetGames: c("PetGames"),
+    GiftBoxes: c("GiftBoxes"),
   };
 }
 
@@ -51,9 +62,80 @@ export const ITEM_EMOJI: Record<string, string> = {
   Sonnenbrille: "🕶️",
   Krone: "👑",
   Schal: "🧣",
-  Fluegel: "🪽",
   Flügel: "🪽",
+  Schleife: "🎀",
+  Baseballcap: "🧢",
+  Stirnband: "🏃",
+  Fliege: "🎗️",
+  Halsband: "📿",
+  Ohrblume: "🌸",
+  Partyhut: "🥳",
+  Wollmütze: "🧶",
+  Nerdbrille: "🤓",
+  Piratenhut: "🏴‍☠️",
+  Kopfhörer: "🎧",
+  Monokel: "🧐",
+  Cowboyhut: "🤠",
+  Zauberhut: "🧙",
+  Bandana: "🟥",
+  Herzbrille: "😍",
+  Matrosenmütze: "⚓",
+  Kochmütze: "👨‍🍳",
+  Goldkette: "⛓️",
+  Wikingerhelm: "🪖",
+  Ritterhelm: "🛡️",
+  Umhang: "🦸",
+  Astronautenhelm: "🧑‍🚀",
+  Teufelshörner: "😈",
+  Heiligenschein: "😇",
+  Drachenflügel: "🐉",
+  Diamantkrone: "💎",
 };
+
+/** Wo ein Accessoire sitzt (Cosmetics.Item.slot); pro Slot ein Item, alle vier gleichzeitig */
+export const SLOTS = [
+  { name: "Kopf", emoji: "🎩" },
+  { name: "Gesicht", emoji: "👓" },
+  { name: "Hals", emoji: "🧣" },
+  { name: "Rücken", emoji: "🪽" },
+] as const;
+
+/** Item-ID im Slot (Pet.equipped = 4 Slots a 8 Bit) */
+export const slotItem = (equipped: number, slot: number) => (Number(equipped) >>> (8 * slot)) & 0xff;
+
+/** Seltenheit (Pets und Items gemeinsam, Index = on-chain Wert 0..3) */
+export const RARITY = [
+  { name: "Common", color: "#a5a0c4", emoji: "⚪" },
+  { name: "Rare", color: "#4cc9f0", emoji: "🔵" },
+  { name: "Epic", color: "#c77dff", emoji: "🟣" },
+  { name: "Legendary", color: "#ffc83d", emoji: "🟡" },
+] as const;
+
+/** Box-Optik je Geschenkbox (Reihenfolge = boxId 1..n) */
+export const BOX_STYLE = [
+  { emoji: "🎁", blurb: "Günstig, meist Alltags-Accessoires." },
+  { emoji: "🎀", blurb: "Bessere Chancen auf Rare und Epic." },
+  { emoji: "👑", blurb: "Die Schatztruhe: hohe Chance auf Epic und Legendary." },
+] as const;
+
+/** Farben der Renderer-Palette (PetRenderer._style), Index = 4-Bit-Pixelwert; 2..4 = Fell (fuer Items unbenutzt) */
+export const SPRITE_COLORS = [
+  "",
+  "#231b2e",
+  "#d6a06e",
+  "#f0d2aa",
+  "#aa6e46",
+  "#fff8ee",
+  "#ff8fb1",
+  "#ffc93c",
+  "#1a1220",
+  "#e23d4f",
+  "#5cc45a",
+  "#5fd8ff",
+  "#c9ced8",
+  "#7a4b2a",
+  "#f28c28",
+];
 
 export type Pet = {
   stats: readonly number[];

@@ -4,7 +4,9 @@ import { HOUSE_TIERS, STAT_NAMES, type Pet } from "../contracts";
 import { xpToNext, MAX_LEVEL } from "../gamemath";
 import type { PetView } from "../hooks";
 
-const tierClass = (v: PetView) => `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`;
+const tierClass = (v: PetView) => (v.egg ? "tier-egg" : `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`);
+/** Seltenheit fuer Anzeige; Eier sind noch geheim */
+const tierText = (v: PetView) => (v.egg ? "???" : String(v.attrs.Seltenheit));
 const STAT_ICONS = ["⚔️", "⚡", "🧠", "❤️"] as const;
 
 /**
@@ -70,9 +72,10 @@ export function NftCard({
           <span className="lv">Lv {Number(view.pet.level)}</span>
         </div>
         <div className="row between small">
-          <span className="tier-label">{String(view.attrs.Seltenheit)}</span>
+          <span className="tier-label">{tierText(view)}</span>
           <span className="muted xs">
-            {String(view.attrs.Stufe)} · Gen {Number(view.pet.generation)}
+            {String(view.attrs.Stufe)}
+            {!view.egg && ` · Gen ${Number(view.pet.generation)}`}
           </span>
         </div>
         {children}
@@ -84,7 +87,21 @@ export function NftCard({
   return body;
 }
 
-const TRAIT_KEYS = ["Spezies", "Rasse", "Ohren", "Schwanz", "Farbe", "Augen", "Mund", "Muster", "Hintergrund", "Cosmetic"];
+const TRAIT_KEYS = [
+  "Spezies",
+  "Rasse",
+  "Ohren",
+  "Schwanz",
+  "Farbe",
+  "Augen",
+  "Mund",
+  "Muster",
+  "Hintergrund",
+  "Kopf",
+  "Gesicht",
+  "Hals",
+  "Rücken",
+];
 
 export function Traits({ view }: { view: PetView }) {
   return (
@@ -356,7 +373,7 @@ export function PetMiniCard({
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="nft-name">{view.name}</div>
         <div className="xs muted">
-          Lv {Number(view.pet.level)} · {String(view.attrs.Seltenheit)}
+          Lv {Number(view.pet.level)} · {tierText(view)}
         </div>
         {subtitle && <div className="xs" style={{ color: "var(--accent2)" }}>{subtitle}</div>}
       </div>
@@ -414,7 +431,7 @@ export function PetSelect({
           <div style={{ minWidth: 0 }}>
             <div className="nft-name">{current.name}</div>
             <div className="xs muted">
-              Lv {Number(current.pet.level)} · {String(current.attrs.Seltenheit)}
+              Lv {Number(current.pet.level)} · {tierText(current)}
             </div>
           </div>
         </div>
@@ -447,7 +464,7 @@ export function PetSelect({
                   </div>
                   <div className="row between xs muted" style={{ marginTop: 2 }}>
                     <span>
-                      {String(v.attrs.Seltenheit)} · {String(v.attrs.Stufe)}
+                      {tierText(v)} · {String(v.attrs.Stufe)}
                     </span>
                     {sub && <span style={{ color: "var(--accent)", fontWeight: 600 }}>{sub}</span>}
                   </div>

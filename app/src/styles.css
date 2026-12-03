@@ -2607,3 +2607,341 @@ tr.mine {
     transform: none;
   }
 }
+
+/* ================================================================ Loot: Ei ausbrueten, Gluecksrad, Geschenkboxen */
+
+.nft.tier-egg {
+  --tier: #f6c177;
+  --holo: 0.3;
+  border-style: dashed;
+}
+.egg-btn {
+  animation: egg-pulse 1.4s steps(2) infinite;
+}
+@keyframes egg-pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(246, 193, 119, 0.45);
+  }
+}
+
+.item-sprite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+/* Heller Rand: schwarze Items (Nerdbrille, Zylinder, Piratenhut) bleiben auf dunklem Grund sichtbar */
+.item-sprite svg {
+  filter: drop-shadow(1px 0 0 rgba(236, 234, 248, 0.55)) drop-shadow(-1px 0 0 rgba(236, 234, 248, 0.55))
+    drop-shadow(0 1px 0 rgba(236, 234, 248, 0.55)) drop-shadow(0 -1px 0 rgba(236, 234, 248, 0.55));
+}
+.item-tile {
+  --rar: #a5a0c4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px 6px;
+  min-width: 0;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--rar) 28%, transparent), transparent 70%), var(--bg-deep);
+  border: 2px solid var(--rar);
+  border-bottom-width: 5px;
+  border-radius: 6px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+.item-tile-name {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-tile.rarity-3 {
+  animation: legend-glow 1.2s steps(3) infinite alternate;
+}
+@keyframes legend-glow {
+  to {
+    box-shadow: 0 0 14px 2px color-mix(in srgb, var(--rar) 70%, transparent);
+  }
+}
+.item-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 8px;
+}
+
+/* Gluecksrad */
+.wheel {
+  position: relative;
+  width: min(320px, 100%);
+  margin: 4px auto 0;
+  aspect-ratio: 1;
+}
+.wheel-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(5px 5px 0 #070511);
+}
+.wheel-pointer {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--danger);
+  text-shadow: 2px 2px 0 #070511;
+}
+.wheel-live .wheel-pointer {
+  animation: tick 0.12s steps(2) infinite;
+}
+@keyframes tick {
+  50% {
+    transform: translateX(-50%) rotate(-12deg);
+  }
+}
+.odds-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 0.75rem;
+}
+.odds-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.odds-legend i {
+  width: 10px;
+  height: 10px;
+  background: var(--rar);
+  border: 1px solid #070511;
+  display: inline-block;
+}
+
+/* Enthuellung (Pet oder Item) */
+.hatch-reveal {
+  --rar: #a5a0c4;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding-top: 4px;
+  overflow: hidden;
+}
+.hatch-tier {
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  color: var(--rar);
+  text-shadow: 3px 3px 0 #070511;
+  animation: pop-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.hatch-card {
+  width: min(260px, 100%);
+  animation: pop-in 0.6s 0.15s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.hatch-reveal > .item-tile {
+  animation: pop-in 0.6s 0.15s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.confetti span {
+  position: absolute;
+  top: -10px;
+  width: 6px;
+  height: 6px;
+  animation: confetti-fall linear forwards;
+}
+@keyframes confetti-fall {
+  to {
+    transform: translate(var(--dx), 420px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+/* Geschenkboxen */
+.box-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+}
+.giftbox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+  margin: 0;
+}
+/* Button immer unten -> alle Boxen auf gleicher Hoehe, egal wie lang der Text ist */
+.giftbox > .btn {
+  margin-top: auto;
+}
+.giftbox-1 {
+  border-color: #a5a0c4;
+}
+.giftbox-2 {
+  border-color: #c77dff;
+}
+.giftbox-3 {
+  border-color: #ffc83d;
+  background: linear-gradient(180deg, rgba(255, 200, 61, 0.12), transparent 60%), var(--card);
+}
+.giftbox-art {
+  font-size: 3.4rem;
+  line-height: 1.1;
+  filter: drop-shadow(3px 3px 0 #070511);
+}
+.giftbox:hover .giftbox-art {
+  animation: wobble 0.5s steps(4) infinite;
+}
+.giftbox-art.shaking {
+  font-size: 4.2rem;
+  animation: wobble 0.35s steps(4) infinite;
+}
+@keyframes wobble {
+  25% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+.odds-bar {
+  display: flex;
+  height: 10px;
+  border: 2px solid #070511;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.odds-bar span {
+  min-width: 3px;
+}
+.box-wait {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+/* Item-Walze */
+.reel {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 0;
+  background: var(--bg-deep);
+  border: 2px solid var(--line-bright);
+  border-radius: 6px;
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.reel-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  z-index: 2;
+}
+.reel-window {
+  position: relative;
+  height: 96px;
+}
+.reel-track {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.reel-tile {
+  position: absolute;
+  top: 0;
+  width: 104px;
+  height: 100%;
+  padding: 0 5px;
+}
+.reel.landed .reel-tile:not(.reel-win) {
+  opacity: 0.35;
+  transition: opacity 0.3s;
+}
+.reel.landed .reel-win .item-tile {
+  animation: pop-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+  box-shadow: 0 0 18px 3px var(--rar);
+}
+.reel-tile .item-tile {
+  height: 100%;
+}
+
+/* Shop: Seltenheits-Rahmen */
+.shop-item.rarity-1 {
+  border-color: #4cc9f0;
+}
+
+/* Siegerurkunden (on-chain Pixel-Pergament) */
+.certificates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.certificate {
+  width: 100%;
+  display: block;
+  image-rendering: pixelated;
+  border: 2px solid var(--accent-dark);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  transition: transform 0.15s;
+}
+.certificate:hover {
+  transform: rotate(-1deg) scale(1.02);
+}
+.giftbox h2 {
+  font-size: clamp(0.85rem, 1.6vw, 1.05rem);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.slot-label {
+  min-width: 84px;
+  font-weight: 600;
+}
+/* Box-Button: immer zwei Zeilen (Aktion + Preis) -> alle Buttons gleich hoch */
+.giftbox > .btn {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.box-btn-price {
+  font-size: 0.72em;
+  opacity: 0.8;
+}
+.danger-zone {
+  border-color: var(--danger);
+  border-style: dashed;
+}
+.box-wait {
+  min-height: 92px;
+  justify-content: center;
+}
+.giftbox-art.small {
+  font-size: 2.6rem;
+}

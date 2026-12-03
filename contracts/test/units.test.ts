@@ -207,7 +207,10 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     const base = { stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level: 20, xp: 0, lastAction: 0, dayStart: 0, actionsToday: 0, fusionCount: 0, generation: 2, equipped: 0 };
     for (let sp = 0; sp < 15; sp++) {
       const dna = [93, SP[sp], SP[sp], 3, 1, 2, 2, SP[sp]].reduce((a, v, i) => a | (BigInt(v) << BigInt(16 * i)), 0n);
-      expect(await renderer.tokenURI.estimateGas(1, { ...base, dna }, 5, "Fluegel")).to.be.lt(15_000_000n);
+      // alle 4 Slots belegt: Diamantkrone, Herzbrille, Goldkette, Drachenfluegel
+      const items = 32n | (21n << 8n) | (24n << 16n) | (31n << 24n);
+      const names = ["Diamantkrone", "Herzbrille", "Goldkette", "Drachenfluegel"];
+      expect(await renderer.tokenURI.estimateGas(1, { ...base, dna }, items, names)).to.be.lt(15_000_000n);
     }
   });
 
@@ -218,7 +221,8 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     const decor = await ethers.deployContract("PetDecor");
     const bodies = await ethers.deployContract("SpriteBodies");
     const extras = await ethers.deployContract("SpriteExtras");
-    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress()]);
+    const sc = await ethers.deployContract("SpriteCosmetics");
+    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress()]);
     await pets.setRenderer(await r2.getAddress());
     expect((await pets.getPet(id)).dna).to.equal(dnaBefore);
     expect(decodeUri(await pets.tokenURI(id)).name).to.match(/#1$/);
@@ -253,12 +257,33 @@ describe("Cosmetics on-chain anziehen", () => {
     await expect(pets.connect(alice).equip(id, 3)).to.be.revertedWithCustomError(pets, "ItemNotOwned");
     await cosmetics.connect(alice).buy(3, 1, account, { value: ethers.parseEther("0.02") });
     await pets.connect(alice).equip(id, 3);
-    expect(attrs(decodeUri(await pets.tokenURI(id))).Cosmetic).to.equal("Krone");
+    expect(attrs(decodeUri(await pets.tokenURI(id))).Kopf).to.equal("Krone");
 
     const acc = await ethers.getContractAt("PetAccount", account);
     const data = cosmetics.interface.encodeFunctionData("safeTransferFrom", [account, alice.address, 3n, 1n, "0x"]);
     await acc.connect(alice).execute(await cosmetics.getAddress(), 0n, data, 0);
-    expect(attrs(decodeUri(await pets.tokenURI(id))).Cosmetic).to.equal("Keins");
+    expect(attrs(decodeUri(await pets.tokenURI(id))).Kopf).to.equal("Keins");
+  });
+
+  it("4 Slots gleichzeitig: Kopf, Gesicht, Ruecken; gleicher Slot ersetzt, unequip leert", async () => {
+    const { pets, cosmetics, alice } = await loadFixture(fast);
+    const { id, account } = await mintPet(pets, alice);
+    await cosmetics.connect(alice).buy(1, 1, account, { value: ethers.parseEther("0.001") }); // Zylinder, Kopf
+    await cosmetics.connect(alice).buy(2, 1, account, { value: ethers.parseEther("0.002") }); // Sonnenbrille, Gesicht
+    await cosmetics.connect(alice).buy(3, 1, account, { value: ethers.parseEther("0.02") }); // Krone, Kopf
+    await cosmetics.connect(alice).buy(5, 1, account, { value: ethers.parseEther("0.05") }); // Fluegel, Ruecken
+    await pets.connect(alice).equip(id, 1);
+    await pets.connect(alice).equip(id, 2);
+    await expect(pets.connect(alice).equip(id, 5)).to.emit(pets, "Equipped").withArgs(id, 3, 5);
+    let a = attrs(decodeUri(await pets.tokenURI(id)));
+    expect([a.Kopf, a.Gesicht, a.Hals, a.Ruecken]).to.deep.equal(["Zylinder", "Sonnenbrille", "Keins", "Fluegel"]);
+    expect((await pets.getPet(id)).equipped).to.equal(1n | (2n << 8n) | (5n << 24n));
+
+    await pets.connect(alice).equip(id, 3); // Krone ersetzt Zylinder
+    await pets.connect(alice).unequip(id, 1); // Brille ab
+    a = attrs(decodeUri(await pets.tokenURI(id)));
+    expect([a.Kopf, a.Gesicht, a.Ruecken]).to.deep.equal(["Krone", "Keins", "Fluegel"]);
+    await expect(pets.connect(alice).equip(id, 0)).to.be.revertedWithCustomError(pets, "ItemNotOwned");
   });
 
   it("Nur Owner darf anziehen", async () => {

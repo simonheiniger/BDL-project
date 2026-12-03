@@ -49,6 +49,8 @@ contract PetHouse is ERC721, EIP712, Ownable {
     /// @notice Zusaetzliche Adressen, die Haeuser praegen duerfen (z.B. Teammitglied an der Druckstation).
     ///         Nur der Owner verwaltet die Liste -> Minter koennen keine weiteren Minter ernennen.
     mapping(address => bool) public minters;
+    /// @notice Umzug vom alten Contract abgeschlossen -> import* gesperrt (einmalig, nicht umkehrbar)
+    bool public migrationClosed;
 
     event MinterSet(address indexed minter, bool allowed);
     event HouseMinted(uint256 indexed houseId, address indexed to, uint8 tier, address tag);
@@ -68,6 +70,7 @@ contract PetHouse is ERC721, EIP712, Ownable {
     error HouseNotEmpty();
     error ScanExpired();
     error BadScan();
+    error MigrationClosed();
 
     constructor() ERC721("BDL House", "BHOUSE") EIP712("BDL Pet House", "1") Ownable(msg.sender) {}
 
@@ -121,6 +124,30 @@ contract PetHouse is ERC721, EIP712, Ownable {
         houses[houseId] = House({tier: tier, occupants: 0, tag: tag, nonce: 0});
         _mint(to, houseId);
         emit HouseMinted(houseId, to, tier, tag);
+    }
+
+    // ------------------------------------------------------------------ Umzug (einmalig nach Neu-Deploy)
+
+    /// @notice Haus aus dem alten Contract uebernehmen: gleiche Nummer, gleicher Chip-Schluessel und Nonce
+    ///         -> die NFC-Sticker funktionieren ohne Neu-Beschreiben weiter.
+    function importHouse(uint256 houseId, address to, uint8 tier, address tag, uint64 nonce) external onlyOwner {
+        if (migrationClosed) revert MigrationClosed();
+        if (tier >= TIERS) revert InvalidTier();
+        houses[houseId] = House({tier: tier, occupants: 0, tag: tag, nonce: nonce});
+        if (houseId >= nextHouseId) nextHouseId = houseId + 1;
+        _mint(to, houseId);
+        emit HouseMinted(houseId, to, tier, tag);
+    }
+
+    /// @notice Bewohner mit aktueller Zufriedenheit uebernehmen (oder ohne Haus: houseId 0, Laune eingefroren)
+    function importResident(uint256 petId, uint256 houseId, uint8 mood) external onlyOwner {
+        if (migrationClosed) revert MigrationClosed();
+        if (houseId != 0) _enter(petId, houseId);
+        _mood[petId] = Mood(mood > MAX_MOOD ? MAX_MOOD : mood, uint64(block.timestamp));
+    }
+
+    function closeMigration() external onlyOwner {
+        migrationClosed = true;
     }
 
     /// @notice Chip neu programmieren (z.B. nach dem Kauf eines gebrauchten Hauses): alter Schluessel wird wertlos.

@@ -15,7 +15,10 @@ interface ITrophyMigrate {
 
 interface ICosmeticsView {
     function balanceOf(address account, uint256 id) external view returns (uint256);
-    function items(uint256 id) external view returns (string memory name, uint128 price, uint64 maxSupply, uint64 minted);
+    function items(uint256 id)
+        external
+        view
+        returns (string memory name, uint128 price, uint64 maxSupply, uint64 minted, uint8 rarity, bool boxOnly, uint8 slot);
 }
 
 interface IPetHouse {
@@ -25,7 +28,8 @@ interface IPetHouse {
 }
 
 interface IPetRenderer {
-    function tokenURI(uint256 id, Pet memory p, uint256 itemId, string memory itemName) external view returns (string memory);
+    function tokenURI(uint256 id, Pet memory p, uint256 items, string[4] memory names) external view returns (string memory);
+    function tierOf(uint256 dna) external pure returns (uint8);
 }
 
 /// @title PetNFT – das Tier selbst (ERC-721) inkl. Stats, XP-Loop und Fusion
@@ -84,12 +88,21 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     uint256 private _nextId = 1;
     mapping(uint256 => Pet) private _pets;
 
+    /// @notice Umzug vom alten Contract abgeschlossen -> import* gesperrt (einmalig, nicht umkehrbar)
+    bool public migrationClosed;
+
+    /// @notice Ungeschluepfte Eier: petId -> Block des Kaufs (Commit). 0 = bereits geschluepft.
+    mapping(uint256 => uint64) public eggBlock;
+
     event Minted(address indexed owner, uint256 indexed petId, address account);
+    event Hatched(uint256 indexed petId, uint8 tier, uint256 dna);
+    event HatchRearmed(uint256 indexed petId, uint64 blockNumber);
     event Interacted(uint256 indexed petId, Action action, uint256 level, uint256 xp);
     event GameXp(uint256 indexed petId, uint256 amount, uint256 level, uint256 xp);
     event LevelUp(uint256 indexed petId, uint256 newLevel, uint8 focusStat);
+    event Released(uint256 indexed petId, address indexed owner);
     event Fused(uint256 indexed keepId, uint256 indexed burnId, uint256 newLevel, uint8 fusionCount);
-    event Equipped(uint256 indexed petId, uint8 itemId);
+    event Equipped(uint256 indexed petId, uint8 slot, uint8 itemId);
     event RendererChanged(address renderer);
     event CaretakerSet(address indexed owner, address indexed caretaker, uint64 until);
     event ProductsBought(address indexed buyer, uint256 amount);
@@ -110,6 +123,10 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     error InvalidCaretaker();
     error InvalidExpiry();
     error FundingFailed();
+    error NotHatched();
+    error AlreadyHatched();
+    error TooEarly();
+    error MigrationClosed();
 
     constructor(
         IERC6551Registry registry_,
@@ -152,6 +169,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     // ------------------------------------------------------------------ Mint
 
+    /// @notice Ei kaufen (Commit). Das Pet existiert sofort als NFT inkl. Wallet und Hausplatz,
+    ///         Aussehen, Seltenheit und Stats entstehen aber erst beim Ausbruethen (`hatch`).
     /// @param houseId Haus des Minters mit freiem Platz: das Pet zieht direkt ein. Ohne freien Platz kein Mint
     ///        -> die Zahl der Pets ist durch die Zahl real gedruckter Haeuser begrenzt.
     function mint(uint256 houseId) external payable returns (uint256 petId) {
@@ -159,26 +178,98 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         if (address(houses) == address(0)) revert HousesNotSet();
         petId = _nextId++;
 
-        // Pseudo-Zufall: fuer Start-Stats (5..15) akzeptabel, da wertarm.
-        // Schwaeche: Miner/Validator koennte beeinflussen -> im Turnier darum Commit-Reveal.
-        uint256 seed = uint256(keccak256(abi.encode(blockhash(block.number - 1), block.prevrandao, msg.sender, petId)));
         Pet storage p = _pets[petId];
-        for (uint256 i = 0; i < 4; ++i) {
-            p.stats[i] = uint16(5 + (seed >> (i * 16)) % 11);
-        }
         p.level = 1;
         p.generation = 1;
-        // Reinrassig: Ohren- (Slot 2) und Schwanz-Gen (Slot 7) = Spezies-Gen (Slot 1).
-        // Mischlinge entstehen erst durch Fusion (slotweise Vererbung).
-        uint256 dna = uint256(keccak256(abi.encode(seed, "dna")));
-        uint256 sp = (dna >> 16) & 0xffff;
-        dna &= ~((uint256(0xffff) << 32) | (uint256(0xffff) << 112));
-        p.dna = dna | (sp << 32) | (sp << 112);
+        eggBlock[petId] = uint64(block.number);
 
         _safeMint(msg.sender, petId);
         houses.onMint(petId, houseId, msg.sender);
         address acc = registry.createAccount(accountImpl, bytes32(0), block.chainid, address(this), petId);
         emit Minted(msg.sender, petId, acc);
+    }
+
+    /// @notice Chancen beim Ausbruethen in Basispunkten (Summe 10000): Common, Rare, Epic, Legendary
+    function hatchOdds() public pure returns (uint16[4] memory) {
+        return [uint16(5500), 2800, 1300, 400];
+    }
+
+    /// @notice Ei ausbruethen (Reveal): Seltenheit nach hatchOdds(), dann Stats + DNA passend zur Seltenheit.
+    /// @dev Zufall = Hash des Kauf-Blocks. Der war beim Absenden des Kaufs unbekannt -> nicht vorhersagbar,
+    ///      und weil das Ergebnis schon feststeht, bringt "nicht ausbruethen" nichts. Jeder darf ausbruethen.
+    ///      Nach > 256 Bloecken ist blockhash() 0 -> neu scharf stellen (aktueller Block), nochmal ausbruethen.
+    function hatch(uint256 petId) external {
+        _requireOwned(petId);
+        uint256 commit = eggBlock[petId];
+        if (commit == 0) revert AlreadyHatched();
+        if (block.number <= commit) revert TooEarly();
+        bytes32 bh = blockhash(commit);
+        if (bh == bytes32(0)) {
+            eggBlock[petId] = uint64(block.number);
+            emit HatchRearmed(petId, uint64(block.number));
+            return;
+        }
+        delete eggBlock[petId];
+
+        uint256 rand = uint256(keccak256(abi.encode(bh, petId, address(this))));
+        uint256 roll = rand % 10_000;
+        uint8 tier;
+        uint16[4] memory odds = hatchOdds();
+        uint256 acc = odds[0];
+        while (tier < 3 && roll >= acc) acc += odds[++tier];
+
+        Pet storage p = _pets[petId];
+        for (uint256 i = 0; i < 4; ++i) {
+            p.stats[i] = uint16(5 + (rand >> (64 + i * 16)) % 11);
+        }
+        p.dna = _dnaForTier(rand, tier);
+        emit Hatched(petId, tier, p.dna);
+    }
+
+    /// @dev Farb-Gen legt die Grund-Seltenheit fest (Gold allein = Legendary), die restlichen Gene werden
+    ///      gewuerfelt, bis der Renderer genau diese Seltenheit ergibt. Fallback: neutrale Traits.
+    function _dnaForTier(uint256 rand, uint8 tier) internal view returns (uint256 dna) {
+        // Farb-Gen (Slot 0, Wert % 100): 0..79 gewoehnlich, 80..91 selten, 92..97 Galaxie, 98..99 Gold
+        uint256 lo = tier == 3 ? 98 : tier == 2 ? 92 : tier == 1 ? 80 : 0;
+        uint256 span = tier == 3 ? 2 : tier == 2 ? 6 : tier == 1 ? 12 : 80;
+        for (uint256 i = 0; i < 24; ++i) {
+            dna = _purebred(uint256(keccak256(abi.encode(rand, i))), lo + (rand >> 200) % span);
+            if (renderer.tierOf(dna) == tier) return dna;
+        }
+        // Katze, Kulleraugen, kein Muster -> keine Zusatzpunkte, Seltenheit allein aus der Farbe
+        uint256 neutral = (uint256(0xffff) << 16) | (uint256(0xffff) << 48) | (uint256(0xffff) << 80);
+        return _purebred(dna & ~neutral, lo + (rand >> 200) % span);
+    }
+
+    /// @dev Reinrassig: Ohren- (Slot 2) und Schwanz-Gen (Slot 7) = Spezies-Gen (Slot 1). Mischlinge nur per Fusion.
+    function _purebred(uint256 dna, uint256 colorGene) internal pure returns (uint256) {
+        uint256 sp = (dna >> 16) & 0xffff;
+        dna &= ~(uint256(0xffff) | (uint256(0xffff) << 32) | (uint256(0xffff) << 112));
+        return dna | colorGene | (sp << 32) | (sp << 112);
+    }
+
+    // ------------------------------------------------------------------ Umzug (einmalig nach Neu-Deploy)
+
+    /// @notice Pet aus dem alten Contract uebernehmen: gleiche Nummer, gleicher Besitzer, gleiche Werte.
+    ///         Nur Owner und nur bis `closeMigration` -> danach kann niemand mehr Pets "erfinden".
+    function importPet(address to, uint256 petId, Pet calldata p) external onlyOwner {
+        if (migrationClosed) revert MigrationClosed();
+        _pets[petId] = p;
+        if (petId >= _nextId) _nextId = petId + 1;
+        _mint(to, petId);
+        address acc = registry.createAccount(accountImpl, bytes32(0), block.chainid, address(this), petId);
+        emit Minted(to, petId, acc);
+    }
+
+    /// @notice Handy-Freigabe (Caretaker) uebernehmen, damit gekoppelte Handys weiter pflegen koennen
+    function importCaretaker(address owner_, address caretaker, uint64 until) external onlyOwner {
+        if (migrationClosed) revert MigrationClosed();
+        caretakerUntil[owner_][caretaker] = until;
+        emit CaretakerSet(owner_, caretaker, until);
+    }
+
+    function closeMigration() external onlyOwner {
+        migrationClosed = true;
     }
 
     function accountOf(uint256 petId) public view returns (address) {
@@ -259,6 +350,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         address petOwner = ownerOf(petId);
         if (petOwner != msg.sender && !isCaretaker(petOwner, msg.sender)) revert NotPetOwner();
         if (msg.value != careFee) revert WrongPayment();
+        if (eggBlock[petId] != 0) revert NotHatched();
         Pet storage p = _pets[petId];
         if (p.level >= GameMath.MAX_LEVEL) revert MaxLevel();
 
@@ -309,6 +401,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function gameXp(uint256 petId, uint256 amount, uint8 focusStat) external {
         if (msg.sender != games) revert NotGames();
         _requireOwned(petId);
+        if (eggBlock[petId] != 0) revert NotHatched();
         Pet storage p = _pets[petId];
         if (p.level >= GameMath.MAX_LEVEL || amount == 0) return;
         p.focus[focusStat]++;
@@ -333,13 +426,28 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ Cosmetics anziehen
 
     /// @notice Cosmetic sichtbar am Pet tragen (on-chain -> erscheint im NFT-Bild auf jedem Marktplatz).
+    ///         Jedes Item sitzt in einem Slot (Kopf, Gesicht, Hals, Ruecken); pro Slot eins, alle vier gleichzeitig.
     /// @dev Item muss in der Pet-Wallet liegen. Wird es spaeter entfernt, verschwindet es aus dem Bild
-    ///      (tokenURI prueft den Bestand live). 0 = ausziehen.
+    ///      (tokenURI prueft den Bestand live). Ein anderes Item im selben Slot wird ersetzt.
     function equip(uint256 petId, uint8 itemId) external {
         if (ownerOf(petId) != msg.sender) revert NotPetOwner();
-        if (itemId != 0 && ICosmeticsView(cosmetics).balanceOf(accountOf(petId), itemId) == 0) revert ItemNotOwned();
-        _pets[petId].equipped = itemId;
-        emit Equipped(petId, itemId);
+        if (eggBlock[petId] != 0) revert NotHatched();
+        if (ICosmeticsView(cosmetics).balanceOf(accountOf(petId), itemId) == 0) revert ItemNotOwned();
+        (,,,,,, uint8 slot) = ICosmeticsView(cosmetics).items(itemId);
+        _setSlot(petId, slot, itemId);
+    }
+
+    /// @notice Slot leeren (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken)
+    function unequip(uint256 petId, uint8 slot) external {
+        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        _setSlot(petId, slot & 3, 0);
+    }
+
+    function _setSlot(uint256 petId, uint8 slot, uint8 itemId) internal {
+        uint32 shift = uint32(slot) * 8;
+        Pet storage p = _pets[petId];
+        p.equipped = (p.equipped & ~(uint32(0xff) << shift)) | (uint32(itemId) << shift);
+        emit Equipped(petId, slot, itemId);
     }
 
     // ------------------------------------------------------------------ Fusion 2 -> 1
@@ -350,6 +458,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function fuse(uint256 keepId, uint256 burnId) external nonReentrant {
         if (keepId == burnId) revert FusionNotAllowed();
         if (ownerOf(keepId) != msg.sender || ownerOf(burnId) != msg.sender) revert NotPetOwner();
+        if (eggBlock[keepId] != 0 || eggBlock[burnId] != 0) revert NotHatched();
         Pet storage k = _pets[keepId];
         Pet storage b = _pets[burnId];
         if (k.level < GameMath.FUSION_MIN_LEVEL || b.level < GameMath.FUSION_MIN_LEVEL) revert FusionNotAllowed();
@@ -377,6 +486,19 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         _burn(burnId);
 
         emit Fused(keepId, burnId, k.level, k.fusionCount);
+    }
+
+    // ------------------------------------------------------------------ Freilassen
+
+    /// @notice Pet endgueltig freilassen (Burn). Der Hausplatz wird frei; Accessoires und ETH aus dem Rucksack
+    ///         gehen vorher an den Besitzer. Urkunden sind Soulbound und bleiben im (dann herrenlosen) Rucksack.
+    function release(uint256 petId) external nonReentrant {
+        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        PetAccount(payable(accountOf(petId))).sweepTo(msg.sender, cosmetics, MAX_ITEM_ID);
+        delete _pets[petId];
+        delete eggBlock[petId];
+        _burn(petId); // _update -> houses.onPetLeft: Platz frei
+        emit Released(petId, msg.sender);
     }
 
     // ------------------------------------------------------------------ Admin
@@ -419,14 +541,17 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function tokenURI(uint256 petId) public view override returns (string memory) {
         _requireOwned(petId);
         Pet memory p = _pets[petId];
-        uint256 item = p.equipped;
-        string memory itemName;
-        if (item != 0 && ICosmeticsView(cosmetics).balanceOf(accountOf(petId), item) > 0) {
-            (itemName,,,) = ICosmeticsView(cosmetics).items(item);
-        } else {
-            item = 0;
+        // Nur Items zeigen, die noch im Rucksack liegen
+        uint256 visible;
+        string[4] memory names;
+        address acc = accountOf(petId);
+        for (uint256 s = 0; s < 4; ++s) {
+            uint256 item = (p.equipped >> (8 * s)) & 0xff;
+            if (item == 0 || ICosmeticsView(cosmetics).balanceOf(acc, item) == 0) continue;
+            (names[s],,,,,,) = ICosmeticsView(cosmetics).items(item);
+            visible |= item << (8 * s);
         }
-        return renderer.tokenURI(petId, p, item, itemName);
+        return renderer.tokenURI(petId, p, visible, names);
     }
 
     function _min(uint256 a, uint256 b) private pure returns (uint256) {

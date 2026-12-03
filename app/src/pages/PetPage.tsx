@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAccount, useChainId } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
-import { ACTIONS, ITEM_EMOJI, ZERO, accountAbi, useContracts, zoneString } from "../contracts";
+import { ACTIONS, RARITY, SLOTS, ZERO, accountAbi, slotItem, useContracts, zoneString } from "../contracts";
 import {
   useCare,
   useCareMeta,
@@ -18,7 +18,10 @@ import {
 import { usePhoneStatus } from "../relay";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
+import { HatchModal } from "../components/Hatch";
+import { ItemSprite } from "../components/Loot";
 import {
+  Modal,
   MoodBar,
   NftCard,
   StatBars,
@@ -88,8 +91,11 @@ export default function PetPage() {
 
   // Falls Besucher nicht der Besitzer ist, auf Rucksack-Tab statt Pflege starten
   useEffect(() => {
-    if (view && !isOwner && tab === "care") setTab("bag");
+    if (view && (!isOwner || view.egg) && tab === "care") setTab("bag");
   }, [view, isOwner, tab]);
+  const [hatchOpen, setHatchOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const navigate = useNavigate();
 
   if (isLoading) return <p className="muted">Lade Pet…</p>;
   if (!view || !c) return <StatusBanner kind="err">Pet #{idParam} existiert nicht (evtl. verschmolzen oder ungültige Nummer).</StatusBanner>;
@@ -100,12 +106,13 @@ export default function PetPage() {
       ? Math.max(0, Number(pet.lastAction) + cooldownSec - Math.floor(now / 1000))
       : 0;
   const freeHouses = (myHouses ?? []).filter((h) => h.occupants < tierInfo(h.tier).capacity);
-  const equippedId = Number(pet.equipped);
   const equip = (itemId: number) =>
-    tx.send(itemId ? "Kleidung angezogen" : "Kleidung ausgezogen", { ...c.PetNFT, functionName: "equip", args: [id, itemId] });
+    tx.send("Angezogen", { ...c.PetNFT, functionName: "equip", args: [id, itemId] });
+  const unequip = (slot: number) =>
+    tx.send("Ausgezogen", { ...c.PetNFT, functionName: "unequip", args: [id, slot] });
 
   const tabItems: { id: PetTab; label: string; badge?: number }[] = [
-    ...(isOwner ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
+    ...(isOwner && !view.egg ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
     {
       id: "bag",
       label: "🎒 Rucksack & Shop",
@@ -203,10 +210,27 @@ export default function PetPage() {
             </div>
           )}
 
-          <XpBar pet={pet} />
-          <StatBars stats={pet.stats} />
+          {view.egg ? (
+            <div className="card highlight mb-0 stack-sm">
+              <strong className="small">🥚 Noch ein Mystery-Ei</strong>
+              <p className="xs muted mb-0">
+                Art, Seltenheit und Stats entstehen beim Ausbrüten. Erst danach kannst du es pflegen und anziehen.
+              </p>
+              {isOwner && (
+                <button className="btn primary egg-btn" disabled={!!tx.pending} onClick={() => setHatchOpen(true)}>
+                  🐣 Ausbrüten
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <XpBar pet={pet} />
+              <StatBars stats={pet.stats} />
+            </>
+          )}
         </div>
       </section>
+      <HatchModal petId={hatchOpen ? view.id : null} onClose={() => setHatchOpen(false)} />
 
       {/* Tab-Leiste */}
       <Tabs items={tabItems} active={tab} onChange={setTab} />
@@ -354,24 +378,39 @@ export default function PetPage() {
             <div>
               <h4>🎩 Kleidung & Accessoires</h4>
               {isOwner && (
-                <p className="xs muted">Tippe auf ein Teil, um es deinem Pet anzuziehen oder auszuziehen (erscheint direkt im Bild).</p>
+                <p className="xs muted">
+                  Tippe auf ein Teil, um es anzuziehen oder auszuziehen (erscheint direkt im Bild). Pro Slot ein Teil – Kopf,
+                  Gesicht, Hals und Rücken gehen gleichzeitig.
+                </p>
               )}
               {inv?.cosmetics.length === 0 ? (
                 <p className="muted small">Noch keine Kleidung im Rucksack – schau unten im Shop vorbei!</p>
               ) : (
-                <div className="row wrap">
-                  {inv?.cosmetics.map(({ item, amount }) => {
-                    const on = equippedId === item.id;
+                <div className="stack-sm">
+                  {SLOTS.map((slot, si) => {
+                    const own = inv?.cosmetics.filter(({ item }) => item.slot === si) ?? [];
+                    if (own.length === 0) return null;
                     return (
-                      <button
-                        key={item.id}
-                        className={`chip ${on ? "active" : ""}`}
-                        disabled={!isOwner || !!tx.pending}
-                        onClick={() => equip(on ? 0 : item.id)}
-                      >
-                        {ITEM_EMOJI[item.name] ?? "✨"} {item.name} ×{amount.toString()}
-                        {on && " · Angezogen ✓"}
-                      </button>
+                      <div key={slot.name} className="row wrap" style={{ alignItems: "center" }}>
+                        <span className="xs muted slot-label">
+                          {slot.emoji} {slot.name}
+                        </span>
+                        {own.map(({ item, amount }) => {
+                          const on = slotItem(pet.equipped, si) === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              className={`chip ${on ? "active" : ""}`}
+                              disabled={!isOwner || !!tx.pending || view.egg}
+                              onClick={() => (on ? unequip(si) : equip(item.id))}
+                            >
+                              <ItemSprite item={item} size={20} />{" "}
+                              <span style={{ color: RARITY[item.rarity]?.color }}>{item.name}</span> ×{amount.toString()}
+                              {on && " · Angezogen ✓"}
+                            </button>
+                          );
+                        })}
+                      </div>
                     );
                   })}
                 </div>
@@ -383,7 +422,19 @@ export default function PetPage() {
               {inv?.trophies.length === 0 ? (
                 <p className="muted small mb-0">Noch keine Turniersiege. Probier die Arena aus!</p>
               ) : (
-                <ul className="trophies">
+                <>
+                  {inv?.trophies.some((t) => t.image) && (
+                    <div className="certificates">
+                      {inv.trophies
+                        .filter((t) => t.image)
+                        .map((t) => (
+                          <a key={t.id.toString()} href={t.image!} target="_blank" rel="noreferrer" title="Urkunde gross ansehen">
+                            <img className="certificate" src={t.image!} alt={`Siegerurkunde Turnier #${t.tournamentId}`} />
+                          </a>
+                        ))}
+                    </div>
+                  )}
+                  <ul className="trophies">
                   {inv?.trophies.map((t) => (
                     <li key={t.id.toString()} className="trophy-item small">
                       <span>
@@ -394,7 +445,8 @@ export default function PetPage() {
                       </span>
                     </li>
                   ))}
-                </ul>
+                  </ul>
+                </>
               )}
             </div>
           </section>
@@ -402,16 +454,22 @@ export default function PetPage() {
           <section className="card">
             <h3>🛍️ Kleider-Shop für {view.name}</h3>
             <p className="xs muted">
-              Gekaufte Accessoires landen direkt im Rucksack dieses Pets. Nur fürs Aussehen – kein Pay-to-Win!
+              Gekaufte Accessoires landen direkt im Rucksack dieses Pets. Nur fürs Aussehen – kein Pay-to-Win! Epic- und
+              Legendary-Teile gibt es nur in <Link to="/boxen">🎁 Geschenkboxen</Link>.
             </p>
             <div className="shop-grid">
-              {items?.map((it) => {
+              {items?.filter((it) => !it.boxOnly).map((it) => {
                 const left = it.maxSupply - it.minted;
                 return (
-                  <div key={it.id} className="shop-item">
+                  <div key={it.id} className={`shop-item rarity-${it.rarity}`}>
                     <div>
-                      <div className="shop-item-emoji">{ITEM_EMOJI[it.name] ?? "✨"}</div>
+                      <div className="shop-item-emoji">
+                        <ItemSprite item={it} size={40} />
+                      </div>
                       <strong className="pixel-font small">{it.name}</strong>
+                      <div className="xs" style={{ color: RARITY[it.rarity]?.color }}>
+                        {RARITY[it.rarity]?.name}
+                      </div>
                       <div className="xs muted">{left.toString()} Stück verfügbar</div>
                     </div>
                     <button
@@ -510,6 +568,48 @@ export default function PetPage() {
               )}
             </section>
           )}
+
+          {isOwner && (
+            <section className="card danger-zone">
+              <h3>🕊️ Freilassen</h3>
+              <p className="xs muted">
+                Das Pet wird endgültig gelöscht (Burn) und macht seinen Hausplatz frei. Accessoires und ETH aus dem
+                Rucksack bekommst du vorher zurück. Siegerurkunden gehen verloren.
+              </p>
+              <button className="btn danger small" disabled={!!tx.pending} onClick={() => setReleaseOpen(true)}>
+                🕊️ {view.name} freilassen
+              </button>
+            </section>
+          )}
+
+          <Modal open={releaseOpen} title="🕊️ Wirklich freilassen?" onClose={() => setReleaseOpen(false)}>
+            <div className="stack">
+              <p className="small mb-0">
+                <strong>{view.name}</strong> wird für immer gelöscht – das lässt sich nicht rückgängig machen.
+                {(inv?.trophies.length ?? 0) > 0 && ` Seine ${inv!.trophies.length} Siegerurkunde(n) gehen dabei verloren.`}
+              </p>
+              <div className="row wrap">
+                <button className="btn ghost" onClick={() => setReleaseOpen(false)}>
+                  Abbrechen
+                </button>
+                <button
+                  className="btn danger"
+                  disabled={!!tx.pending}
+                  onClick={async () => {
+                    setReleaseOpen(false);
+                    const rc = await tx.send(`${view.name} freigelassen`, {
+                      ...c.PetNFT,
+                      functionName: "release",
+                      args: [id],
+                    });
+                    if (rc) navigate("/");
+                  }}
+                >
+                  Ja, endgültig freilassen
+                </button>
+              </div>
+            </div>
+          </Modal>
 
           <details className="tech-box">
             <summary>🔧 Technische Blockchain-Details (ERC-6551)</summary>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAccount, useChainId, useConnect } from "wagmi";
 import { bdl, demoWallet, local } from "../wagmi";
-import { formatEther } from "viem";
+import { formatEther, parseEventLogs } from "viem";
 import { Link } from "react-router-dom";
 import { useContracts } from "../contracts";
 import {
@@ -17,6 +17,7 @@ import {
 import { useActiveCaretaker, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus } from "../relay";
 import { Modal, MoodBar, NftCard, RetroSelect, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
+import { HatchModal } from "../components/Hatch";
 
 const SHOWCASE = [
   { file: "01.svg", label: "Katze" },
@@ -180,11 +181,13 @@ function PetEntry({
   view,
   freeHouses,
   onMoveIn,
+  onHatch,
   busy,
 }: {
   view: PetView;
   freeHouses: HouseView[];
   onMoveIn: (pet: PetView) => void;
+  onHatch: (pet: PetView) => void;
   busy: boolean;
 }) {
   const { data: housing } = usePetHousing(view.id);
@@ -193,7 +196,15 @@ function PetEntry({
   return (
     <div className="petentry">
       <NftCard view={view}>
-        {housing && (
+        {view.egg && (
+          <div className="nft-footer">
+            <span className="xs muted">Seltenheit noch geheim – dreh am Glücksrad!</span>
+            <button type="button" className="btn primary small full egg-btn" disabled={busy} onClick={() => onHatch(view)}>
+              🐣 Ausbrüten
+            </button>
+          </div>
+        )}
+        {housing && !view.egg && (
           <div className="nft-footer">
             {inHouse ? (
               <>
@@ -262,6 +273,7 @@ export default function Home() {
   const tx = useTx();
   const [houseSel, setHouseSel] = useState("");
   const [movePet, setMovePet] = useState<PetView | null>(null);
+  const [hatchId, setHatchId] = useState<bigint | null>(null);
 
   if (!isConnected) return <WelcomeScreen />;
 
@@ -371,17 +383,23 @@ export default function Home() {
             <button
               className="btn primary"
               disabled={!!tx.pending || !target}
-              title={target ? "Neues Pet schlüpfen lassen" : "Kein freier Hausplatz verfügbar"}
-              onClick={() =>
-                tx.send("Neues Pet geschlüpft", {
+              title={target ? "Mystery-Ei kaufen und am Glücksrad ausbrüten" : "Kein freier Hausplatz verfügbar"}
+              onClick={async () => {
+                const rc = await tx.send("Ei gekauft", {
                   ...c.PetNFT,
                   functionName: "mint",
                   args: [target!.id],
                   value: price,
-                })
-              }
+                });
+                if (!rc) return;
+                const minted = parseEventLogs({ abi: c.PetNFT.abi, logs: rc.logs }).find((l) => l.eventName === "Minted") as
+                  | { args: { petId: bigint } }
+                  | undefined;
+                tx.clear();
+                if (minted) setHatchId(minted.args.petId);
+              }}
             >
-              🥚 Neues Pet ({formatEther(price)} ETH)
+              🥚 Ei kaufen ({formatEther(price)} ETH)
             </button>
           </div>
         )}
@@ -403,14 +421,21 @@ export default function Home() {
           <h3>Du hast noch kein Pet!</h3>
           <p className="small muted">
             In deinem Haus <strong>{tierInfo(freeHouses[0].tier).name} #{freeHouses[0].id.toString()}</strong> ist Platz
-            frei. Klicke oben auf <strong>„Neues Pet“</strong>, um dein erstes Tamagotchi schlüpfen zu lassen!
+            frei. Klicke oben auf <strong>„Ei kaufen“</strong> und dreh am Glücksrad, um dein erstes Tamagotchi schlüpfen zu lassen!
           </p>
         </div>
       )}
 
       <div className="cards">
         {views?.map((v) => (
-          <PetEntry key={v.id.toString()} view={v} freeHouses={freeHouses} onMoveIn={handleMoveInRequest} busy={!!tx.pending} />
+          <PetEntry
+            key={v.id.toString()}
+            view={v}
+            freeHouses={freeHouses}
+            onMoveIn={handleMoveInRequest}
+            onHatch={(p) => setHatchId(p.id)}
+            busy={!!tx.pending}
+          />
         ))}
       </div>
 
@@ -514,6 +539,8 @@ export default function Home() {
           </div>
         )}
       </Modal>
+
+      <HatchModal petId={hatchId} onClose={() => setHatchId(null)} />
     </>
   );
 }

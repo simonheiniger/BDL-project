@@ -17,6 +17,7 @@ export async function load() {
     arena: await ethers.getContractAt("Arena", dep.Arena),
     market: await ethers.getContractAt("Marketplace", dep.Marketplace),
     houses: await ethers.getContractAt("PetHouse", dep.PetHouse),
+    gifts: await ethers.getContractAt("GiftBoxes", dep.GiftBoxes),
     chainId,
   };
 }

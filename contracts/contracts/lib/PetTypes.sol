@@ -12,6 +12,6 @@ struct Pet {
     uint16 actionsToday;
     uint8 fusionCount;
     uint8 generation;
-    uint8 equipped; // angezogenes Cosmetic (0 = keins), nur sichtbar solange es im TBA liegt
+    uint32 equipped; // 4 Slots a 8 Bit (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken): Item-ID, 0 = leer; sichtbar nur solange im TBA
     uint256 dna; // 7 Gene a 16 Bit -> Aussehen (siehe PetRenderer)
 }

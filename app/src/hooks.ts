@@ -61,6 +61,8 @@ export type PetView = {
   image: string;
   /** on-chain Metadaten (PetRenderer), z.B. attrs.Seltenheit, attrs.Stufe */
   attrs: Record<string, string | number>;
+  /** Ungeschluepftes Ei (noch keine DNA): erst ausbruethen, dann pflegbar */
+  egg: boolean;
 };
 
 type Meta = { name: string; image: string; attrs: Record<string, string | number> };
@@ -72,7 +74,12 @@ const UMLAUT_MAP: [RegExp, string][] = [
   [/Legendaer/g, "Legendär"],
   [/Schlaefrig/g, "Schläfrig"],
   [/Laecheln/g, "Lächeln"],
-  [/Fluegel/g, "Flügel"],
+  [/luegel/g, "lügel"],
+  [/Ruecken/g, "Rücken"],
+  [/uetze/g, "ütze"],
+  [/oerner/g, "örner"],
+  [/hoerer/g, "hörer"],
+  [/Koenig/g, "König"],
   [/Raetsel/g, "Rätsel"],
   [/Loewe/g, "Löwe"],
   [/Baer/g, "Bär"],
@@ -128,7 +135,7 @@ export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promi
     read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "accountOf", [id]),
   ]);
   const meta = await petMeta(pc, c, id, pet);
-  return { id, owner, account, pet, ...meta };
+  return { id, owner, account, pet, ...meta, egg: pet.dna === 0n };
 }
 
 export function usePet(id: bigint | undefined) {
@@ -204,32 +211,133 @@ export function useHousePets(houseId: bigint | undefined) {
   );
 }
 
-export type Item = { id: number; name: string; price: bigint; maxSupply: bigint; minted: bigint };
+export type Item = {
+  id: number;
+  name: string;
+  price: bigint;
+  maxSupply: bigint;
+  minted: bigint;
+  /** 0 Common .. 3 Legendary */
+  rarity: number;
+  /** nur aus Geschenkboxen */
+  boxOnly: boolean;
+  /** 0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken */
+  slot: number;
+};
 
 export function useShopItems() {
   return useChainQuery(["items"], async (pc, c) => {
     const n = Number(await read<bigint>(pc, c.Cosmetics.address, c.Cosmetics.abi, "itemCount"));
     const items: Item[] = [];
     for (let i = 1; i <= n; i++) {
-      const [name, price, maxSupply, minted] = await read<[string, bigint, bigint, bigint]>(
-        pc,
-        c.Cosmetics.address,
-        c.Cosmetics.abi,
-        "items",
-        [BigInt(i)],
-      );
-      items.push({ id: i, name: prettyDe(name), price, maxSupply, minted });
+      const [name, price, maxSupply, minted, rarity, boxOnly, slot] = await read<
+        [string, bigint, bigint, bigint, number | undefined, boolean | undefined, number | undefined]
+      >(pc, c.Cosmetics.address, c.Cosmetics.abi, "items", [BigInt(i)]);
+      items.push({
+        id: i,
+        name: prettyDe(name),
+        price,
+        maxSupply,
+        minted,
+        rarity: Number(rarity ?? 0),
+        boxOnly: !!boxOnly,
+        slot: Number(slot ?? 0),
+      });
     }
     return items;
   });
+}
+
+const spriteMem = new Map<string, Uint8Array[]>();
+
+/** Pixel-Art aller Accessoires (SpriteCosmetics, 4 Bit/Pixel) – aendert sich nie, darum einmal laden und merken */
+export function useItemSpriteData() {
+  const pc = usePublicClient();
+  const c = useContracts();
+  return useQuery({
+    queryKey: ["itemSpriteData", c?.PetRenderer.address],
+    enabled: !!pc && !!c,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const key = c!.PetRenderer.address;
+      const mem = spriteMem.get(key);
+      if (mem) return mem;
+      const addr = await read<Address>(pc!, key, c!.PetRenderer.abi, "cosmetics");
+      const abi = [
+        { type: "function", name: "cosmetic", stateMutability: "pure", inputs: [{ type: "uint256" }], outputs: [{ type: "bytes" }] },
+      ] as const;
+      const out: Uint8Array[] = [new Uint8Array()];
+      for (let i = 1; i <= 32; i++) {
+        const hex = (await pc!.readContract({ address: addr, abi, functionName: "cosmetic", args: [BigInt(i)] })) as Hex;
+        out.push(Uint8Array.from((hex.slice(2).match(/../g) ?? []).map((b) => parseInt(b, 16))));
+      }
+      spriteMem.set(key, out);
+      return out;
+    },
+  });
+}
+
+export type GiftBox = { id: number; name: string; price: bigint; active: boolean; odds: number[] };
+
+/** Geschenkboxen inkl. Chancen (Basispunkte je Seltenheit) */
+export function useGiftBoxes() {
+  return useChainQuery(["giftBoxes"], async (pc, c) => {
+    const n = Number(await read<bigint>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "boxCount"));
+    const boxes: GiftBox[] = [];
+    for (let i = 1; i <= n; i++) {
+      const [name, price, active] = await read<[string, bigint, boolean]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "boxes", [BigInt(i)]);
+      const odds = await read<readonly number[]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "oddsOf", [BigInt(i)]);
+      boxes.push({ id: i, name: prettyDe(name), price, active, odds: odds.map(Number) });
+    }
+    return boxes;
+  });
+}
+
+export type Ticket = { id: bigint; petId: bigint; boxId: number; opened: boolean };
+
+/** Eigene Geschenkbox-Tickets (gekauft, evtl. noch nicht geoeffnet) */
+export function useMyTickets() {
+  const { address } = useAccount();
+  return useChainQuery(
+    ["giftTickets", address],
+    async (pc, c) => {
+      const ids = await read<readonly bigint[]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "ticketsOf", [address]);
+      const out: Ticket[] = [];
+      for (const id of ids) {
+        const [, , boxId, opened, petId] = await read<[Address, bigint, number, boolean, bigint]>(
+          pc,
+          c.GiftBoxes.address,
+          c.GiftBoxes.abi,
+          "tickets",
+          [id],
+        );
+        out.push({ id, petId, boxId: Number(boxId), opened });
+      }
+      return out;
+    },
+    !!address,
+  );
 }
 
 export type Inventory = {
   eth: bigint;
   state: bigint;
   cosmetics: { item: Item; amount: bigint }[];
-  trophies: { id: bigint; tournamentId: bigint; zone: string; entrants: number; timestamp: bigint }[];
+  trophies: { id: bigint; tournamentId: bigint; zone: string; entrants: number; timestamp: bigint; image: string | null }[];
 };
+
+const trophyImgMem = new Map<string, string | null>();
+
+/** Bild der Siegerurkunde (on-chain SVG); aendert sich nur mit dem Besitzer-Pet -> im RAM merken */
+async function trophyImage(pc: PublicClient, c: Contracts, id: bigint, account: Address) {
+  const key = `${c.Trophy.address}:${id}:${account}`;
+  if (trophyImgMem.has(key)) return trophyImgMem.get(key)!;
+  const img = await read<string>(pc, c.Trophy.address, c.Trophy.abi, "svg", [id])
+    .then((svg) => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`)
+    .catch(() => null); // alter Trophy-Contract ohne Bild
+  trophyImgMem.set(key, img);
+  return img;
+}
 
 /** Alles, was die Pet-Wallet (TBA) besitzt */
 export async function loadInventory(pc: PublicClient, c: Contracts, account: Address, items: Item[]): Promise<Inventory> {
@@ -253,7 +361,8 @@ export async function loadInventory(pc: PublicClient, c: Contracts, account: Add
       "info",
       [id],
     );
-    trophies.push({ id, tournamentId, zone, timestamp, entrants: Number(entrants) });
+    const image = await trophyImage(pc, c, id, account);
+    trophies.push({ id, tournamentId, zone, timestamp, entrants: Number(entrants), image });
   }
   return { eth, state, cosmetics, trophies };
 }
@@ -273,7 +382,8 @@ export function friendlyError(e: unknown): string {
   if (/nonce too high/i.test(raw)) {
     return (
       "MetaMask kennt alte Transaktionen dieses Accounts, die das Testnetz (nach einem Neustart) nicht mehr hat. " +
-      "Lösung: MetaMask → Einstellungen → Erweitert → „Aktivitäts-Tab-Daten löschen“, dann nochmal versuchen."
+      "Lösung: MetaMask → ☰ → Einstellungen → Erweitert → „Aktivitäts- und Nonce-Daten löschen“ " +
+      "(ältere Versionen: „Aktivitäts-Tab-Daten löschen“), dann nochmal versuchen."
     );
   }
   if (/Cooldown/.test(raw)) return "Noch Cooldown – kurz warten oder ein Pflegeprodukt benutzen.";
@@ -285,6 +395,12 @@ export function friendlyError(e: unknown): string {
   if (/ScanExpired|0x8f6acb87/i.test(raw)) return "Der Scan ist abgelaufen. Chip erneut scannen.";
   if (/BadScan/.test(raw)) return "Scan ungültig (falscher oder bereits ersetzter Chip). Chip erneut scannen.";
   if (/HouseNotEmpty/.test(raw)) return "Haus erst leeren: alle Pets ausziehen lassen.";
+  if (/NotHatched/.test(raw)) return "Dieses Pet ist noch ein Ei. Erst ausbrüten!";
+  if (/AlreadyHatched/.test(raw)) return "Dieses Ei ist schon geschlüpft.";
+  if (/AlreadyOpened/.test(raw)) return "Diese Geschenkbox wurde schon geöffnet.";
+  if (/TooEarly/.test(raw)) return "Noch einen Moment: Öffnen geht erst ab dem nächsten Block. Gleich nochmal versuchen.";
+  if (/BoxOnly/.test(raw)) return "Dieses Accessoire gibt es nur in Geschenkboxen.";
+  if (/SoldOut/.test(raw)) return "Dieses Accessoire ist ausverkauft.";
   if (/BadSignature|0x5cd5d233/i.test(raw)) {
     return "Ungültige Signatur (Gutschein oder Standort-Check abgelaufen bzw. falsches Netzwerk).";
   }

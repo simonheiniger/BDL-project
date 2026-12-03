@@ -1,0 +1,265 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { formatEther, parseEventLogs } from "viem";
+import { BOX_STYLE, RARITY, useContracts } from "../contracts";
+import {
+  loadPet,
+  useChainQuery,
+  useGiftBoxes,
+  useMyPets,
+  useMyTickets,
+  useShopItems,
+  useTx,
+  type GiftBox,
+  type Item,
+  type PetView,
+  type Ticket,
+} from "../hooks";
+import { Modal, PetSelect, StatusBanner, TxStatus } from "../components/common";
+import { Confetti, ItemReel, ItemTile, OddsLegend } from "../components/Loot";
+
+type Phase = "buying" | "opening" | "rolling" | "won";
+type Opening = {
+  box: GiftBox;
+  petName: string;
+  phase: Phase;
+  winner: Item | null;
+  refunded: boolean;
+};
+
+/** Geschenkboxen: Box waehlen -> kaufen (Commit) -> oeffnen (Reveal) -> Walze rollt aufs gewonnene Accessoire */
+export default function Boxen() {
+  const c = useContracts();
+  const tx = useTx();
+  const { data: boxes } = useGiftBoxes();
+  const { data: items } = useShopItems();
+  const { data: tickets } = useMyTickets();
+  const { data: ids } = useMyPets();
+  const { data: views } = useChainQuery(
+    ["boxPetViews", ids?.join(",")],
+    async (pc, c) =>
+      (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((v): v is PetView => v !== null && !v.egg),
+    !!ids,
+  );
+  const [petSel, setPetSel] = useState("");
+  const [open, setOpen] = useState<Opening | null>(null);
+
+  const pets = views ?? [];
+  const pet = pets.find((p) => p.id.toString() === petSel) ?? pets[0];
+  const unopened = (tickets ?? []).filter((t) => !t.opened);
+
+  async function openTicket(ticketId: bigint, box: GiftBox, petName: string) {
+    if (!c || !items) return;
+    setOpen({ box, petName, phase: "opening", winner: null, refunded: false });
+    const rc = await tx.send("Box geöffnet", {
+      ...c.GiftBoxes,
+      functionName: "open",
+      args: [ticketId],
+    });
+    if (!rc) return setOpen(null);
+    const ev = parseEventLogs({ abi: c.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
+      { args: { itemId: bigint } } | undefined;
+    tx.setSuccess(null);
+    if (!ev) {
+      tx.setError("Die Box lag zu lange ungeöffnet und wurde neu versiegelt – bitte nochmal öffnen.");
+      return setOpen(null);
+    }
+    const winner = items.find((i) => i.id === Number(ev.args.itemId)) ?? null;
+    setOpen({
+      box,
+      petName,
+      phase: winner ? "rolling" : "won",
+      winner,
+      refunded: !winner,
+    });
+  }
+
+  async function buyAndOpen(box: GiftBox) {
+    if (!c || !pet) return;
+    setOpen({
+      box,
+      petName: pet.name,
+      phase: "buying",
+      winner: null,
+      refunded: false,
+    });
+    const rc = await tx.send(`${box.name} gekauft`, {
+      ...c.GiftBoxes,
+      functionName: "buy",
+      args: [BigInt(box.id), pet.id],
+      value: box.price,
+    });
+    if (!rc) return setOpen(null);
+    const ev = parseEventLogs({ abi: c.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxBought") as
+      { args: { ticketId: bigint } } | undefined;
+    tx.setSuccess(null);
+    if (ev) await openTicket(ev.args.ticketId, box, pet.name);
+  }
+
+  const busy = !!tx.pending || (!!open && open.phase !== "won");
+
+  return (
+    <div className="stack">
+      <TxStatus {...tx} />
+      <section className="card hero">
+        <h1>🎁 Geschenkboxen</h1>
+        <p className="small muted mb-0" style={{ maxWidth: 720 }}>
+          Wähle eine Box, und die Walze rollt auf ein zufälliges Accessoire. Je teurer die Box, desto besser die Chancen
+          auf <strong style={{ color: RARITY[2].color }}>Epic</strong> und{" "}
+          <strong style={{ color: RARITY[3].color }}>Legendary</strong>. Epic- und Legendary-Items gibt es nur hier. Das
+          Ergebnis wird on-chain aus dem Kauf-Block gewürfelt (Commit-Reveal), es lässt sich also weder vorhersagen noch
+          manipulieren. Gewinne landen direkt im Rucksack des gewählten Pets.
+        </p>
+      </section>
+
+      {pets.length === 0 ? (
+        <StatusBanner kind="warn">
+          Du brauchst ein geschlüpftes Pet, das die Geschenke bekommt. <Link to="/">Zu deinen Pets →</Link>
+        </StatusBanner>
+      ) : (
+        <div className="row wrap between">
+          <strong className="small">Geschenk für:</strong>
+          <PetSelect pets={pets} value={pet?.id.toString() ?? ""} onChange={setPetSel} align="right" />
+        </div>
+      )}
+
+      {unopened.length > 0 && boxes && (
+        <section className="card highlight">
+          <h3>📦 Noch ungeöffnet</h3>
+          <div className="row wrap">
+            {unopened.map((t: Ticket) => {
+              const box = boxes.find((b) => b.id === t.boxId);
+              if (!box) return null;
+              return (
+                <button
+                  key={t.id.toString()}
+                  className="btn secondary small"
+                  disabled={busy}
+                  onClick={() => openTicket(t.id, box, `Pet #${t.petId}`)}
+                >
+                  {BOX_STYLE[box.id - 1]?.emoji ?? "🎁"} {box.name} für Pet #{t.petId.toString()} öffnen
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className="box-grid">
+        {boxes
+          ?.filter((b) => b.active)
+          .map((b) => {
+            const style = BOX_STYLE[b.id - 1] ?? BOX_STYLE[0];
+            return (
+              <section key={b.id} className={`card giftbox giftbox-${b.id}`}>
+                <div className="giftbox-art" aria-hidden>
+                  {style.emoji}
+                </div>
+                <h2 className="mb-0">{b.name}</h2>
+                <p className="xs muted">{style.blurb}</p>
+                <div className="odds-bar" aria-label="Chancen">
+                  {b.odds.map((o, t) =>
+                    o > 0 ? (
+                      <span key={t} style={{ flexGrow: o, background: RARITY[t].color }} title={RARITY[t].name} />
+                    ) : null,
+                  )}
+                </div>
+                <OddsLegend odds={b.odds} />
+                <button className="btn primary full" disabled={busy || !pet} onClick={() => buyAndOpen(b)}>
+                  <span className="box-btn-label">Öffnen</span>
+                <span className="box-btn-price">{formatEther(b.price)} ETH</span>
+                </button>
+              </section>
+            );
+          })}
+      </div>
+
+      {items && (
+        <section className="card">
+          <h3>🎒 Mögliche Accessoires</h3>
+          <p className="xs muted">Innerhalb einer Seltenheit ist jedes noch verfügbare Item gleich wahrscheinlich.</p>
+          {[3, 2, 1, 0].map((r) => (
+            <div key={r} className="stack-sm" style={{ marginBottom: 10 }}>
+              <strong className="pixel-font small" style={{ color: RARITY[r].color }}>
+                {RARITY[r].name}
+              </strong>
+              <div className="item-grid">
+                {items
+                  .filter((i) => i.rarity === r)
+                  .map((i) => (
+                    <div key={i.id} className="stack-sm" style={{ alignItems: "center" }}>
+                      <ItemTile item={i} size={44} />
+                      <span className="xs muted">{(i.maxSupply - i.minted).toString()} übrig</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <Modal
+        open={!!open}
+        title={open ? `${BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"} ${open.box.name}` : ""}
+        onClose={() => {
+          if (open?.phase === "won") setOpen(null);
+        }}
+      >
+        {open && items && (
+          <div className="stack box-open">
+            {open.phase !== "won" && (
+              <>
+                <ItemReel
+                  items={items}
+                  odds={open.box.odds}
+                  speed={open.phase === "buying" ? "slow" : "fast"}
+                  winner={open.winner}
+                  onStop={() => setOpen((o) => (o ? { ...o, phase: "won" } : o))}
+                />
+                <div className="box-wait">
+                  <div className={`giftbox-art small ${open.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
+                    {BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"}
+                  </div>
+                  <p className="small muted mb-0">
+                    {open.phase === "buying"
+                      ? "Schritt 1/2: Box kaufen – bitte in der Wallet bestätigen."
+                      : open.phase === "opening"
+                        ? "Schritt 2/2: Box öffnen – bitte in der Wallet bestätigen."
+                        : "Die Walze rollt …"}
+                  </p>
+                </div>
+              </>
+            )}
+            {open.phase === "won" && (
+              <div
+                className="hatch-reveal"
+                style={
+                  {
+                    "--rar": RARITY[open.winner?.rarity ?? 0].color,
+                  } as React.CSSProperties
+                }
+              >
+                {open.winner ? (
+                  <>
+                    <Confetti color={RARITY[open.winner.rarity].color} count={open.winner.rarity >= 2 ? 60 : 30} />
+                    <div className="hatch-tier pixel-font">{RARITY[open.winner.rarity].name}!</div>
+                    <ItemTile item={open.winner} size={96} />
+                    <p className="small mb-0">
+                      <strong>{open.winner.name}</strong> liegt jetzt im Rucksack von {open.petName}. Anziehen kannst du
+                      es auf der Pet-Seite.
+                    </p>
+                  </>
+                ) : (
+                  <p className="small">Alles ausverkauft – du hast den Kaufpreis zurückbekommen.</p>
+                )}
+                <button className="btn primary full" onClick={() => setOpen(null)}>
+                  Weiter
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

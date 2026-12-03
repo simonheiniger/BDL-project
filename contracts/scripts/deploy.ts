@@ -17,7 +17,8 @@ const HARDHAT_ACCOUNT_5 = "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc";
 const HARDHAT_ACCOUNT_6 = "0x976EA74026E726554dB657fA54763abd0C3a0aa9"; // lokaler Spiele-Signer (oeffentlicher Testkey!)
 const OUT_DIR = path.join(__dirname, "../../app/src/contracts");
 
-async function main() {
+/** Alle Contracts deployen und verknuepfen (auch von scripts/migrate.ts genutzt). Gibt die Contracts zurueck. */
+export async function deploySuite() {
   const [deployer] = await ethers.getSigners();
   const { chainId } = await ethers.provider.getNetwork();
   const cooldown = BigInt(process.env.COOLDOWN ?? "0");
@@ -48,7 +49,13 @@ async function main() {
   const decor = await deploy("PetDecor");
   const bodies = await deploy("SpriteBodies");
   const extras = await deploy("SpriteExtras");
-  const renderer = await deploy("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress()]);
+  const spriteCosmetics = await deploy("SpriteCosmetics");
+  const renderer = await deploy("PetRenderer", [
+    await decor.getAddress(),
+    await bodies.getAddress(),
+    await extras.getAddress(),
+    await spriteCosmetics.getAddress(),
+  ]);
   const cosmetics = await deploy("Cosmetics", ["https://bdl-pets.local/cosmetics/{id}.json"]);
   const trophy = await deploy("Trophy");
   const arena = await deploy("Arena", [await pets.getAddress(), await trophy.getAddress(), checkinSigner]);
@@ -69,16 +76,60 @@ async function main() {
   await (await (pets as any).setRenderer(await renderer.getAddress())).wait();
   await (await (trophy as any).setRoles(await arena.getAddress(), await pets.getAddress())).wait();
 
-  // Reihenfolge = Item-ID 1..5; PetDecor.cosmetic(id) zeichnet genau diese Items
-  const shop: [string, string, number][] = [
-    ["Zylinder", "0.002", 500],
-    ["Sonnenbrille", "0.001", 1000],
-    ["Krone", "0.02", 50],
-    ["Schal", "0.001", 1000],
-    ["Fluegel", "0.05", 10],
+  // Reihenfolge = Item-ID 1..32; SpriteCosmetics.cosmetic(id) zeichnet genau diese Items (art/build-sprites.mjs)
+  // Seltenheit 0 Common, 1 Rare, 2 Epic, 3 Legendary. Epic/Legendary gibt es nur aus Geschenkboxen.
+  // Slot: wo das Item sitzt; pro Slot traegt ein Pet ein Item, alle vier gleichzeitig
+  const C = 0, R = 1, E = 2, L = 3;
+  const KOPF = 0, GESICHT = 1, HALS = 2, RUECKEN = 3;
+  const shop: [string, string, number, number, number][] = [
+    ["Zylinder", "0.002", 1000, C, KOPF],
+    ["Sonnenbrille", "0.001", 1000, C, GESICHT],
+    ["Krone", "0", 100, E, KOPF],
+    ["Schal", "0.001", 1000, C, HALS],
+    ["Fluegel", "0", 25, L, RUECKEN],
+    ["Schleife", "0.001", 1000, C, KOPF],
+    ["Baseballcap", "0.001", 1000, C, KOPF],
+    ["Stirnband", "0.001", 1000, C, KOPF],
+    ["Fliege", "0.001", 1000, C, HALS],
+    ["Halsband", "0.001", 1000, C, HALS],
+    ["Ohrblume", "0.001", 1000, C, KOPF],
+    ["Partyhut", "0.002", 1000, C, KOPF],
+    ["Wollmuetze", "0.002", 1000, C, KOPF],
+    ["Nerdbrille", "0.002", 1000, C, GESICHT],
+    ["Piratenhut", "0.005", 300, R, KOPF],
+    ["Kopfhoerer", "0.005", 300, R, KOPF],
+    ["Monokel", "0.005", 300, R, GESICHT],
+    ["Cowboyhut", "0.005", 300, R, KOPF],
+    ["Zauberhut", "0.005", 300, R, KOPF],
+    ["Bandana", "0.004", 300, R, KOPF],
+    ["Herzbrille", "0.004", 300, R, GESICHT],
+    ["Matrosenmuetze", "0.004", 300, R, KOPF],
+    ["Kochmuetze", "0.004", 300, R, KOPF],
+    ["Goldkette", "0.006", 300, R, HALS],
+    ["Wikingerhelm", "0", 100, E, KOPF],
+    ["Ritterhelm", "0", 100, E, KOPF],
+    ["Umhang", "0", 100, E, RUECKEN],
+    ["Astronautenhelm", "0", 100, E, KOPF],
+    ["Teufelshoerner", "0", 100, E, KOPF],
+    ["Heiligenschein", "0", 25, L, KOPF],
+    ["Drachenfluegel", "0", 25, L, RUECKEN],
+    ["Diamantkrone", "0", 25, L, KOPF],
   ];
-  for (const [name, price, supply] of shop) {
-    await (await (cosmetics as any).addItem(name, ethers.parseEther(price), supply)).wait();
+  for (const [name, price, supply, rarity, slot] of shop) {
+    await (await (cosmetics as any).addItem(name, ethers.parseEther(price), supply, rarity, rarity >= E, slot)).wait();
+  }
+
+  // Geschenkboxen: Chancen in Basispunkten (Common, Rare, Epic, Legendary)
+  const gifts = await deploy("GiftBoxes", [await pets.getAddress(), await cosmetics.getAddress()]);
+  await (await (cosmetics as any).setMinter(await gifts.getAddress(), true)).wait();
+  await (await (gifts as any).syncPools()).wait();
+  const boxes: [string, string, [number, number, number, number]][] = [
+    ["Spielzeugkiste", "0.001", [7000, 2200, 700, 100]],
+    ["Modebox", "0.003", [4500, 3500, 1600, 400]],
+    ["Koenigsschatz", "0.01", [1500, 4000, 3300, 1200]],
+  ];
+  for (const [name, price, odds] of boxes) {
+    await (await (gifts as any).addBox(name, ethers.parseEther(price), odds)).wait();
   }
 
   const addresses = {
@@ -92,8 +143,13 @@ async function main() {
     Marketplace: await market.getAddress(),
     PetHouse: await houses.getAddress(),
     PetGames: await games.getAddress(),
+    GiftBoxes: await gifts.getAddress(),
   };
+  return { addresses, chainId, pets, houses, cosmetics, trophy, gifts };
+}
 
+/** Adressen + ABIs fuer das Frontend nach app/src/contracts/ schreiben */
+export async function writeAppFiles(chainId: bigint, addresses: Record<string, string>) {
   // Adressen pro chainId sammeln (lokal + Kurs-Testnetz koennen parallel existieren)
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const depFile = path.join(OUT_DIR, "deployments.json");
@@ -107,7 +163,15 @@ async function main() {
   console.log(`-> ${path.relative(process.cwd(), depFile)} + abis.json geschrieben`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+async function main() {
+  const { addresses, chainId } = await deploySuite();
+  await writeAppFiles(chainId, addresses);
+}
+
+// Nur direkt ausgefuehrt deployen, nicht beim Import aus migrate.ts
+if (require.main === module) {
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}

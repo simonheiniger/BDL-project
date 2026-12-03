@@ -489,9 +489,42 @@ function shellSprite() {
   return g;
 }
 
+// Accessoires: Index = Item-ID in Cosmetics (Reihenfolge im Deploy-Skript). Seltenheit: C Common, R Rare, E Epic, L Legendary
+const COSMETICS = [
+  "", "Zylinder C", "Sonnenbrille C", "Krone E", "Schal C", "Fluegel L",
+  "Schleife C", "Baseballcap C", "Stirnband C", "Fliege C", "Halsband C", "Ohrblume C", "Partyhut C", "Wollmuetze C", "Nerdbrille C",
+  "Piratenhut R", "Kopfhoerer R", "Monokel R", "Cowboyhut R", "Zauberhut R", "Bandana R", "Herzbrille R", "Matrosenmuetze R", "Kochmuetze R", "Goldkette R",
+  "Wikingerhelm E", "Ritterhelm E", "Umhang E", "Astronautenhelm E", "Teufelshoerner E",
+  "Heiligenschein L", "Drachenfluegel L", "Diamantkrone L",
+];
+/** Hinter dem Koerper gezeichnet (vor den Ohren) */
+const BACK_ITEMS = [5, 27, 31];
+/** Verdecken die Augen -> kein Blinzeln */
+const EYE_ITEMS = [2, 21];
+
+const allMask = (g) => {
+  const m = new Set();
+  for (let y = 0; y < g.length; y++) for (let x = 0; x < g[0].length; x++) if (g[y][x] !== ".") m.add(y * 64 + x);
+  return m;
+};
+/** Ring (Rand einer Ellipse) ohne Kontur */
+function ring(g, cx, cy, rx, ry, w, c) {
+  for (let y = 0; y < g.length; y++)
+    for (let x = 0; x < g[0].length; x++) {
+      const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
+      if (d <= 1 && d >= 1 - w) g[y][x] = c;
+    }
+}
+/** Rahmen eines Rechtecks ohne Ecken (Brillengestell) */
+function frame(g, x0, y0, x1, y1, c) {
+  for (let x = x0 + 1; x < x1; x++) set(g, x, y0, c), set(g, x, y1, c);
+  for (let y = y0 + 1; y < y1; y++) set(g, x0, y, c), set(g, x1, y, c);
+}
+
 function cosmetic(id) {
   const g = grid();
   let m = new Set();
+  let noOutline = false;
   if (id === 1) {
     m = new Set([...rect(g, 8, 6, 23, 7, "k"), ...rect(g, 11, 0, 20, 5, "k")]);
     for (let x = 11; x <= 20; x++) g[5][x] = "r";
@@ -515,9 +548,197 @@ function cosmetic(id) {
       if ((x + y) % 3 === 0) g[y][x] = "s";
     }
     mirror(g);
-    m = new Set();
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (g[y][x] !== ".") m.add(y * 64 + x);
+    m = allMask(g);
+  } else if (id === 6) {
+    // Schleife rechts auf dem Kopf
+    stamp(g, 18, 3, ["pp...pp", "ppp.ppp", "pppppp", "ppp.ppp", "pp...pp"]);
+    stamp(g, 18, 3, ["", "", "___r"]);
+    set(g, 19, 4, "w");
+    m = allMask(g);
+  } else if (id === 7) {
+    // Baseballcap, Schirm nach links
+    m = ellipse(g, 16, 8.2, 7.6, 5, "r", (x, y) => y < 8);
+    for (const k of rect(g, 3, 7, 12, 8, "r")) m.add(k);
+    for (let x = 3; x <= 12; x++) set(g, x, 8, "e");
+    set(g, 15, 3, "w"), set(g, 16, 3, "w");
+    for (let y = 4; y <= 7; y++) set(g, 16, y, "e");
+  } else if (id === 8) {
+    // Stirnband mit Streifen und Knoten
+    m = rect(g, 8, 8, 23, 9, "r");
+    for (let x = 8; x <= 23; x++) if (x % 4 === 0) set(g, x, 8, "w"), set(g, x, 9, "w");
+    for (const [x, y] of [[24, 9], [25, 10], [24, 11], [25, 12]]) set(g, x, y, "r"), m.add(y * 64 + x);
+  } else if (id === 9) {
+    // Fliege am Hals
+    stamp(g, 12, 19, ["rr....rr", "rrr..rrr", "rrrkkrrr", "rrr..rrr", "rr....rr"]);
+    set(g, 13, 20, "w");
+    m = allMask(g);
+  } else if (id === 10) {
+    // Halsband mit Marke
+    m = rect(g, 9, 20, 22, 21, "c");
+    for (const k of rect(g, 15, 22, 16, 23, "y")) m.add(k);
+    for (let x = 9; x <= 22; x += 3) set(g, x, 20, "s");
+  } else if (id === 11) {
+    // Blume am linken Ohr
+    stamp(g, 5, 2, [".p.p.", "ppypp", ".pyp.", "ppypp", ".p.p."]);
+    stamp(g, 9, 6, ["gg", ".gg"]);
+    m = allMask(g);
+  } else if (id === 12) {
+    // Partyhut mit Bommel
+    m = poly(g, [[11, 9], [16, 0.5], [21, 9]], "c");
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if ((x + y) % 4 === 0) g[y][x] = "p";
+      if (y === 8) g[y][x] = "y";
+    }
+    for (const k of rect(g, 15, 0, 16, 1, "y")) m.add(k);
+  } else if (id === 13) {
+    // Wollmuetze mit Bommel
+    m = ellipse(g, 16, 8.5, 8.2, 6, "g", (x, y) => y <= 8);
+    for (const k of rect(g, 8, 7, 23, 9, "w")) m.add(k);
+    for (let x = 9; x <= 23; x += 2) set(g, x, 8, "s");
+    for (const k of ellipse(g, 16, 2, 2.2, 2, "w")) m.add(k);
+    for (let y = 4; y <= 6; y++) for (let x = 9; x <= 23; x++) if (get(g, x, y) === "g" && x % 3 === 0) g[y][x] = "c";
+  } else if (id === 14) {
+    // Nerdbrille: Gestell um die Augen, Augen bleiben sichtbar
+    frame(g, 10, 10, 14, 14, "k");
+    frame(g, 17, 10, 21, 14, "k");
+    set(g, 15, 11, "k"), set(g, 16, 11, "k"), set(g, 9, 11, "k"), set(g, 22, 11, "k");
+    noOutline = true;
+  } else if (id === 15) {
+    // Piratenhut mit Totenkopf
+    m = poly(g, [[5, 9], [9, 3], [16, 0.5], [23, 3], [27, 9], [16, 7]], "k");
+    for (let x = 5; x <= 27; x++) if (get(g, x, 8) === "k" || get(g, x, 7) === "k") { if (get(g, x, 8) === "k") g[8][x] = "y"; }
+    stamp(g, 15, 2, ["ww", "kk", "ww"]);
+    set(g, 14, 3, "w"), set(g, 17, 3, "w");
+  } else if (id === 16) {
+    // Kopfhoerer
+    m = stroke(g, [[7, 13], [8, 6], [12, 2], [16, 1.5], [20, 2], [24, 6], [25, 13]], 0.9, 0.9, "s");
+    for (const k of rect(g, 5, 11, 8, 16, "r")) m.add(k);
+    for (const k of rect(g, 23, 11, 26, 16, "r")) m.add(k);
+    set(g, 6, 12, "w"), set(g, 24, 12, "w");
+  } else if (id === 17) {
+    // Monokel rechts mit Kette
+    frame(g, 17, 10, 21, 14, "y");
+    for (const [x, y] of [[21, 15], [22, 16], [22, 17], [23, 18], [23, 19], [22, 20]]) set(g, x, y, "y");
+    noOutline = true;
+  } else if (id === 18) {
+    // Cowboyhut
+    m = ellipse(g, 16, 7.6, 12.5, 1.9, "n");
+    for (const k of rect(g, 11, 1, 20, 6, "n")) m.add(k);
+    for (const k of rect(g, 10, 2, 21, 6, "n")) m.add(k);
+    set(g, 15, 1, "."), set(g, 16, 1, "."), m.delete(1 * 64 + 15), m.delete(1 * 64 + 16);
+    for (let x = 10; x <= 21; x++) set(g, x, 5, "k");
+    set(g, 13, 5, "y");
+  } else if (id === 19) {
+    // Zauberhut mit Sternen
+    m = ellipse(g, 16, 7.8, 11.5, 1.7, "c");
+    for (const k of poly(g, [[10, 7], [13, 3], [17, 0], [21, 0.5], [18, 2.5], [22, 7]], "c")) m.add(k);
+    for (const [x, y] of [[14, 5], [18, 3], [19, 6], [11, 8], [21, 8]]) set(g, x, y, "y");
+  } else if (id === 20) {
+    // Bandana mit Punkten und Knoten
+    m = ellipse(g, 16, 9, 8.4, 4, "r", (x, y) => y <= 8);
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if ((x * 3 + y * 2) % 5 === 0) g[y][x] = "w";
+    }
+    for (const [x, y] of [[24, 8], [25, 9], [26, 10], [24, 10], [25, 11]]) set(g, x, y, "r"), m.add(y * 64 + x);
+  } else if (id === 21) {
+    // Herzbrille (verdeckt die Augen)
+    const heart = ["pp.pp", "ppppp", "ppppp", ".ppp.", "..p.."];
+    stamp(g, 10, 10, heart);
+    stamp(g, 17, 10, heart);
+    set(g, 15, 11, "k"), set(g, 16, 11, "k");
+    set(g, 11, 11, "w"), set(g, 18, 11, "w");
+    m = allMask(g);
+  } else if (id === 22) {
+    // Matrosenmuetze
+    m = ellipse(g, 16, 6.5, 7.5, 3.3, "w");
+    for (const k of rect(g, 9, 7, 22, 8, "c")) m.add(k);
+    for (const [x, y] of [[22, 9], [23, 10], [21, 10], [22, 11]]) set(g, x, y, "c"), m.add(y * 64 + x);
+    set(g, 15, 3, "r"), set(g, 16, 3, "r");
+  } else if (id === 23) {
+    // Kochmuetze
+    m = new Set([
+      ...ellipse(g, 11.5, 3.5, 4, 3.5, "w"),
+      ...ellipse(g, 20.5, 3.5, 4, 3.5, "w"),
+      ...ellipse(g, 16, 2.5, 4.5, 3, "w"),
+      ...rect(g, 10, 5, 21, 8, "w"),
+    ]);
+    for (let y = 6; y <= 8; y++) for (let x = 10; x <= 21; x += 3) set(g, x, y, "s");
+  } else if (id === 24) {
+    // Goldkette mit Rubin
+    m = stroke(g, [[9.5, 20.5], [12, 21.5], [14, 22.5], [18, 22.5], [20, 21.5], [22.5, 20.5]], 0.6, 0.6, "y");
+    for (const k of rect(g, 15, 23, 16, 24, "y")) m.add(k);
+    set(g, 15, 23, "r"), set(g, 16, 23, "r");
+  } else if (id === 25) {
+    // Wikingerhelm mit Hoernern
+    m = ellipse(g, 16, 8.5, 8.3, 5.5, "s", (x, y) => y <= 8);
+    for (let x = 8; x <= 24; x++) if (get(g, x, 8) === "s") g[8][x] = "n";
+    for (const k of rect(g, 15, 3, 16, 8, "y")) m.add(k);
+    for (const k of stroke(g, [[8.5, 7], [6, 5], [4.5, 1.5]], 1.3, 0.5, "w")) m.add(k);
+    for (const k of stroke(g, [[23.5, 7], [26, 5], [27.5, 1.5]], 1.3, 0.5, "w")) m.add(k);
+  } else if (id === 26) {
+    // Ritterhelm: Gesicht bleibt frei, Federbusch oben
+    m = ellipse(g, 16, 11, 9.5, 9, "s", (x, y) => !(x >= 10 && x <= 21 && y >= 10 && y <= 17) && y <= 19);
+    for (let y = 10; y <= 17; y++) set(g, 9, y, "k"), set(g, 22, y, "k");
+    for (const k of stroke(g, [[16, 3], [18, 0.8], [23, 0.8]], 1.2, 0.6, "r")) m.add(k);
+    for (let x = 12; x <= 19; x += 2) set(g, x, 4, "w");
+  } else if (id === 27) {
+    // Umhang (hinter dem Koerper)
+    m = poly(g, [[7, 17], [25, 17], [30, 31], [2, 31]], "r");
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if (x <= 4 || x >= 27) g[y][x] = "p";
+    }
+    for (const k of rect(g, 9, 18, 22, 19, "y")) m.add(k);
+  } else if (id === 28) {
+    // Astronautenhelm: Glaskugel um den Kopf
+    ring(g, 16, 12, 12.5, 12, 0.09, "s");
+    for (const [x, y] of [[8, 4], [7, 5], [6, 7], [10, 3]]) set(g, x, y, "w");
+    rect(g, 7, 21, 24, 22, "s");
+    set(g, 16, 21, "r"), set(g, 15, 21, "c");
+    noOutline = true;
+  } else if (id === 29) {
+    // Teufelshoerner
+    m = new Set([...poly(g, [[8.5, 8], [9.5, 1], [13, 7]], "r"), ...poly(g, [[23.5, 8], [22.5, 1], [19, 7]], "r")]);
+    set(g, 9, 3, "e"), set(g, 22, 3, "e");
+  } else if (id === 30) {
+    // Heiligenschein
+    ring(g, 16, 2.2, 7.5, 2.2, 0.45, "y");
+    set(g, 12, 1, "w"), set(g, 19, 1, "w");
+    noOutline = true;
+  } else if (id === 31) {
+    // Drachenfluegel (hinter dem Koerper)
+    m = poly(g, [[10, 18], [5, 9], [0.5, 7], [2, 12], [0, 15], [3, 16], [1, 20], [5, 21], [3, 25], [10, 24]], "g");
+    for (const k of stroke(g, [[10, 18], [5, 9], [0.5, 7]], 0.5, 0.5, "k")) m.add(k);
+    for (const k of stroke(g, [[9, 20], [2, 16]], 0.5, 0.5, "k")) m.add(k);
+    for (const k of stroke(g, [[9, 22], [3, 24]], 0.5, 0.5, "k")) m.add(k);
+    mirror(g);
+    m = allMask(g);
+  } else if (id === 32) {
+    // Diamantkrone
+    m = rect(g, 9, 4, 22, 6, "s");
+    for (const x of [9, 12, 19, 22]) for (const k of rect(g, x, 1, x, 3, "s")) m.add(k);
+    for (const k of rect(g, 15, 0, 16, 3, "s")) m.add(k);
+    for (const x of [9, 12, 19, 22]) set(g, x, 1, "c");
+    set(g, 15, 0, "c"), set(g, 16, 0, "c");
+    set(g, 12, 5, "c"), set(g, 15, 5, "p"), set(g, 16, 5, "p"), set(g, 19, 5, "c");
+    set(g, 10, 4, "w"), set(g, 17, 4, "w");
   }
+  if (!noOutline) outline(g, m);
+  return g;
+}
+
+/** Ganzes Ei (ungeschluepftes Pet): gepunktet, wackelt im Renderer */
+function eggSprite() {
+  const g = grid();
+  const m = ellipse(g, 16, 17.5, 8.5, 11, "w");
+  for (const k of m) {
+    const x = k % 64, y = Math.floor(k / 64);
+    if ((x * 5 + y * 3) % 13 === 0) g[y][x] = "c";
+    else if ((x * 3 + y * 7) % 17 === 0) g[y][x] = "p";
+  }
+  for (const [x, y] of [[12, 10], [12, 11], [11, 12]]) set(g, x, y, "s");
   outline(g, m);
   return g;
 }
@@ -576,19 +797,47 @@ writeFileSync(
   new URL("SpriteExtras.sol", OUT),
   header +
     `
-/// @title SpriteExtras – Eierschale, Cosmetics (Item-IDs 1..5), Aura
+/// @title SpriteExtras – Eierschale, ganzes Ei, Aura
 contract SpriteExtras {
     /// @dev 32x14 ab Zeile 18
     function shell() external pure returns (bytes memory) {
         return hex"${pack(shellSprite())}";
     }
 
-${chain("cosmetic", [0, 1, 2, 3, 4, 5].map((i) => (i === 0 ? "" : pack(cosmetic(i)))), "32x32; 1 Zylinder, 2 Sonnenbrille, 3 Krone, 4 Schal, 5 Fluegel (hinter dem Koerper)")}
+    /// @dev 32x32 ungeschluepftes Ei
+    function egg() external pure returns (bytes memory) {
+        return hex"${pack(eggSprite())}";
+    }
+
     /// @dev 32x32 Ring fuer legendaere Pets
     function aura() external pure returns (bytes memory) {
         return hex"${pack(aura())}";
     }
 }
+`,
+);
+const bitmask = (ids) => "0x" + ids.reduce((a, i) => a | (1n << BigInt(i)), 0n).toString(16);
+writeFileSync(
+  new URL("SpriteCosmetics.sol", OUT),
+  header +
+    `
+/// @title SpriteCosmetics – Pixel-Art aller ${COSMETICS.length - 1} Accessoires (Index = Item-ID in Cosmetics)
+/// @notice ${COSMETICS.slice(1).map((n, i) => `${i + 1} ${n}`).join(", ")}
+contract SpriteCosmetics {
+    uint256 private constant BACK = ${bitmask(BACK_ITEMS)};
+    uint256 private constant EYES = ${bitmask(EYE_ITEMS)};
+
+    /// @notice Hinter dem Koerper zeichnen (Fluegel, Umhang)
+    function isBack(uint256 i) external pure returns (bool) {
+        return i < 256 && (BACK >> i) & 1 == 1;
+    }
+
+    /// @notice Verdeckt die Augen (kein Blinzeln)
+    function coversEyes(uint256 i) external pure returns (bool) {
+        return i < 256 && (EYES >> i) & 1 == 1;
+    }
+
+${chain("cosmetic", COSMETICS.map((_, i) => (i === 0 ? "" : pack(cosmetic(i)))), "32x32")}}
 `,
 );
 
@@ -602,5 +851,14 @@ const preview = SPECIES.map((name, i) => {
   body.forEach((r, y) => r.forEach((ch, x) => ch !== "." && (c[y][x] = ch)));
   return `${name}\n` + c.map((r) => r.join("")).join("\n");
 }).join("\n\n");
-writeFileSync(new URL("./out/preview.txt", import.meta.url), preview);
+const catWith = (id) => {
+  const c = grid();
+  const layer = (g, ox = 0, oy = 0) => g.forEach((r, y) => r.forEach((ch, x) => ch !== "." && (c[y + oy][x + ox] = ch)));
+  if (BACK_ITEMS.includes(id)) layer(cosmetic(id));
+  layer(earsOf(0)), layer(tailOf(0), 20, 13), layer(bodies[0]());
+  if (!BACK_ITEMS.includes(id)) layer(cosmetic(id));
+  return `${COSMETICS[id]}\n` + c.map((r) => r.join("")).join("\n");
+};
+const itemPreview = COSMETICS.map((_, i) => i).slice(1).map(catWith).join("\n\n");
+writeFileSync(new URL("./out/preview.txt", import.meta.url), preview + "\n\n" + itemPreview + "\n\nEi\n" + eggSprite().map((r) => r.join("")).join("\n"));
 console.log(`Sprites: ${SPECIES.length} Arten, Bytes Koerper ${bodyHex.join("").length / 2}, Ohren ${earHex.join("").length / 2}, Schwaenze ${tailHex.join("").length / 2}`);

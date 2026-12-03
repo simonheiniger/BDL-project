@@ -7,6 +7,7 @@ import {Pet} from "./lib/PetTypes.sol";
 import {PetDecor} from "./PetDecor.sol";
 import {SpriteBodies} from "./pixel/SpriteBodies.sol";
 import {SpriteExtras} from "./pixel/SpriteExtras.sol";
+import {SpriteCosmetics} from "./pixel/SpriteCosmetics.sol";
 
 /// @title PetRenderer – Pixel-Art (32x32, Retro) komplett on-chain aus der DNA
 /// @notice Ebenen: Fluegel-Cosmetic -> Ohren -> Schwanz -> Koerper -> Muster -> Mund/Augen -> Cosmetic -> (Eierschale).
@@ -36,11 +37,13 @@ contract PetRenderer {
     PetDecor public immutable decor;
     SpriteBodies public immutable bodies;
     SpriteExtras public immutable extras;
+    SpriteCosmetics public immutable cosmetics;
 
-    constructor(PetDecor decor_, SpriteBodies bodies_, SpriteExtras extras_) {
+    constructor(PetDecor decor_, SpriteBodies bodies_, SpriteExtras extras_, SpriteCosmetics cosmetics_) {
         decor = decor_;
         bodies = bodies_;
         extras = extras_;
+        cosmetics = cosmetics_;
     }
 
     // ------------------------------------------------------------------ Gene -> Traits
@@ -83,13 +86,21 @@ contract PetRenderer {
         l.stage = level <= 1 ? 0 : level < 5 ? 1 : level < 15 ? 2 : 3;
     }
 
+    /// @notice Seltenheit einer DNA (0 Common .. 3 Legendary); PetNFT wuerfelt beim Ausbruethen passend dazu
+    function tierOf(uint256 dna) external pure returns (uint8) {
+        return look(dna, 1).tier;
+    }
+
     // ------------------------------------------------------------------ Metadaten
 
-    function tokenURI(uint256 id, Pet memory p, uint256 itemId, string memory itemName)
+    /// @param items angezogene Items, 4 Slots a 8 Bit (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken)
+    /// @param names Namen der Items je Slot ("" = leer)
+    function tokenURI(uint256 id, Pet memory p, uint256 items, string[4] memory names)
         external
         view
         returns (string memory)
     {
+        if (p.dna == 0) return _eggURI(id);
         Look memory l = look(p.dna, p.level);
         string memory json = string.concat(
             '{"name":"',
@@ -100,15 +111,50 @@ contract PetRenderer {
             id.toString(),
             '","description":"Phygitales Web3-Tamagotchi (ZHAW BDL HS26). Bild und Traits on-chain generiert.",',
             '"image":"data:image/svg+xml;base64,',
-            Base64.encode(bytes(svg(p, itemId))),
+            Base64.encode(bytes(svg(p, items))),
             '","attributes":',
-            _attributes(p, l, itemName),
+            _attributes(p, l, names),
             "}"
         );
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
     }
 
-    function _attributes(Pet memory p, Look memory l, string memory itemName) internal pure returns (string memory) {
+    /// @dev Ungeschluepftes Ei: Seltenheit noch unbekannt
+    function _eggURI(uint256 id) internal view returns (string memory) {
+        string memory json = string.concat(
+            '{"name":"Mystery-Ei #',
+            id.toString(),
+            '","description":"Ungeschluepftes BDL Pet. Ausbruethen enthuellt Seltenheit, Art und Stats.",',
+            '"image":"data:image/svg+xml;base64,',
+            Base64.encode(bytes(_eggSvg())),
+            '","attributes":[{"trait_type":"Stufe","value":"Ungeschluepft"}]}'
+        );
+        return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
+    }
+
+    function _eggSvg() internal view returns (string memory) {
+        bytes memory c = new bytes(1024);
+        _blit(c, extras.egg(), 0, 0, 32, 32, 0);
+        Buf memory o = Buf(new bytes(24_000), 0);
+        _w(o, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" shape-rendering="crispEdges"><style>');
+        _style(o, 0);
+        _w(o, '</style><g transform="scale(12.5)">');
+        _w(o, bytes(_background(2)));
+        _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
+        _w(o, '<g><animateTransform attributeName="transform" type="rotate" values="0 16 28;-6 16 28;0 16 28;6 16 28;0 16 28" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/>');
+        _emit(o, c, 1);
+        _w(o, "</g></g>");
+        _w(o, bytes(decor.frame(0)));
+        _w(o, "</svg>");
+        bytes memory out = o.b;
+        uint256 n = o.n;
+        assembly {
+            mstore(out, n)
+        }
+        return string(out);
+    }
+
+    function _attributes(Pet memory p, Look memory l, string[4] memory names) internal pure returns (string memory) {
         string memory a = string.concat(
             _attr("Seltenheit", _pick(l.tier, "Common|Rare|Epic|Legendary")),
             _attr("Stufe", _pick(l.stage, "Ei|Baby|Erwachsen|Legendaer")),
@@ -124,7 +170,10 @@ contract PetRenderer {
             a,
             _attr("Muster", _pick(l.pattern, "Keins|Bauch|Punkte|Tigerstreifen|Herz")),
             _attr("Hintergrund", _pick(l.bg, "Sonnenuntergang|Minzwiese|Sternennacht|Zuckerwatte|Ozean|Creme")),
-            _attr("Cosmetic", bytes(itemName).length > 0 ? itemName : "Keins"),
+            _attr("Kopf", bytes(names[0]).length > 0 ? names[0] : "Keins"),
+            _attr("Gesicht", bytes(names[1]).length > 0 ? names[1] : "Keins"),
+            _attr("Hals", bytes(names[2]).length > 0 ? names[2] : "Keins"),
+            _attr("Ruecken", bytes(names[3]).length > 0 ? names[3] : "Keins"),
             _num("Level", p.level),
             _num("Generation", p.generation),
             _num("STR", p.stats[0]),
@@ -194,12 +243,15 @@ contract PetRenderer {
         uint256 n;
     }
 
-    function svg(Pet memory p, uint256 itemId) public view returns (string memory) {
+    /// @param items angezogene Items, 4 Slots a 8 Bit (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken)
+    function svg(Pet memory p, uint256 items) public view returns (string memory) {
         Look memory l = look(p.dna, p.level);
         uint256 dy = l.stage == 0 ? 7 : 0; // Ei: Baby sitzt tiefer, schaut aus der Schale
         bytes memory c = new bytes(1024);
 
-        if (itemId == 5) _blit(c, extras.cosmetic(5), 0, 0, 32, 32, dy);
+        if (p.dna == 0) return _eggSvg();
+        // Ruecken (Fluegel, Umhang) hinter dem Koerper
+        if ((items >> 24) & 0xff != 0) _blit(c, cosmetics.cosmetic((items >> 24) & 0xff), 0, 0, 32, 32, dy);
         _blit(c, bodies.ears(l.ears), 0, 0, 32, 20, dy);
         _blit(c, bodies.tail(l.tail), 20, 13, 12, 16, dy);
         _blit(c, bodies.body(l.species), 0, 0, 32, 32, dy);
@@ -208,7 +260,11 @@ contract PetRenderer {
         _blush(c, dy);
         bool bump = l.ears == 4 || l.ears == 9;
         _eyes(c, l.eyes, bump, dy);
-        if (itemId >= 1 && itemId <= 4) _blit(c, extras.cosmetic(itemId), 0, 0, 32, 32, dy);
+        // vorne: Hals, dann Gesicht, dann Kopf (Hut liegt ueber Brillenbuegeln)
+        for (uint256 s = 3; s > 0; --s) {
+            uint256 it = (items >> (8 * (s - 1))) & 0xff;
+            if (it != 0) _blit(c, cosmetics.cosmetic(it), 0, 0, 32, 32, dy);
+        }
         if (l.stage == 0) _blit(c, extras.shell(), 0, 21, 32, 14, 0); // Augen bleiben ueber dem Schalenrand
 
         Buf memory o = Buf(new bytes(48_000), 0);
@@ -233,7 +289,8 @@ contract PetRenderer {
             )
         );
         _emit(o, c, 1);
-        if (itemId != 2 && l.eyes != 1 && l.eyes != 2) _blink(o, bump, dy);
+        uint256 face = (items >> 8) & 0xff;
+        if (!(face != 0 && cosmetics.coversEyes(face)) && l.eyes != 1 && l.eyes != 2) _blink(o, bump, dy);
         _w(o, "</g></g></g>");
         if (l.stage == 3 || l.palette == 9) _w(o, bytes(decor.sparkles()));
         _w(o, bytes(decor.frame(l.tier)));

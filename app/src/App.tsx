@@ -9,6 +9,7 @@ import Home from "./pages/Home";
 import PetPage from "./pages/PetPage";
 import Fusion from "./pages/Fusion";
 import Market from "./pages/Market";
+import Boxen from "./pages/Boxen";
 import Arena from "./pages/Arena";
 import Galerie from "./pages/Galerie";
 import Spiele from "./pages/Spiele";
@@ -232,6 +233,7 @@ function Shell() {
           🎮 Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
         </NavLink>
         <NavLink to="/fusion">🧬 Fusion</NavLink>
+        <NavLink to="/boxen">🎁 Boxen</NavLink>
         <NavLink to="/market">🏪 Markt</NavLink>
         <NavLink to="/arena">⚔️ Arena</NavLink>
         <NavLink to="/galerie">🖼️ Galerie</NavLink>
@@ -251,6 +253,7 @@ function Shell() {
           <Route path="/phone" element={<PhonePage />} />
           <Route path="/fusion" element={<Fusion />} />
           <Route path="/market" element={<Market />} />
+          <Route path="/boxen" element={<Boxen />} />
           <Route path="/arena" element={<Arena />} />
           <Route path="/galerie" element={<Galerie />} />
           <Route path="/spiele" element={<Spiele />} />

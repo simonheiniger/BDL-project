@@ -14,8 +14,9 @@ async function main() {
   const decor = await ethers.deployContract("PetDecor");
   const bodies = await ethers.deployContract("SpriteBodies");
   const extras = await ethers.deployContract("SpriteExtras");
-  await Promise.all([decor.waitForDeployment(), bodies.waitForDeployment(), extras.waitForDeployment()]);
-  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress()]);
+  const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
+  await Promise.all([decor.waitForDeployment(), bodies.waitForDeployment(), extras.waitForDeployment(), spriteCosmetics.waitForDeployment()]);
+  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress()]);
   await renderer.waitForDeployment();
   const old = await pets.renderer();
   await (await pets.setRenderer(await renderer.getAddress())).wait();

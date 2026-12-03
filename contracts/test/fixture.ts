@@ -21,7 +21,8 @@ export async function deployAll(cooldown = 0n, maxPerDay = 1000n) {
   const decor = await ethers.deployContract("PetDecor");
   const bodies = await ethers.deployContract("SpriteBodies");
   const extras = await ethers.deployContract("SpriteExtras");
-  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress()]);
+  const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
+  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress()]);
   await pets.setRenderer(await renderer.getAddress());
   const cosmetics = await ethers.deployContract("Cosmetics", ["ipfs://cosmetics/{id}.json"]);
   const trophy = await ethers.deployContract("Trophy");
@@ -39,11 +40,19 @@ export async function deployAll(cooldown = 0n, maxPerDay = 1000n) {
 
   await pets.setGameContracts(await cosmetics.getAddress(), await trophy.getAddress());
   await trophy.setRoles(await arena.getAddress(), await pets.getAddress());
-  await cosmetics.addItem("Zylinder", ethers.parseEther("0.001"), 100);
-  await cosmetics.addItem("Sonnenbrille", ethers.parseEther("0.002"), 2);
-  await cosmetics.addItem("Krone", ethers.parseEther("0.02"), 50);
+  // Slots: 0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken
+  await cosmetics.addItem("Zylinder", ethers.parseEther("0.001"), 100, 0, false, 0);
+  await cosmetics.addItem("Sonnenbrille", ethers.parseEther("0.002"), 2, 0, false, 1);
+  await cosmetics.addItem("Krone", ethers.parseEther("0.02"), 50, 2, false, 0);
+  await cosmetics.addItem("Heiligenschein", 0n, 5, 3, true, 0);
+  await cosmetics.addItem("Fluegel", ethers.parseEther("0.05"), 10, 3, false, 3);
 
-  return { deployer, alice, bob, carol, host, checkin, registry, accountImpl, renderer, pets, cosmetics, trophy, arena, market, houses, games, gamer };
+  const gifts = await ethers.deployContract("GiftBoxes", [await pets.getAddress(), await cosmetics.getAddress()]);
+  await cosmetics.setMinter(await gifts.getAddress(), true);
+  await gifts.syncPools();
+  await gifts.addBox("Spielzeugkiste", ethers.parseEther("0.001"), [7000, 2200, 700, 100]);
+
+  return { deployer, alice, bob, carol, host, checkin, registry, accountImpl, renderer, pets, cosmetics, trophy, arena, market, houses, games, gamer, gifts };
 }
 
 /** Schluessel des (simulierten) NFC-Chips eines Hauses: deterministisch aus der houseId, damit Tests zustandslos bleiben */
@@ -57,14 +66,22 @@ export async function mintHouse(houses: PetHouse, to: string, tier = 4) {
   return id;
 }
 
-/** Pet minten. Ohne `houseId` bekommt der Spieler ein neues Haus (Villa, 5 Plaetze). */
-export async function mintPet(pets: PetNFT, who: HardhatEthersSigner, houseId?: bigint) {
+/** Ei kaufen (ohne Ausbruethen). Ohne `houseId` bekommt der Spieler ein neues Haus (Villa, 5 Plaetze). */
+export async function mintEgg(pets: PetNFT, who: HardhatEthersSigner, houseId?: bigint) {
   const houses = await ethers.getContractAt("PetHouse", await pets.houses());
   houseId ??= await mintHouse(houses, who.address);
   const tx = await pets.connect(who).mint(houseId, { value: MINT_PRICE });
   const rc = await tx.wait();
   const ev = rc!.logs.map((l) => pets.interface.parseLog(l)).find((e) => e?.name === "Minted")!;
   return { id: ev.args.petId as bigint, account: ev.args.account as string, houseId };
+}
+
+/** Pet minten und direkt ausbruethen (naechster Block). Gibt zusaetzlich die gewuerfelte Seltenheit zurueck. */
+export async function mintPet(pets: PetNFT, who: HardhatEthersSigner, houseId?: bigint) {
+  const egg = await mintEgg(pets, who, houseId);
+  const rc = await (await pets.connect(who).hatch(egg.id)).wait();
+  const ev = rc!.logs.map((l) => pets.interface.parseLog(l)).find((e) => e?.name === "Hatched")!;
+  return { ...egg, tier: Number(ev.args.tier) };
 }
 
 /** NFC-Scan simulieren: Chip-Schluessel signiert Spieler/Pet/Haus/Nonce/Ablauf (EIP-712) */
