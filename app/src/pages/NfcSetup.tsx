@@ -22,49 +22,68 @@ export default function NfcSetup() {
     }
   }, []);
   const idOk = /^[1-9]\d{0,9}$/.test(houseId);
+  const statusRef = useRef<HTMLDivElement>(null);
 
-  async function writeJob() {
-    if (!job) return;
+  // Meldung sichtbar machen (auf dem Handy liegt sie sonst oft unterhalb des Bildschirms)
+  useEffect(() => {
+    if (status) statusRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [status]);
+
+  /**
+   * Schreiben + Bestaetigung. write() kehrt erst zurueck, wenn der Chip die Daten angenommen hat -> das ist die
+   * Bestaetigung. Die Kontrolle per Lesen ist optional: Android meldet einen Sticker nur beim erneuten Heranhalten,
+   * darum wartet sie hoechstens 8 s und blockiert nie.
+   */
+  async function writeAndConfirm(url: string, ok: string, verify: (back: string) => boolean) {
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    setStatus({ kind: "busy", text: "📡 Halte jetzt den leeren NFC-Sticker an die Rückseite deines Handys…" });
-    try {
-      await writeChip(job.url, { lock, signal: ctl.signal });
-      setStatus({ kind: "busy", text: "✔ Geschrieben! Halte den Sticker zur Kontrolle noch einmal kurz ans Handy…" });
-      const back = await readChip(ctl.signal);
-      if (back !== job.url) throw new Error("Kontrolle fehlgeschlagen: Sticker enthält nicht die erwartete URL.");
-      setStatus({
-        kind: "ok",
-        text: `✅ Sticker für Haus #${job.houseId} ist fertig beschrieben und geprüft! Am PC jetzt auf „✔ Chip ist beschrieben“ klicken.`,
-      });
-    } catch (e) {
-      const err = e as Error;
-      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : err.message });
-    } finally {
-      ctl.abort();
-    }
-  }
-
-  async function program() {
-    abort.current?.abort();
-    const ctl = (abort.current = new AbortController());
-    const next = newChip();
-    const url = chipUrl(houseId, next.key);
-    setChip(null);
     setStatus({ kind: "busy", text: "📡 Halte jetzt den NFC-Sticker an die Rückseite deines Handys…" });
     try {
       await writeChip(url, { lock, signal: ctl.signal });
-      setStatus({ kind: "busy", text: "✔ Geschrieben! Halte den Sticker zur Kontrolle noch einmal kurz ans Handy…" });
-      const back = await readChip(ctl.signal);
-      if (!back.includes(next.key.slice(2))) throw new Error("Kontrolle fehlgeschlagen: Schlüssel stimmt nicht überein.");
-      setChip(next);
-      setStatus({ kind: "ok", text: "✅ Sticker erfolgreich programmiert und geprüft! Jetzt weiter zu Schritt 3 unten." });
     } catch (e) {
       const err = e as Error;
-      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : err.message });
-    } finally {
+      setStatus({ kind: "err", text: err.name === "AbortError" ? "Abgebrochen." : `Schreiben fehlgeschlagen: ${err.message}` });
       ctl.abort();
+      return false;
     }
+    navigator.vibrate?.(200);
+    setStatus({ kind: "ok", text: `✅ ${ok} Zur Kontrolle kannst du den Sticker noch einmal kurz ans Handy halten.` });
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    readChip(ctl.signal)
+      .then((back) => {
+        if (verify(back)) {
+          navigator.vibrate?.([80, 60, 80]);
+          setStatus({ kind: "ok", text: `✅ ${ok} Kontrolle bestanden – der Sticker ist geprüft.` });
+        } else {
+          setStatus({ kind: "err", text: "Kontrolle fehlgeschlagen: Der Sticker enthält nicht die erwartete URL. Bitte nochmal beschreiben." });
+        }
+      })
+      .catch(() => {
+        /* keine Kontrolle (Zeit abgelaufen) -> Schreiben war trotzdem erfolgreich */
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        ctl.abort();
+      });
+    return true;
+  }
+
+  async function writeJob() {
+    if (!job) return;
+    await writeAndConfirm(
+      job.url,
+      `Sticker für Haus #${job.houseId} ist beschrieben! Am PC jetzt auf „✔ Chip ist beschrieben“ klicken.`,
+      (back) => back === job.url,
+    );
+  }
+
+  async function program() {
+    const next = newChip();
+    setChip(null);
+    const done = await writeAndConfirm(chipUrl(houseId, next.key), "Sticker programmiert! Jetzt weiter zu Schritt 3 unten.", (back) =>
+      back.includes(next.key.slice(2)),
+    );
+    if (done) setChip(next);
   }
 
   const setTagLink = chip ? `${location.origin}/house/${houseId}?settag=${chip.address}` : "";
@@ -99,9 +118,11 @@ export default function NfcSetup() {
             )}
           </div>
           {status && (
-            <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
-              {status.text}
-            </StatusBanner>
+            <div ref={statusRef}>
+              <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
+                {status.text}
+              </StatusBanner>
+            </div>
           )}
         </section>
       </>
@@ -161,9 +182,11 @@ export default function NfcSetup() {
           )}
         </div>
         {status && (
-          <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
-            {status.text}
-          </StatusBanner>
+          <div ref={statusRef}>
+            <StatusBanner kind={status.kind === "err" ? "err" : status.kind === "ok" ? "ok" : "info"}>
+              {status.text}
+            </StatusBanner>
+          </div>
         )}
       </section>
 
