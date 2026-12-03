@@ -282,7 +282,7 @@ export function friendlyError(e: unknown): string {
   if (/NotHoused/.test(raw)) return "Dieses Pet wohnt in keinem Haus. Erst einziehen lassen.";
   if (/HouseFull/.test(raw)) return "Das Haus ist voll. Bessere Häuser haben mehr Plätze.";
   if (/NotHouseOwner/.test(raw)) return "Dieses Haus gehört dir nicht.";
-  if (/ScanExpired/.test(raw)) return "Der Scan ist abgelaufen. Chip erneut scannen.";
+  if (/ScanExpired|0x8f6acb87/i.test(raw)) return "Der Scan ist abgelaufen. Chip erneut scannen.";
   if (/BadScan/.test(raw)) return "Scan ungültig (falscher oder bereits ersetzter Chip). Chip erneut scannen.";
   if (/HouseNotEmpty/.test(raw)) return "Haus erst leeren: alle Pets ausziehen lassen.";
   if (/BadSignature|0x5cd5d233/i.test(raw)) {

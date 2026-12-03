@@ -106,9 +106,12 @@ export function signScanWithKey(key: Hex, m: ScanMsg) {
   });
 }
 
-/** Ablauf relativ zur Chain-Zeit, nicht zur Handy-Uhr */
+/** Ablauf relativ zur Chain-Zeit. Hardhat mined nur bei Tx: der letzte Block kann veraltet sein,
+ *  der naechste bekommt aber die echte Uhrzeit -> spaetere der beiden Zeiten als Basis nehmen. */
 export async function scanExpiry(pc: PublicClient) {
-  return (await pc.getBlock()).timestamp + 600n;
+  const chainNow = (await pc.getBlock()).timestamp;
+  const wallNow = BigInt(Math.floor(Date.now() / 1000));
+  return (wallNow > chainNow ? wallNow : chainNow) + 600n;
 }
 
 /** Scan-Signatur mit lokalem Schluessel (Handy-Wallet-Modus) */
