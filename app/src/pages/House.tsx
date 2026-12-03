@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { isAddress } from "viem";
 import { useAccount, useChainId } from "wagmi";
 import { ACTIONS, useContracts } from "../contracts";
@@ -16,6 +16,7 @@ import {
   type PetView,
 } from "../hooks";
 import {
+  Modal,
   MoodBar,
   NftCard,
   PetMiniCard,
@@ -28,6 +29,9 @@ import {
   tierInfo,
 } from "../components/common";
 import { keyAddress, parseKey, saveScan, useScan } from "../scan";
+
+/** Konventionelle Burn-Adresse: niemand kennt ihren Schluessel */
+const BURN_ADDRESS = "0x000000000000000000000000000000000000dEaD";
 import { hasWallet } from "../nfc";
 import { PhoneStatusChip, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus, usePair, getPhonePair, clearPhonePair } from "../relay";
@@ -206,6 +210,8 @@ export default function HousePage() {
   const phone = usePhoneStatus();
   const isPhone = !!usePair("phone");
   const [scanMsg, setScanMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [disposeOpen, setDisposeOpen] = useState(false);
+  const navigate = useNavigate();
 
   // NFC-Scan: URL-Fragment #k=<Chip-Schluessel> pruefen, merken, aus der Adressleiste entfernen
   useEffect(() => {
@@ -388,6 +394,56 @@ export default function HousePage() {
           </Link>
         </details>
       )}
+
+      {/* Haus entsorgen: es gibt keine Burn-Funktion, darum an die Burn-Adresse uebertragen (nur leer moeglich) */}
+      {isOwner && (
+        <section className="card danger-zone">
+          <h3>🗑️ Haus entsorgen</h3>
+          <p className="xs muted">
+            Für Test- oder Demo-Häuser ohne echtes 3D-Haus: Das Haus geht an die Burn-Adresse und gehört danach niemandem
+            mehr. Nur leere Häuser – erst alle Bewohner ausziehen lassen.
+          </p>
+          <button
+            className="btn danger small"
+            disabled={!!tx.pending || house.occupants > 0}
+            title={house.occupants > 0 ? "Erst alle Bewohner ausziehen lassen" : undefined}
+            onClick={() => setDisposeOpen(true)}
+          >
+            🗑️ {t.name} #{id.toString()} entsorgen
+          </button>
+        </section>
+      )}
+
+      <Modal open={disposeOpen} title="🗑️ Haus wirklich entsorgen?" onClose={() => setDisposeOpen(false)}>
+        <div className="stack">
+          <p className="small mb-0">
+            <strong>
+              {t.name} #{id.toString()}
+            </strong>{" "}
+            wird für immer an die Burn-Adresse übertragen. Ein NFC-Sticker mit diesem Haus funktioniert danach nicht mehr.
+          </p>
+          <div className="row wrap">
+            <button className="btn ghost" onClick={() => setDisposeOpen(false)}>
+              Abbrechen
+            </button>
+            <button
+              className="btn danger"
+              disabled={!!tx.pending}
+              onClick={async () => {
+                setDisposeOpen(false);
+                const rc = await tx.send(`${t.name} #${id} entsorgt`, {
+                  ...c.PetHouse,
+                  functionName: "transferFrom",
+                  args: [address, BURN_ADDRESS, id],
+                });
+                if (rc) navigate("/");
+              }}
+            >
+              Ja, endgültig entsorgen
+            </button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 }
