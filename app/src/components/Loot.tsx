@@ -220,46 +220,48 @@ export function LuckyWheel({
       <div className="wheel-pointer" aria-hidden>
         ▼
       </div>
-      <svg viewBox="0 0 200 200" className="wheel-svg" style={{ transform: `rotate(${angle}deg)` }}>
-        <circle cx="100" cy="100" r="98" fill="#0e0b1b" />
-        {slices.map((s, i) => {
-          const [x0, y0] = polar(s.a0, 92);
-          const [x1, y1] = polar(s.a1, 92);
-          const large = s.a1 - s.a0 > 180 ? 1 : 0;
-          const mid = (s.a0 + s.a1) / 2;
-          const [tx, ty] = polar(mid, 66);
-          return (
-            <g key={i}>
-              <path
-                d={`M100 100 L${x0} ${y0} A92 92 0 ${large} 1 ${x1} ${y1} Z`}
-                fill={RARITY[s.tier].color}
-                stroke="#151226"
-                strokeWidth="2"
-                opacity={i % 2 ? 0.88 : 1}
-              />
-              {s.a1 - s.a0 > 9 && (
-                <text
-                  x={tx}
-                  y={ty}
-                  fill="#151226"
-                  fontSize="9"
-                  fontFamily="Silkscreen, monospace"
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  transform={`rotate(${mid} ${tx} ${ty})`}
-                >
-                  {RARITY[s.tier].name.slice(0, s.a1 - s.a0 > 22 ? 9 : 1)}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        <circle cx="100" cy="100" r="92" fill="none" stroke="#f6c177" strokeWidth="4" strokeDasharray="4 6" />
-        <circle cx="100" cy="100" r="16" fill="#211d38" stroke="#f6c177" strokeWidth="3" />
-        <text x="100" y="101" textAnchor="middle" dominantBaseline="middle" fontSize="14">
-          🥚
-        </text>
-      </svg>
+      <div className="wheel-disc">
+        <svg viewBox="0 0 200 200" className="wheel-svg" style={{ transform: `rotate(${angle}deg)` }}>
+          <circle cx="100" cy="100" r="98" fill="#0e0b1b" />
+          {slices.map((s, i) => {
+            const [x0, y0] = polar(s.a0, 92);
+            const [x1, y1] = polar(s.a1, 92);
+            const large = s.a1 - s.a0 > 180 ? 1 : 0;
+            const mid = (s.a0 + s.a1) / 2;
+            const [tx, ty] = polar(mid, 66);
+            return (
+              <g key={i}>
+                <path
+                  d={`M100 100 L${x0} ${y0} A92 92 0 ${large} 1 ${x1} ${y1} Z`}
+                  fill={RARITY[s.tier].color}
+                  stroke="#151226"
+                  strokeWidth="2"
+                  opacity={i % 2 ? 0.88 : 1}
+                />
+                {s.a1 - s.a0 > 9 && (
+                  <text
+                    x={tx}
+                    y={ty}
+                    fill="#151226"
+                    fontSize="9"
+                    fontFamily="Silkscreen, monospace"
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    transform={`rotate(${mid} ${tx} ${ty})`}
+                  >
+                    {RARITY[s.tier].name.slice(0, s.a1 - s.a0 > 22 ? 9 : 1)}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          <circle cx="100" cy="100" r="92" fill="none" stroke="#f6c177" strokeWidth="4" strokeDasharray="4 6" />
+          <circle cx="100" cy="100" r="16" fill="#211d38" stroke="#f6c177" strokeWidth="3" />
+          <text x="100" y="101" textAnchor="middle" dominantBaseline="middle" fontSize="14">
+            🥚
+          </text>
+        </svg>
+      </div>
     </div>
   );
 }

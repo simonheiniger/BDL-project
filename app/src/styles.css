@@ -2680,11 +2680,17 @@ tr.mine {
   margin: 4px auto 0;
   aspect-ratio: 1;
 }
+/* Schatten am festen Container, nicht an der Scheibe – sonst dreht er mit und das Rad scheint zu eiern */
+.wheel-disc {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(5px 5px 0 #070511);
+}
 .wheel-svg {
   width: 100%;
   height: 100%;
   display: block;
-  filter: drop-shadow(5px 5px 0 #070511);
+  will-change: transform;
 }
 .wheel-pointer {
   position: absolute;
