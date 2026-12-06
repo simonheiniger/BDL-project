@@ -308,7 +308,7 @@ const bodies = [
       body: { cx: 16, cy: 24, rx: 5, ry: 4.6 },
       feetY: [27, 29],
       behind: (g) => {
-        const sm = ellipse(g, 16, 21.5, 11.2, 8.2, "n", (x, y) => y >= 13 && y <= 28);
+        const sm = ellipse(g, 16, 22.2, 9.8, 7, "n", (x, y) => y >= 15 && y <= 28);
         outline(g, sm);
         // Waben: 2x2-Platten in versetzten Reihen, dazwischen Fugen im Panzer-Braun
         for (const k of sm) {
