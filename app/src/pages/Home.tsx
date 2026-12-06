@@ -409,7 +409,7 @@ export default function Home() {
         )}
       </div>
 
-      {houses && freeHouses.length === 0 && (
+      {houses && freeHouses.length === 0 && hatchId === null && (
         <StatusBanner kind="warn">
           <strong>
             🏚️ {houses.length === 0 ? "Du hast noch kein 3D-Haus." : "Alle deine Häuser sind voll."}

@@ -169,28 +169,31 @@ export function LuckyWheel({
   stopRef.current = onStop;
 
   useEffect(() => {
-    const s = st.current;
-    if (result !== null && s.target === null) {
-      // Ziel: zufaelliger Punkt (mit Rand) in einem Feld der gewuerfelten Seltenheit, plus 4 volle Umdrehungen
-      const cands = slices.filter((x) => x.tier === result);
-      const sl = cands[Math.floor(Math.random() * cands.length)] ?? slices[0];
-      const m = Math.min(4, (sl.a1 - sl.a0) / 4);
-      const at = sl.a0 + m + Math.random() * (sl.a1 - sl.a0 - 2 * m);
-      const base = s.angle + 4 * 360;
-      const to = base + ((((360 - at - base) % 360) + 360) % 360);
-      s.target = { from: s.angle, to, t0: performance.now() };
-    }
-    if (result === null) s.target = null;
-  }, [result, slices]);
+    if (result === null) st.current.target = null;
+  }, [result]);
 
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
     const DUR = 4200;
+    const MAX = 0.9; // Grad pro ms
     const tick = (now: number) => {
       const s = st.current;
       const dt = Math.min(64, now - last);
       last = now;
+      // Ergebnis da: erst auf volle Fahrt kommen (der Reveal-Bot antwortet oft schneller, als das Rad anlaeuft),
+      // dann so abbremsen, dass die Anfangsgeschwindigkeit des Bremsens zur aktuellen passt -> kein Ruck
+      if (result !== null && !s.target && s.speed >= MAX * 0.95) {
+        // Ziel: zufaelliger Punkt (mit Rand) in einem Feld der gewuerfelten Seltenheit
+        const cands = slices.filter((x) => x.tier === result);
+        const sl = cands[Math.floor(Math.random() * cands.length)] ?? slices[0];
+        const m = Math.min(4, (sl.a1 - sl.a0) / 4);
+        const at = sl.a0 + m + Math.random() * (sl.a1 - sl.a0 - 2 * m);
+        // Ease-out-Quart startet mit 4*Strecke/DUR -> Strecke = Tempo*DUR/4, auf das Zielfeld gerundet
+        const base = s.angle + (s.speed * DUR) / 4 - 180;
+        const to = base + ((((360 - at - base) % 360) + 360) % 360);
+        s.target = { from: s.angle, to, t0: now };
+      }
       if (s.target) {
         const p = Math.min(1, (now - s.target.t0) / DUR);
         const e = 1 - Math.pow(1 - p, 4);
@@ -201,8 +204,8 @@ export function LuckyWheel({
           return;
         }
       } else {
-        const want = spinning ? 0.9 : 0.04; // Grad pro ms
-        s.speed += (want - s.speed) * 0.05;
+        const want = spinning || result !== null ? MAX : 0.04;
+        s.speed += (want - s.speed) * Math.min(1, 0.004 * dt); // ~1 s bis volle Fahrt
         s.angle += s.speed * dt;
         setAngle(s.angle);
       }
@@ -210,7 +213,7 @@ export function LuckyWheel({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [spinning, result]);
+  }, [spinning, result, slices]);
 
   return (
     <div className={`wheel ${spinning || (result !== null && st.current.target) ? "wheel-live" : ""}`}>
