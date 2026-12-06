@@ -17,7 +17,7 @@ import {
   type Ticket,
 } from "../hooks";
 import { Modal, PetSelect, StatusBanner, TxStatus } from "../components/common";
-import { Confetti, ItemReel, ItemTile, OddsLegend } from "../components/Loot";
+import { Confetti, ItemReel, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
 import { revealViaBot } from "../reveal";
 
 type Phase = "buying" | "opening" | "rolling" | "won";
@@ -231,7 +231,10 @@ export default function Boxen() {
                   odds={open.box.odds}
                   speed={open.phase === "buying" ? "slow" : "fast"}
                   winner={open.winner}
-                  onStop={() => setOpen((o) => (o ? { ...o, phase: "won" } : o))}
+                  onStop={() => {
+                    if (open.winner) playFanfare(open.winner.rarity);
+                    setOpen((o) => (o ? { ...o, phase: "won" } : o));
+                  }}
                 />
                 <div className="box-wait">
                   <div className={`giftbox-art small ${open.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
@@ -239,9 +242,9 @@ export default function Boxen() {
                   </div>
                   <p className="small muted mb-0">
                     {open.phase === "buying"
-                      ? "Schritt 1/2: Box kaufen – bitte in der Wallet bestätigen."
+                      ? "Box kaufen – bitte in der Wallet bestätigen."
                       : open.phase === "opening"
-                        ? "Schritt 2/2: Box öffnen – bitte in der Wallet bestätigen."
+                        ? "Die Box wird geöffnet …"
                         : "Die Walze rollt …"}
                   </p>
                 </div>
@@ -258,9 +261,14 @@ export default function Boxen() {
               >
                 {open.winner ? (
                   <>
-                    <Confetti color={RARITY[open.winner.rarity].color} count={open.winner.rarity >= 2 ? 60 : 30} />
+                    {open.winner.rarity === 3 && <div className="loot-flash" aria-hidden />}
+                    <Confetti color={RARITY[open.winner.rarity].color} count={[30, 40, 70, 110][open.winner.rarity]} />
                     <div className="hatch-tier pixel-font">{RARITY[open.winner.rarity].name}!</div>
-                    <ItemTile item={open.winner} size={96} />
+                    {/* Lichtstrahlen hinter dem Item, je seltener desto mehr Show */}
+                    <div className={`loot-burst r${open.winner.rarity}`}>
+                      <div className="loot-rays" aria-hidden />
+                      <ItemTile item={open.winner} size={96} />
+                    </div>
                     <p className="small mb-0">
                       <strong>{open.winner.name}</strong> liegt jetzt im Rucksack von {open.petName}. Anziehen kannst du
                       es auf der Pet-Seite.

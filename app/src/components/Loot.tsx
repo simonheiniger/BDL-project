@@ -147,6 +147,58 @@ const polar = (deg: number, r: number) => {
  * Gluecksrad: `spinning` = dreht schnell (Transaktion laeuft), `result` gesetzt = bremst auf ein Feld dieser
  * Seltenheit ab und ruft danach `onStop`. Zeiger oben.
  */
+// ---- Ton: kurze Klicks beim Drehen, Fanfare beim Ergebnis (Web Audio, keine Dateien)
+let audio: AudioContext | null = null;
+const SOUND_KEY = "wheel-sound";
+function soundOn(): boolean {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+function blip(freq: number, dur: number, vol: number, type: OscillatorType = "square", at = 0) {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") void audio.resume();
+    const t = audio.currentTime + at;
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + dur);
+  } catch {
+    /* kein Audio verfuegbar */
+  }
+}
+// Je seltener, desto laenger die Fanfare
+const FANFARE = [
+  [523, 659],
+  [523, 659, 784],
+  [523, 659, 784, 1047],
+  [523, 659, 784, 1047, 1319, 1568],
+];
+
+/** Klick beim Drehen / Rollen (nur wenn Ton an) */
+export function playTick() {
+  if (soundOn()) blip(1500 + Math.random() * 300, 0.025, 0.035);
+}
+/** Fanfare nach Seltenheit 0..3 (nur wenn Ton an) */
+export function playFanfare(tier: number) {
+  if (soundOn()) FANFARE[Math.max(0, Math.min(3, tier))].forEach((f, k) => blip(f, 0.22, 0.06, "triangle", k * 0.09));
+}
+
+const BULBS = 20;
+
+/**
+ * Gluecksrad: dreht waehrend der Reveal-Transaktion, bremst dann auf die gewuerfelte Seltenheit ab.
+ * Zeiger schnippt an jeder Feldgrenze (mit Klick), am Ende schwingt das Rad leicht ueber das Ziel und zurueck,
+ * dann leuchtet das Gewinnfeld und die Lampen blinken in der Seltenheitsfarbe.
+ */
 export function LuckyWheel({
   odds,
   spinning,
@@ -160,54 +212,95 @@ export function LuckyWheel({
 }) {
   const slices = useMemo(() => buildSlices(odds), [odds]);
   const [angle, setAngle] = useState(0);
+  const [win, setWin] = useState<number | null>(null);
+  const [sound, setSound] = useState(soundOn);
+  const pointer = useRef<SVGGElement>(null);
   const st = useRef({
     angle: 0,
     speed: 0,
-    target: null as null | { from: number; to: number; t0: number },
+    target: null as null | { from: number; to: number; over: number; t0: number; idx: number },
+    under: -1,
+    lastTick: 0,
+    done: false,
   });
   const stopRef = useRef(onStop);
   stopRef.current = onStop;
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
 
   useEffect(() => {
-    if (result === null) st.current.target = null;
+    if (result === null) {
+      st.current.target = null;
+      st.current.done = false;
+      setWin(null);
+    }
   }, [result]);
 
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
-    const DUR = 4200;
+    const DUR = 4200; // Abbremsen bis knapp hinter das Ziel
+    const SETTLE = 650; // zurueckschwingen aufs Ziel
+    const HOLD = 1100; // Gewinnfeld zeigen, dann onStop
     const MAX = 0.9; // Grad pro ms
+    // Feld unter dem Zeiger (oben, 0 Grad)
+    const underPointer = (a: number) => {
+      const at = (((360 - (a % 360)) % 360) + 360) % 360;
+      return slices.findIndex((x) => at >= x.a0 && at < x.a1);
+    };
     const tick = (now: number) => {
       const s = st.current;
       const dt = Math.min(64, now - last);
       last = now;
-      // Ergebnis da: erst auf volle Fahrt kommen (der Reveal-Bot antwortet oft schneller, als das Rad anlaeuft),
-      // dann so abbremsen, dass die Anfangsgeschwindigkeit des Bremsens zur aktuellen passt -> kein Ruck
+      if (s.done) return;
+      // Ergebnis da: erst auf volle Fahrt kommen, dann so abbremsen, dass die Bremskurve zum Tempo passt
       if (result !== null && !s.target && s.speed >= MAX * 0.95) {
-        // Ziel: zufaelliger Punkt (mit Rand) in einem Feld der gewuerfelten Seltenheit
-        const cands = slices.filter((x) => x.tier === result);
-        const sl = cands[Math.floor(Math.random() * cands.length)] ?? slices[0];
+        const cands = slices.map((x, i) => ({ ...x, i })).filter((x) => x.tier === result);
+        const sl = cands[Math.floor(Math.random() * cands.length)] ?? { ...slices[0], i: 0 };
         const m = Math.min(4, (sl.a1 - sl.a0) / 4);
         const at = sl.a0 + m + Math.random() * (sl.a1 - sl.a0 - 2 * m);
-        // Ease-out-Quart startet mit 4*Strecke/DUR -> Strecke = Tempo*DUR/4, auf das Zielfeld gerundet
         const base = s.angle + (s.speed * DUR) / 4 - 180;
         const to = base + ((((360 - at - base) % 360) + 360) % 360);
-        s.target = { from: s.angle, to, t0: now };
+        s.target = { from: s.angle, to, over: 4 + Math.random() * 6, t0: now, idx: sl.i };
       }
       if (s.target) {
-        const p = Math.min(1, (now - s.target.t0) / DUR);
-        const e = 1 - Math.pow(1 - p, 4);
-        s.angle = s.target.from + (s.target.to - s.target.from) * e;
-        setAngle(s.angle);
-        if (p >= 1) {
-          stopRef.current?.();
+        const t = now - s.target.t0;
+        const { from, to, over } = s.target;
+        if (t < DUR) {
+          const p = t / DUR;
+          s.angle = from + (to + over - from) * (1 - Math.pow(1 - p, 4));
+        } else if (t < DUR + SETTLE) {
+          const p = (t - DUR) / SETTLE;
+          s.angle = to + over * (0.5 + 0.5 * Math.cos(Math.PI * p));
+        } else {
+          s.angle = to;
+          s.done = true;
+          setAngle(to);
+          setWin(s.target.idx);
+          if (soundRef.current) FANFARE[result ?? 0].forEach((f, k) => blip(f, 0.22, 0.06, "triangle", k * 0.09));
+          setTimeout(() => stopRef.current?.(), HOLD);
           return;
         }
       } else {
         const want = spinning || result !== null ? MAX : 0.04;
-        s.speed += (want - s.speed) * Math.min(1, 0.004 * dt); // ~1 s bis volle Fahrt
+        s.speed += (want - s.speed) * Math.min(1, 0.004 * dt);
         s.angle += s.speed * dt;
-        setAngle(s.angle);
+      }
+      setAngle(s.angle);
+      // Zeiger schnippt + klickt, wenn eine Feldgrenze vorbeizieht
+      const u = underPointer(s.angle);
+      if (u !== s.under) {
+        s.under = u;
+        if (now - s.lastTick > 35 && (spinning || s.target)) {
+          s.lastTick = now;
+          const el = pointer.current;
+          if (el) {
+            el.classList.remove("flick");
+            void el.getBBox();
+            el.classList.add("flick");
+          }
+          if (soundRef.current) blip(1500 + Math.random() * 300, 0.025, 0.035);
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -215,51 +308,95 @@ export function LuckyWheel({
     return () => cancelAnimationFrame(raf);
   }, [spinning, result, slices]);
 
+  function toggleSound() {
+    const on = !sound;
+    setSound(on);
+    try {
+      localStorage.setItem(SOUND_KEY, on ? "1" : "0");
+    } catch {
+      /* privater Modus */
+    }
+  }
+
+  const live = spinning || (result !== null && win === null);
+  const winColor = result !== null ? RARITY[result].color : "#f6c177";
+
   return (
-    <div className={`wheel ${spinning || (result !== null && st.current.target) ? "wheel-live" : ""}`}>
-      <div className="wheel-pointer" aria-hidden>
-        ▼
-      </div>
+    <div
+      className={`wheel ${live ? "wheel-live" : ""} ${win !== null ? "wheel-won" : ""}`}
+      style={{ "--win": winColor } as React.CSSProperties}
+    >
+      <button className="wheel-sound" onClick={toggleSound} aria-label={sound ? "Ton aus" : "Ton an"} title={sound ? "Ton aus" : "Ton an"}>
+        {sound ? "🔊" : "🔇"}
+      </button>
       <div className="wheel-disc">
-        <svg viewBox="0 0 200 200" className="wheel-svg" style={{ transform: `rotate(${angle}deg)` }}>
-          <circle cx="100" cy="100" r="98" fill="#0e0b1b" />
-          {slices.map((s, i) => {
-            const [x0, y0] = polar(s.a0, 92);
-            const [x1, y1] = polar(s.a1, 92);
-            const large = s.a1 - s.a0 > 180 ? 1 : 0;
-            const mid = (s.a0 + s.a1) / 2;
-            const [tx, ty] = polar(mid, 66);
-            return (
-              <g key={i}>
-                <path
-                  d={`M100 100 L${x0} ${y0} A92 92 0 ${large} 1 ${x1} ${y1} Z`}
-                  fill={RARITY[s.tier].color}
-                  stroke="#151226"
-                  strokeWidth="2"
-                  opacity={i % 2 ? 0.88 : 1}
-                />
-                {s.a1 - s.a0 > 9 && (
-                  <text
-                    x={tx}
-                    y={ty}
-                    fill="#151226"
-                    fontSize="9"
-                    fontFamily="Silkscreen, monospace"
-                    textAnchor="middle"
-                    dominantBaseline="middle"
-                    transform={`rotate(${mid} ${tx} ${ty})`}
-                  >
-                    {RARITY[s.tier].name.slice(0, s.a1 - s.a0 > 22 ? 9 : 1)}
-                  </text>
-                )}
-              </g>
-            );
+        <svg viewBox="0 0 200 200" className="wheel-svg">
+          <defs>
+            <radialGradient id="wheel-shine" cx="35%" cy="30%" r="75%">
+              <stop offset="0" stopColor="#fff" stopOpacity=".35" />
+              <stop offset=".55" stopColor="#fff" stopOpacity="0" />
+              <stop offset="1" stopColor="#000" stopOpacity=".25" />
+            </radialGradient>
+            <linearGradient id="wheel-gold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#ffe6a3" />
+              <stop offset=".5" stopColor="#f6c177" />
+              <stop offset="1" stopColor="#b9822f" />
+            </linearGradient>
+          </defs>
+          {/* Rahmen mit Lampen (steht still) */}
+          <circle cx="100" cy="100" r="99" fill="url(#wheel-gold)" />
+          <circle cx="100" cy="100" r="91" fill="#2b2340" />
+          {Array.from({ length: BULBS }, (_, i) => {
+            const [x, y] = polar((i * 360) / BULBS, 95);
+            return <circle key={i} className={`bulb ${i % 2 ? "odd" : "even"}`} cx={x} cy={y} r="2.6" />;
           })}
-          <circle cx="100" cy="100" r="92" fill="none" stroke="#f6c177" strokeWidth="4" strokeDasharray="4 6" />
-          <circle cx="100" cy="100" r="16" fill="#211d38" stroke="#f6c177" strokeWidth="3" />
-          <text x="100" y="101" textAnchor="middle" dominantBaseline="middle" fontSize="14">
+          {/* Scheibe (dreht) */}
+          <g transform={`rotate(${angle} 100 100)`}>
+            {slices.map((s, i) => {
+              const [x0, y0] = polar(s.a0, 88);
+              const [x1, y1] = polar(s.a1, 88);
+              const large = s.a1 - s.a0 > 180 ? 1 : 0;
+              const mid = (s.a0 + s.a1) / 2;
+              const [tx, ty] = polar(mid, 64);
+              return (
+                <g key={i} className={win === i ? "slice-win" : undefined}>
+                  <path
+                    d={`M100 100 L${x0} ${y0} A88 88 0 ${large} 1 ${x1} ${y1} Z`}
+                    fill={RARITY[s.tier].color}
+                    stroke="#f6c177"
+                    strokeWidth="1.2"
+                    opacity={i % 2 ? 0.9 : 1}
+                  />
+                  {s.a1 - s.a0 > 9 && (
+                    <text
+                      x={tx}
+                      y={ty}
+                      fill="#151226"
+                      fontSize="9"
+                      fontFamily="Silkscreen, monospace"
+                      textAnchor="middle"
+                      dominantBaseline="middle"
+                      transform={`rotate(${mid} ${tx} ${ty})`}
+                    >
+                      {RARITY[s.tier].name.slice(0, s.a1 - s.a0 > 22 ? 9 : 1)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
+          {/* Glanz wie Glas + Nabe (stehen still, Ei bleibt aufrecht) */}
+          <circle cx="100" cy="100" r="88" fill="url(#wheel-shine)" pointerEvents="none" />
+          <circle cx="100" cy="100" r="17" fill="url(#wheel-gold)" stroke="#7a4b2a" strokeWidth="2" />
+          <circle cx="100" cy="100" r="12" fill="#211d38" />
+          <text x="100" y="101" textAnchor="middle" dominantBaseline="middle" fontSize="13">
             🥚
           </text>
+          {/* Zeiger oben, Drehpunkt an der Spitze der Halterung */}
+          <g ref={pointer} className="wheel-pointer">
+            <path d="M88 0 H112 L100 24 Z" fill="#e23d4f" stroke="#151226" strokeWidth="2" strokeLinejoin="round" />
+            <circle cx="100" cy="5" r="3.5" fill="#ffe6a3" stroke="#151226" strokeWidth="1.5" />
+          </g>
         </svg>
       </div>
     </div>
@@ -329,6 +466,9 @@ export function ItemReel({
   stopRef.current = onStop;
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const widthRef = useRef(width);
+  widthRef.current = width;
+  const centerRef = useRef(0);
 
   useEffect(() => {
     const el = viewRef.current;
@@ -370,6 +510,12 @@ export function ItemReel({
         s.x += s.v * dt;
       }
       if (trackRef.current) trackRef.current.style.transform = `translate3d(${-s.x}px,0,0)`;
+      // Klick, wenn ein neues Item unter die Markierung rollt
+      const c = Math.floor((s.x + widthRef.current / 2) / TILE);
+      if (c !== centerRef.current) {
+        centerRef.current = c;
+        playTick();
+      }
       const f = Math.floor(s.x / TILE) - 1;
       if (f !== s.first) {
         s.first = f;

@@ -2683,6 +2683,11 @@ tr.mine {
   .nft.tier-legendary,
   .nft.tier-legendary .holo::after,
   .nft.tier-epic:hover .holo::after,
+  .wheel-live .bulb,
+  .wheel-won .bulb,
+  .loot-rays,
+  .loot-flash,
+  .slice-win,
   .showcase-pet img {
     animation: none;
     transform: none;
@@ -2771,26 +2776,74 @@ tr.mine {
   width: 100%;
   height: 100%;
   display: block;
-  will-change: transform;
+  overflow: visible;
 }
+/* Zeiger schnippt bei jeder Feldgrenze kurz zur Seite (Klasse wird pro Grenze neu gesetzt) */
 .wheel-pointer {
-  position: absolute;
-  top: -10px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  font-size: 30px;
-  line-height: 1;
-  color: var(--danger);
-  text-shadow: 2px 2px 0 #070511;
+  transform-box: fill-box;
+  transform-origin: 50% 0;
 }
-.wheel-live .wheel-pointer {
-  animation: tick 0.12s steps(2) infinite;
+.wheel-pointer.flick {
+  animation: flick 0.16s ease-out;
 }
-@keyframes tick {
-  50% {
-    transform: translateX(-50%) rotate(-12deg);
+@keyframes flick {
+  30% {
+    transform: rotate(-22deg);
   }
+}
+/* Lampen: aus, beim Drehen Lauflicht, beim Gewinn Blinken in der Seltenheitsfarbe */
+.wheel .bulb {
+  fill: #6b5a3a;
+}
+.wheel-live .bulb {
+  animation: bulbs 0.36s steps(1) infinite;
+}
+.wheel-live .bulb.odd {
+  animation-delay: -0.18s;
+}
+@keyframes bulbs {
+  0% {
+    fill: #fff4c9;
+  }
+  50% {
+    fill: #6b5a3a;
+  }
+}
+.wheel-won .bulb {
+  fill: var(--win);
+  animation: won 0.25s steps(1) infinite;
+}
+.wheel-won .bulb.odd {
+  animation-delay: -0.125s;
+}
+@keyframes won {
+  50% {
+    fill: #fff;
+  }
+}
+.wheel-won .wheel-disc {
+  filter: drop-shadow(5px 5px 0 #070511) drop-shadow(0 0 18px var(--win));
+}
+.slice-win {
+  animation: slicewin 0.3s ease-in-out infinite alternate;
+}
+@keyframes slicewin {
+  to {
+    filter: brightness(1.45);
+  }
+}
+.wheel-sound {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  background: rgba(21, 18, 38, 0.7);
+  border: 1px solid var(--line-bright);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  cursor: pointer;
 }
 .odds-legend {
   display: flex;
@@ -2840,6 +2893,82 @@ tr.mine {
 @keyframes pop-in {
   from {
     transform: scale(0.3);
+    opacity: 0;
+  }
+}
+/* Box-Gewinn: Item springt heraus, dahinter drehende Lichtstrahlen in der Seltenheitsfarbe */
+.loot-burst {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 200px;
+  height: 160px;
+}
+.loot-burst > .item-tile {
+  position: relative;
+  z-index: 1;
+  animation:
+    pop-in 0.6s 0.15s cubic-bezier(0.2, 1.6, 0.4, 1) both,
+    floaty 2.4s 0.8s ease-in-out infinite;
+}
+.loot-rays {
+  position: absolute;
+  inset: -30px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--rar) 0 9deg, transparent 9deg 24deg);
+  mask: radial-gradient(circle, #000 15%, transparent 68%);
+  opacity: 0.35;
+  animation:
+    rays 9s linear infinite,
+    rays-in 0.7s ease-out both;
+}
+.loot-burst.r0 .loot-rays {
+  opacity: 0.15;
+}
+.loot-burst.r2 .loot-rays {
+  opacity: 0.55;
+  animation:
+    rays 6s linear infinite,
+    rays-in 0.7s ease-out both;
+}
+.loot-burst.r2 > .item-tile {
+  filter: drop-shadow(0 0 14px var(--rar));
+}
+.loot-burst.r3 .loot-rays {
+  opacity: 0.8;
+  background: repeating-conic-gradient(from 0deg, #ffe6a3 0 7deg, var(--rar) 7deg 12deg, transparent 12deg 22deg);
+  animation:
+    rays 4s linear infinite,
+    rays-in 0.7s ease-out both;
+}
+.loot-burst.r3 > .item-tile {
+  filter: drop-shadow(0 0 22px var(--rar));
+}
+@keyframes rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rays-in {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+/* Legendary: kurzer goldener Blitz ueber das ganze Fenster */
+.loot-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: radial-gradient(circle, #fff6d0, #ffc83d 45%, transparent 80%);
+  animation: flash 0.9s ease-out forwards;
+}
+@keyframes flash {
+  from {
+    opacity: 0.95;
+  }
+  to {
     opacity: 0;
   }
 }
