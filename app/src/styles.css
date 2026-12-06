@@ -1308,23 +1308,42 @@ input[type="checkbox"] {
 }
 .nft.tier-epic {
   --tier: #c77dff;
-  --holo: 0.85;
+  --holo: 1;
   --tilt: 0.9;
 }
 .nft.tier-epic .holo {
+  /* Amethyst-Schimmer: breites, weiches Violett-Pink-Band, das der Maus folgt */
   background:
-    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(240, 200, 255, 0.45), transparent 45%),
-    repeating-linear-gradient(
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(245, 220, 255, 0.5), transparent 42%),
+    linear-gradient(
       115deg,
-      transparent 0 14px,
-      rgba(199, 125, 255, 0.4) 14px 20px,
-      rgba(255, 170, 240, 0.35) 20px 24px,
-      transparent 24px 38px
+      transparent calc(var(--mx, 50%) - 35%),
+      rgba(160, 90, 255, 0.4) calc(var(--mx, 50%) - 12%),
+      rgba(255, 130, 230, 0.4) var(--mx, 50%),
+      rgba(140, 120, 255, 0.4) calc(var(--mx, 50%) + 12%),
+      transparent calc(var(--mx, 50%) + 35%)
     );
-  background-position:
-    0 0,
-    calc(var(--mx, 50%) * 0.6) 0;
   mix-blend-mode: color-dodge;
+  overflow: hidden;
+}
+/* einmaliger Lichtstreif beim Ueberfahren */
+.nft.tier-epic .holo::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  width: 30%;
+  left: -40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  transform: skewX(-20deg);
+}
+.nft.tier-epic:hover .holo::after {
+  animation: sweep 1.1s ease-out;
+}
+@keyframes sweep {
+  to {
+    left: 120%;
+  }
 }
 .nft.tier-epic:hover {
   box-shadow: 6px 6px 0 #0a0815, 0 14px 40px -6px var(--tier);
@@ -2663,6 +2682,7 @@ tr.mine {
   .nft,
   .nft.tier-legendary,
   .nft.tier-legendary .holo::after,
+  .nft.tier-epic:hover .holo::after,
   .showcase-pet img {
     animation: none;
     transform: none;
