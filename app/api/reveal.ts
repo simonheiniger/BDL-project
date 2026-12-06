@@ -6,7 +6,7 @@
 //
 // Env: REVEAL_PRIVATE_KEY (eigener Key NUR fuer Reveals, mit etwas Test-ETH fuer Gas), optional BDL_RPC_URL
 import { readFileSync } from "node:fs";
-import { createPublicClient, createWalletClient, http, parseEventLogs, type Abi, type Address, type Hash } from "viem";
+import { createPublicClient, createWalletClient, formatEther, http, parseEventLogs, type Abi, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #7. Auf Vercel MUSS REVEAL_PRIVATE_KEY gesetzt sein.
@@ -19,7 +19,7 @@ const RPC: Record<number, string | undefined> = {
   24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
   31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
 };
-const WAIT_BLOCK_MS = 10_000;
+const GAS_LIMIT = 2_000_000n;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
@@ -35,6 +35,18 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
   });
+
+/** Diagnose: Bot-Adresse + Kontostand (braucht Test-ETH fuers Gas). Gibt nie den Key heraus. */
+export async function GET(): Promise<Response> {
+  if (!KEY) return json({ configured: false });
+  const address = privateKeyToAccount(KEY).address;
+  try {
+    const balance = await createPublicClient({ transport: http(RPC[24888]) }).getBalance({ address });
+    return json({ configured: true, address, balance: formatEther(balance) });
+  } catch (e) {
+    return json({ configured: true, address, error: (e as Error).message.split("\n")[0] });
+  }
+}
 
 export function OPTIONS(): Response {
   return new Response(null, { status: 204, headers: CORS });
@@ -54,7 +66,6 @@ function toResult(kind: Kind, hash: Hash | null, args: Record<string, unknown>):
     : { hash, itemId: Number(args.itemId), rarity: Number(args.rarity) };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isNonceRace = (e: unknown) => /nonce too low|already known|replacement transaction underpriced/i.test(String((e as Error)?.message));
 
 export async function POST(request: Request): Promise<Response> {
@@ -98,19 +109,21 @@ export async function POST(request: Request): Promise<Response> {
       return json(toResult(kind, last.transactionHash, last.args));
     }
 
-    // Reveal geht erst ab dem naechsten Block (Hash des Kauf-Blocks muss feststehen)
-    const deadline = Date.now() + WAIT_BLOCK_MS;
-    while ((await pc.getBlockNumber()) <= commit) {
-      if (Date.now() > deadline) return json({ error: "Kauf-Block noch nicht abgeschlossen" }, 503);
-      await sleep(500);
-    }
+    // Die Kurs-Chain (Hardhat-Node) erzeugt Bloecke nur bei neuen Transaktionen. Liegt der Kauf im letzten Block,
+    // wuerde eine Simulation "TooEarly" melden – die Reveal-Tx selbst landet aber im naechsten Block und darf das.
+    // Dann ohne Simulation und mit festem Gas-Limit senden (ungenutztes Gas wird nicht berechnet).
+    const idle = (await pc.getBlockNumber()) <= commit;
 
     // Max. 3 Versuche: Nonce-Kollision bei parallelen Aufrufen oder neu scharf gestellt (> 256 Bloecke liegengelassen)
     for (let attempt = 0; attempt < 3; attempt++) {
       let hash: Hash;
       try {
-        const { request: req } = await pc.simulateContract({ address, abi, functionName: spec.fn, args: [id], account, chain });
-        hash = await wc.writeContract(req);
+        if (idle && attempt === 0) {
+          hash = await wc.writeContract({ address, abi, functionName: spec.fn, args: [id], account, chain, gas: GAS_LIMIT });
+        } else {
+          const { request: req } = await pc.simulateContract({ address, abi, functionName: spec.fn, args: [id], account, chain });
+          hash = await wc.writeContract(req);
+        }
       } catch (e) {
         if (isNonceRace(e)) continue;
         throw e;
