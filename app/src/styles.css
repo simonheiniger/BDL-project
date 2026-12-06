@@ -2687,6 +2687,8 @@ tr.mine {
   .wheel-won .bulb,
   .loot-rays,
   .loot-flash,
+  .pack,
+  .pack-body::after,
   .slice-win,
   .showcase-pet img {
     animation: none;
@@ -2954,6 +2956,188 @@ tr.mine {
     transform: scale(0.2);
     opacity: 0;
   }
+}
+/* Ei-Enthuellung wie ein Karten-Pack: Folien-Pack -> Deckel reisst ab -> Karte steigt auf und dreht sich um */
+.pack-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 380px;
+}
+.pack-stage > * {
+  grid-area: 1 / 1;
+}
+.pack {
+  position: relative;
+  z-index: 2;
+  width: 190px;
+  height: 280px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 0 16px var(--rar)) drop-shadow(5px 5px 0 #070511);
+  animation: pack-wiggle 1.8s ease-in-out infinite;
+}
+.pack:hover {
+  animation-duration: 0.6s;
+}
+@keyframes pack-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-3deg) scale(1.02);
+  }
+  40% {
+    transform: rotate(3deg) scale(1.02);
+  }
+  60% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+.pack-top,
+.pack-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border: 3px solid #151226;
+}
+.pack-top {
+  top: 0;
+  height: 34px;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(135deg, #ffe6a3, var(--rar));
+  /* Reisskante unten */
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 94% 78%, 88% 100%, 82% 78%, 76% 100%, 70% 78%, 64% 100%, 58% 78%, 52% 100%, 46% 78%, 40% 100%, 34% 78%, 28% 100%, 22% 78%, 16% 100%, 10% 78%, 4% 100%, 0 80%);
+}
+.pack-body {
+  top: 28px;
+  bottom: 0;
+  border-radius: 0 0 14px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.35), transparent 45%),
+    linear-gradient(160deg, var(--rar), #2b2340 60%, var(--rar));
+}
+/* Folien-Glanz, der ueber das Pack laeuft */
+.pack-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.6) 48%, transparent 62%);
+  transform: translateX(-110%);
+  animation: foil 2.4s ease-in-out infinite;
+}
+@keyframes foil {
+  60%,
+  100% {
+    transform: translateX(110%);
+  }
+}
+.pack-egg {
+  font-size: 3.4rem;
+  filter: drop-shadow(3px 3px 0 #151226);
+}
+.pack-title {
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  text-shadow: 2px 2px 0 #151226;
+}
+.pack-tier {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #151226;
+  color: var(--rar);
+}
+/* Aufreissen: Deckel fliegt weg, Pack faellt nach unten */
+.pack.tearing {
+  animation: none;
+  pointer-events: none;
+}
+.pack.tearing .pack-top {
+  animation: tear-top 0.6s ease-in forwards;
+}
+.pack.tearing .pack-body {
+  animation: drop-body 0.7s ease-in forwards;
+}
+@keyframes tear-top {
+  to {
+    transform: translate(70px, -140px) rotate(28deg);
+    opacity: 0;
+  }
+}
+@keyframes drop-body {
+  to {
+    transform: translateY(260px) rotate(-6deg);
+    opacity: 0;
+  }
+}
+/* Karte steigt aus dem Pack und dreht sich von der Rueckseite (Ei) auf die Vorderseite (Pet).
+   Ohne backface-visibility (unzuverlaessig): Rueckseite dreht bis zur Kante weg, dann Vorderseite von der Kante herein. */
+.pack-burst {
+  width: min(280px, 100%);
+  height: auto;
+}
+.pack-burst .loot-rays {
+  inset: -70px;
+}
+.flip-card {
+  position: relative;
+  z-index: 1;
+  width: min(250px, 100%);
+  perspective: 1000px;
+  animation: rise 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.flip-front {
+  animation: flip-in 0.35s 0.95s ease-out both;
+}
+.flip-back {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  font-size: 4rem;
+  border-radius: 10px;
+  border: 3px solid var(--rar);
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px),
+    linear-gradient(160deg, #2e294e, #19162e);
+  animation: flip-out 0.35s 0.6s ease-in both;
+}
+@keyframes rise {
+  from {
+    transform: translateY(120px) scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes flip-out {
+  to {
+    transform: rotateY(90deg);
+    visibility: hidden;
+  }
+}
+@keyframes flip-in {
+  from {
+    transform: rotateY(-90deg);
+  }
+}
+/* Leuchten per box-shadow, nicht filter: filter wuerde den 3D-Dreh flach machen (Rueckseite unsichtbar) */
+.pack-burst.r2 .flip-front .nft,
+.pack-burst.r3 .flip-front .nft,
+.pack-burst.r2 .flip-back,
+.pack-burst.r3 .flip-back {
+  box-shadow: 0 0 26px var(--rar);
 }
 /* Legendary: kurzer goldener Blitz ueber das ganze Fenster */
 .loot-flash {

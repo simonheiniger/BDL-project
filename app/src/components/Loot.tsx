@@ -384,6 +384,11 @@ export function LuckyWheel({
                 </g>
               );
             })}
+            {/* Stopper-Stifte an jeder Feldgrenze: an ihnen schlaegt der Zeiger an */}
+            {slices.map((s, i) => {
+              const [px, py] = polar(s.a0, 84);
+              return <circle key={`peg${i}`} cx={px} cy={py} r="3" fill="url(#wheel-gold)" stroke="#151226" strokeWidth="1.2" />;
+            })}
           </g>
           {/* Glanz wie Glas + Nabe (stehen still, Ei bleibt aufrecht) */}
           <circle cx="100" cy="100" r="88" fill="url(#wheel-shine)" pointerEvents="none" />

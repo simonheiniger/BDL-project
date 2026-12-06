@@ -1,13 +1,33 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEventLogs } from "viem";
 import { RARITY, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
 import { revealViaBot } from "../reveal";
-import { Confetti, LuckyWheel, OddsLegend } from "./Loot";
+import { Confetti, LuckyWheel, OddsLegend, playFanfare } from "./Loot";
 import { Modal, NftCard, TxStatus } from "./common";
 
 type Phase = "ready" | "spinning" | "stopping" | "revealed";
+/** Enthuellung wie ein Karten-Pack: zu -> aufreissen -> Karte */
+type Pack = "closed" | "tearing" | "card";
+
+/**
+ * Waehrend ein Ei ausgebruetet wird, bleibt es im Hintergrund (Pet-Liste, Pet-Seite) ein Ei.
+ * Sonst sieht man das fertige Pet schon, bevor das Rad stoppt (die Listen laden bei jedem Block neu).
+ * Gibt null zurueck, wenn das Ei nie geladen war -> Karte ausblenden.
+ */
+export function useEggMask() {
+  const eggs = useRef(new Map<string, PetView>());
+  return (v: PetView, hatching: bigint | null): PetView | null => {
+    const k = v.id.toString();
+    if (v.egg) {
+      eggs.current.set(k, v);
+      return v;
+    }
+    if (hatching !== v.id) return v;
+    return eggs.current.get(k) ?? null;
+  };
+}
 
 const DEFAULT_ODDS = [5500, 2800, 1300, 400];
 
@@ -26,6 +46,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
   const [phase, setPhase] = useState<Phase>("ready");
   const [tier, setTier] = useState<number | null>(null);
   const [pet, setPet] = useState<PetView | null>(null);
+  const [pack, setPack] = useState<Pack>("closed");
   const { data: chainOdds } = useChainQuery(["hatchOdds"], async (pc, c) =>
     ((await pc.readContract({ ...c.PetNFT, functionName: "hatchOdds" })) as readonly number[]).map(Number),
   );
@@ -36,6 +57,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
     setPhase("ready");
     setTier(null);
     setPet(null);
+    setPack("closed");
     tx.clear();
   }
 
@@ -82,6 +104,13 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
 
   const rar = tier !== null ? RARITY[tier] : null;
 
+  function openPack() {
+    if (pack !== "closed") return;
+    setPack("tearing");
+    playFanfare(tier ?? 0);
+    setTimeout(() => setPack("card"), 700);
+  }
+
   return (
     <Modal open={petId !== null} title={phase === "revealed" ? "🐣 Geschlüpft!" : "🥚 Ei ausbrüten"} onClose={close}>
       <div className="stack hatch">
@@ -102,20 +131,52 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
         {phase === "revealed" && (!pet || !rar) && <p className="small muted">Lade dein neues Pet…</p>}
         {phase === "revealed" && pet && rar && (
           <div className="hatch-reveal" style={{ "--rar": rar.color } as React.CSSProperties}>
-            <Confetti color={rar.color} count={tier! >= 2 ? 60 : 30} />
             <div className="hatch-tier pixel-font">{rar.name}!</div>
-            <div className="hatch-card">
-              <NftCard view={pet} size="md" />
+            <div className="pack-stage">
+              {pack !== "closed" && (
+                <>
+                  {tier === 3 && <div className="loot-flash" aria-hidden />}
+                  <Confetti color={rar.color} count={[30, 40, 70, 110][tier ?? 0]} />
+                  <div className={`loot-burst pack-burst r${tier}`}>
+                    <div className="loot-rays" aria-hidden />
+                    <div className="flip-card">
+                      <div className="flip-back" aria-hidden>
+                        🥚
+                      </div>
+                      <div className="flip-front">
+                        <NftCard view={pet} size="md" />
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+              {pack !== "card" && (
+                <button
+                  className={`pack ${pack === "tearing" ? "tearing" : ""}`}
+                  onClick={openPack}
+                  aria-label="Pack öffnen"
+                >
+                  <span className="pack-top" />
+                  <span className="pack-body">
+                    <span className="pack-egg">🥚</span>
+                    <span className="pack-title pixel-font">BDL PETS</span>
+                    <span className="pack-tier pixel-font">{rar.name}</span>
+                  </span>
+                </button>
+              )}
             </div>
-            <button
-              className="btn primary full"
-              onClick={() => {
-                reset();
-                onClose();
-              }}
-            >
-              Weiter
-            </button>
+            {pack === "closed" && <p className="small muted mb-0">Tippe aufs Pack, um es zu öffnen!</p>}
+            {pack === "card" && (
+              <button
+                className="btn primary full"
+                onClick={() => {
+                  reset();
+                  onClose();
+                }}
+              >
+                Weiter
+              </button>
+            )}
           </div>
         )}
       </div>

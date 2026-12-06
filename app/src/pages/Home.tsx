@@ -17,7 +17,7 @@ import {
 import { useActiveCaretaker, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus } from "../relay";
 import { Modal, MoodBar, NftCard, RetroSelect, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
-import { HatchModal } from "../components/Hatch";
+import { HatchModal, useEggMask } from "../components/Hatch";
 
 const SHOWCASE = [
   { file: "01.svg", label: "Katze" },
@@ -274,6 +274,7 @@ export default function Home() {
   const [houseSel, setHouseSel] = useState("");
   const [movePet, setMovePet] = useState<PetView | null>(null);
   const [hatchId, setHatchId] = useState<bigint | null>(null);
+  const eggMask = useEggMask();
 
   if (!isConnected) return <WelcomeScreen />;
 
@@ -427,7 +428,9 @@ export default function Home() {
       )}
 
       <div className="cards">
-        {views?.map((v) => (
+        {views?.map((live) => {
+          const v = eggMask(live, hatchId);
+          return v && (
           <PetEntry
             key={v.id.toString()}
             view={v}
@@ -436,7 +439,8 @@ export default function Home() {
             onHatch={(p) => setHatchId(p.id)}
             busy={!!tx.pending}
           />
-        ))}
+          );
+        })}
       </div>
 
       {/* Sektion: Meine Haeuser */}

@@ -18,7 +18,7 @@ import {
 import { usePhoneStatus } from "../relay";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
-import { HatchModal } from "../components/Hatch";
+import { HatchModal, useEggMask } from "../components/Hatch";
 import { ItemSprite } from "../components/Loot";
 import {
   Modal,
@@ -44,7 +44,11 @@ export default function PetPage() {
   const { address } = useAccount();
   const c = useContracts();
   const openPhone = useOpenPhoneModal();
-  const { data: view, isLoading } = usePet(id);
+  const { data: liveView, isLoading } = usePet(id);
+  // Waehrend des Ausbruetens bleibt die Seite beim Ei, damit das Pet erst nach dem Rad sichtbar wird
+  const [hatchOpen, setHatchOpen] = useState(false);
+  const eggMask = useEggMask();
+  const view = liveView ? (eggMask(liveView, hatchOpen ? liveView.id : null) ?? liveView) : liveView;
   const { data: inv } = useInventory(view?.account);
   const { data: items } = useShopItems();
   const { data: myHouses } = useMyHouses();
@@ -93,7 +97,6 @@ export default function PetPage() {
   useEffect(() => {
     if (view && (!isOwner || view.egg) && tab === "care") setTab("bag");
   }, [view, isOwner, tab]);
-  const [hatchOpen, setHatchOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const navigate = useNavigate();
 
