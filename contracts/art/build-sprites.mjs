@@ -301,22 +301,30 @@ const bodies = [
         stamp(g, 15, 15, ["yy", "yy", " y"]);
       },
     }),
-  // 12 Schildkroete: Panzer hinter dem Kopf
+  // 12 Schildkroete: runder Chibi-Kopf, gewoelbter Panzer hinter dem Koerper (braun mit Waben-Platten,
+  //    seitlich neben Wangen und Rumpf sichtbar), gelber Bauchpanzer mit Rillen
   () =>
     baseBody({
-      head: { cy: 14, rx: 7, ry: 5.8 },
-      body: { cx: 16, cy: 25, rx: 5.5, ry: 3.6 },
+      body: { cx: 16, cy: 24, rx: 5, ry: 4.6 },
       feetY: [27, 29],
-      bodyExtra: (g) => {
-        const sm = ellipse(g, 16, 23, 10.5, 6.2, "g", (x, y) => y <= 26);
+      behind: (g) => {
+        const sm = ellipse(g, 16, 21.5, 11.2, 8.2, "n", (x, y) => y >= 13 && y <= 28);
         outline(g, sm);
+        // Waben: 2x2-Platten in versetzten Reihen, dazwischen Fugen im Panzer-Braun
         for (const k of sm) {
           const x = k % 64, y = Math.floor(k / 64);
-          if ((x + y * 2) % 7 === 0 || y === 26) g[y][x] = "d";
+          const row = Math.floor((y - 13) / 3);
+          const col = Math.floor((x + (row % 2 ? 2 : 0)) / 4);
+          const inPlate = (y - 13) % 3 !== 2 && (x + (row % 2 ? 2 : 0)) % 4 !== 3;
+          if (inPlate) g[y][x] = "e";
         }
-        for (let x = 6; x <= 25; x++) if (get(g, x, 27) === "o" || get(g, x, 26) === "g") set(g, x, 27, "y");
+        return sm;
       },
-      face: (g) => (set(g, 14, 15, "k"), set(g, 17, 15, "k")),
+      belly: false,
+      bodyExtra: (g) => {
+        ellipse(g, 16, 24.3, 3.3, 3.6, "y", (x, y) => g[y][x] === "b");
+        for (const y of [23, 25]) for (let x = 12; x <= 20; x++) if (g[y][x] === "y") g[y][x] = "e";
+      },
     }),
   // 13 Loewe: Maehne (hinter dem Kopf), helle Schnauze
   () =>
@@ -468,7 +476,7 @@ function tailOf(sp) {
     tuft(7, 3, "n");
   } else if (sp === 10) m = poly(g, [[0, 12], [4, 15], [0, 15]], "d");
   else if (sp === 11) for (const [x, y] of [[2, 12], [3, 13], [2, 14]]) for (const k of stroke(g, [[0, y], [x + 2, y]], 0.8, 0.8, "d")) m.add(k);
-  else if (sp === 12) m = rect(g, 0, 13, 1, 13, "b");
+  else if (sp === 12) m = poly(g, [[0, 11.5], [3.5, 13], [0, 14]], "b"); // kleines Spitzschwaenzchen
   outline(g, m);
   return g;
 }
