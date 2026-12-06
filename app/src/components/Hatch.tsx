@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEventLogs } from "viem";
 import { RARITY, useContracts } from "../contracts";
@@ -16,14 +16,13 @@ const DEFAULT_ODDS = [5500, 2800, 1300, 400];
  * bremst auf die on-chain gewuerfelte Seltenheit ab, danach wird das Pet enthuellt.
  * Die Transaktion schickt der Reveal-Bot (api/reveal.ts) -> kein zweites MetaMask-Popup.
  * Nur wenn der Bot nicht erreichbar ist, bruetet die eigene Wallet aus.
- * `autoStart`: direkt nach dem Kauf loslegen, ohne Klick auf "Ausbruten".
+ * Das Rad dreht erst auf Klick, auch direkt nach dem Kauf.
  */
-export function HatchModal({ petId, onClose, autoStart = false }: { petId: bigint | null; onClose: () => void; autoStart?: boolean }) {
+export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: () => void }) {
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
   const tx = useTx();
-  const started = useRef<bigint | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
   const [tier, setTier] = useState<number | null>(null);
   const [pet, setPet] = useState<PetView | null>(null);
@@ -75,13 +74,6 @@ export function HatchModal({ petId, onClose, autoStart = false }: { petId: bigin
     setPhase("stopping");
   }
 
-  useEffect(() => {
-    if (!autoStart || petId === null || started.current === petId || !c || !pc) return;
-    started.current = petId;
-    void hatch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, petId, c, pc]);
-
   const close = () => {
     if (phase === "spinning" || phase === "stopping") return;
     reset();
@@ -103,7 +95,7 @@ export function HatchModal({ petId, onClose, autoStart = false }: { petId: bigin
             <LuckyWheel odds={odds} spinning={phase === "spinning"} result={tier} onStop={() => setPhase("revealed")} />
             <OddsLegend odds={odds} />
             <button className="btn primary full" disabled={phase !== "ready" || !c} onClick={hatch}>
-              {phase === "ready" ? "🐣 Ausbrüten!" : "Rad dreht…"}
+              {phase === "ready" ? "🎡 Rad drehen!" : "Rad dreht…"}
             </button>
           </>
         )}

@@ -274,7 +274,6 @@ export default function Home() {
   const [houseSel, setHouseSel] = useState("");
   const [movePet, setMovePet] = useState<PetView | null>(null);
   const [hatchId, setHatchId] = useState<bigint | null>(null);
-  const [hatchAuto, setHatchAuto] = useState(false); // frisch gekauft -> Rad startet ohne Klick
 
   if (!isConnected) return <WelcomeScreen />;
 
@@ -397,10 +396,7 @@ export default function Home() {
                   | { args: { petId: bigint } }
                   | undefined;
                 tx.clear();
-                if (minted) {
-                  setHatchAuto(true);
-                  setHatchId(minted.args.petId);
-                }
+                if (minted) setHatchId(minted.args.petId);
               }}
             >
               🥚 Ei kaufen ({formatEther(price)} ETH)
@@ -437,10 +433,7 @@ export default function Home() {
             view={v}
             freeHouses={freeHouses}
             onMoveIn={handleMoveInRequest}
-            onHatch={(p) => {
-              setHatchAuto(false);
-              setHatchId(p.id);
-            }}
+            onHatch={(p) => setHatchId(p.id)}
             busy={!!tx.pending}
           />
         ))}
@@ -547,7 +540,7 @@ export default function Home() {
         )}
       </Modal>
 
-      <HatchModal petId={hatchId} autoStart={hatchAuto} onClose={() => setHatchId(null)} />
+      <HatchModal petId={hatchId} onClose={() => setHatchId(null)} />
     </>
   );
 }
