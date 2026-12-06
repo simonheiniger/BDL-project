@@ -1160,7 +1160,8 @@ input[type="checkbox"] {
 }
 .nft {
   --tier: #7b759d;
-  --holo: 0.2;
+  --holo: 0;
+  --tilt: 0.35; /* Neigung beim Ueberfahren: je seltener, desto staerker */
   --rx: 0deg;
   --ry: 0deg;
   position: relative;
@@ -1169,7 +1170,7 @@ input[type="checkbox"] {
   background: linear-gradient(160deg, #2e294e, #19162e);
   border: 3px solid var(--tier);
   box-shadow: 5px 5px 0 #0a0815, 0 8px 26px -10px var(--tier);
-  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform: perspective(900px) rotateX(calc(var(--rx) * var(--tilt))) rotateY(calc(var(--ry) * var(--tilt)));
   transition: transform 0.18s ease-out, box-shadow 0.18s;
   overflow: hidden;
   isolation: isolate;
@@ -1275,22 +1276,13 @@ input[type="checkbox"] {
   flex-direction: column;
   gap: 6px;
 }
+/* Glanz beim Ueberfahren – jede Seltenheit hat einen eigenen Effekt, nicht nur eine andere Staerke:
+   Common keiner, Rare heller Lichtreflex, Epic violette Folien-Streifen, Legendary Regenbogen-Holo + Glitzer */
 .nft .holo {
   position: absolute;
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
-  background:
-    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.35), transparent 45%),
-    linear-gradient(
-      115deg,
-      transparent 25%,
-      rgba(255, 120, 220, 0.35) calc(var(--mx, 50%) - 12%),
-      rgba(120, 220, 255, 0.35) var(--mx, 50%),
-      rgba(255, 240, 140, 0.35) calc(var(--mx, 50%) + 12%),
-      transparent 75%
-    );
-  mix-blend-mode: color-dodge;
   opacity: 0;
   transition: opacity 0.25s;
   z-index: 2;
@@ -1300,15 +1292,47 @@ input[type="checkbox"] {
 }
 .nft.tier-rare {
   --tier: #4cc9f0;
-  --holo: 0.45;
+  --holo: 0.7;
+  --tilt: 0.7;
+}
+.nft.tier-rare .holo {
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(220, 245, 255, 0.6), transparent 38%),
+    linear-gradient(
+      115deg,
+      transparent calc(var(--mx, 50%) - 14%),
+      rgba(76, 201, 240, 0.35) var(--mx, 50%),
+      transparent calc(var(--mx, 50%) + 14%)
+    );
+  mix-blend-mode: screen;
 }
 .nft.tier-epic {
   --tier: #c77dff;
-  --holo: 0.65;
+  --holo: 0.85;
+  --tilt: 0.9;
+}
+.nft.tier-epic .holo {
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(240, 200, 255, 0.45), transparent 45%),
+    repeating-linear-gradient(
+      115deg,
+      transparent 0 14px,
+      rgba(199, 125, 255, 0.4) 14px 20px,
+      rgba(255, 170, 240, 0.35) 20px 24px,
+      transparent 24px 38px
+    );
+  background-position:
+    0 0,
+    calc(var(--mx, 50%) * 0.6) 0;
+  mix-blend-mode: color-dodge;
+}
+.nft.tier-epic:hover {
+  box-shadow: 6px 6px 0 #0a0815, 0 14px 40px -6px var(--tier);
 }
 .nft.tier-legendary {
   --tier: #ffc83d;
-  --holo: 0.9;
+  --holo: 1;
+  --tilt: 1.25;
   border-color: transparent;
   background:
     linear-gradient(160deg, #2e294e, #19162e) padding-box,
@@ -1326,10 +1350,46 @@ input[type="checkbox"] {
   }
 }
 .nft.tier-legendary .holo {
-  opacity: 0.22;
+  background:
+    radial-gradient(circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, 0.45), transparent 45%),
+    linear-gradient(
+      115deg,
+      transparent 15%,
+      rgba(255, 120, 220, 0.45) calc(var(--mx, 50%) - 18%),
+      rgba(255, 240, 140, 0.45) calc(var(--mx, 50%) - 6%),
+      rgba(120, 255, 180, 0.45) calc(var(--mx, 50%) + 6%),
+      rgba(120, 220, 255, 0.45) calc(var(--mx, 50%) + 18%),
+      transparent 85%
+    );
+  mix-blend-mode: color-dodge;
+  opacity: 0.25; /* schimmert auch ohne Maus leicht */
+}
+/* Glitzer-Punkte, die beim Ueberfahren mitwandern und funkeln */
+.nft.tier-legendary .holo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 1px, transparent 2px),
+    radial-gradient(circle, rgba(255, 230, 150, 0.9) 0 1px, transparent 2px);
+  background-size:
+    37px 41px,
+    53px 47px;
+  background-position:
+    calc(var(--mx, 50%) * 0.3) calc(var(--my, 50%) * 0.3),
+    calc(var(--mx, 50%) * -0.2) 11px;
+  animation: twinkle 1.4s steps(2) infinite;
+}
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
+  }
 }
 .nft.tier-legendary:hover .holo {
   opacity: var(--holo);
+}
+.nft.tier-legendary:hover {
+  box-shadow: 6px 6px 0 #0a0815, 0 0 42px -4px var(--tier), 0 0 70px -20px #ff7ad9;
 }
 .nft.sm .nft-info .row.small .muted {
   display: none;
@@ -2602,6 +2662,7 @@ tr.mine {
 @media (prefers-reduced-motion: reduce) {
   .nft,
   .nft.tier-legendary,
+  .nft.tier-legendary .holo::after,
   .showcase-pet img {
     animation: none;
     transform: none;
