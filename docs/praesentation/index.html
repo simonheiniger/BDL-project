@@ -8,151 +8,56 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
-:root{
-  --bg:#151226;--bg-deep:#0e0b1b;--card:#211d38;--card-2:#292447;--line:#3d3661;--line-bright:#584e87;
-  --text:#eceaf8;--muted:#a29ec0;--accent:#f6c177;--accent2:#7fd4e6;--ok:#78e08f;--danger:#ff7597;
-  --shadow:6px 6px 0 #0b0916;--shadow-sm:3px 3px 0 #0b0916;
-  --pixel:"Silkscreen",ui-monospace,"Courier New",monospace;
-  --body:"Space Grotesk",system-ui,sans-serif;
-}
+:root{--bg:#151226;--bg-deep:#0e0b1b;--line:#3d3661;--text:#eceaf8;--muted:#a29ec0;--accent:#f6c177;--accent2:#7fd4e6;
+--pixel:"Silkscreen",ui-monospace,monospace;--body:"Space Grotesk",system-ui,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg-deep)}
-body{font:22px/1.5 var(--body);color:var(--text);-webkit-font-smoothing:antialiased}
-#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;
-  background-color:var(--bg);
-  background-image:radial-gradient(rgba(156,207,216,.08) 1px,transparent 1px),radial-gradient(rgba(246,193,119,.06) 1px,transparent 1px);
-  background-size:28px 28px;background-position:0 0,14px 14px;overflow:hidden}
-.slide{position:absolute;inset:0;padding:44px 56px;display:none;flex-direction:column}
-.slide.on{display:flex}
-h1,h2,h3,.px{font-family:var(--pixel);letter-spacing:.02em;line-height:1.25;margin:0}
-h1{font-size:54px;color:var(--accent);text-shadow:4px 4px 0 #0b0916}
-h2{font-size:34px;color:var(--accent);text-shadow:3px 3px 0 #0b0916}
-h3{font-size:19px;color:var(--accent2);margin-bottom:6px}
-p{margin:0}
-code{font-family:ui-monospace,"Cascadia Mono",monospace;font-size:.82em;color:var(--accent2);background:var(--bg-deep);
-  padding:1px 7px;border:1px solid var(--line);border-radius:4px}
-.tag{font-family:var(--pixel);font-size:15px;color:var(--muted);letter-spacing:.08em}
-.card{background:var(--card);border:2px solid var(--line);border-radius:8px;box-shadow:var(--shadow-sm);padding:18px 22px}
-.row{display:flex;gap:22px}
-.grow{flex:1}
-.pill{display:inline-block;font-family:var(--pixel);font-size:14px;padding:4px 12px;border:2px solid var(--line-bright);
-  border-radius:6px;background:var(--card-2);color:var(--text);box-shadow:var(--shadow-sm)}
-.pill.gold{color:#2a1a05;background:var(--accent);border-color:#c98d3c}
-.foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:15px}
-.pets{display:flex;gap:14px}
-.pets img{width:128px;height:128px;image-rendering:pixelated;border:2px solid var(--line);border-radius:8px;
-  background:var(--card);box-shadow:var(--shadow-sm)}
-.pets img:nth-child(odd){transform:translateY(8px)}
+body{font:26px/1.45 var(--body);color:var(--text);-webkit-font-smoothing:antialiased}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;background:var(--bg);overflow:hidden}
+.slide{position:absolute;inset:0;padding:72px 88px;display:none}
+.slide.on{display:block}
+h1,h2,.px{font-family:var(--pixel);margin:0;font-weight:700;letter-spacing:.01em}
+code{font-family:ui-monospace,"Cascadia Mono",monospace;font-size:.82em;color:var(--accent2)}
+.small{position:absolute;left:88px;bottom:56px;font-family:var(--pixel);font-size:15px;color:var(--muted);letter-spacing:.08em}
+.pg{position:absolute;right:88px;bottom:30px;font-family:var(--pixel);font-size:15px;color:var(--muted)}
 
-/* slide 1 */
-.hero{display:flex;gap:40px;align-items:center;margin-top:8px}
-.hero .txt{flex:1}
-.lead{font-size:26px;color:var(--text);margin-top:14px}
-.lead b{color:var(--accent)}
-.three{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:26px}
-.three .card p{font-size:19px;color:var(--text)}
-.ico{font-family:var(--pixel);font-size:30px;margin-bottom:6px}
+/* 1 */
+.s1 h1{font-size:58px;line-height:1.2;color:var(--text);width:660px;margin-top:90px}
+.s1 h1 em{font-style:normal;color:var(--accent)}
+.s1 p{width:560px;margin:36px 0 0;color:var(--muted);font-size:27px}
+.s1 .pet{position:absolute;right:88px;top:120px;width:400px;height:400px;image-rendering:pixelated;box-shadow:12px 12px 0 #0b0916;border:3px solid var(--line)}
 
-/* flow diagram */
-.flow{margin-top:24px;display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
-.node{font-family:var(--pixel);font-size:16px;padding:10px 14px;border:2px solid var(--line-bright);background:var(--card-2);
-  border-radius:6px;box-shadow:var(--shadow-sm);white-space:nowrap}
-.node.hl{border-color:#c98d3c;color:var(--accent)}
-.arr{color:var(--muted);font-family:var(--pixel);font-size:20px}
-
-/* slide 2 */
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px;flex:1;min-height:0}
-.k{display:flex;flex-direction:column;gap:6px}
-.k .n{font-family:var(--pixel);font-size:15px;color:var(--bg);background:var(--accent);display:inline-block;
-  padding:2px 9px;border-radius:4px;align-self:flex-start;box-shadow:2px 2px 0 #0b0916}
-.k .prob{color:var(--danger);font-size:17px}
-.k .sol{font-size:18px}
-.k .prob b,.k .sol b{font-family:var(--pixel);font-size:13px;margin-right:6px;letter-spacing:.05em}
-.k .sol b{color:var(--ok)}
-.hint{position:absolute;right:20px;bottom:12px;font-size:13px;color:var(--muted);opacity:.7}
+/* 2 */
+.s2 h2{font-size:44px;color:var(--text)}
+.rows{margin-top:30px}
+.r{display:grid;grid-template-columns:70px 1fr;padding:16px 0;border-top:2px solid var(--line);align-items:baseline}
+.r:last-child{border-bottom:2px solid var(--line)}
+.r .n{font-family:var(--pixel);font-size:26px;color:var(--accent)}
+.r .a{font-size:30px;font-weight:600}
+.r .b{font-size:23px;color:var(--muted);margin-top:4px}
 </style>
 </head>
 <body>
 <div id="stage">
 
-<!-- ===================== SLIDE 1 ===================== -->
-<section class="slide on">
-  <div class="tag">BDL · HS 2026 · ZHAW · BONUS-PROJEKT</div>
-  <div class="hero">
-    <div class="txt">
-      <h1>BDL Pets</h1>
-      <p class="lead">Ein Tamagotchi, dessen Haustier <b>wirklich dir gehört</b>.<br/>Auf der Blockchain – und mit einem Haus zum Anfassen.</p>
-    </div>
-    <div class="pets">
-      <img src="pets/03.svg" alt="" /><img src="pets/08.svg" alt="" /><img src="pets/14.svg" alt="" /><img src="pets/20.svg" alt="" />
-    </div>
-  </div>
-
-  <div class="three">
-    <div class="card">
-      <div class="ico" style="color:var(--accent)">NFT</div>
-      <h3>Pet = ERC-721</h3>
-      <p>Stats, XP, Level, DNA. Das Bild entsteht <b>live im Contract</b> (SVG, kein IPFS).</p>
-    </div>
-    <div class="card">
-      <div class="ico" style="color:var(--accent2)">TBA</div>
-      <h3>Eigene Wallet (ERC-6551)</h3>
-      <p>Cosmetics, Soulbound-Trophäen und Preisgeld liegen <b>im Pet</b> und wechseln beim Verkauf mit.</p>
-    </div>
-    <div class="card">
-      <div class="ico" style="color:var(--ok)">NFC</div>
-      <h3>Phygitales Haus</h3>
-      <p>3D-gedruckt, mit Chip. Gepflegt wird nur <b>nach Scan</b> (EIP-712 gegen die Chip-Adresse).</p>
-    </div>
-  </div>
-
-  <div class="flow">
-    <span class="node hl">PetNFT</span><span class="arr">&gt;</span>
-    <span class="node">Registry</span><span class="arr">&gt;</span>
-    <span class="node hl">PetAccount (TBA)</span><span class="arr">&gt;</span>
-    <span class="node">Cosmetics</span>
-    <span class="node">Trophy</span>
-    <span class="node">Arena</span>
-    <span class="node">Marketplace</span>
-  </div>
-
-  <div class="foot"><span>Warum Blockchain? Echtes Eigentum · öffentliche Historie · prüfbare Regeln (No-Pay-to-Win im Code)</span><span class="px">1 / 2</span></div>
+<section class="slide s1 on">
+  <h1>Das Haustier, das <em>dir</em> gehört.</h1>
+  <p>Ein Tamagotchi als NFT mit eigener Wallet. Gepflegt wird an einem 3D-gedruckten Haus mit NFC-Chip.</p>
+  <img class="pet" src="pets/20.svg" alt="" />
+  <div class="small">BDL PETS · ZHAW · HS 2026</div>
+  <div class="pg">1 / 2</div>
 </section>
 
-<!-- ===================== SLIDE 2 ===================== -->
-<section class="slide">
-  <div class="tag">HAUPTSCHWIERIGKEITEN</div>
-  <h2>4 Knackpunkte, 4 Lösungen</h2>
-  <div class="grid2">
-    <div class="card k">
-      <span class="n">1</span><h3>Inventar muss mit dem Pet wandern</h3>
-      <p class="prob"><b>PROBLEM</b>Bei Fusion wird ein Pet verbrannt. Dann hat die Wallet keinen Owner mehr.</p>
-      <p class="sol"><b>LÖSUNG</b>Erst <code>sweepTo</code> + <code>Trophy.migrate</code>, dann <code>_burn</code>. Reihenfolge ist entscheidend.</p>
-    </div>
-    <div class="card k">
-      <span class="n">2</span><h3>Drain-before-sale</h3>
-      <p class="prob"><b>PROBLEM</b>Verkäufer leert die Pet-Wallet, nachdem der Käufer sie angeschaut hat.</p>
-      <p class="sol"><b>LÖSUNG</b>Listing speichert <code>state()</code>; jeder Abfluss erhöht ihn, Kauf revertiert. Approvals im TBA gesperrt.</p>
-    </div>
-    <div class="card k">
-      <span class="n">3</span><h3>Fairer Zufall &amp; Betrug</h3>
-      <p class="prob"><b>PROBLEM</b>Organizer, Spieler und Browser sind nicht vertrauenswürdig. Standort darf nicht on-chain.</p>
-      <p class="sol"><b>LÖSUNG</b>Commit-Reveal + Blockhash. Server spielt Minispiele nach, signiert XP-Gutscheine, Limit 200 XP/Tag. Geofence als Signatur.</p>
-    </div>
-    <div class="card k">
-      <span class="n">4</span><h3>Bild komplett on-chain</h3>
-      <p class="prob"><b>PROBLEM</b>Max. 24 KB pro Contract (EIP-170) und Gas-Limit beim Rendern.</p>
-      <p class="sol"><b>LÖSUNG</b>32×32 Pixel-Art, 4 Bit/Pixel, auf mehrere Contracts verteilt. 8 DNA-Gene, Mischlinge nur durch Fusion.</p>
-    </div>
+<section class="slide s2">
+  <h2>Wo es schwierig wurde</h2>
+  <div class="rows">
+    <div class="r"><span class="n">1</span><div><div class="a">Inventar beim Verbrennen</div><div class="b">Fusion: erst Inhalt verschieben, dann <code>burn</code>.</div></div></div>
+    <div class="r"><span class="n">2</span><div><div class="a">Wallet leeren vor dem Verkauf</div><div class="b">Listing merkt sich <code>state()</code>, Kauf schlägt sonst fehl.</div></div></div>
+    <div class="r"><span class="n">3</span><div><div class="a">Niemandem darf man trauen</div><div class="b">Commit-Reveal im Turnier, Server prüft Spiele, Contract begrenzt.</div></div></div>
+    <div class="r"><span class="n">4</span><div><div class="a">Bild im Contract, max. 24 KB</div><div class="b">Pixel-Art mit 4 Bit pro Pixel, auf mehrere Contracts verteilt.</div></div></div>
   </div>
-  <div class="foot" style="margin-top:18px">
-    <span class="pill gold">Bonus</span>
-    <span style="flex:1;margin-left:14px">Die Simulation fand einen Exploit in unserer ersten Fusionsformel (−11 % Vernichtung). V2 rechnet über XP statt Level.</span>
-    <span class="px">2 / 2</span>
-  </div>
+  <div class="pg">2 / 2</div>
 </section>
-
-<div class="hint">← → Navigation · F Vollbild</div>
 </div>
 
 <script>
