@@ -50,11 +50,13 @@ export async function deploySuite() {
   const bodies = await deploy("SpriteBodies");
   const extras = await deploy("SpriteExtras");
   const spriteCosmetics = await deploy("SpriteCosmetics");
+  const fur = await deploy("PetFur");
   const renderer = await deploy("PetRenderer", [
     await decor.getAddress(),
     await bodies.getAddress(),
     await extras.getAddress(),
     await spriteCosmetics.getAddress(),
+    await fur.getAddress(),
   ]);
   const cosmetics = await deploy("Cosmetics", ["https://bdl-pets.local/cosmetics/{id}.json"]);
   const trophy = await deploy("Trophy");

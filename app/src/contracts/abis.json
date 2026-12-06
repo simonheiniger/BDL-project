@@ -2357,6 +2357,11 @@
           "internalType": "contract SpriteCosmetics",
           "name": "cosmetics_",
           "type": "address"
+        },
+        {
+          "internalType": "contract PetFur",
+          "name": "fur_",
+          "type": "address"
         }
       ],
       "stateMutability": "nonpayable",
@@ -2407,6 +2412,19 @@
       "outputs": [
         {
           "internalType": "contract SpriteExtras",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "fur",
+      "outputs": [
+        {
+          "internalType": "contract PetFur",
           "name": "",
           "type": "address"
         }

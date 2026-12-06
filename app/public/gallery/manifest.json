@@ -111,43 +111,104 @@
     ]
   },
   {
+    "title": "Fellzeichnung & Abzeichen (jedes Pet einzigartig)",
+    "items": [
+      {
+        "label": "Tupfen",
+        "file": "25.svg"
+      },
+      {
+        "label": "Leopard",
+        "file": "26.svg"
+      },
+      {
+        "label": "Kuhflecken",
+        "file": "27.svg"
+      },
+      {
+        "label": "Zebra",
+        "file": "28.svg"
+      },
+      {
+        "label": "Sattel",
+        "file": "29.svg"
+      },
+      {
+        "label": "Scheckig",
+        "file": "30.svg"
+      },
+      {
+        "label": "Sommersprossen",
+        "file": "31.svg"
+      },
+      {
+        "label": "Socken",
+        "file": "32.svg"
+      },
+      {
+        "label": "Augenringe",
+        "file": "33.svg"
+      },
+      {
+        "label": "Blesse",
+        "file": "34.svg"
+      },
+      {
+        "label": "Schwanzspitze",
+        "file": "35.svg"
+      },
+      {
+        "label": "Ohrenspitzen",
+        "file": "36.svg"
+      },
+      {
+        "label": "Brustlatz",
+        "file": "37.svg"
+      }
+    ]
+  },
+  {
     "title": "Seltene Farben, Muster & Cosmetics",
     "items": [
       {
         "label": "Galaxie",
-        "file": "25.svg"
+        "file": "38.svg"
       },
       {
         "label": "Gold",
-        "file": "26.svg"
+        "file": "39.svg"
+      },
+      {
+        "label": "Punkte",
+        "file": "40.svg"
       },
       {
         "label": "Tigerstreifen",
-        "file": "27.svg"
+        "file": "41.svg"
       },
       {
         "label": "Herz-Muster",
-        "file": "28.svg"
+        "file": "42.svg"
       },
       {
         "label": "Zylinder",
-        "file": "29.svg"
+        "file": "43.svg"
       },
       {
         "label": "Sonnenbrille",
-        "file": "30.svg"
+        "file": "44.svg"
       },
       {
         "label": "Krone",
-        "file": "31.svg"
+        "file": "45.svg"
       },
       {
         "label": "Schal",
-        "file": "32.svg"
+        "file": "46.svg"
       },
       {
         "label": "Flügel",
-        "file": "33.svg"
+        "file": "47.svg"
       }
     ]
   }

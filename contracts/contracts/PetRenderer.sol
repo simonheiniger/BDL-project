@@ -5,6 +5,7 @@ import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Pet} from "./lib/PetTypes.sol";
 import {PetDecor} from "./PetDecor.sol";
+import {PetFur} from "./PetFur.sol";
 import {SpriteBodies} from "./pixel/SpriteBodies.sol";
 import {SpriteExtras} from "./pixel/SpriteExtras.sol";
 import {SpriteCosmetics} from "./pixel/SpriteCosmetics.sol";
@@ -14,7 +15,8 @@ import {SpriteCosmetics} from "./pixel/SpriteCosmetics.sol";
 ///         Alle Arten teilen dieselben Anker (Kopf, Augen, Mund) -> Mischlinge und Cosmetics passen pixelgenau.
 ///         Die App zeigt genau dieses Bild an; es gibt nur eine Darstellung.
 /// @dev Sprite-Daten (4 Bit/Pixel) liegen in SpriteBodies/SpriteExtras (generiert von art/build-sprites.mjs).
-///      DNA-Layout: 8 Gene a 16 Bit: 0 Farbe, 1 Spezies, 2 Ohren, 3 Augen, 4 Mund, 5 Muster, 6 Hintergrund, 7 Schwanz.
+///      DNA-Layout: 16 Gene a 16 Bit: 0 Farbe, 1 Spezies, 2 Ohren, 3 Augen, 4 Mund, 5 Muster, 6 Hintergrund, 7 Schwanz;
+///      8..13 Fell (Zeichnung, Abzeichen, Fleckfarbe, Farbton) – siehe PetFur, fliessen nicht in die Seltenheit ein.
 contract PetRenderer {
     using Strings for uint256;
 
@@ -38,9 +40,11 @@ contract PetRenderer {
     SpriteBodies public immutable bodies;
     SpriteExtras public immutable extras;
     SpriteCosmetics public immutable cosmetics;
+    PetFur public immutable fur;
 
-    constructor(PetDecor decor_, SpriteBodies bodies_, SpriteExtras extras_, SpriteCosmetics cosmetics_) {
+    constructor(PetDecor decor_, SpriteBodies bodies_, SpriteExtras extras_, SpriteCosmetics cosmetics_, PetFur fur_) {
         decor = decor_;
+        fur = fur_;
         bodies = bodies_;
         extras = extras_;
         cosmetics = cosmetics_;
@@ -154,7 +158,7 @@ contract PetRenderer {
         return string(out);
     }
 
-    function _attributes(Pet memory p, Look memory l, string[4] memory names) internal pure returns (string memory) {
+    function _attributes(Pet memory p, Look memory l, string[4] memory names) internal view returns (string memory) {
         string memory a = string.concat(
             _attr("Seltenheit", _pick(l.tier, "Common|Rare|Epic|Legendary")),
             _attr("Stufe", _pick(l.stage, "Ei|Baby|Erwachsen|Legendaer")),
@@ -170,6 +174,7 @@ contract PetRenderer {
             a,
             _attr("Muster", _pick(l.pattern, "Keins|Bauch|Punkte|Tigerstreifen|Herz")),
             _attr("Hintergrund", _pick(l.bg, "Sonnenuntergang|Minzwiese|Sternennacht|Zuckerwatte|Ozean|Creme")),
+            fur.attributes(p.dna, l.pattern),
             _attr("Kopf", bytes(names[0]).length > 0 ? names[0] : "Keins"),
             _attr("Gesicht", bytes(names[1]).length > 0 ? names[1] : "Keins"),
             _attr("Hals", bytes(names[2]).length > 0 ? names[2] : "Keins"),
@@ -255,7 +260,7 @@ contract PetRenderer {
         _blit(c, bodies.ears(l.ears), 0, 0, 32, 20, dy);
         _blit(c, bodies.tail(l.tail), 20, 13, 12, 16, dy);
         _blit(c, bodies.body(l.species), 0, 0, 32, 32, dy);
-        _pattern(c, l.pattern, dy);
+        c = fur.paint(c, p.dna, l.pattern, dy);
         if (!_noMouth(l.species)) _mouth(c, l.mouth, dy);
         _blush(c, dy);
         bool bump = l.ears == 4 || l.ears == 9;
@@ -270,6 +275,7 @@ contract PetRenderer {
         Buf memory o = Buf(new bytes(48_000), 0);
         _w(o, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" shape-rendering="crispEdges"><style>');
         _style(o, l.palette);
+        _w(o, bytes(fur.style(p.dna, l.palette)));
         _w(o, '</style><g transform="scale(12.5)">');
         _w(o, bytes(_background(l.bg)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
@@ -314,29 +320,6 @@ contract PetRenderer {
                 uint8 v = uint8(d[i >> 1]);
                 v = i & 1 == 0 ? v >> 4 : v & 15;
                 if (v != 0) c[(y << 5) + x0 + col] = bytes1(v);
-            }
-        }
-    }
-
-    /// @dev Muster nur auf Fell-Pixeln (Index 2): Bauch, Punkte, Streifen, Herz
-    function _pattern(bytes memory c, uint8 pt, uint256 dy) internal pure {
-        if (pt == 0) return;
-        if (pt == 4) {
-            _stamp(c, 14, 22 + dy, hex"060006060606000600", 3);
-            return;
-        }
-        for (uint256 y = 7; y < 30; ++y) {
-            for (uint256 x = 6; x < 26; ++x) {
-                uint256 i = ((y + dy) << 5) + x;
-                if (y + dy > 31 || c[i] != 0x02) continue;
-                if (pt == 1) {
-                    uint256 ddx = x > 15 ? x - 15 : 15 - x;
-                    if (y >= 21 && y <= 27 && ddx <= 4) c[i] = 0x03;
-                } else if (pt == 2) {
-                    if ((x * 7 + y * 5) % 11 == 0) c[i] = 0x04;
-                } else if (pt == 3) {
-                    if ((y <= 10 && x % 3 == 1) || (y >= 20 && (x + y) % 4 == 0 && (x < 14 || x > 17))) c[i] = 0x04;
-                }
             }
         }
     }

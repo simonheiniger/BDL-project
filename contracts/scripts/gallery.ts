@@ -16,7 +16,8 @@ async function main() {
   const bodies = await ethers.deployContract("SpriteBodies");
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
-  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress()]);
+  const fur = await ethers.deployContract("PetFur");
+  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress()]);
   const n = Number(process.env.N ?? 24);
   const base = {
     stats: [10, 10, 10, 10],

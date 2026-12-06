@@ -222,10 +222,23 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     const bodies = await ethers.deployContract("SpriteBodies");
     const extras = await ethers.deployContract("SpriteExtras");
     const sc = await ethers.deployContract("SpriteCosmetics");
-    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress()]);
+    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress(), await (await ethers.deployContract("PetFur")).getAddress()]);
     await pets.setRenderer(await r2.getAddress());
     expect((await pets.getPet(id)).dna).to.equal(dnaBefore);
     expect(decodeUri(await pets.tokenURI(id)).name).to.match(/#1$/);
+  });
+
+  it("Fell: Gene 8..15 machen das Bild einzigartig, Seltenheit bleibt gleich", async () => {
+    const { renderer } = await loadFixture(fast);
+    const low = BigInt(ethers.keccak256(ethers.toUtf8Bytes("fell"))) & ((1n << 128n) - 1n);
+    const pet = (dna: bigint) => ({ stats: [5, 5, 5, 5], focus: [0, 0, 0, 0], level: 5, xp: 0, lastAction: 0, dayStart: 0, actionsToday: 0, fusionCount: 0, generation: 1, equipped: 0, dna });
+    const svgs = new Set<string>();
+    for (let i = 0; i < 6; i++) {
+      const dna = ((BigInt(ethers.keccak256(ethers.toUtf8Bytes(`hoch-${i}`))) & ((1n << 128n) - 1n)) << 128n) | low;
+      expect(await renderer.tierOf(dna)).to.equal(await renderer.tierOf(low));
+      svgs.add(await renderer.svg(pet(dna), 0));
+    }
+    expect(svgs.size).to.equal(6);
   });
 
   it("Mint ist reinrassig: Ohren- und Schwanz-Gen = Spezies-Gen", async () => {

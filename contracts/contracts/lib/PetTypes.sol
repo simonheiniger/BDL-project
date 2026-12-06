@@ -13,5 +13,5 @@ struct Pet {
     uint8 fusionCount;
     uint8 generation;
     uint32 equipped; // 4 Slots a 8 Bit (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken): Item-ID, 0 = leer; sichtbar nur solange im TBA
-    uint256 dna; // 7 Gene a 16 Bit -> Aussehen (siehe PetRenderer)
+    uint256 dna; // 16 Gene a 16 Bit -> Aussehen (0..7 siehe PetRenderer, 8..13 Fell siehe PetFur)
 }

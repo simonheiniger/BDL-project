@@ -298,7 +298,8 @@ export default function Fusion() {
           <div className="card subtle mb-0 stack-sm small">
             <div>
               🧬 <strong>Mischlings-Chance:</strong> Aussehen, Ohren, Schwanz, Farbe & Muster werden neu aus beiden Eltern
-              gemischt (inkl. Chance auf seltene Mutation!).
+              gemischt (inkl. Chance auf seltene Mutation!). Die Fellzeichnung (Flecken, Streifen, Abzeichen) behält das
+              Pet, das bleibt.
             </div>
             {burnInv && (
               <div>

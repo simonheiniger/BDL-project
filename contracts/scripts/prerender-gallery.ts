@@ -14,7 +14,13 @@ const OUT = path.join(__dirname, "../../app/public/gallery");
 const SP = [0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94];
 const SPECIES = ["Katze", "Fuchs", "Hase", "Bär", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkröte", "Löwe", "Wolf"];
 const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, pattern = 0, bg = 1) =>
-  [pal, SP[body], SP[ears], eyes, 0, pattern, bg, SP[tail]].reduce((a, v, i) => a | (BigInt(v) << BigInt(16 * i)), 0n);
+  [pal, SP[body], SP[ears], eyes, 0, pattern, bg, SP[tail], 0, 0, 0, 0, 0, 20 | (20 << 5) | (20 << 10)].reduce(
+    (a, v, i) => a | (BigInt(v) << BigInt(16 * i)),
+    0n,
+  );
+// Fell (PetFur): Gen 8 Zeichnung, 9+10 Seed, 11 Abzeichen, 12 Fleckfarbe, 13 Farbton (20 = unveraendert)
+const fur = (dna: bigint, marking: number, badge = 0, spot = 0, seed = 0x5eed) =>
+  [marking, seed, seed * 7, badge, spot, 20 | (20 << 5) | (20 << 10)].reduce((a, v, i) => a | (BigInt(v & 0xffff) << BigInt(16 * (8 + i))), dna);
 const PAL = [0, 2, 2, 4, 3, 5, 0, 1, 1, 3, 5, 0, 3, 0, 1];
 const BG = [0, 1, 2, 3, 4, 5, 0, 1, 5, 4, 4, 2, 1, 0, 2];
 
@@ -41,12 +47,32 @@ const SECTIONS: [string, Item[]][] = [
     ],
   ],
   [
+    "Fellzeichnung & Abzeichen (jedes Pet einzigartig)",
+    [
+      { label: "Tupfen", dna: fur(mk(5, 7, 7, 7), 25, 0, 1) },
+      { label: "Leopard", dna: fur(mk(0, 13, 13, 13), 40, 0, 6) },
+      { label: "Kuhflecken", dna: fur(mk(1, 3, 3, 3), 50, 0, 1) },
+      { label: "Zebra", dna: fur(mk(1, 0, 0, 0), 62, 0, 1) },
+      { label: "Sattel", dna: fur(mk(3, 14, 14, 14), 75, 0, 5) },
+      { label: "Scheckig", dna: fur(mk(2, 6, 6, 6), 85, 0, 4) },
+      { label: "Sommersprossen", dna: fur(mk(2, 1, 1, 1), 95, 0, 5) },
+      { label: "Socken", dna: fur(mk(4, 0, 0, 0), 0, 30) },
+      { label: "Augenringe", dna: fur(mk(1, 14, 14, 14), 0, 31) },
+      { label: "Blesse", dna: fur(mk(0, 3, 3, 3), 0, 32) },
+      { label: "Schwanzspitze", dna: fur(mk(2, 1, 1, 1), 0, 33) },
+      { label: "Ohrenspitzen", dna: fur(mk(5, 14, 14, 14), 0, 34, 1) },
+      { label: "Brustlatz", dna: fur(mk(0, 13, 13, 13), 0, 35) },
+    ],
+  ],
+  [
     "Seltene Farben, Muster & Cosmetics",
     [
       { label: "Galaxie", dna: mk(93, 5, 5, 5, 3, 0, 2) },
       { label: "Gold", dna: mk(98, 13, 13, 13, 5, 0, 5) },
-      { label: "Tigerstreifen", dna: mk(2, 0, 0, 0, 0, 3, 0) },
-      { label: "Herz-Muster", dna: mk(4, 3, 3, 3, 4, 4, 3) },
+      // Muster-Gen in Prozent-Bereichen (PetRenderer.look): 60 Punkte, 80 Tigerstreifen, 95 Herz
+      { label: "Punkte", dna: mk(5, 2, 2, 2, 0, 60, 4) },
+      { label: "Tigerstreifen", dna: mk(2, 0, 0, 0, 0, 80, 0) },
+      { label: "Herz-Muster", dna: mk(4, 3, 3, 3, 4, 95, 3) },
       { label: "Zylinder", dna: mk(1, 10, 10, 10), item: 1 },
       { label: "Sonnenbrille", dna: mk(2, 1, 1, 1), item: 2 },
       { label: "Krone", dna: mk(2, 13, 13, 13), item: 3 },
@@ -61,7 +87,8 @@ async function main() {
   const bodies = await ethers.deployContract("SpriteBodies");
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
-  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress()]);
+  const fur = await ethers.deployContract("PetFur");
+  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress()]);
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   const manifest: { title: string; items: { label: string; file: string }[] }[] = [];
