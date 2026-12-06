@@ -463,6 +463,23 @@ export function useCareMeta(petId: bigint | undefined, level: number | undefined
 }
 
 /** Transaktion senden + auf Receipt warten + UI-Status (pending/Erfolg/Fehler) */
+/**
+ * Auf die Quittung warten, indem direkt danach gefragt wird (jede Sekunde, max. 3 Minuten).
+ * viem.waitForTransactionReceipt prueft nur bei neuen Bloecken – die Kurs-Chain erzeugt aber nur bei neuen
+ * Transaktionen einen Block. Kam die erste Abfrage zu frueh, wartete die App sonst ewig.
+ */
+export async function waitReceipt(pc: PublicClient, hash: `0x${string}`) {
+  for (let i = 0; i < 180; i++) {
+    try {
+      return await pc.getTransactionReceipt({ hash });
+    } catch {
+      /* noch nicht gemined */
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  throw new Error("Keine Bestätigung von der Chain erhalten – Transaktion später im Verlauf prüfen.");
+}
+
 export function useTx() {
   const { writeContractAsync } = useWriteContract();
   const { switchChainAsync } = useSwitchChain();
@@ -489,7 +506,7 @@ export function useTx() {
         setPending(label);
       }
       const hash = await writeContractAsync({ ...req, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
-      const rc = await pc!.waitForTransactionReceipt({ hash });
+      const rc = await waitReceipt(pc!, hash);
       if (rc.status !== "success") throw new Error("Transaktion wurde abgelehnt");
       await qc.invalidateQueries();
       setSuccess(`${label} erfolgreich!`);

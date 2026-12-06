@@ -20,11 +20,13 @@ import { Modal, PetSelect, StatusBanner, TxStatus } from "../components/common";
 import { Confetti, ItemReel, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
 import { revealViaBot } from "../reveal";
 
-type Phase = "buying" | "opening" | "rolling" | "won";
+type Phase = "buying" | "ready" | "opening" | "rolling" | "won";
 type Opening = {
   box: GiftBox;
   petName: string;
   phase: Phase;
+  /** gekauftes Ticket; im Schritt "ready" wartet die Box auf den Klick "Box oeffnen" */
+  ticketId?: bigint;
   winner: Item | null;
   refunded: boolean;
 };
@@ -110,7 +112,8 @@ export default function Boxen() {
     const ev = parseEventLogs({ abi: c.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxBought") as
       { args: { ticketId: bigint } } | undefined;
     tx.setSuccess(null);
-    if (ev) await openTicket(ev.args.ticketId, box, pet.name);
+    if (!ev) return setOpen(null);
+    setOpen({ box, petName: pet.name, phase: "ready", ticketId: ev.args.ticketId, winner: null, refunded: false });
   }
 
   const busy = !!tx.pending || (!!open && open.phase !== "won");
@@ -219,7 +222,8 @@ export default function Boxen() {
         open={!!open}
         title={open ? `${BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"} ${open.box.name}` : ""}
         onClose={() => {
-          if (open?.phase === "won") setOpen(null);
+          // "ready": Ticket bleibt bei den ungeoeffneten Boxen und laesst sich spaeter oeffnen
+          if (open?.phase === "won" || open?.phase === "ready") setOpen(null);
         }}
       >
         {open && items && (
@@ -229,7 +233,7 @@ export default function Boxen() {
                 <ItemReel
                   items={items}
                   odds={open.box.odds}
-                  speed={open.phase === "buying" ? "slow" : "fast"}
+                  speed={open.phase === "buying" || open.phase === "ready" ? "slow" : "fast"}
                   winner={open.winner}
                   onStop={() => {
                     if (open.winner) playFanfare(open.winner.rarity);
@@ -237,11 +241,21 @@ export default function Boxen() {
                   }}
                 />
                 <div className="box-wait">
-                  <div className={`giftbox-art small ${open.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
+                  <div className={`giftbox-art small ${open.phase === "rolling" || open.phase === "ready" ? "" : "shaking"}`} aria-hidden>
                     {BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"}
                   </div>
+                  {open.phase === "ready" && open.ticketId !== undefined && (
+                    <button
+                      className="btn primary"
+                      onClick={() => openTicket(open.ticketId!, open.box, open.petName)}
+                    >
+                      🎁 Box öffnen!
+                    </button>
+                  )}
                   <p className="small muted mb-0">
-                    {open.phase === "buying"
+                    {open.phase === "ready"
+                      ? "Gekauft! Bereit, wenn du es bist."
+                      : open.phase === "buying"
                       ? "Box kaufen – bitte in der Wallet bestätigen."
                       : open.phase === "opening"
                         ? "Die Box wird geöffnet …"

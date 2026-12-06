@@ -1,6 +1,7 @@
 import { createWalletClient, http, type Abi, type Address, type Chain, type Hex, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Contracts } from "./contracts";
+import { waitReceipt } from "./hooks";
 
 /**
  * Handy-App: eigener Schluessel ("Caretaker"), nicht die Haupt-Wallet. Der Besitzer berechtigt ihn am PC fuer
@@ -80,7 +81,7 @@ export async function sendAsCaretaker(args: {
     args: args.args,
     ...(args.value && args.value > 0n ? { value: args.value } : {}),
   });
-  const rc = await args.pc.waitForTransactionReceipt({ hash });
+  const rc = await waitReceipt(args.pc, hash);
   if (rc.status !== "success") throw new Error("Transaktion revertiert");
   return rc;
 }
