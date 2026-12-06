@@ -75,7 +75,8 @@ async function main() {
     [1, "Ei (Lv 1)"],
     [3, "Baby (Lv 3)"],
     [8, "Erwachsen (Lv 8)"],
-    [20, "Legendaer (Lv 20)"],
+    [20, "Held (Lv 20)"],
+    [50, "Mythisch (Lv 50)"],
   ] as const) {
     evo.push(card(await r.svg({ ...base, level, dna }, 0), label));
   }

@@ -56,6 +56,26 @@ contract PetDecor {
         return '<g fill="#fff"><path d="M60 80l6 14 14 6-14 6-6 14-6-14-14-6 14-6z"><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></path><path d="M335 120l5 11 11 5-11 5-5 11-5-11-11-5 11-5z"><animate attributeName="opacity" values=".2;1;.2" dur="1.8s" repeatCount="indefinite"/></path><path d="M320 320l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"><animate attributeName="opacity" values="1;.3;1" dur="2.2s" repeatCount="indefinite"/></path></g>';
     }
 
+    /// @notice Stufe "Mythisch" (Lv 50), Koordinaten im 32x32-Raster des Pets.
+    /// @param front false: goldenes Licht + drehende Strahlen hinter dem Pet; true: Heiligenschein + aufsteigende Funken
+    function mythic(bool front) external pure returns (string memory) {
+        if (!front) {
+            return '<defs><radialGradient id="myg"><stop offset="0" stop-color="#fff4c9" stop-opacity=".9"/><stop offset=".5" stop-color="#ffc83d" stop-opacity=".45"/><stop offset="1" stop-color="#ffc83d" stop-opacity="0"/></radialGradient></defs>'
+                '<g opacity=".45" fill="#ffe08a"><animateTransform attributeName="transform" type="rotate" from="0 16 18" to="360 16 18" dur="14s" repeatCount="indefinite"/>'
+                '<path d="M16 18L14.8 0h2.4zM16 18L33 16.8v2.4zM16 18L17.2 36h-2.4zM16 18L-1 19.2v-2.4z"/>'
+                '<path d="M16 18L14.8 0h2.4zM16 18L33 16.8v2.4zM16 18L17.2 36h-2.4zM16 18L-1 19.2v-2.4z" transform="rotate(45 16 18)"/></g>'
+                '<circle cx="16" cy="18" r="14" fill="url(#myg)"><animate attributeName="r" values="12;15;12" dur="2.4s" repeatCount="indefinite"/></circle>';
+        }
+        return '<ellipse cx="16" cy="1.6" rx="5" ry="1.3" fill="none" stroke="#ffd84d" stroke-width=".9"><animate attributeName="cy" values="1.6;0.9;1.6" dur="1.8s" repeatCount="indefinite"/></ellipse>'
+            '<g fill="#fff4c9">'
+            '<rect x="4" y="28" width=".9" height=".9"><animate attributeName="y" values="28;6" dur="2.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="2.6s" repeatCount="indefinite"/></rect>'
+            '<rect x="27" y="26" width=".9" height=".9"><animate attributeName="y" values="26;4" dur="3.1s" begin=".7s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="3.1s" begin=".7s" repeatCount="indefinite"/></rect>'
+            '<rect x="8" y="24" width=".7" height=".7" fill="#ffd84d"><animate attributeName="y" values="24;3" dur="2.2s" begin="1.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="2.2s" begin="1.3s" repeatCount="indefinite"/></rect>'
+            '<rect x="23" y="29" width=".7" height=".7" fill="#ffd84d"><animate attributeName="y" values="29;7" dur="2.8s" begin=".3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="2.8s" begin=".3s" repeatCount="indefinite"/></rect>'
+            '<rect x="15" y="30" width=".8" height=".8"><animate attributeName="y" values="30;10" dur="3.4s" begin="1.9s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="3.4s" begin="1.9s" repeatCount="indefinite"/></rect>'
+            "</g>";
+    }
+
     /// @notice Seltenheits-Rahmen + Badge -> Seltenheit ist im Bild selbst sichtbar (auf jedem Marktplatz)
     function frame(uint8 tier) external pure returns (string memory) {
         if (tier == 0) return "";

@@ -253,6 +253,14 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     }
   });
 
+  it("Stufen: Ei, Baby ab Lv 2, Erwachsen ab 5, Held ab 15, Mythisch ab 50", async () => {
+    const { renderer } = await loadFixture(fast);
+    const stage = async (lv: number) => (await renderer.look(123456789n, lv)).stage;
+    expect([await stage(1), await stage(2), await stage(5), await stage(14), await stage(15), await stage(49), await stage(50)]).to.deep.equal([
+      0n, 1n, 2n, 2n, 3n, 3n, 4n,
+    ]);
+  });
+
   it("Evolution: Baby ab Lv 2, Erwachsen ab Lv 5", async () => {
     const { pets, alice } = await loadFixture(fast);
     const { id } = await mintPet(pets, alice);

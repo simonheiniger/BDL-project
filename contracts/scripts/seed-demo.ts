@@ -6,10 +6,10 @@ import { load, SEED_DIR, TIER_NAMES, chipUrl, signScan } from "./lib";
 /**
  * Demo-Daten fuer den ersten Account (inkl. Villa + Huette mit simulierten NFC-Chips) (setzt Deploy mit COOLDOWN=0 voraus):
  *   #1 Lv 5 (Erwachsen) mit Item aus dem Koenigsschatz angezogen   #2 Lv 5 (fusionsbereit) mit Sonnenbrille im TBA
- *   #3 Lv 1 (Ei)    #4 Lv 3 (Baby)    #5 Lv 15 (Legendaer, nur lokal – ~800 Transaktionen)
+ *   #3 Lv 1 (Ei)    #4 Lv 3 (Baby)    #5 Lv 15 (Held, nur lokal – ~800 Transaktionen)
  *
  *   npx hardhat run scripts/seed-demo.ts --network localhost
- *   LEGEND=1 ... --network bdl   (Legendaer-Pet auch auf dem Testnetz)
+ *   LEGEND=1 ... --network bdl   (Held-Pet auch auf dem Testnetz)
  */
 async function main() {
   const { pets, cosmetics, houses, gifts, chainId } = await load();

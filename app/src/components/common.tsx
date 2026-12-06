@@ -167,8 +167,10 @@ export function XpBar({ pet }: { pet: Pet }) {
       : level === 4
         ? "Erwachsen bei Lv 5"
         : level === 14
-          ? "Legendär bei Lv 15"
-          : null;
+          ? "Held bei Lv 15"
+          : level === 49
+            ? "Mythisch bei Lv 50"
+            : null;
   return (
     <div className="xp">
       <div className="xp-head xs">

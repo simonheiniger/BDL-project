@@ -107,8 +107,10 @@ function simulateXp(level: number, xp: number, gain: number) {
       : level < 5 && lv >= 5
         ? "✨ Wird erwachsen (Fusion frei!)"
         : level < 15 && lv >= 15
-          ? "👑 Wird Legendär!"
-          : null;
+          ? "👑 Wird zum Held!"
+          : level < 50 && lv >= 50
+            ? "🌟 Wird Mythisch!"
+            : null;
   return { lv, cur, levelUps: lv - level, evo };
 }
 

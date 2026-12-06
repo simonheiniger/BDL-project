@@ -43,7 +43,8 @@ const SECTIONS: [string, Item[]][] = [
       { label: "Ei (Lv 1)", dna: mk(2, 1, 1, 1), level: 1 },
       { label: "Baby (Lv 3)", dna: mk(2, 1, 1, 1), level: 3 },
       { label: "Erwachsen (Lv 8)", dna: mk(2, 1, 1, 1), level: 8 },
-      { label: "Legendär (Lv 20)", dna: mk(2, 1, 1, 1, 5, 0, 2), level: 20 },
+      { label: "Held (Lv 20)", dna: mk(2, 1, 1, 1, 5, 0, 2), level: 20 },
+      { label: "Mythisch (Lv 50)", dna: mk(2, 1, 1, 1, 5, 0, 2), level: 50 },
     ],
   ],
   [

@@ -105,8 +105,12 @@
         "file": "23.svg"
       },
       {
-        "label": "Legendär (Lv 20)",
+        "label": "Held (Lv 20)",
         "file": "24.svg"
+      },
+      {
+        "label": "Mythisch (Lv 50)",
+        "file": "25.svg"
       }
     ]
   },
@@ -115,55 +119,55 @@
     "items": [
       {
         "label": "Tupfen",
-        "file": "25.svg"
-      },
-      {
-        "label": "Leopard",
         "file": "26.svg"
       },
       {
-        "label": "Kuhflecken",
+        "label": "Leopard",
         "file": "27.svg"
       },
       {
-        "label": "Zebra",
+        "label": "Kuhflecken",
         "file": "28.svg"
       },
       {
-        "label": "Sattel",
+        "label": "Zebra",
         "file": "29.svg"
       },
       {
-        "label": "Scheckig",
+        "label": "Sattel",
         "file": "30.svg"
       },
       {
-        "label": "Sommersprossen",
+        "label": "Scheckig",
         "file": "31.svg"
       },
       {
-        "label": "Socken",
+        "label": "Sommersprossen",
         "file": "32.svg"
       },
       {
-        "label": "Augenringe",
+        "label": "Socken",
         "file": "33.svg"
       },
       {
-        "label": "Blesse",
+        "label": "Augenringe",
         "file": "34.svg"
       },
       {
-        "label": "Schwanzspitze",
+        "label": "Blesse",
         "file": "35.svg"
       },
       {
-        "label": "Ohrenspitzen",
+        "label": "Schwanzspitze",
         "file": "36.svg"
       },
       {
-        "label": "Brustlatz",
+        "label": "Ohrenspitzen",
         "file": "37.svg"
+      },
+      {
+        "label": "Brustlatz",
+        "file": "38.svg"
       }
     ]
   },
@@ -172,43 +176,43 @@
     "items": [
       {
         "label": "Galaxie",
-        "file": "38.svg"
-      },
-      {
-        "label": "Gold",
         "file": "39.svg"
       },
       {
-        "label": "Punkte",
+        "label": "Gold",
         "file": "40.svg"
       },
       {
-        "label": "Tigerstreifen",
+        "label": "Punkte",
         "file": "41.svg"
       },
       {
-        "label": "Herz-Muster",
+        "label": "Tigerstreifen",
         "file": "42.svg"
       },
       {
-        "label": "Zylinder",
+        "label": "Herz-Muster",
         "file": "43.svg"
       },
       {
-        "label": "Sonnenbrille",
+        "label": "Zylinder",
         "file": "44.svg"
       },
       {
-        "label": "Krone",
+        "label": "Sonnenbrille",
         "file": "45.svg"
       },
       {
-        "label": "Schal",
+        "label": "Krone",
         "file": "46.svg"
       },
       {
-        "label": "Flügel",
+        "label": "Schal",
         "file": "47.svg"
+      },
+      {
+        "label": "Flügel",
+        "file": "48.svg"
       }
     ]
   }

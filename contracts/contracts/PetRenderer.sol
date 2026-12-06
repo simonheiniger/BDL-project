@@ -30,7 +30,7 @@ contract PetRenderer {
         uint8 pattern;
         uint8 bg;
         uint8 tier; // 0 Common, 1 Rare, 2 Epic, 3 Legendary
-        uint8 stage; // 0 Ei, 1 Baby, 2 Erwachsen, 3 Legendaer
+        uint8 stage; // 0 Ei, 1 Baby, 2 Erwachsen, 3 Held, 4 Mythisch
     }
 
     string private constant SPECIES =
@@ -87,7 +87,7 @@ contract PetRenderer {
         pts += (l.ears != l.species ? 1 : 0) + (l.tail != l.species ? 1 : 0);
         l.tier = pts >= 6 ? 3 : pts >= 4 ? 2 : pts >= 2 ? 1 : 0;
 
-        l.stage = level <= 1 ? 0 : level < 5 ? 1 : level < 15 ? 2 : 3;
+        l.stage = level <= 1 ? 0 : level < 5 ? 1 : level < 15 ? 2 : level < 50 ? 3 : 4;
     }
 
     /// @notice Seltenheit einer DNA (0 Common .. 3 Legendary); PetNFT wuerfelt beim Ausbruethen passend dazu
@@ -161,7 +161,7 @@ contract PetRenderer {
     function _attributes(Pet memory p, Look memory l, string[4] memory names) internal view returns (string memory) {
         string memory a = string.concat(
             _attr("Seltenheit", _pick(l.tier, "Common|Rare|Epic|Legendary")),
-            _attr("Stufe", _pick(l.stage, "Ei|Baby|Erwachsen|Legendaer")),
+            _attr("Stufe", _pick(l.stage, "Ei|Baby|Erwachsen|Held|Mythisch")),
             _attr("Spezies", _pick(l.species, SPECIES)),
             _attr("Ohren", _pick(l.ears, SPECIES)),
             _attr("Schwanz", _pick(l.tail, SPECIES)),
@@ -279,7 +279,8 @@ contract PetRenderer {
         _w(o, '</style><g transform="scale(12.5)">');
         _w(o, bytes(_background(l.bg)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
-        if (l.stage == 3) {
+        if (l.stage == 4) _w(o, bytes(decor.mythic(false)));
+        if (l.stage >= 3) {
             _w(o, '<g><animate attributeName="opacity" values="1;.3" dur=".8s" calcMode="discrete" repeatCount="indefinite"/>');
             _emit(o, extras.aura(), 1);
             _w(o, "</g>");
@@ -297,8 +298,9 @@ contract PetRenderer {
         _emit(o, c, 1);
         uint256 face = (items >> 8) & 0xff;
         if (!(face != 0 && cosmetics.coversEyes(face)) && l.eyes != 1 && l.eyes != 2) _blink(o, bump, dy);
+        if (l.stage == 4) _w(o, bytes(decor.mythic(true)));
         _w(o, "</g></g></g>");
-        if (l.stage == 3 || l.palette == 9) _w(o, bytes(decor.sparkles()));
+        if (l.stage >= 3 || l.palette == 9) _w(o, bytes(decor.sparkles()));
         _w(o, bytes(decor.frame(l.tier)));
         _w(o, "</svg>");
         bytes memory out = o.b;
