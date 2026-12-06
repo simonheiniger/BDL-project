@@ -222,7 +222,7 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     const bodies = await ethers.deployContract("SpriteBodies");
     const extras = await ethers.deployContract("SpriteExtras");
     const sc = await ethers.deployContract("SpriteCosmetics");
-    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress(), await (await ethers.deployContract("PetFur")).getAddress()]);
+    const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress(), await (await ethers.deployContract("PetFur")).getAddress(), await (await ethers.deployContract("PetWear")).getAddress(), ethers.ZeroAddress]);
     await pets.setRenderer(await r2.getAddress());
     expect((await pets.getPet(id)).dna).to.equal(dnaBefore);
     expect(decodeUri(await pets.tokenURI(id)).name).to.match(/#1$/);

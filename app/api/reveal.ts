@@ -52,12 +52,14 @@ export function OPTIONS(): Response {
   return new Response(null, { status: 204, headers: CORS });
 }
 
-type Kind = "egg" | "box";
+type Kind = "egg" | "box" | "box2";
 type Result = { hash: Hash | null; tier?: number; itemId?: number; rarity?: number };
 
 const SPEC = {
   egg: { contract: "PetNFT", fn: "hatch", done: "Hatched", rearmed: "HatchRearmed", idArg: "petId" },
   box: { contract: "GiftBoxes", fn: "open", done: "BoxOpened", rearmed: "BoxRearmed", idArg: "ticketId" },
+  // zweite Box-Reihe (Kleiderschrank): gleicher Contract-Code und dieselbe ABI wie GiftBoxes
+  box2: { contract: "GiftBoxes2", fn: "open", done: "BoxOpened", rearmed: "BoxRearmed", idArg: "ticketId" },
 } as const;
 
 function toResult(kind: Kind, hash: Hash | null, args: Record<string, unknown>): Result {
@@ -77,7 +79,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return json({ error: "invalid json" }, 400);
   }
-  const kind = body.kind === "egg" || body.kind === "box" ? (body.kind as Kind) : null;
+  const kind = body.kind === "egg" || body.kind === "box" || body.kind === "box2" ? (body.kind as Kind) : null;
   const chainId = Number(body.chainId ?? 24888);
   if (!kind || typeof body.id !== "string" || !/^\d{1,20}$/.test(body.id)) return json({ error: "kind, id erforderlich" }, 400);
   const id = BigInt(body.id);

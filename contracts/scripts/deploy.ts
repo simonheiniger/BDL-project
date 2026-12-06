@@ -1,3 +1,4 @@
+import { deployWardrobeSuite } from "./wardrobe";
 import { ethers, network, artifacts } from "hardhat";
 import fs from "fs";
 import path from "path";
@@ -51,12 +52,17 @@ export async function deploySuite() {
   const extras = await deploy("SpriteExtras");
   const spriteCosmetics = await deploy("SpriteCosmetics");
   const fur = await deploy("PetFur");
+  const wear = await deploy("PetWear");
+  // Kleiderschrank: zweiter Cosmetics-Contract + Wardrobe + zweite Box-Reihe (Renderer liest Wardrobe)
+  const { cosmetics2, wardrobe, gifts2 } = await deployWardrobeSuite(deploy, await pets.getAddress());
   const renderer = await deploy("PetRenderer", [
     await decor.getAddress(),
     await bodies.getAddress(),
     await extras.getAddress(),
     await spriteCosmetics.getAddress(),
     await fur.getAddress(),
+    await wear.getAddress(),
+    await wardrobe.getAddress(),
   ]);
   const cosmetics = await deploy("Cosmetics", ["https://bdl-pets.local/cosmetics/{id}.json"]);
   const trophy = await deploy("Trophy");
@@ -82,7 +88,7 @@ export async function deploySuite() {
   // Seltenheit 0 Common, 1 Rare, 2 Epic, 3 Legendary. Epic/Legendary gibt es nur aus Geschenkboxen.
   // Slot: wo das Item sitzt; pro Slot traegt ein Pet ein Item, alle vier gleichzeitig
   const C = 0, R = 1, E = 2, L = 3;
-  const KOPF = 0, GESICHT = 1, HALS = 2, RUECKEN = 3;
+  const KOPF = 0, GESICHT = 1, HALS = 2, RUECKEN = 3; // Slot 2 heisst in der App "Koerper"
   const shop: [string, string, number, number, number][] = [
     ["Zylinder", "0.002", 1000, C, KOPF],
     ["Sonnenbrille", "0.001", 1000, C, GESICHT],
@@ -146,11 +152,17 @@ export async function deploySuite() {
     PetHouse: await houses.getAddress(),
     PetGames: await games.getAddress(),
     GiftBoxes: await gifts.getAddress(),
+    Cosmetics2: await cosmetics2.getAddress(),
+    Wardrobe: await wardrobe.getAddress(),
+    GiftBoxes2: await gifts2.getAddress(),
   };
   return { addresses, chainId, pets, houses, cosmetics, trophy, gifts };
 }
 
 /** Adressen + ABIs fuer das Frontend nach app/src/contracts/ schreiben */
+/** Zweite Instanzen nutzen den Code (und die ABI) eines bestehenden Contracts */
+export const ARTIFACT: Record<string, string> = { Cosmetics2: "Cosmetics", GiftBoxes2: "GiftBoxes" };
+
 export async function writeAppFiles(chainId: bigint, addresses: Record<string, string>) {
   // Adressen pro chainId sammeln (lokal + Kurs-Testnetz koennen parallel existieren)
   fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -160,7 +172,7 @@ export async function writeAppFiles(chainId: bigint, addresses: Record<string, s
   fs.writeFileSync(depFile, JSON.stringify(all, null, 2));
 
   const abis: Record<string, unknown> = {};
-  for (const name of Object.keys(addresses)) abis[name] = (await artifacts.readArtifact(name)).abi;
+  for (const name of Object.keys(addresses)) abis[name] = (await artifacts.readArtifact(ARTIFACT[name] ?? name)).abi;
   fs.writeFileSync(path.join(OUT_DIR, "abis.json"), JSON.stringify(abis, null, 2));
   console.log(`-> ${path.relative(process.cwd(), depFile)} + abis.json geschrieben`);
 }

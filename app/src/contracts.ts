@@ -15,14 +15,18 @@ type Name =
   | "PetHouse"
   | "PetGames"
   | "GiftBoxes";
+/** Kleiderschrank (zweiter Cosmetics-Contract, Wardrobe, zweite Box-Reihe) – fehlt auf aelteren Deployments */
+type WardrobeName = "Cosmetics2" | "Wardrobe" | "GiftBoxes2";
 
-export type Contracts = Record<Name, { address: Address; abi: Abi }>;
+type C = { address: Address; abi: Abi };
+export type Contracts = Record<Name, C> & Partial<Record<WardrobeName, C>>;
 
 export function useContracts(): Contracts | null {
   const chainId = useChainId();
   const d = (deployments as Record<string, Record<string, string>>)[String(chainId)];
   if (!d) return null;
-  const c = (n: Name) => ({ address: d[n] as Address, abi: (abis as Record<string, unknown>)[n] as Abi });
+  const c = (n: Name | WardrobeName) => ({ address: d[n] as Address, abi: (abis as Record<string, unknown>)[n] as Abi });
+  const opt = (n: WardrobeName) => (d[n] ? c(n) : undefined);
   return {
     PetNFT: c("PetNFT"),
     PetRenderer: c("PetRenderer"),
@@ -34,6 +38,9 @@ export function useContracts(): Contracts | null {
     PetHouse: c("PetHouse"),
     PetGames: c("PetGames"),
     GiftBoxes: c("GiftBoxes"),
+    Cosmetics2: opt("Cosmetics2"),
+    Wardrobe: opt("Wardrobe"),
+    GiftBoxes2: opt("GiftBoxes2"),
   };
 }
 
@@ -90,18 +97,42 @@ export const ITEM_EMOJI: Record<string, string> = {
   Heiligenschein: "😇",
   Drachenflügel: "🐉",
   Diamantkrone: "💎",
+  "T-Shirt": "👕",
+  Hoodie: "🧥",
+  Latzhose: "👖",
+  Fussballtrikot: "⚽",
+  Weihnachtspulli: "🎄",
+  Lederjacke: "🧥",
+  Tutu: "🩰",
+  Ritterrüstung: "🛡️",
+  Krawatte: "👔",
+  Medaille: "🏅",
+  Sheriffstern: "⭐",
+  Rettungsring: "🛟",
+  Rucksack: "🎒",
+  Gitarre: "🎸",
+  Bienenflügel: "🐝",
+  Schwert: "🗡️",
+  Jetpack: "🚀",
 };
 
-/** Wo ein Accessoire sitzt (Cosmetics.Item.slot); pro Slot ein Item, alle vier gleichzeitig */
+/**
+ * Wo ein Accessoire sitzt; pro Slot ein Item, alle sieben gleichzeitig.
+ * 0..3 im PetNFT (Cosmetics.Item.slot), 4..6 im Kleiderschrank (Wardrobe, Cosmetics2.Item.slot + 4).
+ */
 export const SLOTS = [
   { name: "Kopf", emoji: "🎩" },
   { name: "Gesicht", emoji: "👓" },
   { name: "Hals", emoji: "🧣" },
   { name: "Rücken", emoji: "🪽" },
+  { name: "Kleidung", emoji: "👕" },
+  { name: "Anstecker", emoji: "🏅" },
+  { name: "Ausrüstung", emoji: "🎒" },
 ] as const;
 
-/** Item-ID im Slot (Pet.equipped = 4 Slots a 8 Bit) */
-export const slotItem = (equipped: number, slot: number) => (Number(equipped) >>> (8 * slot)) & 0xff;
+/** Item-ID (im jeweiligen Cosmetics-Contract) im Slot: Pet.equipped (4 Slots) bzw. Wardrobe (3 Slots), je 8 Bit */
+export const slotItem = (equipped: number, worn: number, slot: number) =>
+  slot < 4 ? (Number(equipped) >>> (8 * slot)) & 0xff : (Number(worn) >>> (8 * (slot - 4))) & 0xff;
 
 /** Seltenheit (Pets und Items gemeinsam, Index = on-chain Wert 0..3) */
 export const RARITY = [
@@ -109,6 +140,12 @@ export const RARITY = [
   { name: "Rare", color: "#4cc9f0", emoji: "🔵" },
   { name: "Epic", color: "#c77dff", emoji: "🟣" },
   { name: "Legendary", color: "#ffc83d", emoji: "🟡" },
+] as const;
+
+/** Box-Optik der zweiten Box-Reihe (Kleiderschrank, GiftBoxes2), Reihenfolge = boxId 1..n */
+export const BOX2_STYLE = [
+  { emoji: "👕", blurb: "Kleidung, Anstecker und Ausrüstung – meist Alltägliches." },
+  { emoji: "🎒", blurb: "Abenteuer: gute Chancen auf Lederjacke, Schwert und Jetpack." },
 ] as const;
 
 /** Box-Optik je Geschenkbox (Reihenfolge = boxId 1..n) */

@@ -7,7 +7,7 @@ export type RevealResult = { hash: string | null; tier?: number; itemId?: number
  * der Spieler bestaetigt in MetaMask nur den Kauf. Zufall = Hash des Kauf-Blocks, der Bot kann nichts aendern.
  * Wirft bei Fehler -> Aufrufer faellt auf die Wallet-Transaktion zurueck.
  */
-export async function revealViaBot(kind: "egg" | "box", id: bigint, chainId: number): Promise<RevealResult> {
+export async function revealViaBot(kind: "egg" | "box" | "box2", id: bigint, chainId: number): Promise<RevealResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await fetch(`${API_BASE}/api/reveal`, {
       method: "POST",

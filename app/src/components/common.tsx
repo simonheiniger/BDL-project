@@ -104,6 +104,9 @@ const TRAIT_KEYS = [
   "Gesicht",
   "Hals",
   "Rücken",
+  "Kleidung",
+  "Anstecker",
+  "Ausrüstung",
 ];
 
 export function Traits({ view }: { view: PetView }) {

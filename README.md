@@ -10,7 +10,7 @@ Jedes Pet ist ein ERC-721-NFT mit **eigener Wallet (ERC-6551 Token Bound Account
 
 | Ordner | Inhalt |
 |---|---|
-| `contracts/` | Solidity (Hardhat 2, OZ 5.0.2): Registry, PetAccount, PetNFT, PetRenderer + Sprite-Daten (Pixel-Art on-chain), GameMath, Cosmetics, Trophy, Arena, Marketplace + Tests + Scripts. Sprites: `node art/build-sprites.mjs` |
+| `contracts/` | Solidity (Hardhat 2, OZ 5.0.2): Registry, PetAccount, PetNFT, PetRenderer + Sprite-Daten (Pixel-Art on-chain), GameMath, Cosmetics, Trophy, Arena, Marketplace, GiftBoxes, Kleiderschrank (Wardrobe + zweiter Cosmetics-/GiftBoxes-Contract, PetWear) + Tests + Scripts. Sprites: `node art/build-sprites.mjs` |
 | `app/` | PWA (Vite, React, wagmi/viem). Zeigt die on-chain Pixel-Art direkt an, Galerie unter `/galerie` |
 | `checkin/` | Check-in-Service: prüft Standort (Geohash), signiert EIP-712 |
 | `sim/` | Balance-Simulation (XP-Kurve, Gewinnchancen, Fusion, Supply) |
@@ -46,6 +46,8 @@ cd contracts && npx hardhat node --hostname 0.0.0.0          # Terminal 1
 # 3) Deploy + Demo-Daten + Turnier
 npx hardhat run scripts/deploy.ts --network localhost         # schreibt app/src/contracts/*.json
 npx hardhat run scripts/seed-demo.ts --network localhost      # 3 Pets, zwei auf Lv 5, Cosmetics
+# Kleiderschrank auf einem aelteren Deployment nachruesten (zweiter Shop + Wardrobe + zweite Box-Reihe + Renderer):
+# npx hardhat run scripts/deploy-wardrobe.ts --network bdl
 MINUTES=60 npx hardhat run scripts/create-tournament.ts --network localhost
 
 # 4) Check-in-Service + App

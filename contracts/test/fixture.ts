@@ -23,7 +23,14 @@ export async function deployAll(cooldown = 0n, maxPerDay = 1000n) {
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");
-  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress()]);
+  const wear = await ethers.deployContract("PetWear");
+  // Kleiderschrank: zweiter Cosmetics-Contract + Wardrobe (3 Slots: Kleidung, Anstecker, Ausruestung)
+  const cosmetics2 = await ethers.deployContract("Cosmetics", ["ipfs://wardrobe/{id}.json"]);
+  await cosmetics2.addItem("T-Shirt", ethers.parseEther("0.001"), 100, 0, false, 0);
+  await cosmetics2.addItem("Krawatte", ethers.parseEther("0.001"), 100, 0, false, 1);
+  await cosmetics2.addItem("Rucksack", ethers.parseEther("0.001"), 100, 0, false, 2);
+  const wardrobe = await ethers.deployContract("Wardrobe", [await pets.getAddress(), await cosmetics2.getAddress()]);
+  const renderer = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress(), await wear.getAddress(), await wardrobe.getAddress()]);
   await pets.setRenderer(await renderer.getAddress());
   const cosmetics = await ethers.deployContract("Cosmetics", ["ipfs://cosmetics/{id}.json"]);
   const trophy = await ethers.deployContract("Trophy");
@@ -53,7 +60,7 @@ export async function deployAll(cooldown = 0n, maxPerDay = 1000n) {
   await gifts.syncPools();
   await gifts.addBox("Spielzeugkiste", ethers.parseEther("0.001"), [7000, 2200, 700, 100]);
 
-  return { deployer, alice, bob, carol, host, checkin, registry, accountImpl, renderer, pets, cosmetics, trophy, arena, market, houses, games, gamer, gifts };
+  return { deployer, alice, bob, carol, host, checkin, registry, accountImpl, renderer, pets, cosmetics, trophy, arena, market, houses, games, gamer, gifts, cosmetics2, wardrobe };
 }
 
 /** Schluessel des (simulierten) NFC-Chips eines Hauses: deterministisch aus der houseId, damit Tests zustandslos bleiben */

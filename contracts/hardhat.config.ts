@@ -13,6 +13,14 @@ const config: HardhatUserConfig = {
       evmVersion: "paris",
       viaIR: true,
     },
+    // PetRenderer liegt knapp am 24-KB-Limit (EIP-170): auf Groesse statt Laufzeit-Gas optimieren.
+    // Betrifft nur view-Aufrufe (tokenURI), also keine Gaskosten fuer Spieler.
+    overrides: {
+      "contracts/PetRenderer.sol": {
+        version: "0.8.24",
+        settings: { optimizer: { enabled: true, runs: 1 }, evmVersion: "paris", viaIR: true },
+      },
+    },
   },
   networks: {
     hardhat: { chainId: 31337, accounts: { count: 40 } },

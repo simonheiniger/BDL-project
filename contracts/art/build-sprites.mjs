@@ -504,9 +504,15 @@ const COSMETICS = [
   "Piratenhut R", "Kopfhoerer R", "Monokel R", "Cowboyhut R", "Zauberhut R", "Bandana R", "Herzbrille R", "Matrosenmuetze R", "Kochmuetze R", "Goldkette R",
   "Wikingerhelm E", "Ritterhelm E", "Umhang E", "Astronautenhelm E", "Teufelshoerner E",
   "Heiligenschein L", "Drachenfluegel L", "Diamantkrone L",
+  // 33.. Koerper & Ruecken (Kleidung 33-38, 40: PetWear faerbt den Koerper, hier nur das Shop-Bild)
+  "T-Shirt C", "Hoodie C", "Latzhose R", "Fussballtrikot R", "Weihnachtspulli R", "Lederjacke E", "Tutu R", "Ritterruestung E",
+  "Krawatte C", "Medaille R", "Sheriffstern R", "Rettungsring C",
+  "Rucksack C", "Gitarre R", "Bienenfluegel R", "Schwert E", "Jetpack L",
 ];
 /** Hinter dem Koerper gezeichnet (vor den Ohren) */
-const BACK_ITEMS = [5, 27, 31];
+const BACK_ITEMS = [5, 27, 31, 45, 46, 47, 48, 49];
+/** Kleidung: Renderer faerbt mit PetWear den Koerper; das Sprite hier ist nur das Shop-Bild */
+const WEAR_ITEMS = [33, 34, 35, 36, 37, 38, 40];
 /** Verdecken die Augen -> kein Blinzeln */
 const EYE_ITEMS = [2, 21];
 
@@ -732,6 +738,84 @@ function cosmetic(id) {
     set(g, 15, 0, "c"), set(g, 16, 0, "c");
     set(g, 12, 5, "c"), set(g, 15, 5, "p"), set(g, 16, 5, "p"), set(g, 19, 5, "c");
     set(g, 10, 4, "w"), set(g, 17, 4, "w");
+  } else if (WEAR_ITEMS.includes(id)) {
+    // Shop-Bild: Oberteil mit Aermeln (bzw. Latzhose) in der Stofffarbe
+    const col = { 33: "r", 34: "g", 35: "c", 36: "w", 37: "r", 38: "k", 40: "s" }[id];
+    if (id === 35) {
+      m = new Set([...rect(g, 10, 23, 21, 28, col), ...rect(g, 12, 20, 19, 22, col)]);
+      for (const y of [17, 18, 19]) for (const k of rect(g, 12, y, 12, y, col)) m.add(k), set(g, 19, y, col), m.add(y * 64 + 19);
+      set(g, 12, 20, "y"), set(g, 19, 20, "y");
+      for (let y = 26; y <= 28; y++) set(g, 15, y, "k"), set(g, 16, y, ".");
+    } else {
+      m = new Set([...rect(g, 10, 19, 21, 27, col), ...rect(g, 7, 19, 9, 22, col), ...rect(g, 22, 19, 24, 22, col)]);
+      for (let x = 13; x <= 18; x++) set(g, x, 19, "."), m.delete(19 * 64 + x); // Halsausschnitt
+      if (id === 33) for (const [x, y] of [[15, 22], [16, 22], [15, 23], [16, 23]]) set(g, x, y, "w");
+      if (id === 34) for (let x = 12; x <= 19; x++) set(g, x, 25, "d");
+      if (id === 36) for (const k of m) if ((k % 64) % 3 === 0) g[Math.floor(k / 64)][k % 64] = "c";
+      if (id === 37) for (let x = 7; x <= 24; x++) set(g, x, x % 2 ? 22 : 23, "g"), x % 3 === 1 && set(g, x, 25, "w");
+      if (id === 38) for (let y = 20; y <= 27; y++) set(g, 15, y, "w"), set(g, 16, y, "w"), set(g, 14, y, "s"), set(g, 17, y, "s");
+      if (id === 40) for (let y = 20; y <= 26; y++) set(g, 15, y, "y"), set(g, 16, y, "y");
+    }
+  } else if (id === 39) {
+    // Tutu: Rueschenrock um die Huefte
+    m = ellipse(g, 16, 25.5, 9, 1.8, "p");
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if ((x + y) % 2 === 0) g[y][x] = "w";
+    }
+  } else if (id === 41) {
+    // Krawatte
+    m = new Set([...rect(g, 15, 20, 16, 21, "r"), ...poly(g, [[14.5, 22], [17.5, 22], [18, 26], [16, 28], [14, 26]], "r")]);
+    for (const [x, y] of [[15, 23], [16, 25]]) set(g, x, y, "y");
+  } else if (id === 42) {
+    // Medaille an Band
+    m = new Set([...stroke(g, [[12, 20], [15.5, 24]], 0.6, 0.6, "c"), ...stroke(g, [[20, 20], [16.5, 24]], 0.6, 0.6, "r")]);
+    for (const k of ellipse(g, 16, 25.5, 2, 2, "y")) m.add(k);
+    set(g, 16, 25, "e"), set(g, 15, 25, "w");
+  } else if (id === 43) {
+    // Sheriffstern auf der Brust
+    stamp(g, 11, 21, ["..y..", "yyyyy", ".yey.", "yy.yy"]);
+    m = allMask(g);
+  } else if (id === 44) {
+    // Rettungsring um den Bauch
+    ring(g, 16, 24.5, 9.5, 3, 0.45, "r");
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (g[y][x] === "r" && Math.floor((x + 1) / 3) % 2 === 0) g[y][x] = "w";
+    m = allMask(g);
+  } else if (id === 45) {
+    // Rucksack (hinter dem Koerper): schaut seitlich und oben heraus
+    m = new Set([...rect(g, 6, 15, 25, 27, "n"), ...rect(g, 9, 13, 22, 14, "n")]);
+    for (let x = 6; x <= 25; x++) set(g, x, 18, "e");
+    set(g, 7, 20, "y"), set(g, 24, 20, "y");
+  } else if (id === 46) {
+    // Gitarre schraeg auf dem Ruecken: Korpus links unten, Kopf rechts oben
+    m = stroke(g, [[9, 22], [26, 4]], 0.7, 0.7, "n");
+    for (const k of ellipse(g, 6.5, 24, 4, 4.5, "e")) m.add(k);
+    for (const k of ellipse(g, 6.5, 24, 1.3, 1.3, "k")) m.add(k);
+    for (const k of rect(g, 25, 2, 28, 5, "n")) m.add(k);
+    set(g, 26, 2, "s"), set(g, 28, 4, "s");
+  } else if (id === 47) {
+    // Bienenfluegel: zwei kleine, gestreifte Fluegelpaare
+    m = new Set([...ellipse(g, 6, 15, 4.5, 3, "c"), ...ellipse(g, 6.5, 20.5, 3.5, 2.2, "c")]);
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if ((x + y) % 3 === 0) g[y][x] = "w";
+    }
+    mirror(g);
+    m = allMask(g);
+  } else if (id === 48) {
+    // Schwert auf dem Ruecken: Griff ueber der rechten Schulter, Klinge links unten
+    m = stroke(g, [[5, 29], [22, 9]], 0.8, 0.8, "s");
+    for (const k of stroke(g, [[20, 9], [25, 13]], 0.7, 0.7, "y")) m.add(k);
+    for (const k of stroke(g, [[23, 8], [27, 3]], 0.7, 0.7, "n")) m.add(k);
+    set(g, 27, 2, "y");
+  } else if (id === 49) {
+    // Jetpack: zwei Tanks neben dem Koerper, Flammen darunter
+    m = new Set([...rect(g, 4, 15, 8, 26, "s"), ...rect(g, 23, 15, 27, 26, "s")]);
+    for (const x of [4, 23]) for (let k = 0; k <= 4; k++) set(g, x + k, 15, "r");
+    for (const cx of [6, 25]) {
+      for (const k of poly(g, [[cx - 2.5, 27], [cx + 2.5, 27], [cx, 31.5]], "e")) m.add(k);
+      set(g, cx, 28, "y"), set(g, cx, 29, "y");
+    }
   }
   if (!noOutline) outline(g, m);
   return g;

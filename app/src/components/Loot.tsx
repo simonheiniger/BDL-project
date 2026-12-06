@@ -12,10 +12,10 @@ export function ItemSprite({ item, size = 48 }: { item: Item; size?: number }) {
   const svg = useMemo(() => {
     if (!sprites) return null;
     // Einmal pro Item und Groesse bauen: in der Walze tauchen staendig neue Kacheln auf
-    const key = `${item.id}:${size}`;
-    if (!spriteCache.has(key)) spriteCache.set(key, buildSprite(sprites[item.id], size));
+    const key = `${item.sprite}:${size}`;
+    if (!spriteCache.has(key)) spriteCache.set(key, buildSprite(sprites[item.sprite], size));
     return spriteCache.get(key)!;
-  }, [sprites, item.id, size]);
+  }, [sprites, item.sprite, size]);
   return (
     <span className="item-sprite" style={{ width: size, height: size }} title={item.name}>
       {svg ?? <span style={{ fontSize: size * 0.6 }}>{ITEM_EMOJI[item.name] ?? "✨"}</span>}

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useAccount } from "wagmi";
+import { useAccount, usePublicClient } from "wagmi";
 import { useContracts } from "../contracts";
 import { fusePreview } from "../gamemath";
-import { loadPet, useChainQuery, useInventory, useMyPets, useTx } from "../hooks";
+import { wardrobeItemsTransfer, loadPet, useChainQuery, useInventory, useMyPets, useTx } from "../hooks";
 import { Modal, NftCard, StatBars, StatusBanner, TxStatus } from "../components/common";
 
 const MIN_LEVEL = 5;
@@ -10,6 +10,7 @@ const MIN_LEVEL = 5;
 export default function Fusion() {
   const { isConnected } = useAccount();
   const c = useContracts();
+  const pc = usePublicClient();
   const { data: ids } = useMyPets();
   const { data: views } = useChainQuery(
     ["fusionViews", ids?.join(",")],
@@ -97,8 +98,11 @@ export default function Fusion() {
   }
 
   async function doFuse() {
-    if (!keep || !burn || !c) return;
+    if (!keep || !burn || !c || !pc) return;
     setConfirmOpen(false);
+    // Kleiderschrank-Items nimmt fuse() nicht mit (PetNFT kennt nur den ersten Cosmetics-Contract) -> vorher umziehen
+    const move = await wardrobeItemsTransfer(pc, c, burn.account, keep.account);
+    if (move && !(await tx.send("Kleiderschrank-Teile ins behaltene Pet verschoben", move))) return;
     const ok = await tx.send(`${keep.name} & ${burn.name} verschmolzen!`, {
       ...c.PetNFT,
       functionName: "fuse",

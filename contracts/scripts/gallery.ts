@@ -17,7 +17,8 @@ async function main() {
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");
-  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress()]);
+  const wear = await ethers.deployContract("PetWear");
+  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress(), await wear.getAddress(), ethers.ZeroAddress] /* nur svg(), kein Kleiderschrank */);
   const n = Number(process.env.N ?? 24);
   const base = {
     stats: [10, 10, 10, 10],

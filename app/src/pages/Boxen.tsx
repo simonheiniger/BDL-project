@@ -2,8 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useChainId } from "wagmi";
 import { formatEther, parseEventLogs } from "viem";
-import { BOX_STYLE, RARITY, useContracts } from "../contracts";
+import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
 import {
+  boxContract,
   loadPet,
   useChainQuery,
   useGiftBoxes,
@@ -30,6 +31,10 @@ type Opening = {
 };
 
 /** Geschenkboxen: Box waehlen -> kaufen (Commit) -> oeffnen (Reveal) -> Walze rollt aufs gewonnene Accessoire */
+/** Optik je Box: erste Reihe BOX_STYLE, Kleiderschrank-Reihe BOX2_STYLE */
+const boxStyle = (b: GiftBox) =>
+  (b.source === 2 ? BOX2_STYLE[b.id - 1] : BOX_STYLE[b.id - 1]) ?? BOX_STYLE[0];
+
 export default function Boxen() {
   const c = useContracts();
   const chainId = useChainId();
@@ -52,14 +57,15 @@ export default function Boxen() {
   const unopened = (tickets ?? []).filter((t) => !t.opened);
 
   /** Fallback ohne Reveal-Bot: eigene Wallet oeffnet. Ergebnis = itemId, null = abgebrochen/neu versiegelt */
-  async function openViaWallet(ticketId: bigint): Promise<number | null> {
+  async function openViaWallet(ticketId: bigint, box: GiftBox): Promise<number | null> {
+    const ct = boxContract(c!, box);
     const rc = await tx.send("Box geöffnet", {
-      ...c!.GiftBoxes,
+      ...ct,
       functionName: "open",
       args: [ticketId],
     });
     if (!rc) return null;
-    const ev = parseEventLogs({ abi: c!.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
+    const ev = parseEventLogs({ abi: ct.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
       { args: { itemId: bigint } } | undefined;
     tx.setSuccess(null);
     if (!ev) {
@@ -75,13 +81,13 @@ export default function Boxen() {
     setOpen({ box, petName, phase: "opening", winner: null, refunded: false });
     let itemId: number | null;
     try {
-      itemId = (await revealViaBot("box", ticketId, chainId)).itemId ?? null;
+      itemId = (await revealViaBot(box.source === 2 ? "box2" : "box", ticketId, chainId)).itemId ?? null;
     } catch {
       itemId = null;
     }
-    if (itemId === null) itemId = await openViaWallet(ticketId);
+    if (itemId === null) itemId = await openViaWallet(ticketId, box);
     if (itemId === null) return setOpen(null);
-    const winner = items.find((i) => i.id === itemId) ?? null;
+    const winner = items.find((i) => i.source === box.source && i.id === itemId) ?? null;
     setOpen({
       box,
       petName,
@@ -95,7 +101,7 @@ export default function Boxen() {
   async function buy(box: GiftBox) {
     if (!c || !pet) return;
     const rc = await tx.send(`${box.name} gekauft`, {
-      ...c.GiftBoxes,
+      ...boxContract(c, box),
       functionName: "buy",
       args: [BigInt(box.id), pet.id],
       value: box.price,
@@ -136,13 +142,13 @@ export default function Boxen() {
           <h3>📦 Noch ungeöffnet ({unopened.length})</h3>
           <div className="unopened-grid">
             {unopened.map((t: Ticket) => {
-              const box = boxes.find((b) => b.id === t.boxId);
+              const box = boxes.find((b) => b.source === t.source && b.id === t.boxId);
               if (!box) return null;
               const petName = pets.find((p) => p.id === t.petId)?.name ?? `Pet #${t.petId}`;
               return (
-                <div key={t.id.toString()} className={`unopened-box giftbox-${box.id}`}>
+                <div key={`${t.source}:${t.id}`} className={`unopened-box giftbox-${box.id}`}>
                   <div className="giftbox-art small shaking" aria-hidden>
-                    {BOX_STYLE[box.id - 1]?.emoji ?? "🎁"}
+                    {boxStyle(box).emoji}
                   </div>
                   <strong className="small">{box.name}</strong>
                   <span className="xs muted">für {petName}</span>
@@ -160,9 +166,9 @@ export default function Boxen() {
         {boxes
           ?.filter((b) => b.active)
           .map((b) => {
-            const style = BOX_STYLE[b.id - 1] ?? BOX_STYLE[0];
+            const style = boxStyle(b);
             return (
-              <section key={b.id} className={`card giftbox giftbox-${b.id}`}>
+              <section key={b.uid} className={`card giftbox giftbox-${b.id}`}>
                 <div className="giftbox-art" aria-hidden>
                   {style.emoji}
                 </div>
@@ -198,7 +204,7 @@ export default function Boxen() {
                 {items
                   .filter((i) => i.rarity === r)
                   .map((i) => (
-                    <div key={i.id} className="stack-sm" style={{ alignItems: "center" }}>
+                    <div key={i.uid} className="stack-sm" style={{ alignItems: "center" }}>
                       <ItemTile item={i} size={44} />
                       <span className="xs muted">{(i.maxSupply - i.minted).toString()} übrig</span>
                     </div>
@@ -211,7 +217,7 @@ export default function Boxen() {
 
       <Modal
         open={!!open}
-        title={open ? `${BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"} ${open.box.name}` : ""}
+        title={open ? `${boxStyle(open.box).emoji} ${open.box.name}` : ""}
         onClose={() => {
           if (open?.phase === "won") setOpen(null);
         }}
@@ -221,7 +227,7 @@ export default function Boxen() {
             {open.phase !== "won" && (
               <>
                 <ItemReel
-                  items={items}
+                  items={items.filter((i) => i.source === open.box.source)}
                   odds={open.box.odds}
                   speed="fast"
                   winner={open.winner}

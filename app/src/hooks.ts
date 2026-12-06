@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBlockNumber, useChainId, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
-import { BaseError, type Abi, type Address, type Hex, type PublicClient } from "viem";
+import { BaseError, encodeFunctionData, type Abi, type Address, type Hex, type PublicClient } from "viem";
 import { useContracts, accountAbi, type Contracts, type Pet } from "./contracts";
 import { loadScan, scanExpiry, signScan } from "./scan";
 import { getPcPair, requestScanSignature } from "./relay";
@@ -63,6 +63,8 @@ export type PetView = {
   attrs: Record<string, string | number>;
   /** Ungeschluepftes Ei (noch keine DNA): erst ausbruethen, dann pflegbar */
   egg: boolean;
+  /** Kleiderschrank-Slots (Wardrobe.equipped): Kleidung, Anstecker, Ausruestung, je 8 Bit */
+  worn: number;
 };
 
 type Meta = { name: string; image: string; attrs: Record<string, string | number> };
@@ -76,6 +78,7 @@ const UMLAUT_MAP: [RegExp, string][] = [
   [/Laecheln/g, "Lächeln"],
   [/luegel/g, "lügel"],
   [/Ruecken/g, "Rücken"],
+  [/ruestung/g, "rüstung"],
   [/uetze/g, "ütze"],
   [/oerner/g, "örner"],
   [/hoerer/g, "hörer"],
@@ -95,8 +98,8 @@ export function prettyDe(text: string): string {
  * Das Bild haengt nur von DNA, Level, Generation, angezogenem Item und dem Renderer ab -> nur neu laden,
  * wenn sich davon etwas aendert. Speicher: RAM + localStorage (zweiter Besuch laedt sofort).
  */
-async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet): Promise<Meta> {
-  const key = `petmeta2:${c.PetRenderer.address}:${c.PetNFT.address}:${id}:${pet.dna}:${pet.level}:${pet.generation}:${pet.equipped}`;
+async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, worn: number): Promise<Meta> {
+  const key = `petmeta2:${c.PetRenderer.address}:${c.PetNFT.address}:${id}:${pet.dna}:${pet.level}:${pet.generation}:${pet.equipped}:${worn}`;
   const mem = metaMem.get(key);
   if (mem) return mem;
   try {
@@ -113,7 +116,7 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet): Pr
   const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0))));
   const attrs = Object.fromEntries(
     (json.attributes as { trait_type: string; value: string | number }[]).map((a) => [
-      a.trait_type,
+      prettyDe(a.trait_type),
       typeof a.value === "string" ? prettyDe(a.value) : a.value,
     ]),
   );
@@ -134,8 +137,9 @@ export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promi
     read<Pet>(pc, c.PetNFT.address, c.PetNFT.abi, "getPet", [id]),
     read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "accountOf", [id]),
   ]);
-  const meta = await petMeta(pc, c, id, pet);
-  return { id, owner, account, pet, ...meta, egg: pet.dna === 0n };
+  const worn = c.Wardrobe ? Number(await read<number>(pc, c.Wardrobe.address, c.Wardrobe.abi, "equipped", [id])) : 0;
+  const meta = await petMeta(pc, c, id, pet, worn);
+  return { id, owner, account, pet, ...meta, egg: pet.dna === 0n, worn };
 }
 
 export function usePet(id: bigint | undefined) {
@@ -212,7 +216,14 @@ export function useHousePets(houseId: bigint | undefined) {
 }
 
 export type Item = {
+  /** ID im jeweiligen Cosmetics-Contract */
   id: number;
+  /** 1 = Cosmetics (PetNFT-Slots), 2 = Cosmetics2 (Kleiderschrank) */
+  source: 1 | 2;
+  /** eindeutiger Schluessel ueber beide Contracts */
+  uid: string;
+  /** Bild-Index in SpriteCosmetics (Kleiderschrank-Items: ID + 32) */
+  sprite: number;
   name: string;
   price: bigint;
   maxSupply: bigint;
@@ -221,31 +232,46 @@ export type Item = {
   rarity: number;
   /** nur aus Geschenkboxen */
   boxOnly: boolean;
-  /** 0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken */
+  /** Index in SLOTS: 0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken, 4 Kleidung, 5 Anstecker, 6 Ausruestung */
   slot: number;
 };
 
+/** Cosmetics-Contract eines Items */
+export const itemContract = (c: Contracts, item: Pick<Item, "source">) => (item.source === 2 ? c.Cosmetics2! : c.Cosmetics);
+
+/** Kleiderschrank-Items haben ihre Bilder ab Index 33 in SpriteCosmetics */
+export const WARDROBE_SPRITE_OFFSET = 32;
+
+async function loadItems(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2): Promise<Item[]> {
+  const n = Number(await read<bigint>(pc, ct.address, ct.abi, "itemCount"));
+  const items: Item[] = [];
+  for (let i = 1; i <= n; i++) {
+    const [name, price, maxSupply, minted, rarity, boxOnly, slot] = await read<
+      [string, bigint, bigint, bigint, number | undefined, boolean | undefined, number | undefined]
+    >(pc, ct.address, ct.abi, "items", [BigInt(i)]);
+    items.push({
+      id: i,
+      source,
+      uid: `${source}:${i}`,
+      sprite: source === 2 ? i + WARDROBE_SPRITE_OFFSET : i,
+      name: prettyDe(name),
+      price,
+      maxSupply,
+      minted,
+      rarity: Number(rarity ?? 0),
+      boxOnly: !!boxOnly,
+      slot: Number(slot ?? 0) + (source === 2 ? 4 : 0),
+    });
+  }
+  return items;
+}
+
+/** Alle Accessoires: erster Cosmetics-Contract + Kleiderschrank (falls deployt) */
 export function useShopItems() {
-  return useChainQuery(["items"], async (pc, c) => {
-    const n = Number(await read<bigint>(pc, c.Cosmetics.address, c.Cosmetics.abi, "itemCount"));
-    const items: Item[] = [];
-    for (let i = 1; i <= n; i++) {
-      const [name, price, maxSupply, minted, rarity, boxOnly, slot] = await read<
-        [string, bigint, bigint, bigint, number | undefined, boolean | undefined, number | undefined]
-      >(pc, c.Cosmetics.address, c.Cosmetics.abi, "items", [BigInt(i)]);
-      items.push({
-        id: i,
-        name: prettyDe(name),
-        price,
-        maxSupply,
-        minted,
-        rarity: Number(rarity ?? 0),
-        boxOnly: !!boxOnly,
-        slot: Number(slot ?? 0),
-      });
-    }
-    return items;
-  });
+  return useChainQuery(["items"], async (pc, c) => [
+    ...(await loadItems(pc, c.Cosmetics, 1)),
+    ...(c.Cosmetics2 ? await loadItems(pc, c.Cosmetics2, 2) : []),
+  ]);
 }
 
 const spriteMem = new Map<string, Uint8Array[]>();
@@ -255,7 +281,7 @@ export function useItemSpriteData() {
   const pc = usePublicClient();
   const c = useContracts();
   return useQuery({
-    queryKey: ["itemSpriteData", c?.PetRenderer.address],
+    queryKey: ["itemSpriteData", c?.PetRenderer.address, c?.Cosmetics2?.address],
     enabled: !!pc && !!c,
     staleTime: Infinity,
     queryFn: async () => {
@@ -267,7 +293,10 @@ export function useItemSpriteData() {
         { type: "function", name: "cosmetic", stateMutability: "pure", inputs: [{ type: "uint256" }], outputs: [{ type: "bytes" }] },
       ] as const;
       const out: Uint8Array[] = [new Uint8Array()];
-      for (let i = 1; i <= 32; i++) {
+      // Bilder bis zum letzten Kleiderschrank-Item (Index = ID + 32), sonst bis zum letzten Item im ersten Shop
+      const n2 = c!.Cosmetics2 ? Number(await read<bigint>(pc!, c!.Cosmetics2.address, c!.Cosmetics2.abi, "itemCount")) : 0;
+      const n = n2 > 0 ? WARDROBE_SPRITE_OFFSET + n2 : Number(await read<bigint>(pc!, c!.Cosmetics.address, c!.Cosmetics.abi, "itemCount"));
+      for (let i = 1; i <= n; i++) {
         const hex = (await pc!.readContract({ address: addr, abi, functionName: "cosmetic", args: [BigInt(i)] })) as Hex;
         out.push(Uint8Array.from((hex.slice(2).match(/../g) ?? []).map((b) => parseInt(b, 16))));
       }
@@ -277,46 +306,85 @@ export function useItemSpriteData() {
   });
 }
 
-export type GiftBox = { id: number; name: string; price: bigint; active: boolean; odds: number[] };
+export type GiftBox = {
+  id: number;
+  /** 1 = GiftBoxes (erste Reihe), 2 = GiftBoxes2 (Kleiderschrank) */
+  source: 1 | 2;
+  uid: string;
+  name: string;
+  price: bigint;
+  active: boolean;
+  odds: number[];
+};
 
-/** Geschenkboxen inkl. Chancen (Basispunkte je Seltenheit) */
-export function useGiftBoxes() {
-  return useChainQuery(["giftBoxes"], async (pc, c) => {
-    const n = Number(await read<bigint>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "boxCount"));
-    const boxes: GiftBox[] = [];
-    for (let i = 1; i <= n; i++) {
-      const [name, price, active] = await read<[string, bigint, boolean]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "boxes", [BigInt(i)]);
-      const odds = await read<readonly number[]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "oddsOf", [BigInt(i)]);
-      boxes.push({ id: i, name: prettyDe(name), price, active, odds: odds.map(Number) });
-    }
-    return boxes;
-  });
+/** Box-Contract einer Box bzw. eines Tickets */
+export const boxContract = (c: Contracts, x: Pick<GiftBox, "source">) => (x.source === 2 ? c.GiftBoxes2! : c.GiftBoxes);
+
+async function loadBoxes(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2): Promise<GiftBox[]> {
+  const n = Number(await read<bigint>(pc, ct.address, ct.abi, "boxCount"));
+  const boxes: GiftBox[] = [];
+  for (let i = 1; i <= n; i++) {
+    const [name, price, active] = await read<[string, bigint, boolean]>(pc, ct.address, ct.abi, "boxes", [BigInt(i)]);
+    const odds = await read<readonly number[]>(pc, ct.address, ct.abi, "oddsOf", [BigInt(i)]);
+    boxes.push({ id: i, source, uid: `${source}:${i}`, name: prettyDe(name), price, active, odds: odds.map(Number) });
+  }
+  return boxes;
 }
 
-export type Ticket = { id: bigint; petId: bigint; boxId: number; opened: boolean };
+/** Geschenkboxen beider Reihen inkl. Chancen (Basispunkte je Seltenheit) */
+export function useGiftBoxes() {
+  return useChainQuery(["giftBoxes"], async (pc, c) => [
+    ...(await loadBoxes(pc, c.GiftBoxes, 1)),
+    ...(c.GiftBoxes2 ? await loadBoxes(pc, c.GiftBoxes2, 2) : []),
+  ]);
+}
 
-/** Eigene Geschenkbox-Tickets (gekauft, evtl. noch nicht geoeffnet) */
+export type Ticket = { id: bigint; source: 1 | 2; petId: bigint; boxId: number; opened: boolean };
+
+async function loadTickets(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2, owner: Address) {
+  const ids = await read<readonly bigint[]>(pc, ct.address, ct.abi, "ticketsOf", [owner]);
+  const out: Ticket[] = [];
+  for (const id of ids) {
+    const [, , boxId, opened, petId] = await read<[Address, bigint, number, boolean, bigint]>(pc, ct.address, ct.abi, "tickets", [id]);
+    out.push({ id, source, petId, boxId: Number(boxId), opened });
+  }
+  return out;
+}
+
+/** Eigene Geschenkbox-Tickets beider Reihen (gekauft, evtl. noch nicht geoeffnet) */
 export function useMyTickets() {
   const { address } = useAccount();
   return useChainQuery(
     ["giftTickets", address],
-    async (pc, c) => {
-      const ids = await read<readonly bigint[]>(pc, c.GiftBoxes.address, c.GiftBoxes.abi, "ticketsOf", [address]);
-      const out: Ticket[] = [];
-      for (const id of ids) {
-        const [, , boxId, opened, petId] = await read<[Address, bigint, number, boolean, bigint]>(
-          pc,
-          c.GiftBoxes.address,
-          c.GiftBoxes.abi,
-          "tickets",
-          [id],
-        );
-        out.push({ id, petId, boxId: Number(boxId), opened });
-      }
-      return out;
-    },
+    async (pc, c) => [
+      ...(await loadTickets(pc, c.GiftBoxes, 1, address!)),
+      ...(c.GiftBoxes2 ? await loadTickets(pc, c.GiftBoxes2, 2, address!) : []),
+    ],
     !!address,
   );
+}
+
+/**
+ * Kleiderschrank-Items (Cosmetics2) nimmt PetNFT.fuse()/release() nicht mit – der PetNFT kennt nur den ersten
+ * Cosmetics-Contract. Liefert die Transaktion, die sie vorher ueber die Rucksack-Wallet (PetAccount.execute, darf
+ * der Pet-Besitzer) nach `to` schickt, oder null, wenn keine da sind.
+ */
+export async function wardrobeItemsTransfer(pc: PublicClient, c: Contracts, account: Address, to: Address) {
+  const ct = c.Cosmetics2;
+  if (!ct) return null;
+  const n = Number(await read<bigint>(pc, ct.address, ct.abi, "itemCount"));
+  const ids: bigint[] = [];
+  const amounts: bigint[] = [];
+  for (let i = 1; i <= n; i++) {
+    const a = await read<bigint>(pc, ct.address, ct.abi, "balanceOf", [account, BigInt(i)]);
+    if (a > 0n) {
+      ids.push(BigInt(i));
+      amounts.push(a);
+    }
+  }
+  if (ids.length === 0) return null;
+  const data = encodeFunctionData({ abi: ct.abi, functionName: "safeBatchTransferFrom", args: [account, to, ids, amounts, "0x"] });
+  return { address: account, abi: accountAbi, functionName: "execute", args: [ct.address, 0n, data, 0] as const };
 }
 
 export type Inventory = {
@@ -347,7 +415,8 @@ export async function loadInventory(pc: PublicClient, c: Contracts, account: Add
   ]);
   const cosmetics = [];
   for (const item of items) {
-    const amount = await read<bigint>(pc, c.Cosmetics.address, c.Cosmetics.abi, "balanceOf", [account, BigInt(item.id)]);
+    const ct = itemContract(c, item);
+    const amount = await read<bigint>(pc, ct.address, ct.abi, "balanceOf", [account, BigInt(item.id)]);
     if (amount > 0n) cosmetics.push({ item, amount });
   }
   const nTrophies = await read<bigint>(pc, c.Trophy.address, c.Trophy.abi, "balanceOf", [account]);

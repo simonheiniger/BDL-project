@@ -6,6 +6,8 @@ import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Pet} from "./lib/PetTypes.sol";
 import {PetDecor} from "./PetDecor.sol";
 import {PetFur} from "./PetFur.sol";
+import {PetWear} from "./PetWear.sol";
+import {Wardrobe} from "./Wardrobe.sol";
 import {SpriteBodies} from "./pixel/SpriteBodies.sol";
 import {SpriteExtras} from "./pixel/SpriteExtras.sol";
 import {SpriteCosmetics} from "./pixel/SpriteCosmetics.sol";
@@ -41,10 +43,22 @@ contract PetRenderer {
     SpriteExtras public immutable extras;
     SpriteCosmetics public immutable cosmetics;
     PetFur public immutable fur;
+    PetWear public immutable wear;
+    Wardrobe public immutable wardrobe;
 
-    constructor(PetDecor decor_, SpriteBodies bodies_, SpriteExtras extras_, SpriteCosmetics cosmetics_, PetFur fur_) {
+    constructor(
+        PetDecor decor_,
+        SpriteBodies bodies_,
+        SpriteExtras extras_,
+        SpriteCosmetics cosmetics_,
+        PetFur fur_,
+        PetWear wear_,
+        Wardrobe wardrobe_
+    ) {
         decor = decor_;
         fur = fur_;
+        wear = wear_;
+        wardrobe = wardrobe_;
         bodies = bodies_;
         extras = extras_;
         cosmetics = cosmetics_;
@@ -106,6 +120,13 @@ contract PetRenderer {
     {
         if (p.dna == 0) return _eggURI(id);
         Look memory l = look(p.dna, p.level);
+        // Kleiderschrank: 3 weitere Slots (Kleidung, Anstecker, Ausruestung) als Sprite-Index in items ab Bit 32
+        string memory wornAttrs;
+        if (address(wardrobe) != address(0)) {
+            uint256 worn;
+            (worn, wornAttrs) = wardrobe.render(id);
+            items |= worn << 32;
+        }
         string memory json = string.concat(
             '{"name":"',
             _paletteName(l.palette),
@@ -117,7 +138,7 @@ contract PetRenderer {
             '"image":"data:image/svg+xml;base64,',
             Base64.encode(bytes(svg(p, items))),
             '","attributes":',
-            _attributes(p, l, names),
+            _attributes(p, l, names, wornAttrs),
             "}"
         );
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
@@ -158,7 +179,11 @@ contract PetRenderer {
         return string(out);
     }
 
-    function _attributes(Pet memory p, Look memory l, string[4] memory names) internal view returns (string memory) {
+    function _attributes(Pet memory p, Look memory l, string[4] memory names, string memory worn)
+        internal
+        view
+        returns (string memory)
+    {
         string memory a = string.concat(
             _attr("Seltenheit", _pick(l.tier, "Common|Rare|Epic|Legendary")),
             _attr("Stufe", _pick(l.stage, "Ei|Baby|Erwachsen|Held|Mythisch")),
@@ -179,6 +204,10 @@ contract PetRenderer {
             _attr("Gesicht", bytes(names[1]).length > 0 ? names[1] : "Keins"),
             _attr("Hals", bytes(names[2]).length > 0 ? names[2] : "Keins"),
             _attr("Ruecken", bytes(names[3]).length > 0 ? names[3] : "Keins"),
+            worn
+        );
+        a = string.concat(
+            a,
             _num("Level", p.level),
             _num("Generation", p.generation),
             _num("STR", p.stats[0]),
@@ -248,14 +277,16 @@ contract PetRenderer {
         uint256 n;
     }
 
-    /// @param items angezogene Items, 4 Slots a 8 Bit (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken)
+    /// @param items angezogene Items als Sprite-Index: Bits 0..31 die 4 PetNFT-Slots (Kopf, Gesicht, Hals, Ruecken),
+    ///        Bits 32..55 die 3 Kleiderschrank-Slots (Kleidung, Anstecker, Ausruestung)
     function svg(Pet memory p, uint256 items) public view returns (string memory) {
         Look memory l = look(p.dna, p.level);
         uint256 dy = l.stage == 0 ? 7 : 0; // Ei: Baby sitzt tiefer, schaut aus der Schale
         bytes memory c = new bytes(1024);
 
         if (p.dna == 0) return _eggSvg();
-        // Ruecken (Fluegel, Umhang) hinter dem Koerper
+        // Ruecken hinter dem Koerper: zuerst Ausruestung aus dem Kleiderschrank (Rucksack, Gitarre ...), dann Fluegel/Umhang
+        if ((items >> 48) & 0xff != 0) _blit(c, cosmetics.cosmetic((items >> 48) & 0xff), 0, 0, 32, 32, dy);
         if ((items >> 24) & 0xff != 0) _blit(c, cosmetics.cosmetic((items >> 24) & 0xff), 0, 0, 32, 32, dy);
         _blit(c, bodies.ears(l.ears), 0, 0, 32, 20, dy);
         _blit(c, bodies.tail(l.tail), 20, 13, 12, 16, dy);
@@ -265,7 +296,13 @@ contract PetRenderer {
         _blush(c, dy);
         bool bump = l.ears == 4 || l.ears == 9;
         _eyes(c, l.eyes, bump, dy);
-        // vorne: Hals, dann Gesicht, dann Kopf (Hut liegt ueber Brillenbuegeln)
+        // vorne: Kleidung (PetWear faerbt den Koerper -> passt jeder Art), Anstecker, dann Hals, Gesicht, Kopf
+        uint256 cloth = (items >> 32) & 0xff;
+        if (cloth != 0) {
+            if (wear.isWear(cloth)) c = wear.paint(c, cloth, dy);
+            else _blit(c, cosmetics.cosmetic(cloth), 0, 0, 32, 32, dy);
+        }
+        if ((items >> 40) & 0xff != 0) _blit(c, cosmetics.cosmetic((items >> 40) & 0xff), 0, 0, 32, 32, dy);
         for (uint256 s = 3; s > 0; --s) {
             uint256 it = (items >> (8 * (s - 1))) & 0xff;
             if (it != 0) _blit(c, cosmetics.cosmetic(it), 0, 0, 32, 32, dy);
@@ -276,6 +313,7 @@ contract PetRenderer {
         _w(o, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" shape-rendering="crispEdges"><style>');
         _style(o, l.palette);
         _w(o, bytes(fur.style(p.dna, l.palette)));
+        _w(o, bytes(wear.style()));
         _w(o, '</style><g transform="scale(12.5)">');
         _w(o, bytes(_background(l.bg)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');

@@ -89,7 +89,8 @@ async function main() {
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");
-  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress()]);
+  const wear = await ethers.deployContract("PetWear");
+  const r = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await spriteCosmetics.getAddress(), await fur.getAddress(), await wear.getAddress(), ethers.ZeroAddress] /* nur svg(), kein Kleiderschrank */);
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
   const manifest: { title: string; items: { label: string; file: string }[] }[] = [];

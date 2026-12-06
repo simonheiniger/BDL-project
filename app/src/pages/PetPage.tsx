@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useAccount, useChainId } from "wagmi";
+import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { ACTIONS, RARITY, SLOTS, ZERO, accountAbi, slotItem, useContracts, zoneString } from "../contracts";
 import {
+  wardrobeItemsTransfer,
+  itemContract,
+  type Item,
   useCare,
   useCareMeta,
   useChainQuery,
@@ -43,6 +46,7 @@ export default function PetPage() {
   const id = idParam ? BigInt(idParam) : undefined;
   const { address } = useAccount();
   const c = useContracts();
+  const pc = usePublicClient();
   const openPhone = useOpenPhoneModal();
   const { data: liveView, isLoading } = usePet(id);
   // Waehrend des Ausbruetens bleibt die Seite beim Ei, damit das Pet erst nach dem Rad sichtbar wird
@@ -109,10 +113,19 @@ export default function PetPage() {
       ? Math.max(0, Number(pet.lastAction) + cooldownSec - Math.floor(now / 1000))
       : 0;
   const freeHouses = (myHouses ?? []).filter((h) => h.occupants < tierInfo(h.tier).capacity);
-  const equip = (itemId: number) =>
-    tx.send("Angezogen", { ...c.PetNFT, functionName: "equip", args: [id, itemId] });
+  // Slots 0..3 verwaltet der PetNFT, 4..6 der Kleiderschrank (Wardrobe)
+  const equip = (item: Item) =>
+    tx.send("Angezogen", {
+      ...(item.source === 2 ? c.Wardrobe! : c.PetNFT),
+      functionName: "equip",
+      args: [id, item.id],
+    });
   const unequip = (slot: number) =>
-    tx.send("Ausgezogen", { ...c.PetNFT, functionName: "unequip", args: [id, slot] });
+    tx.send("Ausgezogen", {
+      ...(slot >= 4 ? c.Wardrobe! : c.PetNFT),
+      functionName: "unequip",
+      args: [id, slot >= 4 ? slot - 4 : slot],
+    });
 
   const tabItems: { id: PetTab; label: string; badge?: number }[] = [
     ...(isOwner && !view.egg ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
@@ -383,7 +396,7 @@ export default function PetPage() {
               {isOwner && (
                 <p className="xs muted">
                   Tippe auf ein Teil, um es anzuziehen oder auszuziehen (erscheint direkt im Bild). Pro Slot ein Teil – Kopf,
-                  Gesicht, Hals und Rücken gehen gleichzeitig.
+                  Gesicht, Hals, Rücken, Kleidung, Anstecker und Ausrüstung gehen gleichzeitig.
                 </p>
               )}
               {inv?.cosmetics.length === 0 ? (
@@ -399,13 +412,13 @@ export default function PetPage() {
                           {slot.emoji} {slot.name}
                         </span>
                         {own.map(({ item, amount }) => {
-                          const on = slotItem(pet.equipped, si) === item.id;
+                          const on = slotItem(pet.equipped, view.worn, si) === item.id;
                           return (
                             <button
-                              key={item.id}
+                              key={item.uid}
                               className={`chip ${on ? "active" : ""}`}
                               disabled={!isOwner || !!tx.pending || view.egg}
-                              onClick={() => (on ? unequip(si) : equip(item.id))}
+                              onClick={() => (on ? unequip(si) : equip(item))}
                             >
                               <ItemSprite item={item} size={20} />{" "}
                               <span style={{ color: RARITY[item.rarity]?.color }}>{item.name}</span> ×{amount.toString()}
@@ -464,7 +477,7 @@ export default function PetPage() {
               {items?.filter((it) => !it.boxOnly).map((it) => {
                 const left = it.maxSupply - it.minted;
                 return (
-                  <div key={it.id} className={`shop-item rarity-${it.rarity}`}>
+                  <div key={it.uid} className={`shop-item rarity-${it.rarity}`}>
                     <div>
                       <div className="shop-item-emoji">
                         <ItemSprite item={it} size={40} />
@@ -480,7 +493,7 @@ export default function PetPage() {
                       disabled={!!tx.pending || left <= 0n}
                       onClick={() =>
                         tx.send(`${it.name} gekauft`, {
-                          ...c.Cosmetics,
+                          ...itemContract(c, it),
                           functionName: "buy",
                           args: [BigInt(it.id), 1n, view.account],
                           value: it.price,
@@ -600,6 +613,11 @@ export default function PetPage() {
                   disabled={!!tx.pending}
                   onClick={async () => {
                     setReleaseOpen(false);
+                    // Kleiderschrank-Items nimmt release() nicht mit -> vorher selbst zum Besitzer schicken
+                    if (pc && address) {
+                      const move = await wardrobeItemsTransfer(pc, c, view.account, address);
+                      if (move && !(await tx.send("Kleiderschrank-Teile zu dir geschickt", move))) return;
+                    }
                     const rc = await tx.send(`${view.name} freigelassen`, {
                       ...c.PetNFT,
                       functionName: "release",

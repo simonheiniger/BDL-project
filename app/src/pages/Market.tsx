@@ -124,7 +124,7 @@ export default function Market() {
                 <div className="inv-line xs">
                   <span className="badge">💪 Gesamt {statSum}</span>
                   {inv.cosmetics.map((x) => (
-                    <span key={x.item.id} className="badge">
+                    <span key={x.item.uid} className="badge">
                       {ITEM_EMOJI[x.item.name] ?? "✨"}×{x.amount.toString()}
                     </span>
                   ))}
