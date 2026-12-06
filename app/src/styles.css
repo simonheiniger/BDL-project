@@ -2689,6 +2689,8 @@ tr.mine {
   .loot-flash,
   .pack,
   .pack-body::after,
+  .pack-beam,
+  .pack-bit,
   .slice-win,
   .showcase-pet img {
     animation: none;
@@ -3059,26 +3061,113 @@ tr.mine {
   background: #151226;
   color: var(--rar);
 }
-/* Aufreissen: Deckel fliegt weg, Pack faellt nach unten */
+/* Aufreissen in Schritten: aufladen -> Deckel reisst seitlich ab (Schnipsel + Lichtstrahl) -> Karte gleitet
+   von innen heraus (liegt hinter der Pack-Front) -> leere Huelle faellt weg -> Karte dreht sich um */
 .pack.tearing {
-  animation: none;
   pointer-events: none;
+  animation: pack-charge 0.45s ease-in both;
+}
+@keyframes pack-charge {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  20% {
+    transform: rotate(-4deg) scale(1.03);
+  }
+  40% {
+    transform: rotate(4deg) scale(1.05);
+  }
+  60% {
+    transform: rotate(-5deg) scale(1.07);
+    filter: drop-shadow(0 0 30px var(--rar)) drop-shadow(5px 5px 0 #070511);
+  }
+  80% {
+    transform: rotate(5deg) scale(1.08);
+  }
+  100% {
+    transform: rotate(0) scale(1.06);
+    filter: drop-shadow(0 0 40px var(--rar)) drop-shadow(5px 5px 0 #070511);
+  }
 }
 .pack.tearing .pack-top {
-  animation: tear-top 0.6s ease-in forwards;
-}
-.pack.tearing .pack-body {
-  animation: drop-body 0.7s ease-in forwards;
+  transform-origin: 100% 100%;
+  animation: tear-top 0.55s 0.42s cubic-bezier(0.5, 0, 0.7, 0.4) forwards;
 }
 @keyframes tear-top {
-  to {
-    transform: translate(70px, -140px) rotate(28deg);
+  25% {
+    transform: rotate(-10deg);
+  }
+  100% {
+    transform: translate(150px, -170px) rotate(70deg);
     opacity: 0;
   }
 }
+/* Licht aus der Oeffnung */
+.pack-beam {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 88%;
+  height: 230px;
+  z-index: -1;
+  background: linear-gradient(to top, #fff 0%, var(--rar) 25%, transparent 100%);
+  filter: blur(6px);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.pack.tearing .pack-beam {
+  animation: beam 1.1s 0.42s ease-out forwards;
+}
+@keyframes beam {
+  0% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  25% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1.2);
+  }
+}
+/* Papierschnipsel von der Reisskante */
+.pack-bit {
+  position: absolute;
+  top: 26px;
+  width: 7px;
+  height: 5px;
+  background: #ffe6a3;
+  border: 1px solid #151226;
+  opacity: 0;
+}
+.pack-bit.b1 { left: 12%; --bx: -60px; --by: -90px; --br: -220deg; }
+.pack-bit.b2 { left: 32%; --bx: -20px; --by: -130px; --br: 160deg; }
+.pack-bit.b3 { left: 52%; --bx: 25px; --by: -110px; --br: -120deg; }
+.pack-bit.b4 { left: 72%; --bx: 70px; --by: -80px; --br: 260deg; }
+.pack-bit.b5 { left: 88%; --bx: 95px; --by: -140px; --br: -300deg; }
+.pack.tearing .pack-bit {
+  animation: bit 0.8s 0.45s ease-out forwards;
+}
+@keyframes bit {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--bx), var(--by)) rotate(var(--br));
+  }
+}
+/* leere Huelle faellt weg, nachdem die Karte heraus ist */
+.pack.tearing .pack-body {
+  animation: drop-body 0.5s 1.1s ease-in forwards;
+}
 @keyframes drop-body {
   to {
-    transform: translateY(260px) rotate(-6deg);
+    transform: translateY(220px) rotate(-8deg);
     opacity: 0;
   }
 }
@@ -3088,18 +3177,20 @@ tr.mine {
   width: min(280px, 100%);
   height: auto;
 }
-.pack-burst .loot-rays {
+.pack-stage .loot-burst.pack-burst .loot-rays {
   inset: -70px;
+  /* nur verzoegern, Dauer je Seltenheit (r0..r3) bleibt; Selektor schlaegt .loot-burst.rN */
+  animation-delay: 0s, 1.3s;
 }
 .flip-card {
   position: relative;
   z-index: 1;
   width: min(250px, 100%);
   perspective: 1000px;
-  animation: rise 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation: emerge 1s 0.6s cubic-bezier(0.3, 0.9, 0.4, 1) both;
 }
 .flip-front {
-  animation: flip-in 0.35s 0.95s ease-out both;
+  animation: flip-in 0.35s 1.95s ease-out both;
 }
 .flip-back {
   position: absolute;
@@ -3113,12 +3204,22 @@ tr.mine {
   background:
     repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px),
     linear-gradient(160deg, #2e294e, #19162e);
-  animation: flip-out 0.35s 0.6s ease-in both;
+  animation: flip-out 0.35s 1.6s ease-in both;
 }
-@keyframes rise {
-  from {
-    transform: translateY(120px) scale(0.6);
+/* von innen (hinter der Pack-Front, verkleinert) nach oben heraus, dann zurueck in die Mitte */
+@keyframes emerge {
+  0% {
+    transform: translateY(30px) scale(0.6);
     opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    transform: translateY(-70px) scale(0.85);
+  }
+  100% {
+    transform: none;
   }
 }
 @keyframes flip-out {

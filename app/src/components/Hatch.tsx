@@ -107,8 +107,12 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
   function openPack() {
     if (pack !== "closed") return;
     setPack("tearing");
-    playFanfare(tier ?? 0);
-    setTimeout(() => setPack("card"), 700);
+    // Ablauf (CSS): aufladen 0-0.45 s, Deckel reisst 0.45-0.8 s, Karte gleitet heraus 0.6-1.4 s, Huelle faellt weg;
+    // ab 1.6 s nur noch die Karte (dreht sich um) + Konfetti + Fanfare
+    setTimeout(() => {
+      setPack("card");
+      playFanfare(tier ?? 0);
+    }, 1600);
   }
 
   return (
@@ -135,8 +139,8 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
             <div className="pack-stage">
               {pack !== "closed" && (
                 <>
-                  {tier === 3 && <div className="loot-flash" aria-hidden />}
-                  <Confetti color={rar.color} count={[30, 40, 70, 110][tier ?? 0]} />
+                  {pack === "card" && tier === 3 && <div className="loot-flash" aria-hidden />}
+                  {pack === "card" && <Confetti color={rar.color} count={[30, 40, 70, 110][tier ?? 0]} />}
                   <div className={`loot-burst pack-burst r${tier}`}>
                     <div className="loot-rays" aria-hidden />
                     <div className="flip-card">
@@ -156,7 +160,11 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
                   onClick={openPack}
                   aria-label="Pack öffnen"
                 >
+                  <span className="pack-beam" aria-hidden />
                   <span className="pack-top" />
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <span key={i} className={`pack-bit b${i}`} aria-hidden />
+                  ))}
                   <span className="pack-body">
                     <span className="pack-egg">🥚</span>
                     <span className="pack-title pixel-font">BDL PETS</span>
