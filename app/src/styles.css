@@ -3342,6 +3342,25 @@ tr.mine {
   min-height: 92px;
   justify-content: center;
 }
+.unopened-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.unopened-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 10px;
+  border: 2px dashed var(--line-bright);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+}
+.unopened-box .btn {
+  margin-top: 6px;
+}
 .giftbox-art.small {
   font-size: 2.6rem;
 }
