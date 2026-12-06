@@ -86,10 +86,12 @@ Die App (`app/`) läuft als statische Seite + zwei Vercel-Functions:
 |---|---|
 | `api/rpc.ts` | https→http-Proxy zur Kurs-RPC (Browser blockieren Mixed Content). Nur Lese-Methoden – Transaktionen gehen über MetaMask direkt an die RPC. |
 | `api/checkin.ts` | Geofence-Check-in (wie `checkin/server.js`), signiert mit eigenem Check-in-Key. |
+| `api/reveal.ts` | Reveal-Bot: sendet nach dem Kauf `PetNFT.hatch` / `GiftBoxes.open` und zahlt das Gas → Ei/Box brauchen nur **ein** MetaMask-Popup. Zufall bleibt der Hash des Kauf-Blocks, der Bot kann das Ergebnis nicht beeinflussen. Ohne Bot fällt die App auf die eigene Wallet zurück. |
 
 Einrichtung:
 1. Vercel → *Add New Project* → GitHub-Repo `BDL-project` importieren, **Root Directory `app`** (Framework Vite wird erkannt).
 2. Environment Variable **`CHECKIN_PRIVATE_KEY`** setzen (Wert aus `contracts/.env`, nur Check-in-Key, nie den Deploy-Key). Optional `BDL_RPC_URL`.
+   Für den Reveal-Bot zusätzlich **`REVEAL_PRIVATE_KEY`** (eigener Key nur fürs Ausbrüten/Öffnen) und dessen Adresse mit etwas Test-ETH für Gas versorgen (`scripts/send-eth.ts`).
 3. Deploy. Danach baut jeder Push auf `main` automatisch neu.
 
 Konfiguration für Produktion: `app/.env.production` (Testnetz fest, Lesen über `/api/rpc`), SPA-Routing: `app/vercel.json`.

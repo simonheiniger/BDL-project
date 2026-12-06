@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { usePublicClient } from "wagmi";
+import { useEffect, useRef, useState } from "react";
+import { useChainId, usePublicClient } from "wagmi";
 import { parseEventLogs } from "viem";
 import { RARITY, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { revealViaBot } from "../reveal";
 import { Confetti, LuckyWheel, OddsLegend } from "./Loot";
 import { Modal, NftCard, TxStatus } from "./common";
 
@@ -13,11 +14,16 @@ const DEFAULT_ODDS = [5500, 2800, 1300, 400];
 /**
  * Ei ausbruethen (2. Transaktion des Commit-Reveal): Rad dreht waehrend der Transaktion,
  * bremst auf die on-chain gewuerfelte Seltenheit ab, danach wird das Pet enthuellt.
+ * Die Transaktion schickt der Reveal-Bot (api/reveal.ts) -> kein zweites MetaMask-Popup.
+ * Nur wenn der Bot nicht erreichbar ist, bruetet die eigene Wallet aus.
+ * `autoStart`: direkt nach dem Kauf loslegen, ohne Klick auf "Ausbruten".
  */
-export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: () => void }) {
+export function HatchModal({ petId, onClose, autoStart = false }: { petId: bigint | null; onClose: () => void; autoStart?: boolean }) {
   const c = useContracts();
   const pc = usePublicClient();
+  const chainId = useChainId();
   const tx = useTx();
+  const started = useRef<bigint | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
   const [tier, setTier] = useState<number | null>(null);
   const [pet, setPet] = useState<PetView | null>(null);
@@ -34,29 +40,47 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
     tx.clear();
   }
 
+  async function hatchViaWallet(): Promise<number | null> {
+    const rc = await tx.send("Ei ausgebrütet", {
+      ...c!.PetNFT,
+      functionName: "hatch",
+      args: [petId!],
+    });
+    if (!rc) return null;
+    const logs = parseEventLogs({ abi: c!.PetNFT.abi, logs: rc.logs });
+    const hatched = logs.find((l) => l.eventName === "Hatched") as { args: { tier: number } } | undefined;
+    tx.setSuccess(null);
+    if (!hatched) {
+      // > 256 Bloecke liegengelassen: neu scharf gestellt -> nochmal ausbruethen
+      tx.setError("Das Ei war zu lange liegen. Es wurde neu angewärmt – bitte nochmal ausbrüten.");
+      return null;
+    }
+    return Number(hatched.args.tier);
+  }
+
   async function hatch() {
     if (!c || !pc || petId === null) return;
     setPhase("spinning");
-    const rc = await tx.send("Ei ausgebrütet", {
-      ...c.PetNFT,
-      functionName: "hatch",
-      args: [petId],
-    });
-    if (!rc) return setPhase("ready");
-    const logs = parseEventLogs({ abi: c.PetNFT.abi, logs: rc.logs });
-    const hatched = logs.find((l) => l.eventName === "Hatched") as { args: { tier: number } } | undefined;
-    if (!hatched) {
-      // > 256 Bloecke liegengelassen: neu scharf gestellt -> nochmal ausbruethen
-      tx.setSuccess(null);
-      tx.setError("Das Ei war zu lange liegen. Es wurde neu angewärmt – bitte nochmal ausbrüten.");
-      return setPhase("ready");
+    tx.clear();
+    let t: number | null;
+    try {
+      t = (await revealViaBot("egg", petId, chainId)).tier ?? null;
+    } catch {
+      t = null;
     }
-    tx.setSuccess(null);
-    const [view] = await Promise.all([loadPet(pc, c, petId)]);
-    setPet(view);
-    setTier(Number(hatched.args.tier));
+    if (t === null) t = await hatchViaWallet(); // Fallback: Bot nicht erreichbar
+    if (t === null) return setPhase("ready");
+    setPet(await loadPet(pc, c, petId));
+    setTier(t);
     setPhase("stopping");
   }
+
+  useEffect(() => {
+    if (!autoStart || petId === null || started.current === petId || !c || !pc) return;
+    started.current = petId;
+    void hatch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, petId, c, pc]);
 
   const close = () => {
     if (phase === "spinning" || phase === "stopping") return;

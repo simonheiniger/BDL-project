@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useChainId } from "wagmi";
 import { formatEther, parseEventLogs } from "viem";
 import { BOX_STYLE, RARITY, useContracts } from "../contracts";
 import {
@@ -17,6 +18,7 @@ import {
 } from "../hooks";
 import { Modal, PetSelect, StatusBanner, TxStatus } from "../components/common";
 import { Confetti, ItemReel, ItemTile, OddsLegend } from "../components/Loot";
+import { revealViaBot } from "../reveal";
 
 type Phase = "buying" | "opening" | "rolling" | "won";
 type Opening = {
@@ -30,6 +32,7 @@ type Opening = {
 /** Geschenkboxen: Box waehlen -> kaufen (Commit) -> oeffnen (Reveal) -> Walze rollt aufs gewonnene Accessoire */
 export default function Boxen() {
   const c = useContracts();
+  const chainId = useChainId();
   const tx = useTx();
   const { data: boxes } = useGiftBoxes();
   const { data: items } = useShopItems();
@@ -48,23 +51,37 @@ export default function Boxen() {
   const pet = pets.find((p) => p.id.toString() === petSel) ?? pets[0];
   const unopened = (tickets ?? []).filter((t) => !t.opened);
 
-  async function openTicket(ticketId: bigint, box: GiftBox, petName: string) {
-    if (!c || !items) return;
-    setOpen({ box, petName, phase: "opening", winner: null, refunded: false });
+  /** Fallback ohne Reveal-Bot: eigene Wallet oeffnet. Ergebnis = itemId, null = abgebrochen/neu versiegelt */
+  async function openViaWallet(ticketId: bigint): Promise<number | null> {
     const rc = await tx.send("Box geöffnet", {
-      ...c.GiftBoxes,
+      ...c!.GiftBoxes,
       functionName: "open",
       args: [ticketId],
     });
-    if (!rc) return setOpen(null);
-    const ev = parseEventLogs({ abi: c.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
+    if (!rc) return null;
+    const ev = parseEventLogs({ abi: c!.GiftBoxes.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
       { args: { itemId: bigint } } | undefined;
     tx.setSuccess(null);
     if (!ev) {
       tx.setError("Die Box lag zu lange ungeöffnet und wurde neu versiegelt – bitte nochmal öffnen.");
-      return setOpen(null);
+      return null;
     }
-    const winner = items.find((i) => i.id === Number(ev.args.itemId)) ?? null;
+    return Number(ev.args.itemId);
+  }
+
+  /** Oeffnen schickt der Reveal-Bot (api/reveal.ts) -> kein zweites MetaMask-Popup nach dem Kauf */
+  async function openTicket(ticketId: bigint, box: GiftBox, petName: string) {
+    if (!c || !items) return;
+    setOpen({ box, petName, phase: "opening", winner: null, refunded: false });
+    let itemId: number | null;
+    try {
+      itemId = (await revealViaBot("box", ticketId, chainId)).itemId ?? null;
+    } catch {
+      itemId = null;
+    }
+    if (itemId === null) itemId = await openViaWallet(ticketId);
+    if (itemId === null) return setOpen(null);
+    const winner = items.find((i) => i.id === itemId) ?? null;
     setOpen({
       box,
       petName,
@@ -107,7 +124,7 @@ export default function Boxen() {
           Wähle eine Box, und die Walze rollt auf ein zufälliges Accessoire. Je teurer die Box, desto besser die Chancen
           auf <strong style={{ color: RARITY[2].color }}>Epic</strong> und{" "}
           <strong style={{ color: RARITY[3].color }}>Legendary</strong>. Epic- und Legendary-Items gibt es nur hier. Das
-          Ergebnis wird on-chain aus dem Kauf-Block gewürfelt (Commit-Reveal), es lässt sich also weder vorhersagen noch
+          Ergebnis wird on-chain aus dem Kauf-Block gewürfelt (Commit-Reveal; geöffnet wird automatisch, du bestätigst nur den Kauf), es lässt sich also weder vorhersagen noch
           manipulieren. Gewinne landen direkt im Rucksack des gewählten Pets.
         </p>
       </section>
