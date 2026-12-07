@@ -55,44 +55,41 @@ button:hover{border-color:var(--accent)}
 <label class="item"><input type="checkbox"><div><div class="t">Moodle-Abgabe</div>
 <div class="say">Repo gepusht, <code>contracts/.env</code> und <code>seeds/*.csv</code> nicht im Repo, Start auf frischer Kopie getestet.</div></div></label>
 
-<h2>Live-Demo (ca. 5,5 Minuten)</h2>
+<h2>Live-Demo (ca. 5 Minuten, wie im Skript)</h2>
 
-<label class="item"><input type="checkbox"><div><div class="t">1 · Haus in die Kamera halten</div>
-<div class="m"><span class="chip must">MUSS</span><span class="chip">0:20</span></div>
-<div class="say"><b>SAGEN</b>Physisches 3D-Haus mit NFC-Chip. Stufe bestimmt Plätze und Zufriedenheit. Ohne Scan keine Pflege.</div></div></label>
+<label class="item"><input type="checkbox"><div><div class="t">1 · Haus und Tier</div>
+<div class="m"><span class="chip must">MUSS</span><span class="chip">/pet/:id</span><span class="chip">0:45</span></div>
+<div class="say"><b>ZEIGEN</b>Haus in die Kamera, dann Pixel-Art, Traits, Seltenheit.<br/><b>SAGEN</b>Fünf Stufen, bessere Häuser geben nie mehr XP. Bild live aus <code>tokenURI</code>, kein IPFS.</div></div></label>
 
-<label class="item"><input type="checkbox"><div><div class="t">2 · Pet ansehen: on-chain Pixel-Art</div>
-<div class="m"><span class="chip must">MUSS</span><span class="chip">/pet/:id · /galerie</span><span class="chip">0:40</span></div>
-<div class="say"><b>ZEIGEN</b>Traits, Seltenheit, Evolution (Ei → Baby → Erwachsen → Held → Mythisch), Fell aus DNA.<br/><b>SAGEN</b><code>tokenURI</code> rendert live im Contract, kein IPFS, kein Server.</div></div></label>
+<label class="item"><input type="checkbox"><div><div class="t">2 · Ei kaufen</div>
+<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">Startseite</span><span class="chip">0:45</span></div>
+<div class="say"><b>ZEIGEN</b>Eine Bestätigung, Glücksrad, Karten-Reveal.<br/><b>SAGEN</b>Zufall aus dem Kaufblock, der Bot deckt nur auf und zahlt Gas.</div></div></label>
 
-<label class="item"><input type="checkbox"><div><div class="t">3 · Ei kaufen, Glücksrad, Karten-Reveal</div>
-<div class="m"><span class="chip must">MUSS</span><span class="chip">Startseite</span><span class="chip">0:50</span></div>
-<div class="say"><b>ZEIGEN</b>Eine MetaMask-/Wallet-Bestätigung, Rad dreht, Karte reisst auf.<br/><b>SAGEN</b>Zufall = Hash des Kaufblocks. Reveal-Bot zahlt nur Gas und kann das Ergebnis nicht beeinflussen.</div></div></label>
+<label class="item"><input type="checkbox"><div><div class="t">3 · Pflege per Scan</div>
+<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/house/:id · /phone</span><span class="chip">0:45</span></div>
+<div class="say"><b>ZEIGEN</b>Chip scannen, füttern, XP steigt.<br/><b>SAGEN</b>Scan-Signatur (EIP-712) gegen Chip-Adresse, Nonce und Ablauf.</div></div></label>
 
-<label class="item"><input type="checkbox"><div><div class="t">4 · Pflege per NFC-Scan</div>
-<div class="m"><span class="chip must">MUSS</span><span class="chip">/house/:id · /phone</span><span class="chip">0:45</span></div>
-<div class="say"><b>ZEIGEN</b>Chip scannen, füttern/trainieren, XP steigt. Pet im Haus ein-/auslagern.<br/><b>SAGEN</b>Chip signiert (EIP-712), Contract prüft gegen Chip-Adresse, Nonce und Ablauf.</div></div></label>
-
-<label class="item"><input type="checkbox"><div><div class="t">5 · Minispiel und Claim</div>
-<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/spiele</span><span class="chip">0:45</span></div>
-<div class="say"><b>ZEIGEN</b>Eine Runde Hash-Rätsel oder Memory, XP-Gutschein, <code>claim</code> in einer Transaktion.<br/><b>SAGEN</b>Server spielt nach, Contract begrenzt auf 200 XP pro Pet und Tag.</div></div></label>
-
-<label class="item"><input type="checkbox"><div><div class="t">6 · Box öffnen, Item anziehen, Pet-Wallet zeigen</div>
-<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/boxen · Pet-Seite</span><span class="chip">0:45</span></div>
-<div class="say"><b>ZEIGEN</b>Gift-Box reisst auf, Accessoire im Wardrobe, Bild ändert sich sofort.<br/><b>SAGEN</b>Item liegt in der TBA des Pets. <code>tokenURI</code> prüft den Bestand live.</div></div></label>
-
-<label class="item"><input type="checkbox"><div><div class="t">7 · Fusion 2 → 1</div>
+<label class="item"><input type="checkbox"><div><div class="t">4 · Fusion 2 → 1</div>
 <div class="m"><span class="chip must">MUSS</span><span class="chip">/fusion</span><span class="chip">0:45</span></div>
-<div class="say"><b>ZEIGEN</b>Zwei Lv-5-Pets, Vorschau, Mischling entsteht, Inventar und Trophäen wandern.<br/><b>SAGEN</b>Reihenfolge sweep → migrate → burn. Diminishing Returns gegen Runaway.</div></div></label>
+<div class="say"><b>ZEIGEN</b>Zwei Lv-5-Pets, Vorschau, Mischling, Inventar und Trophäen wandern.<br/><b>SAGEN</b><code>sweepTo</code>, <code>migrate</code>, dann <code>_burn</code>.</div></div></label>
 
-<label class="item"><input type="checkbox"><div><div class="t">8 · Turnier: anmelden, auslosen, Trophäe</div>
-<div class="m"><span class="chip must">MUSS</span><span class="chip">/arena</span><span class="chip">0:45</span></div>
-<div class="say"><b>ZEIGEN</b>Check-in (Geofence-Signatur), Anmeldung, Reveal, Gewinner, Soulbound-Trophäe, Preisgeld im Pet.<br/><b>SAGEN</b>Commit-Reveal + Blockhash, Challenge erst beim Reveal.<br/>
-<b>TIPP</b>Vorher in Terminal bereithalten: <code>TID=1 FORCE_END=1 npx hardhat run scripts/settle.ts --network localhost</code></div></div></label>
+<label class="item"><input type="checkbox"><div><div class="t">5 · Turnier: anmelden, auslosen, Trophäe</div>
+<div class="m"><span class="chip must">MUSS</span><span class="chip">/arena</span><span class="chip">1:00</span></div>
+<div class="say"><b>ZEIGEN</b>Check-in, Anmeldung, Reveal, Sieger, Soulbound-Trophäe, Preisgeld im Pet.<br/><b>SAGEN</b>Standort nie on-chain, Commit-Reveal, 70/20/10.<br/><b>TIPP</b><code>TID=1 FORCE_END=1 npx hardhat run scripts/settle.ts --network localhost</code></div></div></label>
 
-<label class="item"><input type="checkbox"><div><div class="t">9 · Verkauf mit zweitem Account</div>
-<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/market · <code>?demo=2</code></span><span class="chip">0:40</span></div>
-<div class="say"><b>ZEIGEN</b>Pet inkl. Inventar listen, mit Account 2 kaufen, Cosmetics und Trophäen sind mitgewandert.<br/><b>SAGEN</b>Drain-before-sale-Schutz über <code>state()</code>, 2,5 % Fee.</div></div></label>
+<label class="item"><input type="checkbox"><div><div class="t">6 · Verkauf mit zweitem Account</div>
+<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/market · ?demo=2</span><span class="chip">0:45</span></div>
+<div class="say"><b>ZEIGEN</b>Pet listen, mit Account 2 kaufen, alles ist mitgewandert.<br/><b>SAGEN</b><code>state()</code>-Schutz, 2,5 % Fee.</div></div></label>
+
+<h2>Nur bei Zeit oder auf Nachfrage</h2>
+
+<label class="item"><input type="checkbox"><div><div class="t">+ · Minispiel und Claim</div>
+<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/spiele</span></div>
+<div class="say">Server spielt nach, XP-Gutschein, Limit 200 XP pro Pet und Tag.</div></div></label>
+
+<label class="item"><input type="checkbox"><div><div class="t">+ · Gift-Box und Wardrobe</div>
+<div class="m"><span class="chip opt">OPTIONAL</span><span class="chip">/boxen</span></div>
+<div class="say">Item liegt in der Pet-Wallet, Bild ändert sich sofort.</div></div></label>
 
 <h2>Schluss (1 Minute)</h2>
 <label class="item"><input type="checkbox"><div><div class="t">Geplant gegenüber erreicht</div>

@@ -4,35 +4,36 @@ Rahmen: 10 Minuten Vortrag, 10 Minuten Feedback. Erlaubt sind 1–2 Slides. Bewe
 
 ## Zeitplan (10 Minuten)
 
+Gleich wie in `skript.md`. Die Slides liegen in `praesentation/index.html` (Pfeiltasten, `F` für Vollbild), die Demo-Checkliste in `praesentation/checkliste.html`.
+
 | Min. | Teil | Wer | Inhalt |
 |---|---|---|---|
-| 0:00–1:30 | Slide 1: Problem und Idee | Person A | Was ist das Spiel, warum Blockchain |
-| 1:30–3:30 | Slide 2: Knackpunkte | Person A | 4 Probleme und ihre Lösungen |
-| 3:30–9:00 | Live-Demo | Person B (klickt), Person A (erklärt) | siehe Demo-Ablauf |
-| 9:00–10:00 | Schluss | Person A | Ziel gegenüber erreicht, nächste Schritte |
+| 0:00–1:30 | Slide 1: Projekt | Person A | Idee, 15 Arten, drei Spielteile |
+| 1:30–4:00 | Slide 2: Feature, Problem, Lösung | Person A | fünf Ketten, je ca. 30 s |
+| 4:00–9:00 | Live-Demo | Person B klickt, Person A erzählt | sechs Schritte, siehe unten |
+| 9:00–10:00 | Schluss | Person A | geplant gegenüber erreicht, Grenzen |
 
-## Slide 1: Problem und Idee
+## Slide 1: Projekt vorstellen
 
-Titel: **BDL Pets – ein Tamagotchi, dessen Haustier wirklich dir gehört**
+Slogan: „Ein Tamagotchi, das wirklich **dir gehört**. Sammle Items und Trophäen und erschaffe das **wertvollste Tier**.“
 
-- Problem: In Spielen gehören Items dem Betreiber. Handel, Historie und Regeln sind eine Blackbox.
-- Lösung: Jedes Pet ist ein ERC-721-NFT mit eigener Wallet (ERC-6551). Cosmetics, Trophäen und Preisgeld liegen im Pet und wechseln beim Verkauf automatisch mit.
-- Phygital: Ein 3D-gedrucktes Haus mit NFC-Chip. Gepflegt wird nur nach Scan.
-- Bild: Foto des Hauses, daneben ein on-chain gerendertes Pet (Screenshot aus `/galerie`).
-- Kleine Architekturskizze: `PetNFT → Registry → PetAccount (TBA) → Cosmetics / Trophy / Arena / Marketplace` (siehe `docs/konzept.md` §2).
+- Sechs Beispiel-Tiere aus der Galerie: Wolf, Drache, Löwe, Schildkröte, Pinguin, Elefant.
+- Drei Überschriften unten: **Pflegen & leveln**, **Turniere & Fusion**, **Handeln & verkaufen**. Der Sprecher erklärt sie mündlich (Haus mit NFC, Mischlinge und Trophäen, Verkauf samt Wallet).
+- Haus mit Chip liegt dabei auf dem Tisch.
 
-## Slide 2: Hauptschwierigkeiten
+## Slide 2: Feature, Problem, Lösung
 
-Vier Knackpunkte, je eine Zeile Problem und eine Zeile Lösung:
+| Feature | Problem | Lösung |
+|---|---|---|
+| Pets im Haus auslagern | Browser kann kein NFC | Companion-App mit befristeter Freigabe (`authorizeCaretaker`) |
+| Pet samt Inventar verkaufen | Wallet vor dem Kauf geleert | Listing merkt sich `state()`, Kauf schlägt bei Änderung fehl |
+| Zwei Pets fusionieren | Inventar geht verloren | Erst `sweepTo` und `migrate`, dann `_burn` |
+| Ei kaufen und aufdecken | Zweite Transaktion nötig | Reveal-Bot mit Block-Hash, zahlt Gas, ändert das Ergebnis nicht |
+| Läuft auf dem Kurs-Testnetz | Chain wartet auf Tx | Quittung jede Sekunde abfragen, Systemzeit statt Blockzeit |
 
-1. **Inventar muss mit dem Pet wandern.** ERC-6551-Wallet pro Pet. Bei Fusion zuerst `sweepTo` und `Trophy.migrate`, erst dann `_burn` (sonst wäre das Inventar für immer gesperrt, weil `ownerOf` revertiert).
-2. **Käufer wird beim Pet-Verkauf betrogen (Drain-before-sale).** Der Verkäufer leert die Wallet nach dem Anschauen. Lösung: `PetAccount.state()` im Listing, Kauf revertiert bei Änderung; Approvals im TBA gesperrt.
-3. **Fairer Zufall und Betrug.** Turnier per Commit-Reveal plus Blockhash. Challenge erst beim Reveal. Minispiele: Server spielt Runden nach, signiert XP-Gutschein (EIP-712), Contract begrenzt auf 200 XP pro Pet und Tag. Standort wird nie on-chain gespeichert, nur als Signatur eines Orakels geprüft.
-4. **Bild komplett on-chain und im Bytecode-Limit.** 32×32-Pixel-Art als SVG im Contract, 4 Bit pro Pixel, auf mehrere Contracts verteilt (EIP-170, 24 KB). Aussehen aus 8 DNA-Genen, Mischlinge nur durch Fusion.
+Weitere Probleme (nur mündlich oder auf Nachfrage): Commit-Reveal im Turnier, Server-geprüfte Minispiele, 24-KB-Limit und Gas beim On-chain-Bild, Fusions-Exploit aus der Simulation. Details in `demo-features.md`.
 
-Optionaler Bonus (eine Zeile): Die Simulation (`sim/`) hat einen Exploit in unserer ersten Fusionsformel gefunden (−11 % Vernichtung, also Wertschöpfung durch Futter-Pets). Version 2 rechnet über XP statt Level.
-
-## Demo-Ablauf (ca. 5,5 Minuten)
+## Demo-Ablauf (ca. 5 Minuten)
 
 Empfehlung: lokale Hardhat-Chain mit Demo-Wallet, nicht das Kurs-Testnetz. So gibt es kein MetaMask-Popup, kein WLAN-Risiko, und das Turnier lässt sich per `FORCE_END=1` sofort abschliessen. Zusätzlich ein Backup-Bildschirmvideo der ganzen Demo bereithalten.
 
@@ -40,16 +41,14 @@ Vorbereitung (vor dem Vortrag, nicht live): README-Abschnitt „Lokal starten“
 
 | Min. | Schritt | Seite | Was man sieht | Was man sagt |
 |---|---|---|---|---|
-| 0:00 | Pet ansehen | `/pet/:id`, `/galerie` | Pixel-Art, Traits, Seltenheit, Evolution | „Das Bild kommt live aus `tokenURI`, kein IPFS, kein Server.“ |
-| 0:45 | Ei kaufen und schlüpfen | Startseite | Glücksrad, Kartenreveal | Zufall aus Blockhash des Kaufblocks, Bot zahlt nur Gas und kann das Ergebnis nicht beeinflussen |
-| 1:30 | Pflege per NFC | `/house/:id`, Haus in der Hand | Chip scannen (oder Handy-Pairing), füttern | Scan-Signatur (EIP-712) wird gegen die Chip-Adresse geprüft, Haus-Stufe bestimmt Zufriedenheit |
-| 2:15 | Minispiel und Claim | `/spiele` | Runde spielen, XP-Gutschein, eine Transaktion | Server prüft nach, Contract begrenzt. Hash-Rätsel = Proof-of-Work zum Anfassen |
-| 3:00 | Wardrobe und Pet-Wallet | `/boxen`, Pet-Seite | Box öffnen, Item anziehen, Inhalt der TBA | Item liegt in der Wallet des Pets, wird live im SVG geprüft |
-| 3:45 | Fusion 2 → 1 | `/fusion` | Zwei Lv-5-Pets, Mischling, Inventar wandert | Reihenfolge sweep → migrate → burn, Diminishing Returns |
-| 4:30 | Turnier | `/arena` | Anmelden (Check-in), Reveal, Gewinner, Trophäe | Commit-Reveal, Trophäe ist Soulbound, Preisgeld fliesst ins TBA |
-| 5:15 | Verkauf | `/market` | Pet inkl. Inventar listen und mit zweitem Account (`?demo=2`) kaufen | Drain-before-sale-Schutz, 2,5 % Fee |
+| 0:45 | 1. Haus und Tier | `/pet/:id`, Haus in der Hand | Pixel-Art, Traits, Seltenheit | Fünf Haus-Stufen, bessere Häuser geben nie mehr XP. Bild kommt live aus `tokenURI`, kein IPFS |
+| 0:45 | 2. Ei kaufen | Startseite | Glücksrad, Kartenreveal | Eine Bestätigung, Zufall aus dem Kaufblock, Bot deckt nur auf |
+| 0:45 | 3. Pflege per Scan | `/house/:id`, `/phone` | Chip scannen, füttern, XP steigt | Scan-Signatur (EIP-712) gegen Chip-Adresse, Nonce, Ablauf |
+| 0:45 | 4. Fusion | `/fusion` | Zwei Lv-5-Pets, Mischling, Inventar wandert | `sweepTo`, `migrate`, dann `_burn` |
+| 1:00 | 5. Turnier | `/arena` | Anmelden, Reveal, Sieger, Trophäe | Standort nie on-chain, Commit-Reveal, Preisgeld ins Pet (70/20/10) |
+| 0:45 | 6. Verkauf | `/market`, `?demo=2` | Pet listen, mit Account 2 kaufen | `state()`-Schutz, 2,5 % Fee, alles wandert mit |
 
-Falls die Zeit knapp wird, zuerst streichen: Verkauf, dann Minispiel. Nicht streichen: NFC-Haus (Alleinstellungsmerkmal), Fusion mit Inventar, Turnier.
+Nicht im Zeitplan, nur bei Zeit oder auf Nachfrage: Minispiele und XP-Claim (`/spiele`), Gift-Box und Wardrobe (`/boxen`). Falls es knapp wird, zuerst streichen: Verkauf, Pflege, Ei. Nicht streichen: Haus, Fusion, Turnier.
 
 Reihenfolge der Redeanteile: Das Haus zuerst in die Kamera halten, danach zurück zum Bildschirm. Das gibt Aufmerksamkeit und zeigt „phygital“ ohne Worte.
 
