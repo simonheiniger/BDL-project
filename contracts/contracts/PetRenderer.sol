@@ -119,6 +119,7 @@ contract PetRenderer {
         returns (string memory)
     {
         if (p.dna == 0) return _eggURI(id);
+        if (p.level == 0) return _graveURI(id);
         Look memory l = look(p.dna, p.level);
         // Kleiderschrank: 3 weitere Slots (Kleidung, Anstecker, Ausruestung) als Sprite-Index in items ab Bit 32
         string memory wornAttrs;
@@ -140,6 +141,18 @@ contract PetRenderer {
             '","attributes":',
             _attributes(p, l, names, wornAttrs),
             "}"
+        );
+        return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
+    }
+
+    /// @dev Verhungertes Pet (PetNFT.getPet: level 0). Bewusst schlicht: der Renderer liegt am 24-KB-Limit.
+    function _graveURI(uint256 id) internal pure returns (string memory) {
+        string memory json = string.concat(
+            '{"name":"Grabstein #',
+            id.toString(),
+            "\",\"image\":\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'>",
+            "<path fill='%23889' d='M2 2h4v6H2z'/><path fill='%23556' d='M3.5 3h1v3h-1zM3 4h2v.6H3z'/></svg>",
+            '","attributes":[{"trait_type":"Status","value":"Verhungert"}]}'
         );
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
     }

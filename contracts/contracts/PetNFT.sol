@@ -25,6 +25,8 @@ interface IPetHouse {
     function onMint(uint256 petId, uint256 houseId, address minter) external;
     function onPetLeft(uint256 petId) external;
     function scan(uint256 petId, address player, uint256 expiry, bytes calldata sig) external returns (uint256 moodBefore);
+    function onHatch(uint256 petId) external;
+    function zeroSince(uint256 petId) external view returns (uint64);
 }
 
 interface IPetRenderer {
@@ -94,6 +96,9 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     /// @notice Ungeschluepfte Eier: petId -> Block des Kaufs (Commit). 0 = bereits geschluepft.
     mapping(uint256 => uint64) public eggBlock;
 
+    /// @dev Hungern: bis zu welchem Zeitpunkt verlorene Level schon festgeschrieben sind
+    mapping(uint256 => uint64) private _starveMark;
+
     event Minted(address indexed owner, uint256 indexed petId, address account);
     event Hatched(uint256 indexed petId, uint8 tier, uint256 dna);
     event HatchRearmed(uint256 indexed petId, uint64 blockNumber);
@@ -108,6 +113,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     event ProductsBought(address indexed buyer, uint256 amount);
     event ProductUsed(address indexed owner, uint256 indexed petId);
     event FeesChanged(uint256 careFee, uint256 productPrice);
+    event Starved(uint256 indexed petId, uint256 levelsLost, uint256 newLevel);
+    event Died(uint256 indexed petId);
 
     error WrongPayment();
     error NotPetOwner();
@@ -127,6 +134,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     error AlreadyHatched();
     error TooEarly();
     error MigrationClosed();
+    error PetDead();
 
     constructor(
         IERC6551Registry registry_,
@@ -210,6 +218,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
             return;
         }
         delete eggBlock[petId];
+        houses.onHatch(petId); // startet satt: die Zeit als Ei zaehlt nicht zum Hungern
 
         uint256 rand = uint256(keccak256(abi.encode(bh, petId, address(this))));
         uint256 roll = rand % 10_000;
@@ -276,9 +285,11 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         return registry.account(accountImpl, bytes32(0), block.chainid, address(this), petId);
     }
 
+    /// @notice Aktueller Zustand inkl. Hungern (Level/Stats schon abgezogen). level == 0 -> verhungert.
     function getPet(uint256 petId) external view returns (Pet memory) {
         _requireOwned(petId);
-        return _pets[petId];
+        (uint256 lost,) = _starve(petId);
+        return _shrink(_pets[petId], lost);
     }
 
     function exists(uint256 petId) external view returns (bool) {
@@ -287,6 +298,60 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     function totalMinted() external view returns (uint256) {
         return _nextId - 1;
+    }
+
+    // ------------------------------------------------------------------ Hungern
+
+    /// @notice Hungern: Steht die Zufriedenheit (PetHouse) auf 0, verliert das Pet pro vollem Tag ein Level
+    ///         (alle Stats -1). Ist es auf Level 1 und hungert nochmals einen Tag, verhungert es (level 0).
+    ///         Jede Pflege (NFC-Scan) hebt die Zufriedenheit und stoppt das Hungern.
+    /// @return lost Level, die seit dem letzten Festschreiben verloren gingen
+    /// @return dead verhungert
+    /// @return nextLossAt Zeitpunkt des naechsten Level-Verlusts (0 = hungert nicht / tot)
+    function starvation(uint256 petId) external view returns (uint256 lost, bool dead, uint64 nextLossAt) {
+        uint64 from;
+        (lost, from) = _starve(petId);
+        uint256 level = _pets[petId].level;
+        dead = eggBlock[petId] == 0 && (level == 0 || lost >= level);
+        if (!dead && from != 0) nextLossAt = from + uint64((lost + 1) * 1 days);
+    }
+
+    /// @dev Volle Hungertage seit dem letzten Festschreiben und deren Startzeitpunkt (0 = hungert nicht).
+    ///      Lazy: niemand muss eine Transaktion schicken, Views rechnen den Stand aus der Zeit.
+    function _starve(uint256 petId) internal view returns (uint256 lost, uint64 from) {
+        if (eggBlock[petId] != 0 || _pets[petId].level == 0 || address(houses) == address(0)) return (0, 0);
+        uint64 zero = houses.zeroSince(petId);
+        if (zero == 0) return (0, 0);
+        from = zero > _starveMark[petId] ? zero : _starveMark[petId];
+        lost = (block.timestamp - from) / 1 days;
+    }
+
+    /// @dev `lost` Level abziehen (Stats je -1, min. 1). Reicht das Level nicht -> level 0 = verhungert.
+    function _shrink(Pet memory p, uint256 lost) internal pure returns (Pet memory) {
+        if (lost == 0) return p;
+        p.level = lost >= p.level ? 0 : uint16(p.level - lost);
+        p.xp = 0;
+        for (uint256 i = 0; i < 4; ++i) {
+            p.stats[i] = p.stats[i] > lost + 1 ? uint16(p.stats[i] - lost) : 1;
+        }
+        return p;
+    }
+
+    /// @dev Hungern festschreiben (vor jeder Aktion, die Level/Stats nutzt oder die Zufriedenheit aendert).
+    function _settle(uint256 petId) internal {
+        (uint256 lost, uint64 from) = _starve(petId);
+        if (lost == 0) return;
+        Pet memory p = _shrink(_pets[petId], lost);
+        _pets[petId] = p;
+        _starveMark[petId] = from + uint64(lost * 1 days);
+        if (p.level == 0) emit Died(petId);
+        else emit Starved(petId, lost, p.level);
+    }
+
+    /// @dev Festschreiben + verhungerte Pets sperren
+    function _requireAlive(uint256 petId) internal {
+        _settle(petId);
+        if (_pets[petId].level == 0) revert PetDead();
     }
 
     // ------------------------------------------------------------------ Caretaker (Handy-App)
@@ -351,8 +416,9 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         if (petOwner != msg.sender && !isCaretaker(petOwner, msg.sender)) revert NotPetOwner();
         if (msg.value != careFee) revert WrongPayment();
         if (eggBlock[petId] != 0) revert NotHatched();
+        _requireAlive(petId); // vor dem Scan: verlorene Hungertage zaehlen, bevor die Pflege das Hungern stoppt
         Pet storage p = _pets[petId];
-        if (p.level >= GameMath.MAX_LEVEL) revert MaxLevel();
+        // Max-Level: keine XP mehr, aber Pflege bleibt moeglich (sonst wuerde es zwangslaeufig verhungern)
 
         uint256 cd = cooldownFor(p.level);
         if (block.timestamp < p.lastAction + cd) {
@@ -402,6 +468,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         if (msg.sender != games) revert NotGames();
         _requireOwned(petId);
         if (eggBlock[petId] != 0) revert NotHatched();
+        _requireAlive(petId);
         Pet storage p = _pets[petId];
         if (p.level >= GameMath.MAX_LEVEL || amount == 0) return;
         p.focus[focusStat]++;
@@ -432,6 +499,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function equip(uint256 petId, uint8 itemId) external {
         if (ownerOf(petId) != msg.sender) revert NotPetOwner();
         if (eggBlock[petId] != 0) revert NotHatched();
+        _requireAlive(petId);
         if (ICosmeticsView(cosmetics).balanceOf(accountOf(petId), itemId) == 0) revert ItemNotOwned();
         (,,,,,, uint8 slot) = ICosmeticsView(cosmetics).items(itemId);
         _setSlot(petId, slot, itemId);
@@ -459,6 +527,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         if (keepId == burnId) revert FusionNotAllowed();
         if (ownerOf(keepId) != msg.sender || ownerOf(burnId) != msg.sender) revert NotPetOwner();
         if (eggBlock[keepId] != 0 || eggBlock[burnId] != 0) revert NotHatched();
+        _requireAlive(keepId);
+        _requireAlive(burnId);
         Pet storage k = _pets[keepId];
         Pet storage b = _pets[burnId];
         if (k.level < GameMath.FUSION_MIN_LEVEL || b.level < GameMath.FUSION_MIN_LEVEL) revert FusionNotAllowed();
@@ -514,6 +584,12 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     ///      niemand koennte je wieder signieren -> Pet + Inventar fuer immer gesperrt.
     function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
         if (to != address(0) && to == accountOf(tokenId)) revert SelfOwnership();
+        // Verhungerte Pets bleiben als Grabstein beim Besitzer: kein Verkauf/Transfer, nur Freilassen (Burn)
+        if (to != address(0) && _ownerOf(tokenId) != address(0)) {
+            (uint256 lost,) = _starve(tokenId);
+            uint256 level = _pets[tokenId].level;
+            if (eggBlock[tokenId] == 0 && (level == 0 || lost >= level)) revert PetDead();
+        }
         // Verkauf, Transfer oder Burn: Pet verlaesst sein Haus (Platz frei, Kaeufer muss in ein eigenes Haus ziehen)
         if (_ownerOf(tokenId) != address(0)) houses.onPetLeft(tokenId);
         return super._update(to, tokenId, auth);
@@ -540,7 +616,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     function tokenURI(uint256 petId) public view override returns (string memory) {
         _requireOwned(petId);
-        Pet memory p = _pets[petId];
+        (uint256 lost,) = _starve(petId);
+        Pet memory p = _shrink(_pets[petId], lost);
         // Nur Items zeigen, die noch im Rucksack liegen
         uint256 visible;
         string[4] memory names;

@@ -22,6 +22,7 @@ import { hasWallet, isMobile, metamaskLink } from "./nfc";
 import Companion from "./companion/Companion";
 import { isNative } from "./native";
 import { AppGate } from "./components/AppGate";
+import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal } from "./components/common";
 
@@ -262,6 +263,7 @@ function Shell() {
       </main>
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <WinPopup />
     </div>
   );
 }

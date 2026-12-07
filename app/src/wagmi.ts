@@ -65,8 +65,9 @@ export const config = createConfig({
     injected(),
     mock({ accounts: [demoAccounts[demoIndex]], features: { reconnect: true, defaultConnected: storage.get() } }),
   ],
-  // Lesen ueber VITE_BDL_READ_RPC (auf Vercel: https-Proxy /api/rpc), sonst direkt ueber die Chain-RPC
-  transports: { [local.id]: http(), [bdl.id]: http(readRpc) },
+  // Lesen ueber VITE_BDL_READ_RPC (auf Vercel: https-Proxy /api/rpc), sonst direkt ueber die Chain-RPC.
+  // Batch: gleichzeitige Calls gehen als ein JSON-RPC-Array raus (max. 50 = Limit des Proxys)
+  transports: { [local.id]: http(), [bdl.id]: http(readRpc, { batch: { batchSize: 50 } }) },
 });
 
 declare module "wagmi" {

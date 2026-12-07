@@ -24,6 +24,8 @@ contract PetHouse is ERC721, EIP712, Ownable {
     uint8 public constant TIERS = 5;
     uint8 public constant MAX_MOOD = 100;
     uint8 public constant MOOD_PER_CARE = 25;
+    /// @notice Verfall pro Tag ohne Haus (= Huette): Pets hungern auch draussen
+    uint8 public constant OUTSIDE_DECAY = 40;
     uint256 public constant MAX_SCAN_TTL = 1 hours;
 
     bytes32 private constant SCAN_TYPEHASH =
@@ -139,7 +141,7 @@ contract PetHouse is ERC721, EIP712, Ownable {
         emit HouseMinted(houseId, to, tier, tag);
     }
 
-    /// @notice Bewohner mit aktueller Zufriedenheit uebernehmen (oder ohne Haus: houseId 0, Laune eingefroren)
+    /// @notice Bewohner mit aktueller Zufriedenheit uebernehmen (oder ohne Haus: houseId 0)
     function importResident(uint256 petId, uint256 houseId, uint8 mood) external onlyOwner {
         if (migrationClosed) revert MigrationClosed();
         if (houseId != 0) _enter(petId, houseId);
@@ -170,8 +172,6 @@ contract PetHouse is ERC721, EIP712, Ownable {
         if (ownerOf(houseId) != petOwner) revert NotHouseOwner();
         _leave(petId);
         _enter(petId, houseId);
-        // Zufriedenheit blieb waehrend der Zeit ausserhalb eingefroren: Zeitstempel neu starten
-        _mood[petId].at = uint64(block.timestamp);
     }
 
     function moveOut(uint256 petId) external {
@@ -184,6 +184,11 @@ contract PetHouse is ERC721, EIP712, Ownable {
     function onMint(uint256 petId, uint256 houseId, address minter) external onlyPets {
         if (ownerOf(houseId) != minter) revert NotHouseOwner();
         _enter(petId, houseId);
+        _mood[petId] = Mood(MAX_MOOD, uint64(block.timestamp));
+    }
+
+    /// @dev PetNFT.hatch: frisch geschluepftes Pet startet satt (die Wartezeit als Ei zaehlt nicht).
+    function onHatch(uint256 petId) external onlyPets {
         _mood[petId] = Mood(MAX_MOOD, uint64(block.timestamp));
     }
 
@@ -222,13 +227,29 @@ contract PetHouse is ERC721, EIP712, Ownable {
 
     // ------------------------------------------------------------------ Zufriedenheit
 
-    /// @notice Aktuelle Zufriedenheit 0..100. Im Haus sinkt sie linear mit der Stufe; ausserhalb ist sie eingefroren.
+    /// @notice Verfall pro Tag fuer ein Pet: im Haus je nach Stufe, ohne Haus OUTSIDE_DECAY.
+    function decayOf(uint256 petId) public view returns (uint256) {
+        uint256 houseId = houseOf[petId];
+        return houseId == 0 ? OUTSIDE_DECAY : decayPerDay(houses[houseId].tier);
+    }
+
+    /// @notice Aktuelle Zufriedenheit 0..100. Sinkt linear (im Haus je nach Stufe, ohne Haus wie in der Huette).
+    /// @dev at == 0: nie gesetzt (kein Stand vorhanden) -> kein Verfall.
     function moodOf(uint256 petId) public view returns (uint256) {
         Mood memory m = _mood[petId];
-        uint256 houseId = houseOf[petId];
-        if (houseId == 0) return m.value;
-        uint256 lost = ((block.timestamp - m.at) * decayPerDay(houses[houseId].tier)) / 1 days;
+        if (m.at == 0) return m.value;
+        uint256 lost = ((block.timestamp - m.at) * decayOf(petId)) / 1 days;
         return lost >= m.value ? 0 : m.value - lost;
+    }
+
+    /// @notice Zeitpunkt, an dem die Zufriedenheit 0 erreicht hat (0 = noch nicht bei 0 bzw. kein Stand).
+    ///         Ab hier hungert das Pet (PetNFT.starvation).
+    function zeroSince(uint256 petId) public view returns (uint64) {
+        Mood memory m = _mood[petId];
+        if (m.at == 0 || moodOf(petId) > 0) return 0;
+        uint256 rate = decayOf(petId);
+        // aufrunden: genau ab diesem Zeitpunkt liefert moodOf 0
+        return uint64(m.at + (uint256(m.value) * 1 days + rate - 1) / rate);
     }
 
     // ------------------------------------------------------------------ intern
@@ -236,16 +257,25 @@ contract PetHouse is ERC721, EIP712, Ownable {
     function _enter(uint256 petId, uint256 houseId) internal {
         House storage h = houses[houseId];
         if (h.occupants >= capacityOf(h.tier)) revert HouseFull();
+        _snapshot(petId); // Verfall ausserhalb festschreiben, bevor die Haus-Rate gilt
         h.occupants++;
         houseOf[petId] = houseId;
         emit MovedIn(petId, houseId);
+    }
+
+    /// @dev Aktuelle Zufriedenheit mit der bisherigen Rate festschreiben. Bei 0 bleibt der Zeitpunkt des
+    ///      Erreichens von 0 erhalten (sonst liesse sich die Hunger-Uhr durch Umziehen zuruecksetzen).
+    function _snapshot(uint256 petId) internal {
+        if (_mood[petId].at == 0) return;
+        uint256 v = moodOf(petId);
+        _mood[petId] = Mood(uint8(v), v == 0 ? zeroSince(petId) : uint64(block.timestamp));
     }
 
     /// @dev Zufriedenheit festschreiben, Platz freigeben. No-op wenn nicht untergebracht.
     function _leave(uint256 petId) internal {
         uint256 houseId = houseOf[petId];
         if (houseId == 0) return;
-        _mood[petId] = Mood(uint8(moodOf(petId)), uint64(block.timestamp));
+        _snapshot(petId);
         houses[houseId].occupants--;
         delete houseOf[petId];
         emit MovedOut(petId, houseId);

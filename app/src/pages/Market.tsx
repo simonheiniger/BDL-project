@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAccount } from "wagmi";
+import { useQueries } from "@tanstack/react-query";
+import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
-import { loadInventory, loadPet, useChainQuery, useShopItems, useTx } from "../hooks";
+import { loadPet, useChainQuery, useInventory, useTx, type PetView } from "../hooks";
 import { NftCard, StatusBanner, TxStatus, short } from "../components/common";
 
 type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
@@ -11,31 +12,53 @@ type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
 export default function Market() {
   const { address } = useAccount();
   const c = useContracts();
-  const { data: items } = useShopItems();
+  const pc = usePublicClient();
+  const chainId = useChainId();
   const tx = useTx();
   const [sort, setSort] = useState<SortMode>("newest");
 
-  const { data: listings, isLoading } = useChainQuery(
-    ["listings", items?.length],
+  // Nur Angebote (schnell); Pet-Bild und Rucksack laden danach pro Karte parallel nach
+  const { data: offers, isLoading } = useChainQuery(
+    ["listings"],
     async (pc, c) => {
       const logs = await pc.getContractEvents({ ...c.Marketplace, eventName: "Listed", fromBlock: 0n });
       const ids = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
-      const out = [];
-      for (const id of ids) {
-        const [seller, price, accountState] = (await pc.readContract({
-          ...c.Marketplace,
-          functionName: "listings",
-          args: [id],
-        })) as [Address, bigint, bigint];
-        if (seller === ZERO) continue;
-        const view = await loadPet(pc, c, id);
-        if (!view || view.owner.toLowerCase() !== seller.toLowerCase()) continue;
-        const inv = await loadInventory(pc, c, view.account, items!);
-        out.push({ view, seller, price, accountState, inv });
-      }
-      return out;
+      const rows = await Promise.all(
+        ids.map(async (id) => {
+          const [seller, price, accountState] = (await pc.readContract({
+            ...c.Marketplace,
+            functionName: "listings",
+            args: [id],
+          })) as [Address, bigint, bigint];
+          return { id, seller, price, accountState };
+        }),
+      );
+      return rows.filter((r) => r.seller !== ZERO);
     },
-    !!items,
+    true,
+    { perBlock: false },
+  );
+
+  // gleicher Query-Key wie usePet(id, { perBlock: false }) -> Cache wird geteilt
+  const pets = useQueries({
+    queries: (offers ?? []).map((o) => ({
+      queryKey: [chainId, "pet", o.id.toString(), undefined],
+      queryFn: () => loadPet(pc!, c!, o.id),
+      enabled: !!pc && !!c,
+      staleTime: 30_000,
+    })),
+  });
+
+  // Angebote, deren Pet inzwischen jemand anderem gehoert, ausblenden
+  const listings = useMemo(
+    () =>
+      (offers ?? []).flatMap((o, k) => {
+        const view = pets[k]?.data;
+        // verhungerte Pets sind nicht mehr uebertragbar -> Kauf wuerde scheitern
+        if (view === null || (view && (view.dead || view.owner.toLowerCase() !== o.seller.toLowerCase()))) return [];
+        return [{ ...o, view }];
+      }),
+    [offers, pets],
   );
 
   const { data: pending } = useChainQuery(
@@ -49,7 +72,7 @@ export default function Market() {
     const copy = [...listings];
     if (sort === "priceAsc") copy.sort((a, b) => (a.price < b.price ? -1 : 1));
     else if (sort === "priceDesc") copy.sort((a, b) => (a.price > b.price ? -1 : 1));
-    else if (sort === "levelDesc") copy.sort((a, b) => Number(b.view.pet.level) - Number(a.view.pet.level));
+    else if (sort === "levelDesc") copy.sort((a, b) => Number(b.view?.pet.level ?? 0) - Number(a.view?.pet.level ?? 0));
     else copy.reverse();
     return copy;
   }, [listings, sort]);
@@ -114,76 +137,106 @@ export default function Market() {
       )}
 
       <div className="cards">
-        {sorted.map(({ view, seller, price, accountState, inv }) => {
-          const stale = inv.state !== accountState;
-          const mine = seller.toLowerCase() === address?.toLowerCase();
-          const statSum = view.pet.stats.reduce((a, s) => a + Number(s), 0);
-          return (
-            <NftCard key={view.id.toString()} view={view} link={true}>
-              <div className="nft-footer">
-                <div className="inv-line xs">
-                  <span className="badge">💪 Gesamt {statSum}</span>
-                  {inv.cosmetics.map((x) => (
-                    <span key={x.item.uid} className="badge">
-                      {ITEM_EMOJI[x.item.name] ?? "✨"}×{x.amount.toString()}
-                    </span>
-                  ))}
-                  {inv.trophies.length > 0 && <span className="badge gold">🏆×{inv.trophies.length}</span>}
-                  {inv.eth > 0n && <span className="badge ok">💰 {formatEther(inv.eth)} ETH</span>}
-                </div>
-
-                <div className="row between">
-                  <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
-                    {formatEther(price)} ETH
-                  </strong>
-                  <span className="muted xs">{mine ? "Dein Angebot" : `von ${short(seller)}`}</span>
-                </div>
-
-                {stale && (
-                  <p className="warn-text xs mb-0">
-                    ⚠️ Rucksack wurde nach dem Einstellen verändert – Kauf sicherheitshalber gesperrt.
-                  </p>
-                )}
-
-                <div className="row wrap">
-                  <Link className="btn ghost small" to={`/pet/${view.id}`}>
-                    Details
-                  </Link>
-                  {mine && c ? (
-                    <button
-                      className="btn danger small grow"
-                      disabled={!!tx.pending}
-                      onClick={() =>
-                        tx.send("Angebot zurückgezogen", { ...c.Marketplace, functionName: "cancel", args: [view.id] })
-                      }
-                    >
-                      Zurückziehen
-                    </button>
-                  ) : (
-                    address &&
-                    c && (
-                      <button
-                        className="btn primary small grow"
-                        disabled={!!tx.pending || stale}
-                        onClick={() =>
-                          tx.send(`${view.name} gekauft!`, {
-                            ...c.Marketplace,
-                            functionName: "buy",
-                            args: [view.id, inv.state],
-                            value: price,
-                          })
-                        }
-                      >
-                        🛒 Kaufen
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
-            </NftCard>
-          );
-        })}
+        {sorted.map((l) =>
+          l.view ? (
+            <ListingCard key={l.id.toString()} {...l} view={l.view} me={address} tx={tx} />
+          ) : (
+            <div key={l.id.toString()} className="card">
+              <p className="muted small mb-0">
+                Lade Pet #{l.id.toString()}… ({formatEther(l.price)} ETH)
+              </p>
+            </div>
+          ),
+        )}
       </div>
     </>
+  );
+}
+
+function ListingCard({
+  view,
+  seller,
+  price,
+  accountState,
+  me,
+  tx,
+}: {
+  view: PetView;
+  seller: Address;
+  price: bigint;
+  accountState: bigint;
+  me?: Address;
+  tx: ReturnType<typeof useTx>;
+}) {
+  const c = useContracts();
+  const { data: inv } = useInventory(view.account, { perBlock: false });
+  const stale = !!inv && inv.state !== accountState;
+  const mine = seller.toLowerCase() === me?.toLowerCase();
+  const statSum = view.pet.stats.reduce((a, s) => a + Number(s), 0);
+  return (
+    <NftCard view={view} link={true}>
+      <div className="nft-footer">
+        <div className="inv-line xs">
+          <span className="badge">💪 Gesamt {statSum}</span>
+          {!inv && <span className="muted">Rucksack lädt…</span>}
+          {inv?.cosmetics.map((x) => (
+            <span key={x.item.uid} className="badge">
+              {ITEM_EMOJI[x.item.name] ?? "✨"}×{x.amount.toString()}
+            </span>
+          ))}
+          {inv && inv.trophies.length > 0 && <span className="badge gold">🏆×{inv.trophies.length}</span>}
+          {inv && inv.eth > 0n && <span className="badge ok">💰 {formatEther(inv.eth)} ETH</span>}
+        </div>
+
+        <div className="row between">
+          <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
+            {formatEther(price)} ETH
+          </strong>
+          <span className="muted xs">{mine ? "Dein Angebot" : `von ${short(seller)}`}</span>
+        </div>
+
+        {stale && (
+          <p className="warn-text xs mb-0">
+            ⚠️ Rucksack wurde nach dem Einstellen verändert – Kauf sicherheitshalber gesperrt.
+          </p>
+        )}
+
+        <div className="row wrap">
+          <Link className="btn ghost small" to={`/pet/${view.id}`}>
+            Details
+          </Link>
+          {mine && c ? (
+            <button
+              className="btn danger small grow"
+              disabled={!!tx.pending}
+              onClick={() =>
+                tx.send("Angebot zurückgezogen", { ...c.Marketplace, functionName: "cancel", args: [view.id] })
+              }
+            >
+              Zurückziehen
+            </button>
+          ) : (
+            me &&
+            c && (
+              <button
+                className="btn primary small grow"
+                disabled={!!tx.pending || !inv || stale}
+                onClick={() =>
+                  inv &&
+                  tx.send(`${view.name} gekauft!`, {
+                    ...c.Marketplace,
+                    functionName: "buy",
+                    args: [view.id, inv.state],
+                    value: price,
+                  })
+                }
+              >
+                🛒 Kaufen
+              </button>
+            )
+          )}
+        </div>
+      </div>
+    </NftCard>
   );
 }

@@ -76,6 +76,7 @@ contract Arena is EIP712, Ownable, ReentrancyGuard {
     event Refunded(uint256 indexed id);
 
     error BadParams();
+    error PetDead();
     error WrongStatus();
     error NotInWindow();
     error AlreadyJoined();
@@ -156,6 +157,7 @@ contract Arena is EIP712, Ownable, ReentrancyGuard {
         petJoined[id][petId] = true;
         playerJoined[id][msg.sender] = true;
         Pet memory p = pets.getPet(petId);
+        if (p.level == 0) revert PetDead(); // verhungert
         _entries[id].push(Entry(petId, msg.sender, p.stats, p.level));
         emit Joined(id, petId, msg.sender);
     }

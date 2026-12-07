@@ -47,6 +47,7 @@ export async function deploySuite() {
     cooldown,
     maxPerDay,
   ]);
+  const names = await deploy("PetNames", [await pets.getAddress()]);
   const decor = await deploy("PetDecor");
   const bodies = await deploy("SpriteBodies");
   const extras = await deploy("SpriteExtras");
@@ -155,8 +156,9 @@ export async function deploySuite() {
     Cosmetics2: await cosmetics2.getAddress(),
     Wardrobe: await wardrobe.getAddress(),
     GiftBoxes2: await gifts2.getAddress(),
+    PetNames: await names.getAddress(),
   };
-  return { addresses, chainId, pets, houses, cosmetics, trophy, gifts };
+  return { addresses, chainId, pets, houses, cosmetics, trophy, gifts, names };
 }
 
 /** Adressen + ABIs fuer das Frontend nach app/src/contracts/ schreiben */

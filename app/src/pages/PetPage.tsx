@@ -16,6 +16,7 @@ import {
   usePet,
   usePetHousing,
   useShopItems,
+  useStarvation,
   useTx,
 } from "../hooks";
 import { usePhoneStatus } from "../relay";
@@ -40,6 +41,10 @@ import {
 
 type PetTab = "care" | "bag" | "details";
 
+/** Gleiche Regeln wie PetNames.validName: 1..24 Bytes, Buchstaben/Ziffern/Leerzeichen/-, Umlaute, keine Rand-/Doppel-Leerzeichen */
+const NAME_RE = /^[A-Za-z0-9äöüÄÖÜß-]+( [A-Za-z0-9äöüÄÖÜß-]+)*$/;
+const validPetName = (n: string) => NAME_RE.test(n) && new TextEncoder().encode(n).length <= 24;
+
 export default function PetPage() {
   const { id: idParam } = useParams();
   const [search] = useSearchParams();
@@ -60,6 +65,7 @@ export default function PetPage() {
   const care = useCare(tx);
   const chainId = useChainId();
   const { data: housing } = usePetHousing(id);
+  const { data: starving } = useStarvation(id);
   const { data: house } = useHouse(housing && housing.houseId > 0n ? housing.houseId : undefined);
   const scan = useScan(chainId, housing?.houseId);
   const phone = usePhoneStatus();
@@ -99,9 +105,11 @@ export default function PetPage() {
 
   // Falls Besucher nicht der Besitzer ist, auf Rucksack-Tab statt Pflege starten
   useEffect(() => {
-    if (view && (!isOwner || view.egg) && tab === "care") setTab("bag");
+    if (view && (!isOwner || view.egg || view.dead) && tab === "care") setTab("bag");
   }, [view, isOwner, tab]);
   const [releaseOpen, setReleaseOpen] = useState(false);
+  const [nameOpen, setNameOpen] = useState(false);
+  const [newName, setNewName] = useState("");
   const navigate = useNavigate();
 
   if (isLoading) return <p className="muted">Lade Pet…</p>;
@@ -128,7 +136,7 @@ export default function PetPage() {
     });
 
   const tabItems: { id: PetTab; label: string; badge?: number }[] = [
-    ...(isOwner && !view.egg ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
+    ...(isOwner && !view.egg && !view.dead ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
     {
       id: "bag",
       label: "🎒 Rucksack & Shop",
@@ -162,6 +170,20 @@ export default function PetPage() {
           <div className="row between wrap">
             <div>
               <h2 style={{ margin: 0 }}>{view.name}</h2>
+              {view.kind !== view.name && <div className="small muted">{view.kind}</div>}
+              {isOwner && c.PetNames && !view.egg && !view.dead && !view.named && (
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  style={{ margin: "4px 0" }}
+                  onClick={() => {
+                    setNewName("");
+                    setNameOpen(true);
+                  }}
+                >
+                  ✏️ Eigenen Namen geben
+                </button>
+              )}
               <div className="xs muted">
                 Token #{view.id.toString()} · {Number(pet.fusionCount)}× verschmolzen ·{" "}
                 {isOwner ? "Gehört dir" : `Besitzer ${short(view.owner)}`}
@@ -170,7 +192,7 @@ export default function PetPage() {
             {listing && <span className="badge gold">🏷️ {formatEther(listing.price)} ETH</span>}
           </div>
 
-          {housing && (
+          {housing && !view.dead && (
             <div className="card subtle mb-0 stack-sm">
               <div className="row between small">
                 <span>
@@ -186,15 +208,23 @@ export default function PetPage() {
                   )}
                 </span>
                 <span className="xs muted">
-                  {housing.houseId === 0n ? "Laune eingefroren" : "Zufriedenheit"}
+                  {housing.houseId === 0n ? "sinkt wie in der Hütte" : "Zufriedenheit"}
                 </span>
               </div>
               <MoodBar mood={housing.mood} />
+              {starving && starving.nextLossAt > 0 && (
+                <div className="xs warn-text">
+                  🍽️ <strong>{view.name} hungert!</strong> In{" "}
+                  <strong>{formatDuration(Math.max(0, starving.nextLossAt - Math.floor(now / 1000)))}</strong> verliert
+                  es ein Level{Number(pet.level) <= 1 ? " – auf Level 1 heisst das: es verhungert" : ""}. Jede Pflege per
+                  NFC stoppt das Hungern.
+                </div>
+              )}
             </div>
           )}
 
           {/* Direktes Einziehen fuer obdachlose Pets */}
-          {isOwner && housing && housing.houseId === 0n && (
+          {isOwner && housing && housing.houseId === 0n && !view.dead && (
             <div className="card highlight mb-0 stack-sm">
               <strong className="small">🏠 Dieses Pet braucht ein Zuhause!</strong>
               <p className="xs muted mb-0">Ohne Haus kann es nicht gepflegt werden. Lass es direkt hier einziehen:</p>
@@ -238,6 +268,15 @@ export default function PetPage() {
                 </button>
               )}
             </div>
+          ) : view.dead ? (
+            <div className="card danger-zone mb-0 stack-sm">
+              <strong className="small">🪦 {view.name} ist verhungert</strong>
+              <p className="xs muted mb-0">
+                Es stand zu lange auf 0 % Laune und hat jeden Tag ein Level verloren. Pflege, Spiele und Verkauf sind
+                nicht mehr möglich. Unter „Steckbrief“ kannst du es freilassen: der Hausplatz wird frei und du bekommst
+                Accessoires und ETH aus dem Rucksack zurück.
+              </p>
+            </div>
           ) : (
             <>
               <XpBar pet={pet} />
@@ -247,6 +286,39 @@ export default function PetPage() {
         </div>
       </section>
       <HatchModal petId={hatchOpen ? view.id : null} onClose={() => setHatchOpen(false)} />
+      <Modal open={nameOpen} title="✏️ Namen geben" onClose={() => setNameOpen(false)}>
+        <div className="stack">
+          <p className="small mb-0">
+            Gib <strong>{view.name}</strong> einen eigenen Namen. Das geht <strong>nur ein einziges Mal</strong> und
+            ist gratis (nur Gas). Der Name bleibt beim Pet, auch wenn du es verkaufst.
+          </p>
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            maxLength={24}
+            placeholder={view.name}
+            aria-label="Neuer Name"
+            autoFocus
+          />
+          <p className={`xs mb-0 ${newName && !validPetName(newName) ? "warn-text" : "muted"}`}>
+            Max. 24 Zeichen: Buchstaben (auch ä ö ü), Zahlen, Bindestrich und einzelne Leerzeichen.
+          </p>
+          <button
+            className="btn primary"
+            disabled={!!tx.pending || !validPetName(newName)}
+            onClick={async () => {
+              const ok = await tx.send(`${view.name} heisst jetzt ${newName}`, {
+                ...c.PetNames!,
+                functionName: "setName",
+                args: [id, newName],
+              });
+              if (ok) setNameOpen(false);
+            }}
+          >
+            ✅ „{newName || "…"}“ für immer festlegen
+          </button>
+        </div>
+      </Modal>
 
       {/* Tab-Leiste */}
       <Tabs items={tabItems} active={tab} onChange={setTab} />
@@ -417,7 +489,7 @@ export default function PetPage() {
                             <button
                               key={item.uid}
                               className={`chip ${on ? "active" : ""}`}
-                              disabled={!isOwner || !!tx.pending || view.egg}
+                              disabled={!isOwner || !!tx.pending || view.egg || view.dead}
                               onClick={() => (on ? unequip(si) : equip(item))}
                             >
                               <ItemSprite item={item} size={20} />{" "}
@@ -523,7 +595,7 @@ export default function PetPage() {
             <Traits view={view} />
           </section>
 
-          {isOwner && (
+          {isOwner && !view.dead && (
             <section className="card stack">
               <h3 style={{ margin: 0 }}>🏪 Auf dem Marktplatz verkaufen</h3>
               {listing ? (

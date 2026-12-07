@@ -205,7 +205,15 @@ function PetEntry({
             </button>
           </div>
         )}
-        {housing && !view.egg && (
+        {view.dead && (
+          <div className="nft-footer">
+            <span className="badge danger">🪦 Verhungert</span>
+            <Link className="btn ghost small full" to={`/pet/${view.id}`}>
+              Freilassen…
+            </Link>
+          </div>
+        )}
+        {housing && !view.egg && !view.dead && (
           <div className="nft-footer">
             {inHouse ? (
               <>
@@ -214,14 +222,16 @@ function PetEntry({
                     🏠 Haus #{housing.houseId.toString()}
                   </Link>
                   <span className={housing.mood < 50 ? "warn-text" : "muted"}>
-                    {housing.mood < 50 ? "Braucht Pflege!" : "Zuhause"}
+                    {housing.mood === 0 ? "🍽️ Hungert!" : housing.mood < 50 ? "Braucht Pflege!" : "Zuhause"}
                   </span>
                 </div>
                 <MoodBar mood={housing.mood} compact />
               </>
             ) : (
               <div className="stack-sm">
-                <span className="badge danger">⛺ Kein Haus – nicht pflegbar</span>
+                <span className="badge danger">
+                  ⛺ Kein Haus – nicht pflegbar{housing.mood === 0 ? " · 🍽️ hungert!" : ""}
+                </span>
                 {freeHouses.length > 0 ? (
                   <button
                     type="button"

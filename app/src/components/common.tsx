@@ -71,6 +71,7 @@ export function NftCard({
           )}
           <span className="lv">Lv {Number(view.pet.level)}</span>
         </div>
+        {view.kind && view.kind !== view.name && <div className="xs muted nft-kind">{view.kind}</div>}
         <div className="row between small">
           <span className="tier-label">{tierText(view)}</span>
           <span className="muted xs">
@@ -265,7 +266,7 @@ export function MoodBar({ mood, compact = false }: { mood: number; compact?: boo
     <div>
       <div
         className={`stat ${compact ? "compact" : ""}`}
-        title="Unter 50 Zufriedenheit gibt Pflege weniger XP. Grössere Häuser halten dein Pet länger glücklich."
+        title="Unter 50 Zufriedenheit gibt Pflege weniger XP. Bei 0 % hungert das Pet: pro Tag ein Level weniger, nach Level 1 verhungert es. Grössere Häuser halten dein Pet länger glücklich."
       >
         <span className="label">{compact ? face : `${face} Laune`}</span>
         <div className={`bar mood ${cls}`}>
@@ -273,7 +274,12 @@ export function MoodBar({ mood, compact = false }: { mood: number; compact?: boo
         </div>
         <span className={`val ${mood < 50 ? "warn-text" : ""}`}>{mood}%</span>
       </div>
-      {!compact && mood < 50 && (
+      {!compact && mood === 0 && (
+        <div className="xs warn-text" style={{ marginTop: 2 }}>
+          🚨 Laune bei 0 % – dein Pet verliert jeden Tag ein Level und verhungert nach Level 1. Jetzt per NFC pflegen!
+        </div>
+      )}
+      {!compact && mood > 0 && mood < 50 && (
         <div className="xs warn-text" style={{ marginTop: 2 }}>
           ⚠️ Laune unter 50 % – Pflege bringt gerade weniger XP. Jede Pflege per NFC hebt die Laune wieder um +25 %!
         </div>

@@ -29,10 +29,11 @@ const OLD = {
   PetNFT: [
     "function totalMinted() view returns (uint256)",
     "function ownerOf(uint256) view returns (address)",
-    "function getPet(uint256) view returns (tuple(uint16[4] stats, uint8[4] focus, uint16 level, uint32 xp, uint64 lastAction, uint64 dayStart, uint16 actionsToday, uint8 fusionCount, uint8 generation, uint8 equipped, uint256 dna))",
+    "function getPet(uint256) view returns (tuple(uint16[4] stats, uint8[4] focus, uint16 level, uint32 xp, uint64 lastAction, uint64 dayStart, uint16 actionsToday, uint8 fusionCount, uint8 generation, uint32 equipped, uint256 dna))",
     "function caretakerUntil(address, address) view returns (uint64)",
     "event CaretakerSet(address indexed owner, address indexed caretaker, uint64 until)",
   ],
+  PetNames: ["function isNamed(uint256) view returns (bool)", "function nameOf(uint256) view returns (string)"],
   PetHouse: [
     "function nextHouseId() view returns (uint256)",
     "function ownerOf(uint256) view returns (address)",
@@ -67,6 +68,8 @@ type PetSnap = {
   mood: number;
   items: [number, number][];
   eth: string;
+  /** eigener Rufname (PetNames), null = Zufallsname */
+  name: string | null;
 };
 
 async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
@@ -79,6 +82,8 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   const oldHouses = new ethers.Contract(dep.PetHouse, OLD.PetHouse, p);
   const oldCos = new ethers.Contract(dep.Cosmetics, OLD.Cosmetics, p);
   const oldTrophy = new ethers.Contract(dep.Trophy, OLD.Trophy, p);
+  // PetNames gibt es erst ab Dezember 2026; aeltere Deployments haben keine eigenen Namen
+  const oldNames = dep.PetNames ? new ethers.Contract(dep.PetNames, OLD.PetNames, p) : null;
 
   const houses = [];
   const nHouses = Number(await oldHouses.nextHouseId()) - 1;
@@ -112,6 +117,7 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
       mood: Number(await oldHouses.moodOf(id)),
       items,
       eth: String(await p.getBalance(oldAccount)),
+      name: oldNames && (await oldNames.isNamed(id)) ? String(await oldNames.nameOf(id)) : null,
     });
   }
 
@@ -187,7 +193,7 @@ async function main() {
       `${snap.caretakers.length} Handy-Freigaben -> ${path.relative(process.cwd(), snapFile)}`,
   );
 
-  const { addresses, pets, houses, cosmetics, trophy } = await deploySuite();
+  const { addresses, pets, houses, cosmetics, trophy, names } = await deploySuite();
   const [me] = await ethers.getSigners();
   const send = async (p: Promise<{ wait: () => Promise<unknown> }>) => (await p).wait();
   const any = (c: unknown) => c as any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -196,14 +202,10 @@ async function main() {
   for (const m of snap.minters) await send(any(houses).setMinter(m, true));
   console.log(`✓ ${snap.houses.length} Haeuser (Chip-Schluessel unveraendert)`);
 
-  // Frueher ein Item, jetzt 4 Slots: altes Item in seinen Slot verschieben (Slot aus dem neuen Cosmetics-Contract)
-  const slotOf = async (itemId: number) => Number((await any(cosmetics).items(itemId)).slot);
+  // equipped ist bereits im 4-Slot-Format (uint32, je 8 Bit) -> unveraendert uebernehmen
   const newAccount = new Map<string, string>(); // altes TBA -> neues TBA
   for (const s of snap.pets) {
-    const pet = [...s.pet];
-    const item = Number(pet[9]);
-    pet[9] = item ? String(item << (8 * (await slotOf(item)))) : "0";
-    await send(any(pets).importPet(s.owner, s.id, pet));
+    await send(any(pets).importPet(s.owner, s.id, s.pet));
     newAccount.set(s.oldAccount.toLowerCase(), await any(pets).accountOf(s.id));
     await send(any(houses).importResident(s.id, s.houseId, s.mood));
   }
@@ -232,12 +234,17 @@ async function main() {
   }
   console.log(`✓ ${nTrophies} Siegerurkunden`);
 
+  const named = snap.pets.filter((s) => s.name);
+  for (const s of named) await send(any(names).importName(s.id, s.name));
+  console.log(`✓ ${named.length} eigene Pet-Namen`);
+
   for (const c of snap.caretakers) await send(any(pets).importCaretaker(c.owner, c.caretaker, c.until));
   console.log(`✓ ${snap.caretakers.length} Handy-Freigaben`);
 
   await send(any(pets).closeMigration());
   await send(any(houses).closeMigration());
   await send(any(trophy).closeMigration());
+  await send(any(names).closeMigration());
   console.log("✓ Import-Funktionen gesperrt");
 
   await writeAppFiles(chainId, addresses);

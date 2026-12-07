@@ -60,7 +60,7 @@ export async function POST(request: Request): Promise<Response> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: text,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(25_000),
     });
     return new Response(await upstream.text(), {
       status: upstream.status,

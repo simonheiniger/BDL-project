@@ -136,24 +136,39 @@ export default function Arena() {
   }, []);
 
   const { data, isLoading } = useChainQuery(["arena"], async (pc, c) => {
-    const n = Number(await pc.readContract({ ...c.Arena, functionName: "tournamentCount" }));
-    const nCh = Number(await pc.readContract({ ...c.Arena, functionName: "challengeCount" }));
-    const challenges = [];
-    for (let i = 0; i < nCh; i++) {
-      const [name, weights] = (await pc.readContract({ ...c.Arena, functionName: "getChallenge", args: [BigInt(i)] })) as [
-        string,
-        readonly number[],
-      ];
-      challenges.push({ name: prettyDe(name), weights: weights.map(Number) });
-    }
+    const [n, nCh] = (
+      await Promise.all([
+        pc.readContract({ ...c.Arena, functionName: "tournamentCount" }),
+        pc.readContract({ ...c.Arena, functionName: "challengeCount" }),
+      ])
+    ).map(Number);
+    const challenges = (
+      await Promise.all(
+        Array.from(
+          { length: nCh },
+          (_, i) =>
+            pc.readContract({ ...c.Arena, functionName: "getChallenge", args: [BigInt(i)] }) as Promise<
+              [string, readonly number[]]
+            >,
+        ),
+      )
+    ).map(([name, weights]) => ({ name: prettyDe(name), weights: weights.map(Number) }));
+    const ids = Array.from({ length: n }, (_, k) => BigInt(n - k)); // neueste zuerst
+    const raw = await Promise.all(
+      ids.map((id) =>
+        Promise.all([
+          pc.readContract({ ...c.Arena, functionName: "tournaments", args: [id] }) as Promise<readonly unknown[]>,
+          pc.readContract({ ...c.Arena, functionName: "getEntries", args: [id] }) as Promise<Entry[]>,
+        ]),
+      ),
+    );
     const list: T[] = [];
     const seenPets = new Set<string>();
-    for (let i = n; i >= 1; i--) {
-      const t = (await pc.readContract({ ...c.Arena, functionName: "tournaments", args: [BigInt(i)] })) as readonly unknown[];
-      const entries = (await pc.readContract({ ...c.Arena, functionName: "getEntries", args: [BigInt(i)] })) as Entry[];
+    for (const [k, [t, entries]] of raw.entries()) {
+      const i = ids[k];
       entries.forEach((e) => seenPets.add(e.petId.toString()));
       list.push({
-        id: BigInt(i),
+        id: i,
         zone: zoneString(t[0] as string),
         start: Number(t[1]),
         end: Number(t[2]),
@@ -536,7 +551,23 @@ export default function Arena() {
               </p>
             )}
 
-            {t.status === 3 && (
+            {t.status === 3 && myPetIds?.some((p) => p === t.winnerPet) && (
+              <div className="mt-2 arena-mywin">
+                <span className="arena-mywin-cup" aria-hidden>
+                  🏆
+                </span>
+                <div>
+                  <div className="pixel-font small">Dein Pet hat gewonnen!</div>
+                  <div className="xs">
+                    <Link to={`/pet/${t.winnerPet}`}>
+                      {data.petNames[t.winnerPet.toString()] ?? `Pet #${t.winnerPet.toString()}`}
+                    </Link>{" "}
+                    siegt in <strong>{data.challenges[t.challenge]?.name}</strong> · Urkunde & Preisgeld im Rucksack
+                  </div>
+                </div>
+              </div>
+            )}
+            {t.status === 3 && !myPetIds?.some((p) => p === t.winnerPet) && (
               <div className="mt-2">
                 <StatusBanner kind="ok">
                   👑 <strong>Sieger:</strong>{" "}

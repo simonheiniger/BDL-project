@@ -5,21 +5,30 @@ import { BaseError, encodeFunctionData, type Abi, type Address, type Hex, type P
 import { useContracts, accountAbi, type Contracts, type Pet } from "./contracts";
 import { loadScan, scanExpiry, signScan } from "./scan";
 import { getPcPair, requestScanSignature } from "./relay";
+import { API_BASE } from "./native";
 
 /**
  * Lese-Query, die bei jedem neuen Block neu laedt (Blocknummer im Query-Key).
  * Bewusst ohne Multicall: der Hardhat-Node hat keinen Multicall3-Contract.
+ * perBlock=false: teure Abfragen nicht bei jedem fremden Block neu starten (sonst wird ein langer Fetch nie fertig),
+ * sondern 30 s gueltig halten; eigene Tx invalidieren ohnehin alles (useTx).
  */
-export function useChainQuery<T>(key: unknown[], fn: (pc: PublicClient, c: Contracts) => Promise<T>, enabled = true) {
+export function useChainQuery<T>(
+  key: unknown[],
+  fn: (pc: PublicClient, c: Contracts) => Promise<T>,
+  enabled = true,
+  { perBlock = true }: { perBlock?: boolean } = {},
+) {
   const pc = usePublicClient();
   const c = useContracts();
   const chainId = useChainId();
-  const { data: block } = useBlockNumber({ watch: true });
+  const { data: block } = useBlockNumber({ watch: perBlock });
   return useQuery({
-    queryKey: [chainId, ...key, block?.toString()],
+    queryKey: [chainId, ...key, perBlock ? block?.toString() : undefined],
     queryFn: () => fn(pc!, c!),
     enabled: enabled && !!pc && !!c,
     placeholderData: (prev) => prev,
+    staleTime: perBlock ? 0 : 30_000,
   });
 }
 
@@ -41,11 +50,10 @@ export function useMyPets(owner?: Address) {
         fromBlock: 0n,
       });
       const ids = [...new Set(logs.map((l) => (l as unknown as { args: { tokenId: bigint } }).args.tokenId))];
-      const owned: bigint[] = [];
-      for (const id of ids) {
-        const owner = await read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null);
-        if (owner?.toLowerCase() === address!.toLowerCase()) owned.push(id);
-      }
+      const owners = await Promise.all(
+        ids.map((id) => read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null)),
+      );
+      const owned = ids.filter((_, k) => owners[k]?.toLowerCase() === address!.toLowerCase());
       return owned.sort((a, b) => Number(a - b));
     },
     !!address,
@@ -63,6 +71,12 @@ export type PetView = {
   attrs: Record<string, string | number>;
   /** Ungeschluepftes Ei (noch keine DNA): erst ausbruethen, dann pflegbar */
   egg: boolean;
+  /** Automatischer Name aus dem NFT (Farbe-Art #ID), z.B. "Gold-Katze #5"; `name` ist der Rufname (PetNames) */
+  kind: string;
+  /** Besitzer hat seinen einmaligen eigenen Namen schon vergeben */
+  named: boolean;
+  /** Verhungert (PetNFT.getPet liefert dann level 0): Grabstein, keine Aktionen mehr ausser Freilassen */
+  dead: boolean;
   /** Kleiderschrank-Slots (Wardrobe.equipped): Kleidung, Anstecker, Ausruestung, je 8 Bit */
   worn: number;
 };
@@ -86,6 +100,7 @@ const UMLAUT_MAP: [RegExp, string][] = [
   [/Raetsel/g, "Rätsel"],
   [/Loewe/g, "Löwe"],
   [/Baer/g, "Bär"],
+  [/Kruemel/g, "Krümel"],
 ];
 export function prettyDe(text: string): string {
   let out = text;
@@ -112,8 +127,15 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, wor
   } catch {
     /* Storage gesperrt (Privatmodus) */
   }
-  const uri = await read<string>(pc, c.PetNFT.address, c.PetNFT.abi, "tokenURI", [id]);
-  const json = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0))));
+  // Zuerst der geteilte CDN-Cache (api/meta.ts): hat schon jemand dieses Aussehen geladen, kommt es sofort.
+  // Lokal/Hardhat gibt es die Function nicht -> direkt tokenURI an der Chain.
+  const json =
+    (await fetch(`${API_BASE}/api/meta?id=${id}&k=${encodeURIComponent(key)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)) ??
+    (await read<string>(pc, c.PetNFT.address, c.PetNFT.abi, "tokenURI", [id]).then((uri) =>
+      JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0)))),
+    ));
   const attrs = Object.fromEntries(
     (json.attributes as { trait_type: string; value: string | number }[]).map((a) => [
       prettyDe(a.trait_type),
@@ -131,19 +153,38 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, wor
 }
 
 export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promise<PetView | null> {
-  const owner = await read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null);
-  if (!owner) return null;
-  const [pet, account] = await Promise.all([
-    read<Pet>(pc, c.PetNFT.address, c.PetNFT.abi, "getPet", [id]),
-    read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "accountOf", [id]),
+  const [owner, pet, account, worn] = await Promise.all([
+    read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null),
+    read<Pet>(pc, c.PetNFT.address, c.PetNFT.abi, "getPet", [id]).catch(() => null),
+    read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "accountOf", [id]).catch(() => null),
+    c.Wardrobe ? read<number>(pc, c.Wardrobe.address, c.Wardrobe.abi, "equipped", [id]).then(Number, () => 0) : 0,
   ]);
-  const worn = c.Wardrobe ? Number(await read<number>(pc, c.Wardrobe.address, c.Wardrobe.abi, "equipped", [id])) : 0;
-  const meta = await petMeta(pc, c, id, pet, worn);
-  return { id, owner, account, pet, ...meta, egg: pet.dna === 0n, worn };
+  if (!owner || !pet || !account) return null;
+  const egg = pet.dna === 0n;
+  const names = c.PetNames;
+  const [meta, nick, named] = await Promise.all([
+    petMeta(pc, c, id, pet, worn),
+    names && !egg ? read<string>(pc, names.address, names.abi, "nameOf", [id]).catch(() => null) : null,
+    names && !egg ? read<boolean>(pc, names.address, names.abi, "isNamed", [id]).catch(() => false) : false,
+  ]);
+  return {
+    id,
+    owner,
+    account,
+    pet,
+    ...meta,
+    // Zufallsnamen sind ASCII (Kruemel -> Krümel); eigene Namen unveraendert lassen
+    name: nick ? (named ? nick : prettyDe(nick)) : meta.name,
+    kind: meta.name,
+    named,
+    egg,
+    dead: !egg && Number(pet.level) === 0,
+    worn,
+  };
 }
 
-export function usePet(id: bigint | undefined) {
-  return useChainQuery(["pet", id?.toString()], (pc, c) => loadPet(pc, c, id!), id !== undefined);
+export function usePet(id: bigint | undefined, opts?: { perBlock?: boolean }) {
+  return useChainQuery(["pet", id?.toString()], (pc, c) => loadPet(pc, c, id!), id !== undefined, opts);
 }
 
 export type HouseView = { id: bigint; owner: Address; tier: number; occupants: number; tag: Address; nonce: bigint };
@@ -181,6 +222,23 @@ export function useMyHouses() {
   );
 }
 
+/**
+ * Hungern (PetNFT.starvation): bei 0 % Laune geht pro vollem Tag ein Level verloren, nach Level 1 verhungert das Pet.
+ * nextLossAt = Unix-Sekunden des naechsten Level-Verlusts (0 = hungert nicht). Alte Contracts ohne Hungern -> null.
+ */
+export function useStarvation(petId: bigint | undefined) {
+  return useChainQuery(
+    ["starvation", petId?.toString()],
+    async (pc, c) => {
+      const r = (await pc
+        .readContract({ ...c.PetNFT, functionName: "starvation", args: [petId] })
+        .catch(() => null)) as readonly [bigint, boolean, bigint] | null;
+      return r ? { lost: Number(r[0]), dead: r[1], nextLossAt: Number(r[2]) } : null;
+    },
+    petId !== undefined,
+  );
+}
+
 /** Wo wohnt das Pet (0 = nirgends) und wie zufrieden ist es (0..100) */
 export function usePetHousing(petId: bigint | undefined) {
   return useChainQuery(
@@ -205,10 +263,8 @@ export function useHousePets(houseId: bigint | undefined) {
       const a = c.PetHouse;
       const logs = await pc.getContractEvents({ address: a.address, abi: a.abi, eventName: "MovedIn", args: { houseId }, fromBlock: 0n });
       const ids = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
-      const inside: bigint[] = [];
-      for (const id of ids) {
-        if ((await read<bigint>(pc, a.address, a.abi, "houseOf", [id])) === houseId) inside.push(id);
-      }
+      const homes = await Promise.all(ids.map((id) => read<bigint>(pc, a.address, a.abi, "houseOf", [id])));
+      const inside = ids.filter((_, k) => homes[k] === houseId);
       return inside.sort((x, y) => Number(x - y));
     },
     houseId !== undefined && houseId > 0n,
@@ -244,12 +300,21 @@ export const WARDROBE_SPRITE_OFFSET = 32;
 
 async function loadItems(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2): Promise<Item[]> {
   const n = Number(await read<bigint>(pc, ct.address, ct.abi, "itemCount"));
-  const items: Item[] = [];
-  for (let i = 1; i <= n; i++) {
-    const [name, price, maxSupply, minted, rarity, boxOnly, slot] = await read<
-      [string, bigint, bigint, bigint, number | undefined, boolean | undefined, number | undefined]
-    >(pc, ct.address, ct.abi, "items", [BigInt(i)]);
-    items.push({
+  const ids = Array.from({ length: n }, (_, k) => k + 1);
+  const rows = await Promise.all(
+    ids.map((i) =>
+      read<[string, bigint, bigint, bigint, number | undefined, boolean | undefined, number | undefined]>(
+        pc,
+        ct.address,
+        ct.abi,
+        "items",
+        [BigInt(i)],
+      ),
+    ),
+  );
+  return ids.map((i, k) => {
+    const [name, price, maxSupply, minted, rarity, boxOnly, slot] = rows[k];
+    return {
       id: i,
       source,
       uid: `${source}:${i}`,
@@ -261,17 +326,16 @@ async function loadItems(pc: PublicClient, ct: { address: Address; abi: Abi }, s
       rarity: Number(rarity ?? 0),
       boxOnly: !!boxOnly,
       slot: Number(slot ?? 0) + (source === 2 ? 4 : 0),
-    });
-  }
-  return items;
+    };
+  });
 }
 
 /** Alle Accessoires: erster Cosmetics-Contract + Kleiderschrank (falls deployt) */
 export function useShopItems() {
-  return useChainQuery(["items"], async (pc, c) => [
-    ...(await loadItems(pc, c.Cosmetics, 1)),
-    ...(c.Cosmetics2 ? await loadItems(pc, c.Cosmetics2, 2) : []),
-  ]);
+  return useChainQuery(["items"], async (pc, c) => {
+    const [a, b] = await Promise.all([loadItems(pc, c.Cosmetics, 1), c.Cosmetics2 ? loadItems(pc, c.Cosmetics2, 2) : []]);
+    return [...a, ...b];
+  }, true, { perBlock: false });
 }
 
 const spriteMem = new Map<string, Uint8Array[]>();
@@ -288,6 +352,18 @@ export function useItemSpriteData() {
       const key = c!.PetRenderer.address;
       const mem = spriteMem.get(key);
       if (mem) return mem;
+      // Bilder aendern sich nie (gleicher Renderer) -> auch im localStorage merken, zweiter Besuch laedt sofort
+      const lsKey = `itemsprites:${key}:${c!.Cosmetics2?.address ?? ""}`;
+      try {
+        const stored = localStorage.getItem(lsKey);
+        if (stored) {
+          const arr = (JSON.parse(stored) as string[]).map((h) => Uint8Array.from((h.match(/../g) ?? []).map((b) => parseInt(b, 16))));
+          spriteMem.set(key, arr);
+          return arr;
+        }
+      } catch {
+        /* Storage gesperrt oder kaputt -> neu laden */
+      }
       const addr = await read<Address>(pc!, key, c!.PetRenderer.abi, "cosmetics");
       const abi = [
         { type: "function", name: "cosmetic", stateMutability: "pure", inputs: [{ type: "uint256" }], outputs: [{ type: "bytes" }] },
@@ -296,11 +372,18 @@ export function useItemSpriteData() {
       // Bilder bis zum letzten Kleiderschrank-Item (Index = ID + 32), sonst bis zum letzten Item im ersten Shop
       const n2 = c!.Cosmetics2 ? Number(await read<bigint>(pc!, c!.Cosmetics2.address, c!.Cosmetics2.abi, "itemCount")) : 0;
       const n = n2 > 0 ? WARDROBE_SPRITE_OFFSET + n2 : Number(await read<bigint>(pc!, c!.Cosmetics.address, c!.Cosmetics.abi, "itemCount"));
-      for (let i = 1; i <= n; i++) {
-        const hex = (await pc!.readContract({ address: addr, abi, functionName: "cosmetic", args: [BigInt(i)] })) as Hex;
-        out.push(Uint8Array.from((hex.slice(2).match(/../g) ?? []).map((b) => parseInt(b, 16))));
-      }
+      const hexes = await Promise.all(
+        Array.from({ length: n }, (_, k) =>
+          pc!.readContract({ address: addr, abi, functionName: "cosmetic", args: [BigInt(k + 1)] }) as Promise<Hex>,
+        ),
+      );
+      for (const hex of hexes) out.push(Uint8Array.from((hex.slice(2).match(/../g) ?? []).map((b) => parseInt(b, 16))));
       spriteMem.set(key, out);
+      try {
+        localStorage.setItem(lsKey, JSON.stringify(["", ...hexes.map((h) => h.slice(2))]));
+      } catch {
+        /* voll -> nur RAM */
+      }
       return out;
     },
   });
@@ -322,33 +405,36 @@ export const boxContract = (c: Contracts, x: Pick<GiftBox, "source">) => (x.sour
 
 async function loadBoxes(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2): Promise<GiftBox[]> {
   const n = Number(await read<bigint>(pc, ct.address, ct.abi, "boxCount"));
-  const boxes: GiftBox[] = [];
-  for (let i = 1; i <= n; i++) {
-    const [name, price, active] = await read<[string, bigint, boolean]>(pc, ct.address, ct.abi, "boxes", [BigInt(i)]);
-    const odds = await read<readonly number[]>(pc, ct.address, ct.abi, "oddsOf", [BigInt(i)]);
-    boxes.push({ id: i, source, uid: `${source}:${i}`, name: prettyDe(name), price, active, odds: odds.map(Number) });
-  }
-  return boxes;
+  return Promise.all(
+    Array.from({ length: n }, async (_, k): Promise<GiftBox> => {
+      const i = k + 1;
+      const [[name, price, active], odds] = await Promise.all([
+        read<[string, bigint, boolean]>(pc, ct.address, ct.abi, "boxes", [BigInt(i)]),
+        read<readonly number[]>(pc, ct.address, ct.abi, "oddsOf", [BigInt(i)]),
+      ]);
+      return { id: i, source, uid: `${source}:${i}`, name: prettyDe(name), price, active, odds: odds.map(Number) };
+    }),
+  );
 }
 
 /** Geschenkboxen beider Reihen inkl. Chancen (Basispunkte je Seltenheit) */
 export function useGiftBoxes() {
-  return useChainQuery(["giftBoxes"], async (pc, c) => [
-    ...(await loadBoxes(pc, c.GiftBoxes, 1)),
-    ...(c.GiftBoxes2 ? await loadBoxes(pc, c.GiftBoxes2, 2) : []),
-  ]);
+  return useChainQuery(["giftBoxes"], async (pc, c) => {
+    const [a, b] = await Promise.all([loadBoxes(pc, c.GiftBoxes, 1), c.GiftBoxes2 ? loadBoxes(pc, c.GiftBoxes2, 2) : []]);
+    return [...a, ...b];
+  });
 }
 
 export type Ticket = { id: bigint; source: 1 | 2; petId: bigint; boxId: number; opened: boolean };
 
 async function loadTickets(pc: PublicClient, ct: { address: Address; abi: Abi }, source: 1 | 2, owner: Address) {
   const ids = await read<readonly bigint[]>(pc, ct.address, ct.abi, "ticketsOf", [owner]);
-  const out: Ticket[] = [];
-  for (const id of ids) {
-    const [, , boxId, opened, petId] = await read<[Address, bigint, number, boolean, bigint]>(pc, ct.address, ct.abi, "tickets", [id]);
-    out.push({ id, source, petId, boxId: Number(boxId), opened });
-  }
-  return out;
+  return Promise.all(
+    ids.map(async (id): Promise<Ticket> => {
+      const [, , boxId, opened, petId] = await read<[Address, bigint, number, boolean, bigint]>(pc, ct.address, ct.abi, "tickets", [id]);
+      return { id, source, petId, boxId: Number(boxId), opened };
+    }),
+  );
 }
 
 /** Eigene Geschenkbox-Tickets beider Reihen (gekauft, evtl. noch nicht geoeffnet) */
@@ -356,10 +442,13 @@ export function useMyTickets() {
   const { address } = useAccount();
   return useChainQuery(
     ["giftTickets", address],
-    async (pc, c) => [
-      ...(await loadTickets(pc, c.GiftBoxes, 1, address!)),
-      ...(c.GiftBoxes2 ? await loadTickets(pc, c.GiftBoxes2, 2, address!) : []),
-    ],
+    async (pc, c) => {
+      const [a, b] = await Promise.all([
+        loadTickets(pc, c.GiftBoxes, 1, address!),
+        c.GiftBoxes2 ? loadTickets(pc, c.GiftBoxes2, 2, address!) : [],
+      ]);
+      return [...a, ...b];
+    },
     !!address,
   );
 }
@@ -373,15 +462,10 @@ export async function wardrobeItemsTransfer(pc: PublicClient, c: Contracts, acco
   const ct = c.Cosmetics2;
   if (!ct) return null;
   const n = Number(await read<bigint>(pc, ct.address, ct.abi, "itemCount"));
-  const ids: bigint[] = [];
-  const amounts: bigint[] = [];
-  for (let i = 1; i <= n; i++) {
-    const a = await read<bigint>(pc, ct.address, ct.abi, "balanceOf", [account, BigInt(i)]);
-    if (a > 0n) {
-      ids.push(BigInt(i));
-      amounts.push(a);
-    }
-  }
+  const all = Array.from({ length: n }, (_, k) => BigInt(k + 1));
+  const bal = await read<readonly bigint[]>(pc, ct.address, ct.abi, "balanceOfBatch", [all.map(() => account), all]);
+  const ids = all.filter((_, k) => bal[k] > 0n);
+  const amounts = bal.filter((a) => a > 0n);
   if (ids.length === 0) return null;
   const data = encodeFunctionData({ abi: ct.abi, functionName: "safeBatchTransferFrom", args: [account, to, ids, amounts, "0x"] });
   return { address: account, abi: accountAbi, functionName: "execute", args: [ct.address, 0n, data, 0] as const };
@@ -398,56 +482,75 @@ const trophyImgMem = new Map<string, string | null>();
 
 /** Bild der Siegerurkunde (on-chain SVG); aendert sich nur mit dem Besitzer-Pet -> im RAM merken */
 async function trophyImage(pc: PublicClient, c: Contracts, id: bigint, account: Address) {
-  const key = `${c.Trophy.address}:${id}:${account}`;
+  const key = `trophy:${c.Trophy.address}:${id}:${account}`;
   if (trophyImgMem.has(key)) return trophyImgMem.get(key)!;
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored) {
+      trophyImgMem.set(key, stored);
+      return stored;
+    }
+  } catch {
+    /* Storage gesperrt */
+  }
   const img = await read<string>(pc, c.Trophy.address, c.Trophy.abi, "svg", [id])
     .then((svg) => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`)
     .catch(() => null); // alter Trophy-Contract ohne Bild
   trophyImgMem.set(key, img);
+  try {
+    if (img) localStorage.setItem(key, img);
+  } catch {
+    /* voll -> nur RAM */
+  }
   return img;
 }
 
 /** Alles, was die Pet-Wallet (TBA) besitzt */
 export async function loadInventory(pc: PublicClient, c: Contracts, account: Address, items: Item[]): Promise<Inventory> {
-  const [eth, state] = await Promise.all([
+  // Kosmetik je Contract mit einem balanceOfBatch statt einem balanceOf pro Item
+  const bySource = [1, 2].map((s) => items.filter((it) => it.source === s)).filter((g) => g.length > 0);
+  const [eth, state, nTrophies, ...balances] = await Promise.all([
     pc.getBalance({ address: account }),
     read<bigint>(pc, account, accountAbi, "state"),
+    read<bigint>(pc, c.Trophy.address, c.Trophy.abi, "balanceOf", [account]),
+    ...bySource.map((g) => {
+      const ct = itemContract(c, g[0]);
+      return read<readonly bigint[]>(pc, ct.address, ct.abi, "balanceOfBatch", [
+        g.map(() => account),
+        g.map((it) => BigInt(it.id)),
+      ]);
+    }),
   ]);
-  const cosmetics = [];
-  for (const item of items) {
-    const ct = itemContract(c, item);
-    const amount = await read<bigint>(pc, ct.address, ct.abi, "balanceOf", [account, BigInt(item.id)]);
-    if (amount > 0n) cosmetics.push({ item, amount });
-  }
-  const nTrophies = await read<bigint>(pc, c.Trophy.address, c.Trophy.abi, "balanceOf", [account]);
-  const trophies = [];
-  for (let i = 0n; i < nTrophies; i++) {
-    const id = await read<bigint>(pc, c.Trophy.address, c.Trophy.abi, "tokenOfOwnerByIndex", [account, i]);
-    const [tournamentId, zone, timestamp, entrants] = await read<[bigint, string, bigint, number]>(
-      pc,
-      c.Trophy.address,
-      c.Trophy.abi,
-      "info",
-      [id],
-    );
-    const image = await trophyImage(pc, c, id, account);
-    trophies.push({ id, tournamentId, zone, timestamp, entrants: Number(entrants), image });
-  }
+  const cosmetics = bySource
+    .flatMap((g, k) => g.map((item, j) => ({ item, amount: balances[k][j] })))
+    .filter((x) => x.amount > 0n);
+  const trophies = await Promise.all(
+    Array.from({ length: Number(nTrophies) }, async (_, i) => {
+      const id = await read<bigint>(pc, c.Trophy.address, c.Trophy.abi, "tokenOfOwnerByIndex", [account, BigInt(i)]);
+      const [[tournamentId, zone, timestamp, entrants], image] = await Promise.all([
+        read<[bigint, string, bigint, number]>(pc, c.Trophy.address, c.Trophy.abi, "info", [id]),
+        trophyImage(pc, c, id, account),
+      ]);
+      return { id, tournamentId, zone, timestamp, entrants: Number(entrants), image };
+    }),
+  );
   return { eth, state, cosmetics, trophies };
 }
 
-export function useInventory(account: Address | undefined) {
+export function useInventory(account: Address | undefined, opts?: { perBlock?: boolean }) {
   const { data: items } = useShopItems();
   return useChainQuery(
     ["inv", account],
     (pc, c) => loadInventory(pc, c, account!, items!),
     !!account && !!items,
+    opts,
   );
 }
 
 /** Bekannte Wallet-Probleme in verstaendliche Anleitungen uebersetzen */
 export function friendlyError(e: unknown): string {
   const raw = e instanceof BaseError ? `${e.shortMessage} ${e.details ?? ""}` : (e as Error).message;
+  if (/PetDead|0x00b01eec/i.test(raw)) return "Dieses Pet ist verhungert 🪦 – es kann nur noch freigelassen werden.";
   if (/nonce too high/i.test(raw)) {
     return (
       "MetaMask kennt alte Transaktionen dieses Accounts, die das Testnetz (nach einem Neustart) nicht mehr hat. " +

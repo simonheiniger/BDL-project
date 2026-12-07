@@ -4,6 +4,7 @@ import { loadFixture, time, mine } from "@nomicfoundation/hardhat-network-helper
 import {
   deployAll,
   mintPet,
+  mintEgg,
   interactN,
   care,
   signScan,
@@ -641,17 +642,19 @@ describe("PetHouse: NFC-Haus, Kapazitaet, Zufriedenheit", () => {
     expect(await houses.moodOf(id)).to.be.closeTo(25n, 1n); // +25 pro Pflege
   });
 
-  it("Auszug friert die Zufriedenheit ein", async () => {
+  it("Ohne Haus sinkt die Zufriedenheit wie in der Huette; Umziehen verschluckt keinen Verfall", async () => {
     const { pets, houses, alice } = await loadFixture(fast);
-    const { id, houseId } = await mintPet(pets, alice, await mintHouse(houses, alice.address, 0));
-    await time.increase(43200); // 12 h -> ~80
+    const villa = await mintHouse(houses, alice.address, 4);
+    const { id } = await mintPet(pets, alice, villa);
+    await time.increase(86400); // Villa: -6 -> ~94
     await houses.connect(alice).moveOut(id);
-    const frozen = await houses.moodOf(id);
-    expect(frozen).to.be.closeTo(80n, 2n);
-    await time.increase(5 * 86400);
-    expect(await houses.moodOf(id)).to.equal(frozen);
-    await houses.connect(alice).moveIn(id, houseId);
-    expect(await houses.moodOf(id)).to.be.closeTo(frozen, 1n);
+    expect(await houses.moodOf(id)).to.be.closeTo(94n, 1n);
+    await time.increase(86400); // draussen: -40 -> ~54
+    expect(await houses.moodOf(id)).to.be.closeTo(54n, 1n);
+    await houses.connect(alice).moveIn(id, villa);
+    expect(await houses.moodOf(id)).to.be.closeTo(54n, 1n);
+    await time.increase(86400); // wieder Villa-Rate
+    expect(await houses.moodOf(id)).to.be.closeTo(48n, 1n);
   });
 
   it("Verkauf des Pets raeumt den Platz; Kaeufer braucht ein eigenes Haus", async () => {
@@ -753,13 +756,14 @@ describe("Caretaker (Handy-App darf nur pflegen)", () => {
     await time.increaseTo(until + 1n);
     await expect(careAs(pets, houses, phone, alice.address, id)).to.be.revertedWithCustomError(pets, "NotPetOwner");
 
-    // Verkauf: Berechtigung gehoert Alice, nicht dem Pet
+    // Verkauf: Berechtigung gehoert Alice, nicht dem Pet (frisches Pet, das erste ist inzwischen verhungert)
+    const { id: id2 } = await mintPet(pets, alice);
     const now = BigInt(await time.latest());
     await pets.connect(alice).authorizeCaretaker(phone.address, now + 86400n);
-    await pets.connect(alice).transferFrom(alice.address, bob.address, id);
+    await pets.connect(alice).transferFrom(alice.address, bob.address, id2);
     const h2 = await mintHouse(houses, bob.address);
-    await houses.connect(bob).moveIn(id, h2);
-    await expect(careAs(pets, houses, phone, bob.address, id)).to.be.revertedWithCustomError(pets, "NotPetOwner");
+    await houses.connect(bob).moveIn(id2, h2);
+    await expect(careAs(pets, houses, phone, bob.address, id2)).to.be.revertedWithCustomError(pets, "NotPetOwner");
   });
 
   it("prueft Parameter (Nulladresse, selbst, Vergangenheit, > 90 Tage)", async () => {
@@ -829,5 +833,142 @@ describe("PetHouse: Admin-Rolle (Minter)", () => {
     await houses.connect(deployer).setMinter(alice.address, false);
     await expect(houses.connect(alice).mintHouse(alice.address, 0, tag)).to.be.revertedWithCustomError(houses, "NotMinter");
     await houses.connect(deployer).mintHouse(deployer.address, 0, tag);
+  });
+});
+
+describe("Hungern: Level-Verlust bei 0 % Zufriedenheit, danach Tod", () => {
+  const DAY = 86400;
+  /** Pet in einer Huette (-40/Tag) auf Level 3 bringen; danach ist die Zufriedenheit 100 */
+  async function level3() {
+    const f = await loadFixture(fast);
+    const hut = await mintHouse(f.houses, f.alice.address, 0);
+    const { id } = await mintPet(f.pets, f.alice, hut);
+    await interactN(f.pets, f.alice, id, 11);
+    const p = await f.pets.getPet(id);
+    expect(p.level).to.equal(3n);
+    return { ...f, id, hut, start: p };
+  }
+  /** Zeitpunkt, an dem die Zufriedenheit 0 erreicht */
+  async function toZero(houses: any, id: bigint) {
+    await time.increase(3 * DAY); // Huette: 100 -> 0 nach 2,5 Tagen
+    const z = await houses.zeroSince(id);
+    expect(z).to.be.greaterThan(0n);
+    return z as bigint;
+  }
+
+  it("verliert pro vollem Tag auf 0 % ein Level (Stats -1) und verhungert nach Level 1", async () => {
+    const { pets, houses, id, start } = await level3();
+    const z = await toZero(houses, id);
+    await time.increaseTo(z + BigInt(DAY) - 10n);
+    expect((await pets.getPet(id)).level).to.equal(3n);
+    let [lost, dead, next] = await pets.starvation(id);
+    expect([lost, dead, next]).to.deep.equal([0n, false, z + BigInt(DAY)]);
+
+    await time.increaseTo(z + BigInt(DAY));
+    const p = await pets.getPet(id);
+    expect(p.level).to.equal(2n);
+    expect(p.xp).to.equal(0n);
+    for (let i = 0; i < 4; i++) expect(p.stats[i]).to.equal(start.stats[i] - 1n);
+
+    await time.increaseTo(z + 2n * BigInt(DAY));
+    expect((await pets.getPet(id)).level).to.equal(1n);
+    await time.increaseTo(z + 3n * BigInt(DAY));
+    [lost, dead, next] = await pets.starvation(id);
+    expect(dead).to.equal(true);
+    expect(next).to.equal(0n);
+    expect((await pets.getPet(id)).level).to.equal(0n);
+    const json = decodeUri(await pets.tokenURI(id));
+    expect(attrs(json).Status).to.equal("Verhungert");
+  });
+
+  it("Pflege stoppt das Hungern; verlorene Level bleiben, spaeteres Hungern zaehlt neu", async () => {
+    const { pets, houses, alice, id } = await level3();
+    const z = await toZero(houses, id);
+    await time.increaseTo(z + BigInt(DAY) + BigInt(DAY / 2)); // 1,5 Tage auf 0 -> 1 Level weg
+    await expect(care(pets, alice, id)).to.emit(pets, "Starved").withArgs(id, 1n, 2n);
+    expect(await houses.zeroSince(id)).to.equal(0n);
+    expect((await pets.getPet(id)).level).to.equal(2n);
+
+    // Laune 25 -> 0 nach ~15 h, dann erst nach einem vollen Tag auf 0 der naechste Verlust
+    await time.increase(15 * 3600 + 60);
+    const z2 = await houses.zeroSince(id);
+    expect(z2).to.be.greaterThan(z);
+    await time.increaseTo(z2 + BigInt(DAY) - 10n);
+    expect((await pets.getPet(id)).level).to.equal(2n);
+    await time.increaseTo(z2 + BigInt(DAY));
+    expect((await pets.getPet(id)).level).to.equal(1n);
+  });
+
+  it("Umziehen setzt die Hunger-Uhr nicht zurueck", async () => {
+    const { pets, houses, alice, id } = await level3();
+    const z = await toZero(houses, id);
+    await houses.connect(alice).moveOut(id);
+    expect(await houses.zeroSince(id)).to.equal(z);
+    const villa = await mintHouse(houses, alice.address, 4);
+    await houses.connect(alice).moveIn(id, villa);
+    expect(await houses.zeroSince(id)).to.equal(z);
+    await time.increaseTo(z + BigInt(DAY));
+    expect((await pets.getPet(id)).level).to.equal(2n);
+  });
+
+  it("Verhungertes Pet: keine Pflege, kein Transfer, keine Fusion; Freilassen geht", async () => {
+    const { pets, houses, alice, bob, id } = await level3();
+    const z = await toZero(houses, id);
+    await time.increaseTo(z + 3n * BigInt(DAY));
+    await expect(care(pets, alice, id)).to.be.revertedWithCustomError(pets, "PetDead");
+    await expect(pets.connect(alice).transferFrom(alice.address, bob.address, id)).to.be.revertedWithCustomError(
+      pets,
+      "PetDead",
+    );
+    await expect(pets.connect(alice).release(id)).to.emit(pets, "Released");
+    expect(await houses.houseOf(id)).to.equal(0n);
+  });
+
+  it("Eier hungern nicht; nach dem Schluepfen startet das Pet satt", async () => {
+    const { pets, houses, alice } = await loadFixture(fast);
+    const hut = await mintHouse(houses, alice.address, 0);
+    const egg = await mintEgg(pets, alice, hut);
+    await time.increase(10 * DAY);
+    const [lost, dead] = await pets.starvation(egg.id);
+    expect([lost, dead]).to.deep.equal([0n, false]);
+    await pets.connect(alice).hatch(egg.id);
+    expect(await houses.moodOf(egg.id)).to.equal(100n);
+    expect((await pets.getPet(egg.id)).level).to.equal(1n);
+  });
+});
+
+describe("PetNames: Zufallsname, einmal eigener Name", () => {
+  async function setup() {
+    const f = await loadFixture(fast);
+    const names = await ethers.deployContract("PetNames", [await f.pets.getAddress()]);
+    return { ...f, names };
+  }
+
+  it("Zufallsname ab Nummer; Besitzer benennt genau einmal, Name bleibt nach Verkauf", async () => {
+    const { pets, names, alice, bob } = await setup();
+    const { id } = await mintPet(pets, alice);
+    const random = await names.nameOf(id);
+    expect(random).to.equal(await names.defaultName(id));
+    expect(await names.isNamed(id)).to.equal(false);
+
+    await expect(names.connect(bob).setName(id, "Bello")).to.be.revertedWithCustomError(names, "NotPetOwner");
+    await expect(names.connect(alice).setName(id, "Grüni der Zweite")).to.emit(names, "Named");
+    expect(await names.nameOf(id)).to.equal("Grüni der Zweite");
+    await expect(names.connect(alice).setName(id, "Anders")).to.be.revertedWithCustomError(names, "AlreadyNamed");
+
+    await pets.connect(alice).transferFrom(alice.address, bob.address, id);
+    expect(await names.nameOf(id)).to.equal("Grüni der Zweite");
+    await expect(names.connect(bob).setName(id, "Neu")).to.be.revertedWithCustomError(names, "AlreadyNamed");
+  });
+
+  it("Eier koennen noch nicht benannt werden; ungueltige Namen werden abgelehnt", async () => {
+    const { pets, names, alice } = await setup();
+    const egg = await mintEgg(pets, alice);
+    await expect(names.connect(alice).setName(egg.id, "Ei")).to.be.revertedWithCustomError(names, "NotHatched");
+    const { id } = await mintPet(pets, alice);
+    for (const bad of ["", " Bello", "Bello ", "Bel  lo", "x".repeat(25), "<script>", "Bello!", "😀"]) {
+      await expect(names.connect(alice).setName(id, bad)).to.be.revertedWithCustomError(names, "InvalidName");
+    }
+    expect(await names.validName("Max-Moritz 2")).to.equal(true);
   });
 });
