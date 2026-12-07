@@ -79,6 +79,14 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
 #panel pre{margin:0;background:var(--bg-deep);border:2px solid var(--line);border-radius:6px;padding:14px 18px;font:16.5px/1.55 ui-monospace,"Cascadia Mono",monospace;color:var(--text);white-space:pre;overflow:hidden}
 #panel pre .c{color:#6f6a94}#panel pre .k2{color:var(--accent)}#panel pre .s{color:var(--ok)}#panel pre .f{color:var(--accent2)}
 #panel .ft{margin-top:16px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between}
+
+/* cursor + laser */
+#laser{position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;pointer-events:none;z-index:1000;display:none;
+  background:radial-gradient(circle,#fff 0,#ff9aa8 22%,#ff2a48 48%,rgba(255,42,72,0) 72%);box-shadow:0 0 14px 5px rgba(255,42,72,.55)}
+#laser.on{display:block}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:1001;font-family:var(--pixel);font-size:14px;color:var(--text);
+  background:var(--bg-deep);border:2px solid var(--line-bright);padding:8px 14px;box-shadow:4px 4px 0 #0b0916;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
 </style>
 </head>
 <body>
@@ -223,6 +231,34 @@ addEventListener('click',e=>{
   if(e.clientX>innerWidth/2)next();else prev()
 });
 show((parseInt(location.hash.slice(1))||1)-1);
+
+/* Pfoten-Cursor + Laserpointer (Rechtsklick) */
+(function(){
+  const G=["................","................","...###....###...","...###....###...","...###....###...","###..........###","###..######..###","###.########.###","....########....","...##########...","...##########...","...##########...","....########....",".....######.....","................","................"];
+  const fill=(x,y)=>x>=0&&y>=0&&x<16&&y<16&&G[y][x]==='#';
+  let r='';
+  for(let y=-1;y<=16;y++)for(let x=-1;x<=16;x++){
+    if(fill(x,y))r+=`<rect x="${x+1}" y="${y+1}" width="1" height="1" fill="#f6c177"/>`;
+    else if(fill(x-1,y)||fill(x+1,y)||fill(x,y-1)||fill(x,y+1))r+=`<rect x="${x+1}" y="${y+1}" width="1" height="1" fill="#0b0916"/>`;
+  }
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="45" height="45" viewBox="0 0 18 18" shape-rendering="crispEdges">${r}</svg>`;
+  const url='data:image/svg+xml;base64,'+btoa(svg);
+  const st=document.createElement('style');document.head.appendChild(st);
+  const laser=document.createElement('div');laser.id='laser';document.body.appendChild(laser);
+  const toast=document.createElement('div');toast.id='toast';document.body.appendChild(toast);
+  let on=false,tt;
+  const paw=()=>{st.textContent=`*{cursor:url("${url}") 22 8,auto !important}`};
+  const none=()=>{st.textContent='*{cursor:none !important}'};
+  paw();
+  function say(t){toast.textContent=t;toast.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove('on'),1100)}
+  addEventListener('mousemove',e=>{laser.style.left=e.clientX+'px';laser.style.top=e.clientY+'px'});
+  addEventListener('contextmenu',e=>{
+    e.preventDefault();on=!on;
+    laser.style.left=e.clientX+'px';laser.style.top=e.clientY+'px';
+    laser.classList.toggle('on',on);on?none():paw();
+    say(on?'Laserpointer an':'Laserpointer aus');
+  });
+})();
 </script>
 </body>
 </html>
