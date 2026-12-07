@@ -72,33 +72,33 @@ export function memoryResult(seed: string, moves: [number, number][]) {
 
 // ------------------------------------------------------------------ Quiz (Stoff aus dem BDL-Kurs)
 
-export type Question = { q: string; options: string[]; answer: number };
+export type Question = { q: string; options: string[]; answer: number; why: string };
 
 export const QUIZ: Question[] = [
-  { q: "Was garantiert eine kryptografische Hashfunktion NICHT?", options: ["Kollisionsresistenz", "Einwegeigenschaft", "Verschlüsselung der Daten", "Feste Ausgabelänge"], answer: 2 },
-  { q: "Womit wird eine digitale Signatur geprüft?", options: ["Mit dem Private Key", "Mit dem Public Key", "Mit dem Seed", "Mit dem Blockhash"], answer: 1 },
-  { q: "Wozu dient ein Merkle Tree in einem Block?", options: ["Transaktionen effizient beweisen", "Mining beschleunigen", "Wallets verschlüsseln", "Gas berechnen"], answer: 0 },
-  { q: "Wie gross ist ein Merkle-Beweis bei n Transaktionen?", options: ["O(1)", "O(log n)", "O(n)", "O(n²)"], answer: 1 },
-  { q: "Was bestimmt bei Bitcoin die gültige Chain?", options: ["Die längste/schwerste Chain", "Die neueste Chain", "Der Dozent", "Die Chain mit den meisten Wallets"], answer: 0 },
-  { q: "Was ist die Nonce beim Proof-of-Work?", options: ["Eine Wallet-Adresse", "Ein Wert, den Miner variieren", "Die Blockgrösse", "Ein Smart Contract"], answer: 1 },
-  { q: "Welches Modell nutzt Ethereum für Kontostände?", options: ["UTXO", "Account-Modell", "DAG", "Merkle-Liste"], answer: 1 },
-  { q: "Welches Modell nutzt Bitcoin?", options: ["Account-Modell", "UTXO", "eUTXO", "Patricia Trie"], answer: 1 },
-  { q: "Welche Datenstruktur speichert den Ethereum-State?", options: ["Merkle Patricia Trie", "Binärbaum", "Hashtabelle ohne Beweise", "Linked List"], answer: 0 },
-  { q: "Wofür steht ERC-721?", options: ["Fungible Token", "Non-Fungible Token", "Soulbound Token", "Stablecoin"], answer: 1 },
-  { q: "Was macht ERC-6551 (Token Bound Account)?", options: ["Gibt jedem NFT eine eigene Wallet", "Verbrennt NFTs", "Macht NFTs fungibel", "Ersetzt MetaMask"], answer: 0 },
-  { q: "Warum sind Trophäen in BDL Pets soulbound?", options: ["Damit Historie nicht käuflich ist", "Damit sie billiger sind", "Weil ERC-721 es verlangt", "Damit sie verschwinden"], answer: 0 },
-  { q: "Was verhindert Commit-Reveal im Turnier?", options: ["Dass der Organizer den Zufall nachträglich wählt", "Dass Gas anfällt", "Dass Pets fusionieren", "Dass jemand teilnimmt"], answer: 0 },
-  { q: "Was ist Gas in Ethereum?", options: ["Ein Token", "Mass für Rechenaufwand", "Ein Konsensverfahren", "Ein Wallet-Typ"], answer: 1 },
-  { q: "Was ist bei Proof-of-Stake die Grundlage der Blockauswahl?", options: ["Rechenleistung", "Hinterlegter Einsatz (Stake)", "Alter des Accounts", "Anzahl Transaktionen"], answer: 1 },
-  { q: "Ab welchem Anteil ehrlicher Validatoren ist Casper FFG sicher?", options: ["> 1/2", "> 2/3", "> 1/3", "100 %"], answer: 1 },
-  { q: "Was ist RANDAO in Ethereum?", options: ["Zufallsquelle aus Validator-Beiträgen", "Eine DAO", "Ein Token-Standard", "Ein Mining-Pool"], answer: 0 },
-  { q: "Was bedeutet 'Not your keys, not your coins'?", options: ["Wer die Keys hat, kontrolliert die Coins", "Coins brauchen keine Keys", "Börsen sind immer sicher", "Keys sind öffentlich"], answer: 0 },
-  { q: "Warum geht der Standort im Turnier NICHT on-chain?", options: ["Ledger ist öffentlich und permanent", "Zu wenig Speicher", "GPS ist verboten", "Solidity kennt keine Zahlen"], answer: 0 },
-  { q: "Was prüft EIP-712?", options: ["Strukturierte, lesbare Signaturen", "Blockgrösse", "Token-Preise", "Netzwerk-Latenz"], answer: 0 },
-  { q: "Was ist ein Cardano Slot Leader?", options: ["Darf im Slot einen Block erstellen", "Ein Wallet", "Ein Smart Contract", "Ein Miner bei Bitcoin"], answer: 0 },
-  { q: "Warum lohnt es sich bei Cardano nicht, einen Pool aufzuteilen?", options: ["Gewinnwahrscheinlichkeit bleibt gleich", "Es ist verboten", "Es kostet Gas", "Pools sind immer gleich gross"], answer: 0 },
-  { q: "Was passiert beim Burn eines NFT?", options: ["Es wird dauerhaft vernichtet", "Es wird kopiert", "Es wird verkauft", "Es wird gesperrt und später zurückgegeben"], answer: 0 },
-  { q: "Wo liegt bei BDL Pets das Bild des Pets?", options: ["On-chain, aus der DNA erzeugt", "Auf IPFS", "Auf einem ZHAW-Server", "In MetaMask"], answer: 0 },
+  { q: "Was garantiert eine kryptografische Hashfunktion NICHT?", options: ["Kollisionsresistenz", "Einwegeigenschaft", "Verschlüsselung der Daten", "Feste Ausgabelänge"], answer: 2 , why: "Ein Hash ist eine Einwegfunktion: aus dem Hash lassen sich die Daten nicht zurückgewinnen – auch nicht mit Schlüssel. Verschlüsselung ist umkehrbar, Hashing nicht." },
+  { q: "Womit wird eine digitale Signatur geprüft?", options: ["Mit dem Private Key", "Mit dem Public Key", "Mit dem Seed", "Mit dem Blockhash"], answer: 1 , why: "Signiert wird mit dem geheimen Private Key, prüfen kann jeder mit dem öffentlichen Public Key." },
+  { q: "Wozu dient ein Merkle Tree in einem Block?", options: ["Transaktionen effizient beweisen", "Mining beschleunigen", "Wallets verschlüsseln", "Gas berechnen"], answer: 0 , why: "Der Merkle Root fasst alle Transaktionen in einem Hash zusammen. Mit wenigen Hashes (Merkle-Pfad) beweist man, dass eine Transaktion im Block steckt." },
+  { q: "Wie gross ist ein Merkle-Beweis bei n Transaktionen?", options: ["O(1)", "O(log n)", "O(n)", "O(n²)"], answer: 1 , why: "Pro Baumebene braucht es einen Geschwister-Hash. Ein Binärbaum mit n Blättern hat log₂ n Ebenen → O(log n)." },
+  { q: "Was bestimmt bei Bitcoin die gültige Chain?", options: ["Die längste/schwerste Chain", "Die neueste Chain", "Der Dozent", "Die Chain mit den meisten Wallets"], answer: 0 , why: "Nakamoto-Konsens: Gültig ist die Chain mit der meisten kumulierten Arbeit (Proof-of-Work), meist die längste." },
+  { q: "Was ist die Nonce beim Proof-of-Work?", options: ["Eine Wallet-Adresse", "Ein Wert, den Miner variieren", "Die Blockgrösse", "Ein Smart Contract"], answer: 1 , why: "Miner ändern die Nonce im Block-Header so lange, bis der Hash unter dem Zielwert (Difficulty) liegt." },
+  { q: "Welches Modell nutzt Ethereum für Kontostände?", options: ["UTXO", "Account-Modell", "DAG", "Merkle-Liste"], answer: 1 , why: "Ethereum speichert pro Adresse einen Kontostand und Nonce (Account-Modell) statt einzelner unverbrauchter Outputs." },
+  { q: "Welches Modell nutzt Bitcoin?", options: ["Account-Modell", "UTXO", "eUTXO", "Patricia Trie"], answer: 1 , why: "Bitcoin kennt keine Kontostände: Guthaben = Summe der unverbrauchten Transaktions-Outputs (UTXO)." },
+  { q: "Welche Datenstruktur speichert den Ethereum-State?", options: ["Merkle Patricia Trie", "Binärbaum", "Hashtabelle ohne Beweise", "Linked List"], answer: 0 , why: "Der Merkle Patricia Trie verbindet Merkle-Beweise mit effizienter Schlüssel-Suche; sein Root steht im Block-Header (stateRoot)." },
+  { q: "Wofür steht ERC-721?", options: ["Fungible Token", "Non-Fungible Token", "Soulbound Token", "Stablecoin"], answer: 1 , why: "ERC-721 ist der Standard für Non-Fungible Tokens: jedes Token hat eine eigene ID und ist einzigartig – wie jedes BDL Pet." },
+  { q: "Was macht ERC-6551 (Token Bound Account)?", options: ["Gibt jedem NFT eine eigene Wallet", "Verbrennt NFTs", "Macht NFTs fungibel", "Ersetzt MetaMask"], answer: 0 , why: "ERC-6551 gibt jedem NFT eine eigene Smart-Contract-Wallet. So besitzt dein Pet seinen Rucksack selbst." },
+  { q: "Warum sind Trophäen in BDL Pets soulbound?", options: ["Damit Historie nicht käuflich ist", "Damit sie billiger sind", "Weil ERC-721 es verlangt", "Damit sie verschwinden"], answer: 0 , why: "Soulbound = nicht übertragbar. So kann niemand Siege kaufen – die Urkunde zeigt echte Erfolge des Pets." },
+  { q: "Was verhindert Commit-Reveal im Turnier?", options: ["Dass der Organizer den Zufall nachträglich wählt", "Dass Gas anfällt", "Dass Pets fusionieren", "Dass jemand teilnimmt"], answer: 0 , why: "Der Organizer legt sich vorab mit einem Hash (Commit) auf den Seed fest. Später offenlegen (Reveal) geht nur mit genau diesem Seed – nachträglich schummeln unmöglich." },
+  { q: "Was ist Gas in Ethereum?", options: ["Ein Token", "Mass für Rechenaufwand", "Ein Konsensverfahren", "Ein Wallet-Typ"], answer: 1 , why: "Gas misst den Rechenaufwand einer Transaktion. Bezahlt wird Gas × Gaspreis – das schützt das Netz vor Endlosschleifen und Spam." },
+  { q: "Was ist bei Proof-of-Stake die Grundlage der Blockauswahl?", options: ["Rechenleistung", "Hinterlegter Einsatz (Stake)", "Alter des Accounts", "Anzahl Transaktionen"], answer: 1 , why: "Bei PoS wählt das Protokoll Validatoren nach hinterlegtem Einsatz (Stake) – wer betrügt, verliert ihn (Slashing)." },
+  { q: "Ab welchem Anteil ehrlicher Validatoren ist Casper FFG sicher?", options: ["> 1/2", "> 2/3", "> 1/3", "100 %"], answer: 1 , why: "Finalität braucht eine Zweidrittelmehrheit (Supermajority). Solange mehr als 2/3 des Stakes ehrlich ist, gibt es keine widersprüchlichen finalen Blöcke." },
+  { q: "Was ist RANDAO in Ethereum?", options: ["Zufallsquelle aus Validator-Beiträgen", "Eine DAO", "Ein Token-Standard", "Ein Mining-Pool"], answer: 0 , why: "Jeder Validator steuert einen Zufallsbeitrag bei; gemischt ergeben sie die Zufallsquelle für die Auswahl künftiger Proposer." },
+  { q: "Was bedeutet 'Not your keys, not your coins'?", options: ["Wer die Keys hat, kontrolliert die Coins", "Coins brauchen keine Keys", "Börsen sind immer sicher", "Keys sind öffentlich"], answer: 0 , why: "Wer den Private Key besitzt, kontrolliert die Coins. Liegen sie auf einer Börse, hat die Börse die Kontrolle." },
+  { q: "Warum geht der Standort im Turnier NICHT on-chain?", options: ["Ledger ist öffentlich und permanent", "Zu wenig Speicher", "GPS ist verboten", "Solidity kennt keine Zahlen"], answer: 0 , why: "Alles on-chain ist öffentlich und bleibt für immer. GPS-Daten wären Datenschutz-Problem – darum prüft ein Check-in-Dienst und signiert nur die Zone." },
+  { q: "Was prüft EIP-712?", options: ["Strukturierte, lesbare Signaturen", "Blockgrösse", "Token-Preise", "Netzwerk-Latenz"], answer: 0 , why: "EIP-712 definiert strukturierte Signaturen: MetaMask zeigt lesbar an, was man signiert, statt eines kryptischen Hex-Strings." },
+  { q: "Was ist ein Cardano Slot Leader?", options: ["Darf im Slot einen Block erstellen", "Ein Wallet", "Ein Smart Contract", "Ein Miner bei Bitcoin"], answer: 0 , why: "Cardano (Ouroboros) teilt die Zeit in Slots. Pro Slot wird per Stake-gewichtetem Los ein Slot Leader bestimmt, der einen Block erstellen darf." },
+  { q: "Warum lohnt es sich bei Cardano nicht, einen Pool aufzuteilen?", options: ["Gewinnwahrscheinlichkeit bleibt gleich", "Es ist verboten", "Es kostet Gas", "Pools sind immer gleich gross"], answer: 0 , why: "Die Chance, Slot Leader zu werden, ist proportional zum Stake. Zwei halbe Pools haben zusammen dieselbe Chance wie ein ganzer." },
+  { q: "Was passiert beim Burn eines NFT?", options: ["Es wird dauerhaft vernichtet", "Es wird kopiert", "Es wird verkauft", "Es wird gesperrt und später zurückgegeben"], answer: 0 , why: "Burn = Token wird an keine Adresse mehr gebunden und existiert nicht mehr. Bei BDL Pets passiert das beim Fusionieren und Freilassen." },
+  { q: "Wo liegt bei BDL Pets das Bild des Pets?", options: ["On-chain, aus der DNA erzeugt", "Auf IPFS", "Auf einem ZHAW-Server", "In MetaMask"], answer: 0 , why: "Der PetRenderer-Contract zeichnet das Bild direkt on-chain aus der DNA – kein externer Server, kein IPFS nötig." },
 ];
 
 export const QUIZ_LEN = 8;

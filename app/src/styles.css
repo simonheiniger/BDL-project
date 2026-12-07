@@ -2142,6 +2142,55 @@ tr.mine {
   justify-content: flex-start;
   text-align: left;
 }
+.quiz .btn:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.quiz .btn.quiz-right {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: var(--ok);
+  font-weight: 700;
+}
+.quiz .btn.quiz-wrong {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+  animation: quiz-shake 0.35s;
+}
+.quiz .btn.quiz-dim {
+  opacity: 0.45;
+}
+.quiz-feedback {
+  max-width: 560px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--ok);
+  border-radius: 6px;
+  background: var(--ok-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  animation: quiz-in 0.25s ease-out;
+}
+.quiz-feedback.bad {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+@keyframes quiz-shake {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+@keyframes quiz-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quiz .btn.quiz-wrong,
+  .quiz-feedback {
+    animation: none;
+  }
+}
 .race {
   position: relative;
   height: 180px;

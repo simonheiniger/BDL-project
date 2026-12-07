@@ -1,6 +1,6 @@
 // Spiele-Server: startet Runden und stellt nach geprueftem Ergebnis signierte XP-Gutscheine aus (EIP-712).
 // Zustandslos: Die Runde steckt in einem verschluesselten Token (AES-256-GCM). Der Browser kann ihn weder lesen
-// (Seed bleibt geheim -> Quiz-Loesungen nicht berechenbar, obwohl der Code oeffentlich ist) noch faelschen.
+// (Seed bleibt geheim -> Spieldaten nur ueber diesen Server, obwohl der Code oeffentlich ist) noch faelschen.
 // Der Gutschein-Nonce wird aus der Runden-ID abgeleitet -> pro Runde hoechstens ein Gutschein (Contract prueft).
 //
 // Env: GAME_PRIVATE_KEY (eigener Key NUR fuer Gutscheine, nie der Deploy-Key)
@@ -122,13 +122,22 @@ async function handle(request: Request): Promise<Response> {
       seed: randomBytes(16).toString("hex"),
       iat: Date.now(),
     };
-    // Spieldaten fuer den Browser: Memory-Layout ist sichtbar (Schummeln moeglich -> Tageslimit begrenzt Schaden),
-    // Quiz-Loesungen bleiben auf dem Server, das Rennen wird nachsimuliert.
+    // Spieldaten fuer den Browser: Memory-Layout und Quiz-Loesungen sind sichtbar (Schummeln moeglich -> Tageslimit
+    // begrenzt Schaden), das Rennen wird nachsimuliert.
     // Simon: ganze Folge geht mit (wie Memory-Layout) -> Tageslimit + Mindestzeit begrenzen Bots.
     // Hash: Bots "schummeln" hier nur, indem sie echt minen – genau das ist Proof-of-Work.
     const data: Record<GameKind, () => unknown> = {
       memory: () => ({ layout: memoryLayout(r.seed) }),
-      quiz: () => ({ questions: quizRound(r.seed).map(({ id, order }) => ({ q: QUIZ[id].q, options: order.map((k) => QUIZ[id].options[k]) })) }),
+      // Loesung + Erklaerung gehen mit (Sofort-Feedback nach jeder Antwort). Wie beim Memory-Layout: Schummeln waere
+      // moeglich, das Tageslimit begrenzt den Schaden; gezaehlt wird trotzdem nur, was der Server nachrechnet.
+      quiz: () => ({
+        questions: quizRound(r.seed).map(({ id, order }) => ({
+          q: QUIZ[id].q,
+          options: order.map((k) => QUIZ[id].options[k]),
+          answer: order.indexOf(QUIZ[id].answer),
+          why: QUIZ[id].why,
+        })),
+      }),
       race: () => ({ obstacles: raceObstacles(r.seed), ...RACE }),
       flappy: () => ({ pipes: flappyPipes(r.seed) }),
       simon: () => ({ sequence: simonSequence(r.seed) }),

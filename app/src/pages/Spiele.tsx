@@ -522,7 +522,7 @@ function GameRound(p: RoundProps) {
 
       {round && p.game.id === "memory" && <Memory layout={round.data.layout as number[]} onDone={finish} />}
       {round && p.game.id === "quiz" && (
-        <Quiz questions={round.data.questions as { q: string; options: string[] }[]} onDone={finish} />
+        <Quiz questions={round.data.questions as QuizQuestion[]} onDone={finish} />
       )}
       {round && p.game.id === "flappy" && (
         <Flappy pipes={round.data.pipes as FlappyPipe[]} petImage={p.petImage} onDone={finish} />
@@ -602,34 +602,69 @@ function Memory({ layout, onDone }: { layout: number[]; onDone: (moves: [number,
 
 // ---------------------------------------------------------------- Quiz
 
-function Quiz({ questions, onDone }: { questions: { q: string; options: string[] }[]; onDone: (answers: number[]) => void }) {
+type QuizQuestion = { q: string; options: string[]; answer?: number; why?: string };
+
+/** Nach jeder Antwort: richtig/falsch + Erklaerung, dann weiter. Gezaehlt wird nur, was der Server nachrechnet. */
+function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answers: number[]) => void }) {
   const [answers, setAnswers] = useState<number[]>([]);
+  const [picked, setPicked] = useState<number | null>(null);
   const i = answers.length;
-  if (i >= questions.length) return <p className="muted">Antworten werden geprüft …</p>;
+  const score = answers.filter((a, k) => a === questions[k].answer).length;
+  if (i >= questions.length) {
+    return (
+      <p className="muted">
+        {score} von {questions.length} richtig – Antworten werden geprüft …
+      </p>
+    );
+  }
   const q = questions[i];
+  const known = q.answer !== undefined;
+  const next = (k: number) => {
+    const all = [...answers, k];
+    setPicked(null);
+    setAnswers(all);
+    if (all.length === questions.length) onDone(all);
+  };
   return (
     <>
       <p className="muted small">
         Frage <strong>{i + 1}</strong> von {questions.length} · 5 XP pro richtiger Antwort
+        {known && i > 0 && (
+          <>
+            {" "}
+            · bisher <strong>{score}</strong> richtig
+          </>
+        )}
       </p>
       <p style={{ fontSize: "1.05rem" }}>
         <strong>{q.q}</strong>
       </p>
       <div className="quiz">
-        {q.options.map((o, k) => (
-          <button
-            key={k}
-            className="btn"
-            onClick={() => {
-              const next = [...answers, k];
-              setAnswers(next);
-              if (next.length === questions.length) onDone(next);
-            }}
-          >
-            {o}
-          </button>
-        ))}
+        {q.options.map((o, k) => {
+          const state =
+            picked === null || !known ? "" : k === q.answer ? "quiz-right" : k === picked ? "quiz-wrong" : "quiz-dim";
+          return (
+            <button
+              key={k}
+              className={`btn ${state}`}
+              disabled={picked !== null}
+              onClick={() => (known ? setPicked(k) : next(k))}
+            >
+              {state === "quiz-right" ? "✅ " : state === "quiz-wrong" ? "❌ " : ""}
+              {o}
+            </button>
+          );
+        })}
       </div>
+      {picked !== null && (
+        <div className={`quiz-feedback ${picked === q.answer ? "ok" : "bad"}`} role="status">
+          <strong>{picked === q.answer ? "🎉 Richtig! +5 XP" : "😕 Leider falsch"}</strong>
+          {q.why && <p className="small mb-0">{q.why}</p>}
+          <button className="btn primary small" autoFocus onClick={() => next(picked)}>
+            {i + 1 < questions.length ? "Nächste Frage →" : "Auswerten"}
+          </button>
+        </div>
+      )}
     </>
   );
 }
