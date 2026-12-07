@@ -972,3 +972,30 @@ describe("PetNames: Zufallsname, einmal eigener Name", () => {
     expect(await names.validName("Max-Moritz 2")).to.equal(true);
   });
 });
+
+describe("Seltener Schnee-Hintergrund", () => {
+  // Gen 6 = Hintergrund (16 Bit ab Bit 96). Kleine Werte behalten ihren alten Hintergrund (gene % 6).
+  const withBg = (dna: bigint, v: bigint) => (dna & ~(0xffffn << 96n)) | (v << 96n);
+
+  it("5 % Schnee, alle anderen Pets behalten ihren Hintergrund", async () => {
+    const { renderer } = await loadFixture(fast);
+    let snow = 0;
+    for (let v = 0n; v < 1200n; v++) {
+      const l = await renderer.look(withBg(0n, v), 1);
+      if (l.bg === 6n) snow++;
+      else expect(l.bg).to.equal(v % 6n);
+    }
+    expect(snow).to.equal(60); // 5 %
+  });
+
+  it("Schnee zaehlt zur Seltenheit und steht in den Metadaten", async () => {
+    const { pets, renderer, alice } = await loadFixture(fast);
+    const plain = await renderer.look(withBg(0n, 1n), 1);
+    const snowy = await renderer.look(withBg(0n, 114n), 1); // 114 / 6 = 19 -> Schnee
+    expect(snowy.bg).to.equal(6n);
+    expect(plain.tier).to.equal(0n);
+    expect(snowy.tier).to.equal(1n); // +2 Punkte -> mindestens Rare
+    const { id } = await mintPet(pets, alice);
+    expect(attrs(decodeUri(await pets.tokenURI(id))).Hintergrund).to.be.a("string");
+  });
+});

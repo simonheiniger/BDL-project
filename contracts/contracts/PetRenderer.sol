@@ -90,7 +90,10 @@ contract PetRenderer {
         l.mouth = uint8(gene(dna, 4) % 4);
         r = gene(dna, 5) % 100;
         l.pattern = r < 35 ? 0 : r < 55 ? 1 : r < 72 ? 2 : r < 88 ? 3 : 4;
-        l.bg = uint8(gene(dna, 6) % 6);
+        // Hintergrund: gene % 6 wie bisher; ein anderer Teil des Gens macht 5 % zu Schnee (6). So behalten alle
+        // uebrigen Pets ihren Hintergrund, und Schnee verteilt sich gleichmaessig ueber alle sechs.
+        r = gene(dna, 6);
+        l.bg = (r / 6) % 20 == 19 ? 6 : uint8(r % 6);
 
         // Seltenheit = Summe der Trait-Punkte; Mischlinge (nur durch Fusion) bekommen Bonus
         uint256 pts = l.palette == 9 ? 6 : l.palette == 8 ? 4 : l.palette >= 6 ? 2 : 0;
@@ -98,6 +101,7 @@ contract PetRenderer {
         uint8 s = l.species;
         pts += s == 5 ? 3 : (s == 6 || s == 8 || s == 9) ? 2 : (s == 4 || s == 7 || s == 13 || s == 14) ? 1 : 0;
         pts += l.pattern == 4 ? 1 : 0;
+        pts += l.bg == 6 ? 2 : 0;
         pts += (l.ears != l.species ? 1 : 0) + (l.tail != l.species ? 1 : 0);
         l.tier = pts >= 6 ? 3 : pts >= 4 ? 2 : pts >= 2 ? 1 : 0;
 
@@ -177,7 +181,7 @@ contract PetRenderer {
         _w(o, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" shape-rendering="crispEdges"><style>');
         _style(o, 0);
         _w(o, '</style><g transform="scale(12.5)">');
-        _w(o, bytes(_background(2)));
+        _w(o, bytes(decor.background(2)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
         _w(o, '<g><animateTransform attributeName="transform" type="rotate" values="0 16 28;-6 16 28;0 16 28;6 16 28;0 16 28" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/>');
         _emit(o, c, 1);
@@ -211,7 +215,7 @@ contract PetRenderer {
         a = string.concat(
             a,
             _attr("Muster", _pick(l.pattern, "Keins|Bauch|Punkte|Tigerstreifen|Herz")),
-            _attr("Hintergrund", _pick(l.bg, "Sonnenuntergang|Minzwiese|Sternennacht|Zuckerwatte|Ozean|Creme")),
+            _attr("Hintergrund", _pick(l.bg, "Sonnenuntergang|Minzwiese|Sternennacht|Zuckerwatte|Ozean|Creme|Schnee")),
             fur.attributes(p.dna, l.pattern),
             _attr("Kopf", bytes(names[0]).length > 0 ? names[0] : "Keins"),
             _attr("Gesicht", bytes(names[1]).length > 0 ? names[1] : "Keins"),
@@ -328,7 +332,7 @@ contract PetRenderer {
         _w(o, bytes(fur.style(p.dna, l.palette)));
         _w(o, bytes(wear.style()));
         _w(o, '</style><g transform="scale(12.5)">');
-        _w(o, bytes(_background(l.bg)));
+        _w(o, bytes(decor.background(l.bg)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
         if (l.stage == 4) _w(o, bytes(decor.mythic(false)));
         if (l.stage >= 3) {
@@ -472,29 +476,6 @@ contract PetRenderer {
                     ".c10{fill:#5cc45a}.c11{fill:#5fd8ff}.c12{fill:#c9ced8}.c13{fill:#7a4b2a}.c14{fill:#f28c28}"
                 )
             )
-        );
-    }
-
-    /// @dev Retro-Hintergrund: Himmel, Boden, ein paar Deko-Pixel
-    function _background(uint8 b) internal pure returns (string memory) {
-        string memory deco = b == 0
-            ? '<rect x="23" y="3" width="5" height="5" fill="#ffe7a0"/><rect x="22" y="4" width="7" height="3" fill="#ffe7a0"/>'
-            : b == 1
-                ? '<g fill="#4fa35e"><rect x="3" y="28" width="1" height="1"/><rect x="5" y="27" width="1" height="2"/><rect x="26" y="28" width="1" height="1"/><rect x="28" y="27" width="1" height="2"/></g>'
-                : b == 2
-                    ? '<g fill="#fff"><rect x="3" y="3" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="27" y="2" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="29" y="14" width="1" height="1"/></g><rect x="23" y="3" width="4" height="4" fill="#fff6c7"/><rect x="25" y="2" width="3" height="4" fill="#1d2150"/>'
-                    : b == 3
-                        ? '<g fill="#fff"><rect x="2" y="4" width="6" height="2"/><rect x="3" y="3" width="3" height="1"/><rect x="23" y="7" width="7" height="2"/><rect x="25" y="6" width="3" height="1"/></g>'
-                        : b == 4
-                            ? '<g fill="#e6f7ff"><rect x="4" y="10" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="27" y="9" width="1" height="1"/><rect x="26" y="4" width="2" height="2"/></g>'
-                            : '<g><rect x="4" y="5" width="1" height="1" fill="#ff8fb1"/><rect x="27" y="7" width="1" height="1" fill="#86c5ff"/><rect x="6" y="20" width="1" height="1" fill="#ffc93c"/><rect x="25" y="18" width="1" height="1" fill="#7fe0c0"/></g>';
-        return string.concat(
-            '<rect width="32" height="32" fill="',
-            _pick(b, "#ffb48a|#c8f2dc|#1d2150|#ffd6ec|#9fdcff|#fff1d6"),
-            '"/><rect y="29" width="32" height="3" fill="',
-            _pick(b, "#c97b5a|#6cc47a|#3a3f7a|#e6b3e6|#3f8fd0|#e6c99a"),
-            '"/>',
-            deco
         );
     }
 

@@ -28,30 +28,46 @@ contract PetDecor {
 
     // ------------------------------------------------------------------ Hintergrund
 
-    function bgGradient(uint8 b) external pure returns (string memory) {
+    /// @notice Retro-Hintergrund im 32x32-Raster des Pets: Himmel, Boden, ein paar Deko-Pixel.
+    ///         0 Sonnenuntergang, 1 Minzwiese, 2 Sternennacht, 3 Zuckerwatte, 4 Ozean, 5 Creme, 6 Schnee (selten).
+    /// @dev Liegt hier statt im PetRenderer, weil der am 24-KB-Limit (EIP-170) ist.
+    function background(uint8 b) external pure returns (string memory) {
+        string memory deco = b == 0
+            ? '<rect x="23" y="3" width="5" height="5" fill="#ffe7a0"/><rect x="22" y="4" width="7" height="3" fill="#ffe7a0"/>'
+            : b == 1
+                ? '<g fill="#4fa35e"><rect x="3" y="28" width="1" height="1"/><rect x="5" y="27" width="1" height="2"/><rect x="26" y="28" width="1" height="1"/><rect x="28" y="27" width="1" height="2"/></g>'
+                : b == 2
+                    ? '<g fill="#fff"><rect x="3" y="3" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="27" y="2" width="1" height="1"/><rect x="24" y="8" width="1" height="1"/><rect x="5" y="12" width="1" height="1"/><rect x="29" y="14" width="1" height="1"/></g><rect x="23" y="3" width="4" height="4" fill="#fff6c7"/><rect x="25" y="2" width="3" height="4" fill="#1d2150"/>'
+                    : b == 3
+                        ? '<g fill="#fff"><rect x="2" y="4" width="6" height="2"/><rect x="3" y="3" width="3" height="1"/><rect x="23" y="7" width="7" height="2"/><rect x="25" y="6" width="3" height="1"/></g>'
+                        : b == 4
+                            ? '<g fill="#e6f7ff"><rect x="4" y="10" width="1" height="1"/><rect x="5" y="6" width="1" height="1"/><rect x="27" y="9" width="1" height="1"/><rect x="26" y="4" width="2" height="2"/></g>'
+                            : b == 5
+                                ? '<g><rect x="4" y="5" width="1" height="1" fill="#ff8fb1"/><rect x="27" y="7" width="1" height="1" fill="#86c5ff"/><rect x="6" y="20" width="1" height="1" fill="#ffc93c"/><rect x="25" y="18" width="1" height="1" fill="#7fe0c0"/></g>'
+                                : _snow();
         return string.concat(
-            '<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="',
-            _pick(b, "#ffd1a1|#e0fff4|#1b1f4b|#ffe3f3|#c2f0ff|#fff8e7"),
-            '"/><stop offset="1" stop-color="',
-            _pick(b, "#ff8fab|#9be7c4|#3b2a6b|#d9d4ff|#5ab8e8|#ffe9c2"),
-            '"/></linearGradient>'
+            '<rect width="32" height="32" fill="',
+            _pick(b, "#ffb48a|#c8f2dc|#1d2150|#ffd6ec|#9fdcff|#fff1d6|#b9cde6"),
+            '"/><rect y="29" width="32" height="3" fill="',
+            _pick(b, "#c97b5a|#6cc47a|#3a3f7a|#e6b3e6|#3f8fd0|#e6c99a|#f4f8ff"),
+            '"/>',
+            deco
         );
     }
 
-    function bgDecor(uint8 b) external pure returns (string memory) {
-        if (b == 0) return '<circle cx="320" cy="88" r="42" fill="#fff3b0" opacity=".75"/>';
-        if (b == 1) return '<ellipse cx="200" cy="420" rx="300" ry="90" fill="#7fd6a8"/>';
-        if (b == 2) {
-            return '<g fill="#fff"><circle cx="50" cy="60" r="2"/><circle cx="120" cy="35" r="1.5"/><circle cx="330" cy="50" r="2.5"/><circle cx="360" cy="140" r="1.5"/><circle cx="40" cy="170" r="1.5"/><circle cx="280" cy="30" r="1.5"/><circle cx="85" cy="110" r="1"/><circle cx="350" cy="230" r="2"/></g><circle cx="330" cy="80" r="26" fill="#fff6d5"/><circle cx="342" cy="72" r="24" fill="#1b1f4b"/>';
-        }
-        if (b == 3) {
-            return '<g fill="#fff" opacity=".8"><circle cx="70" cy="80" r="26"/><circle cx="100" cy="70" r="30"/><circle cx="130" cy="84" r="22"/><circle cx="300" cy="120" r="20"/><circle cx="325" cy="110" r="26"/><circle cx="350" cy="124" r="18"/></g>';
-        }
-        if (b == 4) {
-            return '<g fill="none" stroke="#fff" stroke-width="3" opacity=".7"><circle cx="60" cy="300" r="12"/><circle cx="80" cy="250" r="7"/><circle cx="340" cy="200" r="10"/><circle cx="355" cy="160" r="6"/><circle cx="330" cy="90" r="14"/></g>';
-        }
-        return '<g opacity=".7"><circle cx="60" cy="70" r="6" fill="#ff9cc6"/><circle cx="340" cy="90" r="5" fill="#86c5ff"/><circle cx="80" cy="330" r="5" fill="#ffd23f"/><circle cx="330" cy="320" r="6" fill="#7fe0c0"/><circle cx="300" cy="40" r="4" fill="#b9a3ff"/></g>';
+    /// @dev Schnee: verschneite Tanne links, Schneehaufen, zwei Flocken-Ebenen fallen versetzt in Schleife
+    function _snow() internal pure returns (string memory) {
+        return string.concat(
+            '<rect x="2" y="27" width="7" height="2" fill="#f4f8ff"/><rect x="24" y="28" width="6" height="1" fill="#f4f8ff"/>',
+            '<g fill="#2f6b4f"><rect x="4" y="19" width="3" height="2"/><rect x="3" y="21" width="5" height="2"/><rect x="2" y="23" width="7" height="2"/></g>',
+            '<rect x="5" y="25" width="1" height="2" fill="#6b4a2b"/><g fill="#fff"><rect x="5" y="18" width="1" height="1"/><rect x="3" y="21" width="2" height="1"/><rect x="2" y="23" width="2" height="1"/><rect x="7" y="23" width="2" height="1"/></g>',
+            '<g fill="#fff"><animateTransform attributeName="transform" type="translate" values="0 -8;0 24" dur="5s" repeatCount="indefinite"/>',
+            '<rect x="11" y="2" width="1" height="1"/><rect x="20" y="6" width="1" height="1"/><rect x="28" y="1" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="25" y="12" width="1" height="1"/></g>',
+            '<g fill="#fff" opacity=".7"><animateTransform attributeName="transform" type="translate" values="0 -16;0 16" dur="7s" repeatCount="indefinite"/>',
+            '<rect x="9" y="5" width="1" height="1"/><rect x="18" y="1" width="1" height="1"/><rect x="30" y="7" width="1" height="1"/><rect x="22" y="10" width="1" height="1"/><rect x="13" y="13" width="1" height="1"/></g>'
+        );
     }
+
     function sparkles() external pure returns (string memory) {
         return '<g fill="#fff"><path d="M60 80l6 14 14 6-14 6-6 14-6-14-14-6 14-6z"><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></path><path d="M335 120l5 11 11 5-11 5-5 11-5-11-11-5 11-5z"><animate attributeName="opacity" values=".2;1;.2" dur="1.8s" repeatCount="indefinite"/></path><path d="M320 320l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"><animate attributeName="opacity" values="1;.3;1" dur="2.2s" repeatCount="indefinite"/></path></g>';
     }
