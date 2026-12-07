@@ -1,7 +1,9 @@
 // RPC-Proxy: Die App laeuft auf Vercel ueber https, die Kurs-RPC nur ueber http.
 // Browser blockieren https -> http (Mixed Content), darum leitet diese Function serverseitig weiter.
-// Nur Lese-Methoden: Transaktionen schickt MetaMask direkt an die RPC, nicht ueber uns
-// ("Be nice to our Testnet" – kein offenes Tor zum Kurs-Netz).
+// Lese-Methoden plus eth_sendRawTransaction: bereits signierte Transaktionen (Pflege vom iPhone in Safari, das
+// http-RPCs auf https-Seiten blockiert). Die Signatur entsteht im Browser; der Proxy kann nichts selbst ausloesen.
+// eth_sendTransaction bleibt gesperrt: der Hardhat-Node hat entsperrte Konten, das waere ein offenes Tor
+// ("Be nice to our Testnet"). MetaMask schickt seine Transaktionen weiterhin direkt an die RPC.
 
 const UPSTREAM = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
 const ALLOWED = new Set([
@@ -16,6 +18,7 @@ const ALLOWED = new Set([
   "eth_getTransactionByHash",
   "eth_getTransactionReceipt",
   "eth_getTransactionCount",
+  "eth_sendRawTransaction",
   "eth_estimateGas",
   "eth_gasPrice",
   "eth_feeHistory",

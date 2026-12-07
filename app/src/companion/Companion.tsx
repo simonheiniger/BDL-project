@@ -34,10 +34,59 @@ import {
 } from "../caretaker";
 import { keyAddress, listScans, loadScan, saveScan, scanExpiry, signScanWithKey, useScan } from "../scan";
 import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, usePair } from "../relay";
-import { onOpenUrl } from "../native";
+import { isWebCompanion, onOpenUrl } from "../native";
+
+/** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
+const inSafariTab = () =>
+  !(navigator as unknown as { standalone?: boolean }).standalone && !window.matchMedia("(display-mode: standalone)").matches;
+
+/** iPhone: Hinweise fuer Home-Bildschirm und NFC (es gibt keine iOS-App, der Handy-Teil laeuft in Safari) */
+function IosHints() {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem("bdl.ios-hint") === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (!isWebCompanion() || hidden) return null;
+  return (
+    <section className="card subtle stack-sm">
+      <strong className="small">🍎 BDL Pets auf dem iPhone</strong>
+      {inSafariTab() && (
+        <p className="xs mb-0">
+          <strong>Wie eine App:</strong> Tippe unten in Safari auf <strong>Teilen ⬆️</strong> →{" "}
+          <strong>„Zum Home-Bildschirm“</strong>.
+        </p>
+      )}
+      <p className="xs mb-0">
+        <strong>NFC:</strong> Entsperre dein iPhone und halte den <strong>oberen Rand</strong> an den Chip. Es erscheint
+        eine Mitteilung – antippen, Safari öffnet BDL Pets und entsperrt das Haus. (iPhone XS oder neuer; ältere Modelle:
+        im Kontrollzentrum „NFC-Tag-Lesegerät“.)
+      </p>
+      <p className="xs muted mb-0">
+        Safari löscht Daten von Seiten, die länger als 7 Tage nicht geöffnet wurden – dann einfach neu mit dem PC koppeln.
+      </p>
+      <button
+        type="button"
+        className="btn ghost small"
+        onClick={() => {
+          setHidden(true);
+          try {
+            localStorage.setItem("bdl.ios-hint", "1");
+          } catch {
+            /* egal */
+          }
+        }}
+      >
+        Verstanden
+      </button>
+    </section>
+  );
+}
 
 /**
- * Android-Companion-App (Pocket-Tamagotchi):
+ * Handy-Companion (Pocket-Tamagotchi) – Android-App (Capacitor) bzw. auf dem iPhone direkt in Safari:
  * Gruppiert Pets nach Häusern, zeigt XP, Laune, Cooldown & Tageslimit live an und
  * trennt Alltagspflege sauber von NFC-Scans und Handy-Einstellungen.
  */
@@ -660,6 +709,8 @@ export default function Companion() {
           </StatusBanner>
         )}
 
+        <IosHints />
+
         {lowGas && (
           <StatusBanner kind="warn">
             <strong>⛽ Pflege-Guthaben fast leer!</strong> Öffne am PC „📱 Handy bereit“ und lade etwas Test-ETH nach.
@@ -764,8 +815,9 @@ export default function Companion() {
                 <section className="card highlight">
                   <h3>📡 NFC-Chip scannen</h3>
                   <p className="small mb-0">
-                    Halte einfach die <strong>Rückseite deines Handys</strong> an den NFC-Sticker unter deinem 3D-Haus.
-                    Die App erkennt das Haus automatisch und schaltet die Pflege für <strong>15 Minuten</strong> frei.
+                    Halte einfach {isWebCompanion() ? <>den <strong>oberen Rand deines iPhones</strong></> : <>die <strong>Rückseite deines Handys</strong></>} an den NFC-Sticker unter deinem 3D-Haus.
+                    {isWebCompanion() && " Tippe dann auf die Mitteilung, die erscheint."}
+                    {" "}Die App erkennt das Haus automatisch und schaltet die Pflege für <strong>15 Minuten</strong> frei.
                   </p>
                 </section>
 

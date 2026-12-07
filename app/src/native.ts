@@ -4,6 +4,17 @@ import { App as CapApp } from "@capacitor/app";
 /** Laeuft die Web-App gerade in der Handy-App (Capacitor)? */
 export const isNative = Capacitor.isNativePlatform();
 
+/**
+ * iPhone/iPad ohne Wallet-Browser: Es gibt keine iOS-App, darum laeuft der Handy-Teil (Companion) direkt in Safari.
+ * Das iPhone liest den NFC-Chip selbst und oeffnet dessen URL in Safari -> Companion wertet sie aus.
+ */
+export const isWebCompanion = (): boolean => {
+  if (isNative) return false;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  return ios && !(window as unknown as { ethereum?: unknown }).ethereum;
+};
+
 /** Basis-URL der Vercel-Functions (/api/relay, /api/rpc). Im Browser leer = gleiche Origin. */
 export const API_BASE: string = ((import.meta.env?.VITE_API_BASE as string | undefined) ?? "").replace(/\/$/, "");
 
@@ -21,6 +32,21 @@ export function onOpenUrl(cb: (url: URL) => void): () => void {
       /* kein gueltiger Link */
     }
   };
+  if (!isNative) {
+    // Browser (iPhone): der Link ist die aktuelle Seite. Danach Schluessel/Code aus Adresszeile und Verlauf entfernen.
+    const fromLocation = () => {
+      if (!/[#&](k|p)=/.test(location.hash)) return;
+      const raw = location.href;
+      history.replaceState(null, "", "/");
+      handle(raw);
+    };
+    if (!launchHandled) {
+      launchHandled = true;
+      fromLocation();
+    }
+    window.addEventListener("hashchange", fromLocation);
+    return () => window.removeEventListener("hashchange", fromLocation);
+  }
   if (!launchHandled) {
     launchHandled = true;
     CapApp.getLaunchUrl().then((l) => l?.url && handle(l.url)).catch(() => {});

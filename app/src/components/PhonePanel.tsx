@@ -227,7 +227,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
   );
 }
 
-/** Gefuehrter 3-Schritt-Assistent fuer PC <-> Android-App */
+/** Gefuehrter 3-Schritt-Assistent fuer PC <-> Handy (Android-App bzw. iPhone in Safari) */
 export function PhoneWizard({ houseId }: { houseId?: bigint }) {
   const pair = usePair("pc");
   const st = usePhoneStatus();
@@ -346,12 +346,21 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
       ) : activeStep === 1 ? (
         <div className="stack">
           <p className="small mb-0">
-            Mit der <strong>BDL Pets Android-App</strong> hältst du einfach dein Handy ans 3D-Haus und pflegst deine Pets
+            Mit der <strong>BDL Pets Handy-App</strong> hältst du einfach dein Handy ans 3D-Haus und pflegst deine Pets
             mit einem Tipp – ganz ohne MetaMask am Handy.
           </p>
           <div className="modal-section">
             <div className="modal-section-head">
-              <span className="modal-section-title">⬇️ Android-App herunterladen</span>
+              <span className="modal-section-title">🍎 iPhone</span>
+            </div>
+            <p className="xs muted mb-0">
+              Kein Download nötig – BDL Pets läuft direkt in Safari. Geh gleich weiter zu Schritt 2 und scanne den
+              Kopplungs-QR mit der iPhone-Kamera.
+            </p>
+          </div>
+          <div className="modal-section">
+            <div className="modal-section-head">
+              <span className="modal-section-title">🤖 Android: App herunterladen</span>
             </div>
             <div className="row wrap start">
               {qrApk && (
@@ -376,7 +385,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
             </div>
           </div>
           <button className="btn primary full" onClick={startConnectStep}>
-            App ist installiert → Weiter zu Schritt 2
+            App installiert / iPhone → Weiter zu Schritt 2
           </button>
         </div>
       ) : (

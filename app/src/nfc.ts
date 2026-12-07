@@ -63,6 +63,9 @@ export function readChip(signal?: AbortSignal): Promise<string> {
 
 export const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 export const hasWallet = () => !!(window as unknown as { ethereum?: unknown }).ethereum;
+/** iPhone/iPad (iPadOS meldet sich als Mac, hat aber Touch) */
+export const isIOS = () =>
+  /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Oeffnet die aktuelle Seite (inkl. #k=) im MetaMask-In-App-Browser */
 export const metamaskLink = (url = location.href) => `https://metamask.app.link/dapp/${url.replace(/^https?:\/\//, "")}`;

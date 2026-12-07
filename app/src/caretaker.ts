@@ -1,3 +1,4 @@
+import { readRpc } from "./wagmi";
 import { createWalletClient, http, type Abi, type Address, type Chain, type Hex, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Contracts } from "./contracts";
@@ -72,7 +73,8 @@ export async function sendAsCaretaker(args: {
   const wallet = createWalletClient({
     account: privateKeyToAccount(caretakerKey()),
     chain: args.chain,
-    transport: http(args.chain.rpcUrls.default.http[0]),
+    // Im Browser (iPhone, https) blockiert Safari die http-RPC -> ueber den Vercel-Proxy senden; App: direkt
+    transport: http((args.chain.id === 24888 && readRpc) || args.chain.rpcUrls.default.http[0]),
   });
   const hash = await wallet.writeContract({
     address: args.target.address,

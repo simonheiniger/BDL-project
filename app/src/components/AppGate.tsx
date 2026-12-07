@@ -73,11 +73,7 @@ export function AppGate({ children }: { children: React.ReactNode }) {
           ) : (
             <div className="stack">
               <p className="small">
-                Die Handy-App zum NFC-Pflegen gibt es aktuell nur für <strong>Android</strong>.
-              </p>
-              <p className="small muted">
-                Am iPhone oder iPad öffne BDL Pets am besten am <strong>PC</strong> (mit MetaMask) oder direkt im eingebauten
-                Browser der <strong>MetaMask-App</strong>.
+                Öffne BDL Pets am <strong>PC</strong> (mit MetaMask) und koppel dort dein Handy.
               </p>
             </div>
           )}

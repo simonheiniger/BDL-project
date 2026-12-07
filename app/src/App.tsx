@@ -20,7 +20,7 @@ import PhonePage, { PhoneSigner } from "./pages/Phone";
 import { getPhonePair } from "./relay";
 import { hasWallet, isMobile, metamaskLink } from "./nfc";
 import Companion from "./companion/Companion";
-import { isNative } from "./native";
+import { isNative, isWebCompanion } from "./native";
 import { AppGate } from "./components/AppGate";
 import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
@@ -270,7 +270,7 @@ function Shell() {
 
 export default function App() {
   const devCompanion = import.meta.env.DEV && new URLSearchParams(location.search).get("companion") === "1";
-  if (isNative || devCompanion) return <Companion />;
+  if (isNative || devCompanion || isWebCompanion()) return <Companion />;
   return (
     <AppGate>
       <PhoneModalProvider>

@@ -1,0 +1,10 @@
+{
+  "name": "BDL Pets",
+  "short_name": "BDL Pets",
+  "description": "Pflege deine BDL Pets per NFC am 3D-Haus",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#151226",
+  "theme_color": "#151226",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "192x192", "type": "image/png" }]
+}

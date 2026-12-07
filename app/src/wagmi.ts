@@ -25,7 +25,7 @@ export const bdl = defineChain({
 
 // Relativer Proxy-Pfad (/api/rpc) braucht in der Handy-App die absolute Basis-URL
 const readRpcRaw = import.meta.env.VITE_BDL_READ_RPC as string | undefined;
-const readRpc = readRpcRaw ? (readRpcRaw.startsWith("/") ? `${API_BASE}${readRpcRaw}` : readRpcRaw) : undefined;
+export const readRpc = readRpcRaw ? (readRpcRaw.startsWith("/") ? `${API_BASE}${readRpcRaw}` : readRpcRaw) : undefined;
 
 const defaultChain = import.meta.env.VITE_DEFAULT_CHAIN === "24888" ? bdl : local;
 
