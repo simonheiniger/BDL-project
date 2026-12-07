@@ -63,6 +63,22 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
 .shots img{width:100%;height:100%;object-fit:cover;object-position:center 55%;display:block}
 .shots figcaption{font-family:var(--pixel);font-size:15px;color:var(--text);margin-top:14px}
 .shots figcaption span{color:var(--accent)}
+
+/* reveal */
+.row>div:nth-child(5){position:relative;cursor:pointer;padding:6px 12px;margin:-6px 0 -6px -12px;border:2px solid transparent;border-radius:6px;transition:background .15s,border-color .15s}
+.row>div:nth-child(5):hover{background:#1c1833;border-color:var(--line-bright)}
+.row>div:nth-child(5)::after{content:"{ }";position:absolute;right:10px;bottom:6px;font-family:var(--pixel);font-size:13px;color:var(--accent2);opacity:.55}
+.row>div:nth-child(5):hover::after{opacity:1}
+#modal{position:absolute;inset:0;background:rgba(8,6,16,.78);display:none;align-items:center;justify-content:center;z-index:20}
+#modal.on{display:flex}
+#panel{width:1000px;max-height:640px;overflow:hidden;background:var(--bg);border:3px solid var(--line-bright);box-shadow:10px 10px 0 #0b0916;padding:30px 36px}
+#panel .k{font-family:var(--pixel);font-size:13px;letter-spacing:.1em;color:var(--ok)}
+#panel h3{font-family:var(--pixel);font-size:28px;color:var(--accent);margin:8px 0 12px;font-weight:700}
+#panel .why{font-size:21px;color:var(--text);margin:0 0 6px}
+#panel .cap{font-family:var(--pixel);font-size:12px;letter-spacing:.08em;color:var(--muted);margin:18px 0 6px}
+#panel pre{margin:0;background:var(--bg-deep);border:2px solid var(--line);border-radius:6px;padding:14px 18px;font:16.5px/1.55 ui-monospace,"Cascadia Mono",monospace;color:var(--text);white-space:pre;overflow:hidden}
+#panel pre .c{color:#6f6a94}#panel pre .k2{color:var(--accent)}#panel pre .s{color:var(--ok)}#panel pre .f{color:var(--accent2)}
+#panel .ft{margin-top:16px;font-size:14px;color:var(--muted);display:flex;justify-content:space-between}
 </style>
 </head>
 <body>
@@ -84,7 +100,7 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
 
   <div class="facts">
     <div><b>Pflegen &amp; leveln</b></div>
-    <div><b>Turniere &amp; Fusion</b></div>
+    <div><b>Turniere &amp; Minigames</b></div>
     <div><b>Handeln &amp; verkaufen</b></div>
   </div>
 </section>
@@ -113,11 +129,6 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
       <div><div class="t">Zweite Transaktion nötig</div><div class="d">Zusätzliches Gas, Zufall muss fair bleiben</div></div><div class="ar">&gt;</div>
       <div><div class="t">Reveal&#8209;Bot mit Block&#8209;Hash</div><div class="d">Bot zahlt Gas, ändert nichts</div></div>
     </div>
-    <div class="row">
-      <div><div class="t">Läuft auf dem Kurs&#8209;Testnetz</div><div class="d">Eigene Chain der Klasse</div></div><div class="ar">&gt;</div>
-      <div><div class="t">Chain wartet auf Tx</div><div class="d">Blöcke nur bei Transaktionen, App wartet ewig</div></div><div class="ar">&gt;</div>
-      <div><div class="t">Direkt abfragen</div><div class="d">Quittung jede Sekunde, Systemzeit</div></div>
-    </div>
   </div>
 </section>
 <section class="slide center">
@@ -140,9 +151,56 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
   </div>
   <div class="tiny"><a href="#3">&larr; zurück zur Demo</a></div>
 </section>
+<div id="modal"><div id="panel"></div></div>
 </div>
 
 <script>
+
+const SOL=[
+{t:'Companion-App mit Freigabe',why:'Das Handy bekommt einen eigenen Schlüssel statt unseres Hauptschlüssels. Er darf nur <code>interact</code> aufrufen, läuft nach 30 Tagen ab und ist jederzeit widerrufbar.',
+ file:'contracts/PetNFT.sol',code:[['Freigabe durch den Besitzer',
+`<span class="k2">function</span> <span class="f">authorizeCaretaker</span>(<span class="k2">address</span> caretaker, <span class="k2">uint64</span> until) <span class="k2">external payable</span> {
+    <span class="k2">if</span> (until &lt;= block.timestamp || until &gt; block.timestamp + <span class="s">MAX_CARETAKER_TTL</span>)
+        <span class="k2">revert</span> InvalidExpiry();
+    caretakerUntil[msg.sender][caretaker] = until;
+}`],['Prüfung bei jeder Pflege (<code>interact</code>)',
+`<span class="k2">if</span> (petOwner != msg.sender &amp;&amp; !<span class="f">isCaretaker</span>(petOwner, msg.sender)) <span class="k2">revert</span> NotPetOwner();`]]},
+{t:'Listing merkt sich state()',why:'Jeder Abfluss aus der Pet-Wallet erhöht deren <code>state()</code>. Das Angebot speichert den Stand, der Käufer schickt den Stand mit, den er gesehen hat. Passt er nicht, schlägt der Kauf fehl.',
+ file:'contracts/Marketplace.sol, buy()',code:[['Schutz vor Drain-before-sale',
+`<span class="k2">function</span> <span class="f">buy</span>(<span class="k2">uint256</span> petId, <span class="k2">uint256</span> expectedState) <span class="k2">external payable</span> {
+    Listing memory l = listings[petId];
+    ...
+    <span class="k2">uint256</span> st = PetAccount(payable(pets.<span class="f">accountOf</span>(petId))).<span class="f">state</span>();
+    <span class="k2">if</span> (st != l.accountState || st != expectedState) <span class="k2">revert</span> <span class="s">InventoryChanged</span>();
+    ...
+}`]]},
+{t:'Erst verschieben, dann burn',why:'Die Wallet gehört dem Pet. Wird es zuerst verbrannt, hat sie keinen Owner mehr und der Inhalt ist für immer gesperrt. Darum zuerst alles ins behaltene Pet, danach löschen.',
+ file:'contracts/PetNFT.sol, fuse()',code:[['Reihenfolge entscheidet',
+`<span class="f">PetAccount</span>(payable(burnAcc)).<span class="f">sweepTo</span>(keepAcc, cosmetics, MAX_ITEM_ID);   <span class="c">// 1. Items + ETH</span>
+<span class="f">ITrophyMigrate</span>(trophy).<span class="f">migrate</span>(burnAcc, keepAcc);                   <span class="c">// 2. Trophäen</span>
+<span class="c">// 3. Stats und XP berechnen</span>
+<span class="f">_burn</span>(burnId);                                                    <span class="c">// 4. erst jetzt löschen</span>`]]},
+{t:'Reveal-Bot mit Block-Hash',why:'Der Zufall ist der Hash des Kaufblocks, er steht beim Kauf noch nicht fest und danach unveränderlich. Ein Bot sendet das Aufdecken und zahlt das Gas. Ruht die Chain, sendet er ohne Probeausführung.',
+ file:'contracts/PetNFT.sol, hatch() und app/api/reveal.ts',code:[['Contract: Zufall aus dem Kaufblock',
+`<span class="k2">if</span> (block.number &lt;= commit) <span class="k2">revert</span> TooEarly();
+<span class="k2">bytes32</span> bh = <span class="f">blockhash</span>(commit);                         <span class="c">// Hash des Kaufblocks</span>
+<span class="k2">uint256</span> rand = <span class="k2">uint256</span>(<span class="f">keccak256</span>(abi.encode(bh, petId, <span class="k2">address</span>(<span class="k2">this</span>))));`],
+['Bot: bei ruhender Chain direkt senden',
+`<span class="k2">const</span> idle = (<span class="k2">await</span> pc.<span class="f">getBlockNumber</span>()) &lt;= commit;
+<span class="k2">if</span> (idle &amp;&amp; attempt === 0) {
+  hash = <span class="k2">await</span> wc.<span class="f">writeContract</span>({ address, abi, functionName: spec.fn,
+                                 args: [id], account, chain, gas: GAS_LIMIT });
+}  <span class="c">// sonst: erst simulateContract, dann senden</span>`]]}
+];
+const modal=document.getElementById('modal'),panel=document.getElementById('panel');
+function openSol(n){const d=SOL[n];
+  panel.innerHTML=`<div class="k">LÖSUNG</div><h3>${d.t}</h3><p class="why">${d.why}</p>`+
+    d.code.map(c=>`<div class="cap">${c[0]}</div><pre>${c[1]}</pre>`).join('')+
+    `<div class="ft"><span>${d.file}</span><span>Esc oder Klick schliesst</span></div>`;
+  modal.classList.add('on')}
+function closeSol(){modal.classList.remove('on')}
+document.querySelectorAll('.row').forEach((r,n)=>{r.children[4].addEventListener('click',e=>{e.stopPropagation();openSol(n)})});
+modal.addEventListener('click',closeSol);
 const slides=[...document.querySelectorAll('.slide')];const MAIN=4;let i=0;
 function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));
   history.replaceState(null,'','#'+(i+1));document.getElementById('pg').textContent=i<MAIN?(i+1)+' / '+MAIN:''}
@@ -151,12 +209,14 @@ function prev(){if(i>=MAIN)show(2);else show(i-1)}
 function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);document.getElementById('stage').style.transform=`translate(-50%,-50%) scale(${s})`}
 addEventListener('resize',fit);fit();
 addEventListener('keydown',e=>{
+  if(modal.classList.contains('on')){if(e.key==='Escape'||e.key==='Enter'||e.key===' ')closeSol();return}
   if(['ArrowRight','PageDown',' ','Enter'].includes(e.key))next();
   else if(['ArrowLeft','PageUp','Backspace'].includes(e.key))prev();
   else if(e.key==='Home')show(0);else if(e.key==='End')show(MAIN-1);
   else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
 });
 addEventListener('click',e=>{
+  if(modal.classList.contains('on'))return;
   const a=e.target.closest('a');
   if(a){e.preventDefault();show((parseInt(a.getAttribute('href').slice(1))||1)-1);return}
   if(i>=MAIN)return;

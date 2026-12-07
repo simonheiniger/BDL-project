@@ -9,7 +9,7 @@ Gleich wie in `skript.md`. Die Slides liegen in `praesentation/index.html` (Pfei
 | Min. | Teil | Wer | Inhalt |
 |---|---|---|---|
 | 0:00–1:30 | Slide 1: Projekt | Person A | Idee, 15 Arten, drei Spielteile |
-| 1:30–4:00 | Slide 2: Feature, Problem, Lösung | Person A | fünf Ketten, je ca. 30 s |
+| 1:30–4:00 | Slide 2: Feature, Problem, Lösung | Person A | vier Ketten, je ca. 30 s |
 | 4:00–9:00 | Live-Demo | Person B klickt, Person A erzählt | sechs Schritte, siehe unten |
 | 9:00–10:00 | Schluss | Person A | geplant gegenüber erreicht, Grenzen |
 
@@ -18,7 +18,7 @@ Gleich wie in `skript.md`. Die Slides liegen in `praesentation/index.html` (Pfei
 Slogan: „Ein Tamagotchi, das wirklich **dir gehört**. Sammle Items und Trophäen und erschaffe das **wertvollste Tier**.“
 
 - Sechs Beispiel-Tiere aus der Galerie: Wolf, Drache, Löwe, Schildkröte, Pinguin, Elefant.
-- Drei Überschriften unten: **Pflegen & leveln**, **Turniere & Fusion**, **Handeln & verkaufen**. Der Sprecher erklärt sie mündlich (Haus mit NFC, Mischlinge und Trophäen, Verkauf samt Wallet).
+- Drei Überschriften unten: **Pflegen & leveln**, **Turniere & Minigames**, **Handeln & verkaufen**. Der Sprecher erklärt sie mündlich (Haus mit NFC, Minispiele und Turniere mit Trophäen, Verkauf samt Wallet).
 - Haus mit Chip liegt dabei auf dem Tisch.
 
 ## Slide 2: Feature, Problem, Lösung
@@ -29,7 +29,6 @@ Slogan: „Ein Tamagotchi, das wirklich **dir gehört**. Sammle Items und Troph�
 | Pet samt Inventar verkaufen | Wallet vor dem Kauf geleert | Listing merkt sich `state()`, Kauf schlägt bei Änderung fehl |
 | Zwei Pets fusionieren | Inventar geht verloren | Erst `sweepTo` und `migrate`, dann `_burn` |
 | Ei kaufen und aufdecken | Zweite Transaktion nötig | Reveal-Bot mit Block-Hash, zahlt Gas, ändert das Ergebnis nicht |
-| Läuft auf dem Kurs-Testnetz | Chain wartet auf Tx | Quittung jede Sekunde abfragen, Systemzeit statt Blockzeit |
 
 Weitere Probleme (nur mündlich oder auf Nachfrage): Commit-Reveal im Turnier, Server-geprüfte Minispiele, 24-KB-Limit und Gas beim On-chain-Bild, Fusions-Exploit aus der Simulation. Details in `demo-features.md`.
 

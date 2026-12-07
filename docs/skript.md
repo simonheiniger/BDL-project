@@ -21,7 +21,7 @@ In normalen Spielen gehört dein Tier dem Betreiber. Wenn der Server abgeschalte
 
 Es gibt 15 Arten, hier seht ihr einige davon. Das Bild kommt nicht von einem Server, sondern wird live im Smart Contract als Pixel-Art erzeugt.
 
-Das Spiel hat drei Teile, die ihr unten seht. Erstens pflegen und leveln: Dafür gibt es dieses Haus hier, 3D-gedruckt, mit NFC-Chip. Gepflegt wird nur nach einem Scan. Zweitens Turniere und Fusion: Zwei Tiere lassen sich zu einem stärkeren Mischling verschmelzen, und in regionalen Turnieren gibt es Trophäen und Preisgeld. Drittens handeln und verkaufen: Das Tier geht samt Wallet und Items über den Marktplatz.
+Das Spiel hat drei Teile, die ihr unten seht. Erstens pflegen und leveln: Dafür gibt es dieses Haus hier, 3D-gedruckt, mit NFC-Chip. Gepflegt wird nur nach einem Scan. Zweitens Turniere und Minigames: In Minispielen sammelt das Tier XP, und in regionalen Turnieren gibt es Trophäen und Preisgeld. Drittens handeln und verkaufen: Das Tier geht samt Wallet und Items über den Marktplatz.
 
 Wo es technisch schwierig wurde, zeigen wir euch auf der nächsten Folie.“
 
@@ -31,7 +31,7 @@ Wo es technisch schwierig wurde, zeigen wir euch auf der nächsten Folie.“
 
 ## Teil 2: Feature, Problem, Lösung (Slide 2, 2:30)
 
-Pro Zeile ca. 30 Sekunden. Bei Zeitnot die letzte Zeile kürzen oder weglassen.
+Pro Zeile ca. 30 Sekunden. Bei Zeitnot die letzte Zeile (Ei) kürzen oder weglassen.
 
 **A (Zeile 1, NFC):** „Fangen wir mit dem Haus an. Das Feature: Tiere werden im Haus ausgelagert und nur nach einem NFC-Scan gepflegt. Das Problem: Ein Browser kann kein NFC lesen. Auf dem PC gibt es keinen Leser, und auf dem iPhone fehlt Web NFC. Unsere Lösung ist eine Companion-App auf dem Handy. Damit sie nicht unser Hauptschlüssel sein muss, hat sie einen eigenen Schlüssel, den der Besitzer per `authorizeCaretaker` freigibt. Dieser Schlüssel darf nur pflegen, läuft nach 30 Tagen ab und lässt sich jederzeit widerrufen. Und nach einem Verkauf ist er wertlos.“
 
@@ -40,8 +40,6 @@ Pro Zeile ca. 30 Sekunden. Bei Zeitnot die letzte Zeile kürzen oder weglassen.
 **A (Zeile 3, Fusion):** „Drittens die Fusion. Wenn zwei Tiere zu einem verschmelzen, wird eines verbrannt. Das Problem ist die Reihenfolge: Würden wir zuerst verbrennen, hätte die Wallet keinen Owner mehr und das Inventar wäre für immer gesperrt. Darum verschieben wir zuerst Items und Trophäen, mit `sweepTo` und `migrate`, und verbrennen erst danach. Übrigens hat unsere Simulation einen Exploit in der ersten Formel gefunden: Ein Level-20-Tier plus ein billiges Futter-Tier ergab mehr XP-Wert als beide zusammen. Jetzt rechnet die Fusion über XP statt über Level.“
 
 **A (Zeile 4, Ei):** „Viertens das Ei. Wer ein Ei kauft, soll nur eine Bestätigung brauchen. Das Problem: Das Aufdecken wäre eine zweite Transaktion mit Gas, und der Zufall muss trotzdem fair bleiben. Wir nehmen den Hash des Kaufblocks als Zufall. Ein Server-Bot sendet das Aufdecken und zahlt das Gas, aber er kann das Ergebnis nicht beeinflussen, weil es schon feststeht.“
-
-**A (Zeile 5, Testnetz):** „Zuletzt eine Sache, die uns viel Zeit gekostet hat: Das Kurs-Testnetz erzeugt nur dann Blöcke, wenn es Transaktionen gibt. Dadurch wartete die App ewig auf Quittungen, der Bot auf einen Block, der nie kam, und der Scan lief sofort ab, weil der Blockzeitstempel hinterherhinkte. Wir fragen Quittungen jetzt jede Sekunde direkt ab und berechnen die Ablaufzeit aus der Systemzeit.
 
 Soweit die Probleme. Jetzt zeigen wir, wie es sich anfühlt.“
 
