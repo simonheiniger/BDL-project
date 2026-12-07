@@ -36,20 +36,15 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
 
 /* 2 */
 .s2 h2{font-size:34px}
-.chain{display:flex;align-items:stretch;gap:0;margin-top:30px}
-.step{flex:1}
-.step .k{font-family:var(--pixel);font-size:13px;letter-spacing:.1em;margin-bottom:8px}
-.step .t{font-size:27px;font-weight:600;line-height:1.25}
-.step .d{font-size:19px;color:var(--muted);margin-top:6px;line-height:1.35}
-.step.f .k{color:var(--accent2)}.step.p .k{color:var(--danger)}.step.l .k{color:var(--ok)}
-.ar{font-family:var(--pixel);font-size:30px;color:var(--line);align-self:center;padding:0 22px;margin-top:-20px}
-.code{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px}
-.wide{margin-top:26px}
-.code .h{font-size:20px;font-weight:600}
-.code .h span{color:var(--danger);font-family:var(--pixel);font-size:12px;letter-spacing:.1em;margin-right:8px}
-pre{margin:12px 0 0;background:var(--bg-deep);border:2px solid var(--line);border-radius:6px;padding:16px 18px;
-  font:16.5px/1.55 ui-monospace,"Cascadia Mono",monospace;color:var(--text);white-space:pre;overflow:hidden}
-pre .c{color:#6f6a94}pre .k{color:var(--accent)}pre .s{color:var(--ok)}pre .f{color:var(--accent2)}
+.cols,.row{display:grid;grid-template-columns:1fr 36px 1fr 36px 1fr;align-items:center}
+.cols{margin-top:26px;font-family:var(--pixel);font-size:13px;letter-spacing:.1em;padding-bottom:10px}
+.cols .f{color:var(--accent2)}.cols .p{color:var(--danger)}.cols .l{color:var(--ok)}
+.rows{border-top:2px solid var(--line)}
+.row{padding:17px 0;border-bottom:2px solid var(--line)}
+.row .t{font-size:25px;font-weight:600;line-height:1.2}
+.row code{font-weight:500;font-size:.78em}
+.row .d{font-size:17px;color:var(--muted);margin-top:4px;line-height:1.3}
+.row .ar{font-family:var(--pixel);font-size:26px;color:var(--line-bright);text-align:center}
 </style>
 </head>
 <body>
@@ -78,34 +73,33 @@ pre .c{color:#6f6a94}pre .k{color:var(--accent)}pre .s{color:var(--ok)}pre .f{co
 
 <section class="slide s2">
   <h2>Feature, Problem, Lösung</h2>
-  <div class="chain">
-    <div class="step f"><div class="k">FEATURE</div><div class="t">Pets im Haus auslagern</div><div class="d">Pflegen nur nach NFC-Scan am 3D&#8209;Haus</div></div>
-    <div class="ar">&gt;</div>
-    <div class="step p"><div class="k">PROBLEM</div><div class="t">Browser kann kein NFC</div><div class="d">PC hat keinen Leser, iOS kein Web&nbsp;NFC</div></div>
-    <div class="ar">&gt;</div>
-    <div class="step l"><div class="k">LÖSUNG</div><div class="t">Companion-App mit Freigabe</div><div class="d">Handy-Key darf nur pflegen, läuft ab</div></div>
-  </div>
-
-  <div class="code">
-    <div>
-      <div class="h"><span style="color:var(--ok)">LÖSUNG</span>Handy bekommt nur ein Recht</div>
-<pre><span class="k">function</span> <span class="f">authorizeCaretaker</span>(addr, until) {
-  <span class="k">if</span> (until &gt; now + <span class="s">MAX_CARETAKER_TTL</span>) <span class="k">revert</span>;
-  caretakerUntil[msg.sender][addr] = until;
-}
-<span class="c">// interact(): Owner ODER Caretaker</span></pre>
+  <div class="cols"><div class="f">FEATURE</div><div></div><div class="p">PROBLEM</div><div></div><div class="l">LÖSUNG</div></div>
+  <div class="rows">
+    <div class="row">
+      <div><div class="t">Pets im Haus auslagern</div><div class="d">Pflegen nur nach NFC&#8209;Scan</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Browser kann kein NFC</div><div class="d">PC ohne Leser, iOS ohne Web&nbsp;NFC</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Companion&#8209;App</div><div class="d">Freigabe nur zum Pflegen, läuft ab</div></div>
     </div>
-    <div>
-      <div class="h"><span>PROBLEM</span>Wallet leeren vor dem Verkauf</div>
-<pre><span class="c">// Marketplace.buy</span>
-st = PetAccount(pets.<span class="f">accountOf</span>(petId)).<span class="f">state</span>();
-<span class="k">if</span> (st != l.accountState || st != expectedState)
-  <span class="k">revert</span> <span class="s">InventoryChanged</span>();</pre>
+    <div class="row">
+      <div><div class="t">Pet samt Inventar verkaufen</div><div class="d">Items, Trophäen, Preisgeld wandern mit</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Wallet vor dem Kauf geleert</div><div class="d">Käufer sieht alten Stand</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Listing merkt sich <code>state()</code></div><div class="d">Kauf schlägt bei Änderung fehl</div></div>
     </div>
-  </div>
-  <div class="wide">
-    <div class="code" style="display:block;margin:0"><div class="h"><span>PROBLEM</span>Fusion verbrennt ein Pet, sein Inventar darf nicht verloren gehen</div>
-<pre><span class="f">sweepTo</span>(keepAcc)  <span class="c">&gt;</span>  Trophy.<span class="f">migrate</span>(burnAcc, keepAcc)  <span class="c">&gt;</span>  <span class="k">_burn</span>(burnId)   <span class="c">// Reihenfolge entscheidet</span></pre></div>
+    <div class="row">
+      <div><div class="t">Zwei Pets fusionieren</div><div class="d">Stärkerer Mischling</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Inventar geht verloren</div><div class="d">Verbranntes Pet = Wallet ohne Owner</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Erst verschieben, dann <code>burn</code></div><div class="d"><code>sweepTo</code>, <code>migrate</code>, <code>_burn</code></div></div>
+    </div>
+    <div class="row">
+      <div><div class="t">Ei kaufen und aufdecken</div><div class="d">Eine Bestätigung, Glücksrad</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Zweite Transaktion nötig</div><div class="d">Zusätzliches Gas, Zufall muss fair bleiben</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Reveal&#8209;Bot mit Block&#8209;Hash</div><div class="d">Bot zahlt Gas, ändert nichts</div></div>
+    </div>
+    <div class="row">
+      <div><div class="t">Läuft auf dem Kurs&#8209;Testnetz</div><div class="d">Eigene Chain der Klasse</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Chain wartet auf Tx</div><div class="d">Blöcke nur bei Transaktionen, App wartet ewig</div></div><div class="ar">&gt;</div>
+      <div><div class="t">Direkt abfragen</div><div class="d">Quittung jede Sekunde, Systemzeit</div></div>
+    </div>
   </div>
   <div class="pg">2 / 2</div>
 </section>
