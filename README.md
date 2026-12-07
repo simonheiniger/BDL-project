@@ -1,168 +1,158 @@
 # BDL Pets – Phygitales Web3-Tamagotchi
 
-Bonus-Projekt im Modul *Blockchains & Distributed Ledger Technologie* (ZHAW, HS 2026).
+Bonus-Projekt im Modul *Blockchains & Distributed Ledger Technologie* (ZHAW, HS 2026)
+Team: **Simon Heiniger** (heinisi5) · **Noel Wangler** (wanglnoe)
 
-Jedes Pet ist ein ERC-721-NFT mit **eigener Wallet (ERC-6551 Token Bound Account)**. Cosmetics, Siegerurkunden
-(Soulbound) und Preisgeld gehören dem Pet und wechseln beim Verkauf automatisch mit. Pets werden gepflegt
-(XP-Kurve), können 2→1 fusioniert werden (Burn + Inventar-Migration) und treten in regionalen Turnieren an
-(Geofence-Check-in per EIP-712-Signatur, Commit-Reveal-Zufall). Ein physisches, 3D-gedrucktes Haus mit NFC-Tag
-öffnet das Pet auf dem Handy.
+BDL Pets verbindet ein digitales Haustier auf der Blockchain mit einem **physischen, 3D-gedruckten Haus mit NFC-Chip**.
+Jedes Pet ist ein ERC-721-NFT mit **eigener Wallet (ERC-6551)**: Accessoires, Siegerurkunden und Preisgeld gehören dem
+Pet und wechseln beim Verkauf automatisch mit. Gepflegt wird nur, wer das Handy an den Chip seines Hauses hält.
+Bild und Eigenschaften werden **vollständig on-chain** aus der DNA erzeugt.
+
+---
+
+## Links
+
+| | |
+|---|---|
+| **Live-App** | https://bdl-project.vercel.app |
+| **Android-App (APK)** | https://bdl-project.vercel.app/bdl-pets.apk |
+| **iPhone** | keine App nötig – Kopplungs-QR mit der Kamera scannen, läuft in Safari |
+| **Pet-Galerie** | https://bdl-project.vercel.app/galerie |
+| **Quellcode** | https://github.com/simonheiniger/BDL-project |
+| **Präsentation** | `docs/praesentation/index.html` (siehe unten) |
+| **Blockchain** | Kurs-Testnetz, chainId `24888`, RPC `http://185.48.228.49:8545` |
+
+---
+
+## Anleitung: Live ausprobieren (ca. 5 Minuten)
+
+Es muss **nichts installiert oder konfiguriert** werden ausser MetaMask.
+
+1. **MetaMask** im Browser (Chrome/Firefox/Brave) installieren und einen Account des Kurs-Testnetzes importieren
+   (oder einen neuen Account mit etwas Test-ETH versorgen).
+2. https://bdl-project.vercel.app öffnen → **„Wallet verbinden“**. Die App schlägt das Netz *BDL Testnet* selbst vor;
+   manuell: Netzwerkname `BDL Testnet`, RPC `http://185.48.228.49:8545`, Chain-ID `24888`, Symbol `ETH`.
+3. **Ohne eigenes Haus** sichtbar: Galerie, Marktplatz, Arena (Turniere, Sieger), Minispiele-Übersicht.
+4. **Eigenes Pet:** Pets können nur in einem freien Platz eines Hauses entstehen (das Haus ist das physische Objekt).
+   → Gerne prägen wir Ihnen ein Haus auf Ihre Adresse – kurze Nachricht mit der Wallet-Adresse genügt.
+   Danach: **„🥚 Ei kaufen“** (0.01 ETH) → **Glücksrad drehen** → Pet schlüpft mit zufälliger Seltenheit.
+5. **Pflegen** (Pet-Seite → „❤️ Pflegen“) braucht einen NFC-Scan des Hauses. Ohne physischen Chip:
+   Handy koppeln (siehe nächster Abschnitt) oder die Demo in unserer Präsentation ansehen.
+6. Weiteres zum Ausprobieren: **Minispiele** (z. B. Quiz mit Erklärungen, XP per signiertem Gutschein),
+   **Marktplatz** (Pet inkl. Rucksack kaufen/verkaufen), **Fusion** (2 Pets ab Level 5 → 1 stärkeres),
+   **Arena** (Turnier mit Standort-Check-in), **Geschenkboxen**, **Umbenennen** (einmal pro Pet).
+
+### Handy koppeln (NFC-Pflege)
+1. PC: **„📱 Handy koppeln“** → QR-Code erscheint.
+2. **Android:** APK installieren (Link oben) und QR scannen. **iPhone:** QR mit der Kamera scannen (öffnet Safari).
+3. PC: angezeigten Code vergleichen → **„Handy freigeben“** (eine MetaMask-Bestätigung, sendet etwas Gas-ETH mit).
+4. Handy an den NFC-Chip des Hauses halten → Haus ist 15 Minuten entsperrt → im Handy pflegen.
+
+Das Handy erhält einen eigenen Schlüssel, der **nur pflegen** darf (`authorizeCaretaker`, max. 90 Tage, widerrufbar).
+
+---
+
+## Was das Projekt kann
+
+| Bereich | Umsetzung |
+|---|---|
+| **Pet = NFT mit Wallet** | ERC-721 + ERC-6551 Token Bound Account: Rucksack mit Accessoires (ERC-1155), Urkunden, ETH |
+| **On-chain Pixel-Art** | `PetRenderer` zeichnet SVG + Metadaten aus der DNA (15 Arten, Farben inkl. Gold/Galaxie, Fell, Muster, 7 Hintergründe inkl. seltenem Schnee, 5 Evolutionsstufen) |
+| **Physische Häuser** | `PetHouse` (ERC-721): 5 Stufen Hütte → Villa (Plätze, Launen-Verfall), NFC-Chip signiert jede Pflege (EIP-712) |
+| **Pflege & Hunger** | XP-Kurve, Cooldown, Tageslimit. Laune sinkt täglich; bei 0 % verliert das Pet **1 Level pro Tag** und verhungert nach Level 1 (lazy berechnet, kein Cron) |
+| **Ei & Zufall** | Commit-Reveal über den Blockhash des Kaufblocks, Glücksrad zeigt die on-chain gewürfelte Seltenheit |
+| **Marktplatz** | Pet inkl. komplettem Rucksack; Schutz gegen „Drain-before-Sale“ (Front-Running) |
+| **Fusion** | 2 → 1: Rucksack + Urkunden migrieren, Stats mit abnehmendem Bonus, DNA-Mischung mit Mutation, Burn |
+| **Arena** | Regionale Turniere: Geohash-Check-in (GPS bleibt off-chain), Commit-Reveal, gewichtete Ziehung, Soulbound-Urkunde |
+| **Minispiele** | 14 Spiele; Server spielt Eingaben nach und signiert XP-Gutscheine, Contract deckelt XP pro Tag |
+| **Handy** | Android-App (Capacitor) bzw. iPhone in Safari; Caretaker-Delegation nur für Pflege |
+| **Namen** | Zufallsname ab Schlüpfen, einmal pro Pet frei umbenennbar (`PetNames`) |
+
+Contract-Adressen (Kurs-Testnetz): `app/src/contracts/deployments.json`, Schlüssel `24888` – z. B. PetNFT
+`0xdbF1CB4087c7c39E4Cf2da730D5Dfd2d4CDD4f49`.
+
+---
+
+## Projektstruktur
 
 | Ordner | Inhalt |
 |---|---|
-| `contracts/` | Solidity (Hardhat 2, OZ 5.0.2): Registry, PetAccount, PetNFT, PetRenderer + Sprite-Daten (Pixel-Art on-chain), GameMath, Cosmetics, Trophy, Arena, Marketplace, GiftBoxes, Kleiderschrank (Wardrobe + zweiter Cosmetics-/GiftBoxes-Contract, PetWear) + Tests + Scripts. Sprites: `node art/build-sprites.mjs` |
-| `app/` | PWA (Vite, React, wagmi/viem). Zeigt die on-chain Pixel-Art direkt an, Galerie unter `/galerie` |
-| `checkin/` | Check-in-Service: prüft Standort (Geohash), signiert EIP-712 |
-| `sim/` | Balance-Simulation (XP-Kurve, Gewinnchancen, Fusion, Supply) |
-| `hardware/` | 5 Haus-Stufen (Hütte bis Villa) als OpenSCAD, 4 Farben, Platz für NFC-Sticker; `render.sh` exportiert STLs |
-| `docs/` | [Konzept](docs/konzept.md), [Designentscheidungen / Q&A](docs/entscheidungen.md) |
+| `contracts/` | Solidity 0.8.24 (Hardhat, OpenZeppelin 5): PetNFT, PetAccount (ERC-6551), PetRenderer + Sprites, PetHouse, Cosmetics, Wardrobe, Trophy, Arena, Marketplace, GiftBoxes, PetGames, PetNames, GameMath · Tests · Deploy-/Migrationsskripte |
+| `app/` | Web-App (Vite, React, wagmi/viem) · `app/api/` Vercel-Functions (RPC-Proxy, Bild-Cache, Check-in, Spiele, Reveal-Bot, Relay) · `app/android/` Handy-App |
+| `checkin/` | Check-in-Service für lokale Entwicklung (Geohash, EIP-712) |
+| `sim/` | Balancing-Simulation (XP-Kurve, Gewinnchancen, Fusion) |
+| `hardware/` | 3D-Modelle der 5 Häuser (OpenSCAD) |
+| `docs/praesentation/` | Präsentation |
+| `ENTWICKLUNG.md` | Technische Details: Deploy, NFC-Chips programmieren, Admin-Werkzeug, Vercel-Setup |
 
-## Häuser & NFC (Pets müssen "ausgelagert" werden)
+---
 
-Pets entstehen nur in einem freien Platz eines **Hauses** (`PetHouse`, ERC-721 = physisches 3D-Haus mit NFC-Chip).
-Stufe bestimmt Plätze und Zufriedenheit: Hütte 1 Platz / −40 pro Tag · Bauernhaus 2 / −30 · Cottage 3 / −20 ·
-Herrenhaus 4 / −12 · Villa 5 / −6. Zufriedenheit < 50 → Pflege gibt nur 50–100 % XP (bessere Häuser geben nie mehr als
-100 %, sie sparen nur Pflegeaufwand). **Pflegen geht nur nach NFC-Scan**: Der Chip enthält `/house/<id>#k=<Schlüssel>`;
-die App signiert damit (EIP-712) jede Pflege, der Contract prüft gegen die Chip-Adresse (Nonce, Ablauf, Spieler gebunden).
-Verkaufte Pets verlassen ihr Haus; ein Haus ist nur übertragbar, wenn es leer ist (`setTag` programmiert den Chip neu).
+## Lokal starten (optional)
+
+Voraussetzung: **Node.js ≥ 20.19**. Läuft komplett lokal mit einer Hardhat-Chain – keine Schlüssel nötig.
 
 ```bash
-cd contracts
-TIERS=0,2,4 npx hardhat run scripts/mint-houses.ts --network bdl   # Häuser prägen, URLs -> seeds/houses-<chain>.csv (gitignored)
-cd ../hardware && ./render.sh                                      # STLs nach hardware/out/
-```
-
-## Lokal starten (Demo)
-
-Voraussetzung: Node ≥ 20.19.
-
-```bash
-# 1) Abhängigkeiten
+# Abhängigkeiten
 (cd contracts && npm i) && (cd checkin && npm i) && (cd app && npm i)
 
-# 2) Lokale Chain (0.0.0.0 -> auch vom Handy im WLAN erreichbar)
-cd contracts && npx hardhat node --hostname 0.0.0.0          # Terminal 1
+# Terminal 1: lokale Chain
+cd contracts && npx hardhat node
 
-# 3) Deploy + Demo-Daten + Turnier
-npx hardhat run scripts/deploy.ts --network localhost         # schreibt app/src/contracts/*.json
-npx hardhat run scripts/seed-demo.ts --network localhost      # 3 Pets, zwei auf Lv 5, Cosmetics
-# Kleiderschrank auf einem aelteren Deployment nachruesten (zweiter Shop + Wardrobe + zweite Box-Reihe + Renderer):
-# npx hardhat run scripts/deploy-wardrobe.ts --network bdl
-MINUTES=60 npx hardhat run scripts/create-tournament.ts --network localhost
-
-# 4) Check-in-Service + App
-cd ../checkin && npm start                                    # Terminal 2 (DEMO_BYPASS=1 ignoriert Standort)
-cd ../app && npm run dev                                      # Terminal 3 -> http://localhost:5173
-
-# 5) Turnier auslosen (lokal: Zeit vorspulen)
-cd ../contracts && TID=1 FORCE_END=1 npx hardhat run scripts/settle.ts --network localhost
-```
-
-In der App: **Demo-Wallet** (unlocked Hardhat-Account, nur lokal; `?demo=1` / `?demo=2` = weitere Accounts)
-oder **MetaMask** (Hardhat-Netz `http://127.0.0.1:8545`, chainId 31337).
-
-## Kurs-Testnetz (chainId 24888)
-
-RPC: `http://185.48.228.49:8545`. Aktuelles Deployment: Adressen in `app/src/contracts/deployments.json` (Key `24888`).
-
-```bash
-# contracts/.env: BDL_RPC_URL + PRIVATE_KEY eines TEST-Accounts (gitignored)
+# Terminal 2: Contracts + Demo-Daten
 cd contracts
-CHECKIN_ADDRESS=<Adresse zum PRIVATE_KEY> COOLDOWN=0 MAX_PER_DAY=1000 \
-  npx hardhat run scripts/deploy.ts --network bdl
-npx hardhat run scripts/seed-demo.ts --network bdl
-MINUTES=10 npx hardhat run scripts/create-tournament.ts --network bdl
-TID=<id> npx hardhat run scripts/settle.ts --network bdl     # nach Turnierende
+npx hardhat run scripts/deploy.ts --network localhost      # schreibt Adressen nach app/src/contracts/
+npx hardhat run scripts/seed-demo.ts --network localhost   # Demo-Pets
+cd ../checkin && npm start                                 # Check-in-Service
 
-cd ../checkin && npm run start:bdl     # Check-in-Service gegen Testnetz (Key aus contracts/.env)
-cd ../app && npm run dev:bdl           # App auf Testnetz, Login nur via MetaMask (Netz "BDL-Test")
+# Terminal 3: App
+cd app && npm run dev                                      # http://localhost:5173 → „Demo-Wallet“
 ```
 
-Produktionswerte statt Demo: `COOLDOWN=14400 MAX_PER_DAY=6`.
+Gegen das Kurs-Testnetz statt lokal: `cd app && npm run dev:bdl` (Login mit MetaMask).
 
-## Öffentlich auf Vercel
-
-Die App (`app/`) läuft als statische Seite + zwei Vercel-Functions:
-
-| Function | Zweck |
-|---|---|
-| `api/rpc.ts` | https→http-Proxy zur Kurs-RPC (Browser blockieren Mixed Content). Nur Lese-Methoden – Transaktionen gehen über MetaMask direkt an die RPC. |
-| `api/checkin.ts` | Geofence-Check-in (wie `checkin/server.js`), signiert mit eigenem Check-in-Key. |
-| `api/reveal.ts` | Reveal-Bot: sendet nach dem Kauf `PetNFT.hatch` / `GiftBoxes.open` und zahlt das Gas → Ei/Box brauchen nur **ein** MetaMask-Popup. Zufall bleibt der Hash des Kauf-Blocks, der Bot kann das Ergebnis nicht beeinflussen. Ohne Bot fällt die App auf die eigene Wallet zurück. |
-
-Einrichtung:
-1. Vercel → *Add New Project* → GitHub-Repo `BDL-project` importieren, **Root Directory `app`** (Framework Vite wird erkannt).
-2. Environment Variable **`CHECKIN_PRIVATE_KEY`** setzen (Wert aus `contracts/.env`, nur Check-in-Key, nie den Deploy-Key). Optional `BDL_RPC_URL`.
-   Für den Reveal-Bot zusätzlich **`REVEAL_PRIVATE_KEY`** (eigener Key nur fürs Ausbrüten/Öffnen) und dessen Adresse mit etwas Test-ETH für Gas versorgen (`scripts/send-eth.ts`).
-3. Deploy. Danach baut jeder Push auf `main` automatisch neu.
-
-Konfiguration für Produktion: `app/.env.production` (Testnetz fest, Lesen über `/api/rpc`), SPA-Routing: `app/vercel.json`.
-Check-in-Signer wechseln: `CHECKIN_ADDRESS=0x… npx hardhat run scripts/set-checkin-signer.ts --network bdl`.
-
-## Tests
+### Tests
 
 ```bash
-cd contracts && npx hardhat test          # 31 Tests inkl. E2E-Szenario + 32-Teilnehmer-Gas-Test
-cd checkin && npm test                    # Geohash
-node sim/balance-sim.mjs                  # Balance-Tabellen + CSVs in sim/out/
-cd contracts && npx hardhat run scripts/gallery.ts   # Pet-Galerie -> docs/gallery/index.html
-cd contracts && npx hardhat run scripts/prerender-gallery.ts   # App-Galerie vorrendern -> app/public/gallery/ (nach Sprite-Aenderungen)
+cd contracts && npx hardhat test     # 90 Tests: Einheiten, E2E, Migration, Hunger, Namen, Gas mit 32 Turnier-Teilnehmern
+cd checkin && npm test               # Geohash
+node sim/balance-sim.mjs             # Balancing-Tabellen
 ```
 
-## NFC
+---
 
-NTAG213/215-Sticker mit URL `https://<app-host>/pet/<id>?nfc` beschreiben (z.B. App „NFC Tools“).
-iOS und Android öffnen die URL nativ – keine Web-NFC-API nötig. Sticker in die Vertiefung unter dem Haus
-(`hardware/pet-house.scad`, `openscad -o house.stl hardware/pet-house.scad`).
+## Konfiguration
 
-## NFC-Chip initialisieren (Handy)
+Für das Ausprobieren der Live-App ist **keine Konfiguration nötig**. Nur für einen eigenen Deploy:
 
-1. App-Seite `/nfc` in **Chrome auf Android** öffnen (HTTPS, NFC an). Haus-Nummer eingeben, „Chip programmieren“, NTAG213/215/216 an die Handy-Rückseite halten. Die App erzeugt den Schlüssel, schreibt `…/house/<id>#k=<key>` und liest zur Kontrolle zurück.
-2. Danach „In MetaMask öffnen“ tippen (Link `/house/<id>?settag=<Chip-Adresse>`) und auf der Hausseite „Chip übernehmen“ bestätigen (`PetHouse.setTag`).
-3. Wallet am Handy: App im MetaMask-App-Browser öffnen. Chip-Scans öffnen die URL im Standardbrowser; dort erscheint „In MetaMask öffnen“ (Schlüssel bleibt im Link).
-4. Ohne Web NFC (iOS): URLs aus `contracts/seeds/houses-<chain>.csv` mit „NFC Tools“ als URL-Record schreiben.
+| Datei / Variable | Zweck |
+|---|---|
+| `contracts/.env` (Vorlage `.env.example`) | `BDL_RPC_URL`, `PRIVATE_KEY` eines Test-Accounts für Deploy/Migration |
+| `app/.env.production` | Produktionswerte der App (Testnetz, Lesen über `/api/rpc`) – im Repo |
+| Vercel-Env `CHECKIN_PRIVATE_KEY`, `GAME_PRIVATE_KEY`, `REVEAL_PRIVATE_KEY` | Eigene Schlüssel für Check-in, Spiele-Gutscheine und Reveal-Bot (nie der Deploy-Key) |
+| Vercel-Env Upstash/KV-Redis | Speicher für die Handy-Kopplung (`/api/relay`) |
 
-## Handy als NFC-Scanner, Logik am PC
+Schlüssel sind **nicht** im Repository. Im Code stehen nur die öffentlich bekannten Hardhat-Test-Schlüssel für die lokale
+Entwicklung. Details: `ENTWICKLUNG.md`.
 
-Wallet und Transaktionen bleiben am PC, das Handy scannt nur den Chip und signiert.
+---
 
-1. PC: Hausseite (`/house/<id>`) → „Handy koppeln“ → QR-Code mit der Handy-Kamera scannen (öffnet `/phone`).
-2. Handy: Seite offen lassen, NFC-Chip scannen. Der Chip-Schlüssel bleibt auf dem Handy (localStorage, 15 min).
-3. PC: Pflege-Button → Anfrage geht über `/api/relay` ans Handy, das Handy signiert (EIP-712 `Scan`), der PC sendet `interact(...)` mit seiner Wallet.
+## Präsentation öffnen
 
-Der Relay sieht nur Anfrage und Signatur (an Spieler/Nonce gebunden, ≤ 1 h gültig). Die Pairing-ID (128 bit) steht nur im QR-Code.
-`api/relay.ts` braucht auf Vercel einen Redis-Store: Upstash-Integration (`UPSTASH_REDIS_REST_URL`/`_TOKEN`) oder Vercel KV (`KV_REST_API_URL`/`_TOKEN`). Ohne Env läuft ein In-Memory-Store (nur `npm run dev`; auf Serverless unzuverlässig).
+`docs/praesentation/index.html` direkt im Browser öffnen (Pfeiltasten zum Blättern).
+Mit `python3 docs/praesentation/serve.py` läuft sie unter http://localhost:8000 inkl. Button für die Handy-Spiegelung
+(scrcpy). `checkliste.html` ist unsere Demo-Checkliste.
 
-## Handy-App (Companion, Android)
+---
 
-Die App ist nur zum Pflegen/Füttern. Verkaufen, Fusion, Arena, Häuser verwalten bleiben am PC.
+## Sicherheit & bekannte Grenzen (kurz)
 
-**Anmeldung (einmal pro Monat):**
-1. PC: Startseite oder Hausseite → „Handy koppeln“ → QR-Code. Handy-Kamera scannt ihn, die App öffnet sich und zeigt einen 4-stelligen Code.
-2. PC: zeigt denselben Code → Codes vergleichen → „Handy freigeben“ (eine MetaMask-Bestätigung, schickt etwas Test-ETH als Gas mit).
-3. Das ruft `PetNFT.authorizeCaretaker(handyAdresse, +30 Tage)` auf. Der Handy-Schlüssel (in der App erzeugt, nicht die Haupt-Wallet) darf **nur** `interact` aufrufen. Er läuft nach 30 Tagen ab, ist widerrufbar („Freigabe widerrufen“) und gilt nur für den berechtigenden Besitzer (nach einem Verkauf wertlos).
-
-**Pflegen:** NFC-Chip des Hauses ans Handy halten (öffnet die App über den Link `https://<app>/house/<id>#k=…`), dann in der App füttern/trainieren. Das Handy signiert den Scan mit dem Chip-Schlüssel und sendet die Transaktion selbst. Der PC listet alle Tiere und zeigt, welche in einem Haus wohnen (nur diese sind pflegbar).
-
-**APK bauen** (Android SDK + JDK 17, Capacitor 6):
-```
-cd app
-APP_URL=https://<deine-vercel-domain> npm run native:build   # Web-App bauen, Android-Projekt synchronisieren, App-Link eintragen
-npm run native:apk                                            # android/app/build/outputs/apk/debug/app-debug.apk
-```
-`APP_URL` ist die Domain der PC-App (Relay `/api/relay` und Lese-Proxy `/api/rpc`); dieselbe Domain steht auch in den Chip-URLs (`APP_URL` beim Haus-Minten). Pflege-Transaktionen gehen direkt an die Kurs-RPC (`VITE_BDL_RPC_URL`, http – in der App erlaubt).
-Damit ein Chip-Scan die App ohne Auswahldialog öffnet, muss `https://<domain>/.well-known/assetlinks.json` den SHA-256-Fingerabdruck des APK-Zertifikats enthalten (Digital Asset Links, Paket `ch.zhaw.bdl.pets`); ohne das fragt Android einmalig „Öffnen mit“.
-
-**Contracts neu deployen** (neue Funktionen `authorizeCaretaker`/`revokeCaretaker` in `PetNFT`): `npx hardhat run scripts/deploy.ts --network bdl`. Integrationstest des Handy-Wegs gegen einen lokalen Node: `npx hardhat node`, deploy mit `--network localhost`, dann `cd app && npx tsx scripts/e2e-caretaker.ts`.
-
-## Entwickler-Tool: Häuser definieren (`/admin`)
-
-Nur der Owner des `PetHouse`-Contracts (Deployer-Wallet) kann Häuser prägen (`mintHouse` ist `onlyOwner`, das erzwingt der Contract). Spieler können weder Häuser erzeugen noch ihre Stufe ändern.
-
-1. PC: `https://<domain>/admin` mit der Entwickler-Wallet öffnen. Stufe, Anzahl und Besitzer wählen → „Häuser prägen“ (eine MetaMask-Bestätigung pro Haus). Die Chip-Schlüssel entstehen im Browser und liegen nur in diesem Browser.
-2. Pro Haus erscheint ein QR-Code. Handy (Chrome, NFC an): QR scannen → „Chip beschreiben“ → Sticker auflegen. Die App liest den Chip zur Kontrolle zurück.
-3. Am PC „✔ Chip beschrieben“ drücken (löscht den Schlüssel vom PC). „CSV exportieren“ sichert die URLs vorher (geheim, nicht committen).
-
-Ein-/Auslagern der Tiere und Pflege laufen in der Handy-App (Caretaker darf `interact`, `moveIn`, `moveOut`). **`PetHouse` hat sich geändert → Contracts neu deployen.**
-
-**Weitere Admins:** Der Owner trägt sie in `/admin` unter „Admins“ ein (oder `ADMIN=0x… npx hardhat run scripts/set-minter.ts --network bdl`). Admins dürfen Häuser prägen, aber keine weiteren Admins ernennen. Contract-Funktionen: `setMinter`, `canMint`.
+- **Orakel mit Obergrenzen:** Spiele-Server (max. 40 XP/Gutschein, 200 XP/Tag/Pet), Check-in-Dienst (bestimmt nie den
+  Sieger), NFC-Chip (nur für den Hausbesitzer gültig, Einmal-Nonce, ≤ 1 h).
+- **Reentrancy/Front-Running/Replay:** `nonReentrant` + Pull-Payments, `expectedState` beim Kauf, EIP-712 mit Nonce
+  und Ablaufzeit.
+- **Zufall:** Blockhash/Commit-Reveal – auf dem Kurs-Testnetz ausreichend, im Mainnet wäre Chainlink VRF nötig.
+- **Admin:** Owner kann Aussehen, Gebühren und Signer ändern, aber nie Pets, Items oder Spielerguthaben.
+  Nächster Schritt: Multisig/Timelock.
+- **Privacy:** Kein GPS on-chain (nur Geohash-Zone); NFC-Schlüssel nur im URL-Fragment. Pet-Namen sind öffentlich.
+- **Testnetz-Eigenheit:** Die Kurs-Chain erzeugt nur bei Transaktionen Blöcke und ihre Uhr läuft vor; die App rechnet
+  deshalb mit der Zeit des nächsten Blocks.
