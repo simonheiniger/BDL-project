@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAccount, useChainId } from "wagmi";
 import { formatEther } from "viem";
-import { loadPet, prettyDe, useChainQuery, useMyPets } from "../hooks";
+import { certificateWithName, loadPet, prettyDe, useChainQuery, useMyPets } from "../hooks";
 import { Confetti } from "./Loot";
 import { NftCard } from "./common";
 
@@ -125,7 +125,13 @@ function WinDialog({ win, onClose }: { win: Win; onClose: () => void }) {
 
         <div className="win-body">
           {data?.view && <NftCard view={data.view} link={false} />}
-          {data?.trophy && <img className="win-cert" src={data.trophy} alt="Siegerurkunde" />}
+          {data?.trophy && (
+            <img
+              className="win-cert"
+              src={data.view ? certificateWithName(data.trophy, win.petId, data.view.name) : data.trophy}
+              alt="Siegerurkunde"
+            />
+          )}
         </div>
 
         <div className="win-rewards">

@@ -505,6 +505,23 @@ async function trophyImage(pc: PublicClient, c: Contracts, id: bigint, account: 
   return img;
 }
 
+/**
+ * Rufname auf der Urkunde: Der Trophy-Contract schreibt nur "Pet #ID" ins Bild (Rufnamen kamen spaeter, PetNames).
+ * Ein Neu-Deploy wuerde eine Migration brauchen, darum hier im Bild ersetzen. Laeuft nur in der App.
+ */
+export function certificateWithName(img: string, petId: bigint, name: string): string {
+  const prefix = "data:image/svg+xml;base64,";
+  if (!img.startsWith(prefix) || !name) return img;
+  try {
+    const svg = decodeURIComponent(escape(atob(img.slice(prefix.length))));
+    const safe = name.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+    const out = svg.replace(`>Pet #${petId}</text>`, `>${safe}</text>`);
+    return prefix + btoa(unescape(encodeURIComponent(out)));
+  } catch {
+    return img;
+  }
+}
+
 /** Alles, was die Pet-Wallet (TBA) besitzt */
 export async function loadInventory(pc: PublicClient, c: Contracts, account: Address, items: Item[]): Promise<Inventory> {
   // Kosmetik je Contract mit einem balanceOfBatch statt einem balanceOf pro Item

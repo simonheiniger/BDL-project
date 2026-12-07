@@ -4,6 +4,7 @@ import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { ACTIONS, RARITY, SLOTS, ZERO, accountAbi, slotItem, useContracts, zoneString } from "../contracts";
 import {
+  certificateWithName,
   wardrobeItemsTransfer,
   itemContract,
   type Item,
@@ -517,7 +518,11 @@ export default function PetPage() {
                         .filter((t) => t.image)
                         .map((t) => (
                           <a key={t.id.toString()} href={t.image!} target="_blank" rel="noreferrer" title="Urkunde gross ansehen">
-                            <img className="certificate" src={t.image!} alt={`Siegerurkunde Turnier #${t.tournamentId}`} />
+                            <img
+                              className="certificate"
+                              src={certificateWithName(t.image!, view.id, view.name)}
+                              alt={`Siegerurkunde von ${view.name}, Turnier #${t.tournamentId}`}
+                            />
                           </a>
                         ))}
                     </div>
