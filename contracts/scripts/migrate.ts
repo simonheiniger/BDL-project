@@ -7,11 +7,12 @@ import { SEED_DIR } from "./lib";
 
 /**
  * Umzug auf neue Contracts OHNE Verlust (z.B. nach neuen Spielregeln, die einen Neu-Deploy brauchen):
+ *   0. vorher: ungeoeffnete Geschenkboxen oeffnen (Gewinn zieht mit um)
  *   1. alten Stand lesen (Adressen aus app/src/contracts/deployments.json, bevor sie ueberschrieben werden)
  *   2. alles neu deployen (deploy.ts)
  *   3. uebernehmen: Haeuser (gleiche Nummer + gleicher Chip-Schluessel -> NFC-Sticker bleiben gueltig),
  *      Pets (gleiche Nummer, Besitzer, DNA, Stats, Level), Bewohner + Zufriedenheit, Accessoires im Rucksack,
- *      Siegerurkunden, Handy-Freigaben, Haus-Minter
+ *      Kleiderschrank-Items + Outfits, Accessoires in Wallets, Siegerurkunden, Handy-Freigaben, Haus-Minter
  *   4. Import-Funktionen fuer immer sperren (closeMigration)
  *
  *   npx hardhat run scripts/migrate.ts --network bdl
@@ -31,8 +32,10 @@ const OLD = {
     "function ownerOf(uint256) view returns (address)",
     "function getPet(uint256) view returns (tuple(uint16[4] stats, uint8[4] focus, uint16 level, uint32 xp, uint64 lastAction, uint64 dayStart, uint16 actionsToday, uint8 fusionCount, uint8 generation, uint32 equipped, uint256 dna))",
     "function caretakerUntil(address, address) view returns (uint64)",
+    "function eggBlock(uint256) view returns (uint64)",
     "event CaretakerSet(address indexed owner, address indexed caretaker, uint64 until)",
   ],
+  Wardrobe: ["function equipped(uint256) view returns (uint24)"],
   PetNames: ["function isNamed(uint256) view returns (bool)", "function nameOf(uint256) view returns (string)"],
   PetHouse: [
     "function nextHouseId() view returns (uint256)",
@@ -46,6 +49,17 @@ const OLD = {
   Cosmetics: [
     "function itemCount() view returns (uint256)",
     "function balanceOf(address, uint256) view returns (uint256)",
+    "event TransferSingle(address indexed operator, address indexed from, address indexed to, uint256 id, uint256 value)",
+    "event TransferBatch(address indexed operator, address indexed from, address indexed to, uint256[] ids, uint256[] values)",
+  ],
+  GiftBoxes: [
+    "event BoxBought(uint256 indexed ticketId, address indexed buyer, uint256 indexed petId, uint256 boxId)",
+    "function tickets(uint256) view returns (address buyer, uint64 blockNumber, uint32 boxId, bool opened, uint256 petId)",
+    "function open(uint256 ticketId)",
+  ],
+  Marketplace: [
+    "event Listed(uint256 indexed petId, address indexed seller, uint256 price, uint256 accountState)",
+    "function listings(uint256) view returns (address seller, uint96 price, uint256 accountState)",
   ],
   Trophy: [
     "function totalSupply() view returns (uint256)",
@@ -67,10 +81,34 @@ type PetSnap = {
   houseId: string;
   mood: number;
   items: [number, number][];
+  /** Kleiderschrank-Items (Cosmetics2) im Rucksack */
+  items2: [number, number][];
+  /** Kleiderschrank-Ausruestung (Wardrobe.equipped, 3 Slots a 8 Bit) */
+  worn: number;
   eth: string;
   /** eigener Rufname (PetNames), null = Zufallsname */
   name: string | null;
 };
+
+/**
+ * Gekaufte, ungeoeffnete Geschenkboxen vor dem Snapshot oeffnen: Das darf jeder, das Ergebnis steht durch den
+ * Kauf-Block fest. Der Gewinn landet im alten Rucksack und wird danach normal mit uebernommen.
+ * Ist der Kauf-Block > 256 Bloecke alt, stellt der erste Aufruf nur neu scharf -> zweiter Aufruf oeffnet.
+ */
+async function openPendingBoxes(dep: Record<string, string>) {
+  const [me] = await ethers.getSigners();
+  for (const addr of [dep.GiftBoxes, dep.GiftBoxes2]) {
+    if (!addr) continue;
+    const g = new ethers.Contract(addr, OLD.GiftBoxes, me);
+    for (const ev of await g.queryFilter(g.filters.BoxBought(), 0)) {
+      const id = (ev as EventLog).args.ticketId as bigint;
+      for (let attempt = 0; attempt < 3 && !(await g.tickets(id)).opened; attempt++) {
+        await (await g.open(id)).wait();
+      }
+      console.log(`  Box-Ticket #${id} (${addr.slice(0, 8)}…): ${(await g.tickets(id)).opened ? "offen" : "NICHT geoeffnet"}`);
+    }
+  }
+}
 
 async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   const p = ethers.provider;
@@ -81,6 +119,8 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   const oldPets = new ethers.Contract(dep.PetNFT, OLD.PetNFT, p);
   const oldHouses = new ethers.Contract(dep.PetHouse, OLD.PetHouse, p);
   const oldCos = new ethers.Contract(dep.Cosmetics, OLD.Cosmetics, p);
+  const oldCos2 = dep.Cosmetics2 ? new ethers.Contract(dep.Cosmetics2, OLD.Cosmetics, p) : null;
+  const oldWardrobe = dep.Wardrobe ? new ethers.Contract(dep.Wardrobe, OLD.Wardrobe, p) : null;
   const oldTrophy = new ethers.Contract(dep.Trophy, OLD.Trophy, p);
   // PetNames gibt es erst ab Dezember 2026; aeltere Deployments haben keine eigenen Namen
   const oldNames = dep.PetNames ? new ethers.Contract(dep.PetNames, OLD.PetNames, p) : null;
@@ -95,17 +135,25 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   }
 
   const itemCount = Number(await oldCos.itemCount());
+  const itemCount2 = oldCos2 ? Number(await oldCos2.itemCount()) : 0;
+  const eggs: string[] = [];
   const pets: PetSnap[] = [];
   const nPets = Number(await oldPets.totalMinted());
   for (let id = 1; id <= nPets; id++) {
     const owner = await oldPets.ownerOf(id).catch(() => null);
     if (!owner) continue; // durch Fusion verbrannt
     const pet = await oldPets.getPet(id);
+    if ((await oldPets.eggBlock(id).catch(() => 0n)) !== 0n) eggs.push(String(id));
     const oldAccount = await oldAccountOf(id);
     const items: [number, number][] = [];
     for (let i = 1; i <= itemCount; i++) {
       const bal = Number(await oldCos.balanceOf(oldAccount, i));
       if (bal > 0) items.push([i, bal]);
+    }
+    const items2: [number, number][] = [];
+    for (let i = 1; i <= itemCount2; i++) {
+      const bal = Number(await oldCos2!.balanceOf(oldAccount, i));
+      if (bal > 0) items2.push([i, bal]);
     }
     pets.push({
       id: String(id),
@@ -116,6 +164,8 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
       houseId: String(await oldHouses.houseOf(id)),
       mood: Number(await oldHouses.moodOf(id)),
       items,
+      items2,
+      worn: oldWardrobe ? Number(await oldWardrobe.equipped(id)) : 0,
       eth: String(await p.getBalance(oldAccount)),
       name: oldNames && (await oldNames.isNamed(id)) ? String(await oldNames.nameOf(id)) : null,
     });
@@ -170,7 +220,53 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
     }
   }
 
-  return { houses, pets, trophies, caretakers, minters: [...minters], pending };
+  // Accessoires in Spieler-Wallets (z.B. nach Freilassen zurueckgegeben): aus Transfer-Events, dann per balanceOf bestaetigt.
+  // Rucksaecke (auch die verbrannter Pets) zaehlen nicht dazu.
+  const tbas = new Set<string>();
+  for (let id = 1; id <= nPets; id++) tbas.add((await oldAccountOf(id)).toLowerCase());
+  const walletItems: { source: 1 | 2; owner: string; id: number; amount: number }[] = [];
+  for (const [source, c] of [
+    [1, oldCos],
+    [2, oldCos2],
+  ] as const) {
+    if (!c) continue;
+    const pairs = new Set<string>();
+    for (const ev of [...(await c.queryFilter(c.filters.TransferSingle(), 0)), ...(await c.queryFilter(c.filters.TransferBatch(), 0))]) {
+      const a = (ev as EventLog).args;
+      const ids: bigint[] = a.ids ?? [a.id];
+      for (const id of ids) pairs.add(`${String(a.to).toLowerCase()}|${id}`);
+    }
+    for (const pair of pairs) {
+      const [owner, id] = pair.split("|");
+      if (owner === ethers.ZeroAddress || tbas.has(owner)) continue;
+      const amount = Number(await c.balanceOf(owner, id));
+      if (amount > 0) walletItems.push({ source, owner: ethers.getAddress(owner), id: Number(id), amount });
+    }
+  }
+
+  // Gekaufte, noch ungeoeffnete Geschenkboxen und offene Marktangebote gehen nicht mit -> vorher melden
+  const openTickets: { contract: string; ticketId: string; buyer: string; petId: string }[] = [];
+  for (const [name, addr] of [
+    ["GiftBoxes", dep.GiftBoxes],
+    ["GiftBoxes2", dep.GiftBoxes2],
+  ]) {
+    if (!addr) continue;
+    const g = new ethers.Contract(addr, OLD.GiftBoxes, p);
+    for (const ev of await g.queryFilter(g.filters.BoxBought(), 0)) {
+      const id = (ev as EventLog).args.ticketId as bigint;
+      const t = await g.tickets(id);
+      if (!t.opened) openTickets.push({ contract: name, ticketId: String(id), buyer: t.buyer, petId: String(t.petId) });
+    }
+  }
+  const listings: { petId: string; seller: string; price: string }[] = [];
+  const market = new ethers.Contract(dep.Marketplace, OLD.Marketplace, p);
+  const listed = new Set((await market.queryFilter(market.filters.Listed(), 0)).map((e) => String((e as EventLog).args.petId)));
+  for (const id of listed) {
+    const l = await market.listings(id);
+    if (l.seller !== ethers.ZeroAddress) listings.push({ petId: id, seller: l.seller, price: ethers.formatEther(l.price) });
+  }
+
+  return { houses, pets, trophies, caretakers, minters: [...minters], pending, walletItems, eggs, openTickets, listings };
 }
 
 async function main() {
@@ -184,6 +280,7 @@ async function main() {
   if (!old) throw new Error(`Kein altes Deployment fuer chainId ${oldKey}`);
   console.log(`Alter Stand: PetNFT ${old.PetNFT}`);
 
+  await openPendingBoxes(old);
   const snap = await snapshot(old, BigInt(oldKey));
   fs.mkdirSync(SEED_DIR, { recursive: true });
   const snapFile = path.join(SEED_DIR, `migration-${chainId}-${Date.now()}.json`);
@@ -192,6 +289,14 @@ async function main() {
     `Snapshot: ${snap.houses.length} Haeuser, ${snap.pets.length} Pets, ${snap.trophies.length} Urkunden, ` +
       `${snap.caretakers.length} Handy-Freigaben -> ${path.relative(process.cwd(), snapFile)}`,
   );
+
+  for (const t of snap.openTickets)
+    console.log(`  ! Ungeoeffnete Box: ${t.contract} Ticket #${t.ticketId} (Pet #${t.petId}, ${t.buyer}) – geht verloren`);
+  for (const l of snap.listings) console.log(`  ! Marktangebot Pet #${l.petId} (${l.price} ETH) – muss neu eingestellt werden`);
+  if (snap.eggs.length && process.env.ALLOW_EGGS !== "1") {
+    // importPet kennt keine Eier (eggBlock) -> sie koennten nie schluepfen. Vorher ausbrueten lassen.
+    throw new Error(`Ungeschluepfte Eier: Pet #${snap.eggs.join(", #")} – zuerst ausbrueten (oder ALLOW_EGGS=1)`);
+  }
 
   const { addresses, pets, houses, cosmetics, trophy, names } = await deploySuite();
   const [me] = await ethers.getSigners();
@@ -219,8 +324,32 @@ async function main() {
       nItems += amount;
     }
   }
+  // Accessoires in Spieler-Wallets
+  for (const w of snap.walletItems.filter((x) => x.source === 1)) {
+    for (let k = 0; k < w.amount; k++) await send(any(cosmetics).mintTo(w.owner, w.id));
+  }
   await send(any(cosmetics).setMinter(me.address, false));
-  console.log(`✓ ${nItems} Accessoires in die neuen Rucksaecke`);
+  console.log(`✓ ${nItems} Accessoires in die neuen Rucksaecke, ${snap.walletItems.filter((x) => x.source === 1).length} Posten in Wallets`);
+
+  // Kleiderschrank-Items (zweiter Cosmetics-Contract)
+  const cos2 = await ethers.getContractAt("Cosmetics", addresses.Cosmetics2);
+  await send(any(cos2).setMinter(me.address, true));
+  let nItems2 = 0;
+  for (const s of snap.pets) {
+    for (const [itemId, amount] of s.items2 ?? []) {
+      for (let k = 0; k < amount; k++) await send(any(cos2).mintTo(newAccount.get(s.oldAccount.toLowerCase()), itemId));
+      nItems2 += amount;
+    }
+  }
+  for (const w of snap.walletItems.filter((x) => x.source === 2)) {
+    for (let k = 0; k < w.amount; k++) await send(any(cos2).mintTo(w.owner, w.id));
+  }
+  await send(any(cos2).setMinter(me.address, false));
+  console.log(`✓ ${nItems2} Kleiderschrank-Items in die Rucksaecke`);
+  const wardrobe = await ethers.getContractAt("Wardrobe", addresses.Wardrobe);
+  const wearing = snap.pets.filter((s) => s.worn);
+  for (const s of wearing) await send(any(wardrobe).importEquipped(s.id, s.worn));
+  console.log(`✓ ${wearing.length} Kleiderschrank-Outfits`);
 
   let nTrophies = 0;
   for (const t of snap.trophies) {
@@ -245,6 +374,7 @@ async function main() {
   await send(any(houses).closeMigration());
   await send(any(trophy).closeMigration());
   await send(any(names).closeMigration());
+  await send(any(wardrobe).closeMigration());
   console.log("✓ Import-Funktionen gesperrt");
 
   await writeAppFiles(chainId, addresses);

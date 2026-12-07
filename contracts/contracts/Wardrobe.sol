@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+
 interface IPetsForWardrobe {
     function ownerOf(uint256 petId) external view returns (address);
     function accountOf(uint256 petId) external view returns (address);
@@ -21,22 +23,36 @@ interface ICosmeticsForWardrobe {
 ///         Slot 0 Kleidung, 1 Anstecker, 2 Ausruestung (Ruecken). Die vier alten Slots im PetNFT bleiben unveraendert.
 /// @dev Wie im PetNFT gilt: Nur der Pet-Besitzer zieht an, und sichtbar ist nur, was noch im Rucksack (TBA) liegt.
 ///      PetRenderer liest `visibleOf` beim Zeichnen.
-contract Wardrobe {
+contract Wardrobe is Ownable {
     IPetsForWardrobe public immutable pets;
     ICosmeticsForWardrobe public immutable cosmetics;
 
     /// @dev 3 Slots a 8 Bit: Item-ID im zweiten Cosmetics-Contract, 0 = leer
     mapping(uint256 => uint24) public equipped;
 
+    /// @notice Umzug vom alten Contract abgeschlossen -> importEquipped gesperrt (einmalig, nicht umkehrbar)
+    bool public migrationClosed;
+
     event Worn(uint256 indexed petId, uint8 slot, uint8 itemId);
 
     error NotPetOwner();
     error ItemNotOwned();
     error BadSlot();
+    error MigrationClosed();
 
-    constructor(IPetsForWardrobe pets_, ICosmeticsForWardrobe cosmetics_) {
+    constructor(IPetsForWardrobe pets_, ICosmeticsForWardrobe cosmetics_) Ownable(msg.sender) {
         pets = pets_;
         cosmetics = cosmetics_;
+    }
+
+    /// @notice Getragene Outfits aus dem alten Kleiderschrank uebernehmen (nur Owner, nur bis closeMigration)
+    function importEquipped(uint256 petId, uint24 worn) external onlyOwner {
+        if (migrationClosed) revert MigrationClosed();
+        equipped[petId] = worn;
+    }
+
+    function closeMigration() external onlyOwner {
+        migrationClosed = true;
     }
 
     /// @notice Item anziehen; ein anderes Item im selben Slot wird ersetzt
