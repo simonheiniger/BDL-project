@@ -108,10 +108,22 @@ export function signScanWithKey(key: Hex, m: ScanMsg) {
 
 /** Ablauf relativ zur Chain-Zeit. Hardhat mined nur bei Tx: der letzte Block kann veraltet sein,
  *  der naechste bekommt aber die echte Uhrzeit -> spaetere der beiden Zeiten als Basis nehmen. */
+/**
+ * Ablaufzeit einer Scan-Signatur (PetHouse.scan: block.timestamp <= expiry <= block.timestamp + 1 h).
+ * Massgeblich ist die Zeit des NAECHSTEN Blocks: Das Kurs-Testnetz minet nur bei Transaktionen und seine Uhr kann
+ * der echten Zeit vorauslaufen. Nach einer Ruhepause ist der letzte Block alt, der naechste bekommt aber
+ * "echte Zeit + Vorsprung" -> mit dem letzten Block gerechnet war der Scan sofort "abgelaufen".
+ * Darum der pending-Block (Hardhat berechnet dessen Zeit); Fallback: letzter Block / Handy-Uhr.
+ */
 export async function scanExpiry(pc: PublicClient) {
-  const chainNow = (await pc.getBlock()).timestamp;
+  const next = await pc
+    .getBlock({ blockTag: "pending" })
+    .then((b) => b.timestamp)
+    .catch(() => 0n);
+  if (next) return next + 600n; // Handy-Uhr ignorieren: geht sie > 1 h vor, waere die Signatur sonst "zu lang"
+  const latest = (await pc.getBlock()).timestamp;
   const wallNow = BigInt(Math.floor(Date.now() / 1000));
-  return (wallNow > chainNow ? wallNow : chainNow) + 600n;
+  return (wallNow > latest ? wallNow : latest) + 600n;
 }
 
 /** Scan-Signatur mit lokalem Schluessel (Handy-Wallet-Modus) */
