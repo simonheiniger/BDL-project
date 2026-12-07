@@ -83,7 +83,7 @@ Alle Preise sind im Contract einstellbar (`setFees`, `addItem`, `addBox`) und st
 | **Nutzen User** | Pet mitsamt Inventar, Trophäen und Preisgeld verkaufen. Der Käufer sieht vor dem Kauf, was in der Wallet liegt. |
 | **Nutzen uns** | 2,5 % Gebühr auf jeden Verkauf (`FEE_BP = 250`). Sekundärmarkt ohne eigenen Aufwand. |
 | **Transfer** | Käufer zahlt in den Contract. Verkäufer und Treasury bekommen ihren Anteil als Pull-Payment, das NFT geht an den Käufer. Die Pet-Wallet wechselt automatisch mit. |
-| **Technik** | Schutz vor Drain-before-sale: Das Listing speichert `PetAccount.state()`, jeder Abfluss erhöht ihn, der Kauf revertiert bei Änderung (`InventoryChanged`). Approvals im Pet-Account sind gesperrt, damit das lückenlos ist. |
+| **Technik** | Schutz vor Drain-before-sale: Das Listing speichert `PetAccount.state()`, jede Änderung erhöht ihn, der Kauf revertiert bei Änderung (`InventoryChanged`). Approvals im Pet-Account sind gesperrt, damit das lückenlos ist. |
 
 ## Geld- und Rechte-Fluss auf einen Blick
 

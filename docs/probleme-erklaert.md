@@ -18,7 +18,7 @@ Für den Vortrag und die Fragenrunde. Jedes Problem hat drei Teile: Was wollten 
 
 **Problem:** Die Wallet des Tieres gehört dem Verkäufer. Er kann den Käufer eine volle Wallet anschauen lassen und sie im letzten Moment leeren, bevor der Kauf durchgeht. Der Käufer zahlt dann für ein leeres Tier.
 
-**Lösung:** Jede Wallet hat einen Zähler (`state()`), der bei jedem Abfluss steigt. Das Angebot merkt sich den Zähler. Kauft jemand, muss er den Zähler mitschicken, den er gesehen hat. Stimmt er nicht mehr, schlägt der Kauf fehl.
+**Lösung:** Jede Wallet hat einen Zähler (`state()`), der bei jeder Änderung steigt. Das Angebot merkt sich den Zähler. Kauft jemand, muss er den Zähler mitschicken, den er gesehen hat. Stimmt er nicht mehr, schlägt der Kauf fehl.
 
 **Bild:** Wie ein Siegel auf einer Kiste. Ist es beim Kauf gebrochen, nimmst du die Kiste nicht.
 

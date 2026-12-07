@@ -165,7 +165,7 @@ const SOL=[
     caretakerUntil[msg.sender][caretaker] = until;
 }`],['Prüfung bei jeder Pflege (<code>interact</code>)',
 `<span class="k2">if</span> (petOwner != msg.sender &amp;&amp; !<span class="f">isCaretaker</span>(petOwner, msg.sender)) <span class="k2">revert</span> NotPetOwner();`]]},
-{t:'Listing merkt sich state()',why:'Jeder Abfluss aus der Pet-Wallet erhöht deren <code>state()</code>. Das Angebot speichert den Stand, der Käufer schickt den Stand mit, den er gesehen hat. Passt er nicht, schlägt der Kauf fehl.',
+{t:'Listing merkt sich state()',why:'Jede Änderung an der Pet-Wallet erhöht deren <code>state()</code>. Das Angebot speichert den Stand, der Käufer schickt den Stand mit, den er gesehen hat. Passt er nicht, schlägt der Kauf fehl.',
  file:'contracts/Marketplace.sol, buy()',code:[['Schutz vor Drain-before-sale',
 `<span class="k2">function</span> <span class="f">buy</span>(<span class="k2">uint256</span> petId, <span class="k2">uint256</span> expectedState) <span class="k2">external payable</span> {
     Listing memory l = listings[petId];
