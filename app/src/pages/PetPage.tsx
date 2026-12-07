@@ -517,11 +517,17 @@ export default function PetPage() {
                       {inv.trophies
                         .filter((t) => t.image)
                         .map((t) => (
-                          <a key={t.id.toString()} href={t.image!} target="_blank" rel="noreferrer" title="Urkunde gross ansehen">
+                          <a
+                            key={t.id.toString()}
+                            href={certificateWithName(t.image!, view.id, view.name, t.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Urkunde gross ansehen"
+                          >
                             <img
                               className="certificate"
-                              src={certificateWithName(t.image!, view.id, view.name)}
-                              alt={`Siegerurkunde von ${view.name}, Turnier #${t.tournamentId}`}
+                              src={certificateWithName(t.image!, view.id, view.name, t.id)}
+                              alt={`Siegerurkunde Nr. ${t.id} von ${view.name}`}
                             />
                           </a>
                         ))}
@@ -531,7 +537,7 @@ export default function PetPage() {
                   {inv?.trophies.map((t) => (
                     <li key={t.id.toString()} className="trophy-item small">
                       <span>
-                        🏆 <strong>Turnier #{t.tournamentId.toString()}</strong> · Zone <code>{zoneString(t.zone)}</code>
+                        🏆 <strong>Urkunde Nr. {t.id.toString()}</strong> · Zone <code>{zoneString(t.zone)}</code>
                       </span>
                       <span className="xs muted">
                         {t.entrants} Teilnehmer · {new Date(Number(t.timestamp) * 1000).toLocaleDateString("de-CH")}

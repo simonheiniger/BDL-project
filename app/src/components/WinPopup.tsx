@@ -128,7 +128,7 @@ function WinDialog({ win, onClose }: { win: Win; onClose: () => void }) {
           {data?.trophy && (
             <img
               className="win-cert"
-              src={data.view ? certificateWithName(data.trophy, win.petId, data.view.name) : data.trophy}
+              src={data.view ? certificateWithName(data.trophy, win.petId, data.view.name, win.trophyId) : data.trophy}
               alt="Siegerurkunde"
             />
           )}

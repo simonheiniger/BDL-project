@@ -506,16 +506,23 @@ async function trophyImage(pc: PublicClient, c: Contracts, id: bigint, account: 
 }
 
 /**
- * Rufname auf der Urkunde: Der Trophy-Contract schreibt nur "Pet #ID" ins Bild (Rufnamen kamen spaeter, PetNames).
- * Ein Neu-Deploy wuerde eine Migration brauchen, darum hier im Bild ersetzen. Laeuft nur in der App.
+ * Urkunde fuer die App aufbereiten (der Trophy-Contract laesst sich ohne Migration nicht neu deployen):
+ * - Rufname statt "Pet #ID" (Rufnamen kamen spaeter, PetNames)
+ * - eindeutige Urkunden-Nr. statt Turnier-Nr.: Turniere zaehlen pro Arena-Contract und beginnen nach jedem
+ *   Neu-Deploy wieder bei #1 -> zwei verschiedene Siege sahen wie dasselbe Turnier aus
+ * - "unter N Teilnehmern" statt "gegen N Teilnehmer" (N zaehlt den Sieger mit)
  */
-export function certificateWithName(img: string, petId: bigint, name: string): string {
+export function certificateWithName(img: string, petId: bigint, name: string, trophyId?: bigint): string {
   const prefix = "data:image/svg+xml;base64,";
   if (!img.startsWith(prefix) || !name) return img;
   try {
     const svg = decodeURIComponent(escape(atob(img.slice(prefix.length))));
     const safe = name.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-    const out = svg.replace(`>Pet #${petId}</text>`, `>${safe}</text>`);
+    let out = svg
+      .replace(`>Pet #${petId}</text>`, `>${safe}</text>`)
+      .replace(/>das Turnier #\d+ in Zone /, ">das Turnier in Zone ")
+      .replace(/>gegen (\d+) Teilnehmer gewonnen hat\.</, ">unter $1 Teilnehmern gewonnen hat.<");
+    if (trophyId !== undefined) out = out.replace(">~ BDL Pets Arena ~<", `>~ BDL Pets Arena · Nr. ${trophyId} ~<`);
     return prefix + btoa(unescape(encodeURIComponent(out)));
   } catch {
     return img;
