@@ -8,53 +8,104 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
-:root{--bg:#151226;--bg-deep:#0e0b1b;--line:#3d3661;--text:#eceaf8;--muted:#a29ec0;--accent:#f6c177;--accent2:#7fd4e6;
+:root{--bg:#151226;--bg-deep:#0e0b1b;--card:#211d38;--line:#3d3661;--text:#eceaf8;--muted:#a29ec0;--accent:#f6c177;--accent2:#7fd4e6;--ok:#78e08f;--danger:#ff7597;
 --pixel:"Silkscreen",ui-monospace,monospace;--body:"Space Grotesk",system-ui,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg-deep)}
-body{font:26px/1.45 var(--body);color:var(--text);-webkit-font-smoothing:antialiased}
+body{font:24px/1.4 var(--body);color:var(--text);-webkit-font-smoothing:antialiased}
 #stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;background:var(--bg);overflow:hidden}
-.slide{position:absolute;inset:0;padding:72px 88px;display:none}
+.slide{position:absolute;inset:0;padding:60px 80px;display:none}
 .slide.on{display:block}
-h1,h2,.px{font-family:var(--pixel);margin:0;font-weight:700;letter-spacing:.01em}
-code{font-family:ui-monospace,"Cascadia Mono",monospace;font-size:.82em;color:var(--accent2)}
-.small{position:absolute;left:88px;bottom:56px;font-family:var(--pixel);font-size:15px;color:var(--muted);letter-spacing:.08em}
-.pg{position:absolute;right:88px;bottom:30px;font-family:var(--pixel);font-size:15px;color:var(--muted)}
+h1,h2,.px{font-family:var(--pixel);margin:0;font-weight:700}
+code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
+.pg{position:absolute;right:80px;bottom:28px;font-family:var(--pixel);font-size:14px;color:var(--muted)}
 
 /* 1 */
-.s1 h1{font-size:50px;line-height:1.25;color:var(--text);width:560px;margin-top:100px}
-.s1 h1 em{font-style:normal;color:var(--accent)}
-.s1 p{width:560px;margin:36px 0 0;color:var(--muted);font-size:27px}
-.s1 .pet{position:absolute;right:88px;top:110px;width:480px;height:480px;image-rendering:pixelated;box-shadow:14px 14px 0 #0b0916}
+.s1 h1{font-size:64px;color:var(--accent);text-shadow:4px 4px 0 #0b0916}
+.s1 .sub{font-size:28px;color:var(--text);margin-top:14px}
+.s1 .sub b{color:var(--accent);font-weight:600}
+.zoo{position:absolute;left:80px;right:80px;top:250px;display:flex;justify-content:space-between}
+.zoo figure{margin:0;text-align:center}
+.zoo img{width:164px;height:164px;image-rendering:pixelated;display:block;box-shadow:6px 6px 0 #0b0916}
+.zoo figure:nth-child(even) img{transform:translateY(22px)}
+.zoo figcaption{font-family:var(--pixel);font-size:14px;color:var(--muted);margin-top:14px}
+.zoo figure:nth-child(even) figcaption{transform:translateY(22px)}
+.facts{position:absolute;left:80px;right:80px;bottom:80px;display:flex;gap:60px;border-top:2px solid var(--line);padding-top:24px}
+.facts div{flex:1;font-size:23px;color:var(--muted)}
+.facts b{display:block;font-family:var(--pixel);font-size:19px;color:var(--text);margin-bottom:6px;font-weight:700}
 
 /* 2 */
-.s2 h2{font-size:44px;color:var(--text)}
-.rows{margin-top:30px}
-.r{display:grid;grid-template-columns:70px 1fr;padding:16px 0;border-top:2px solid var(--line);align-items:baseline}
-.r:last-child{border-bottom:2px solid var(--line)}
-.r .n{font-family:var(--pixel);font-size:26px;color:var(--accent)}
-.r .a{font-size:30px;font-weight:600}
-.r .b{font-size:23px;color:var(--muted);margin-top:4px}
+.s2 h2{font-size:34px}
+.chain{display:flex;align-items:stretch;gap:0;margin-top:30px}
+.step{flex:1}
+.step .k{font-family:var(--pixel);font-size:13px;letter-spacing:.1em;margin-bottom:8px}
+.step .t{font-size:27px;font-weight:600;line-height:1.25}
+.step .d{font-size:19px;color:var(--muted);margin-top:6px;line-height:1.35}
+.step.f .k{color:var(--accent2)}.step.p .k{color:var(--danger)}.step.l .k{color:var(--ok)}
+.ar{font-family:var(--pixel);font-size:30px;color:var(--line);align-self:center;padding:0 22px;margin-top:-20px}
+.code{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px}
+.wide{margin-top:26px}
+.code .h{font-size:20px;font-weight:600}
+.code .h span{color:var(--danger);font-family:var(--pixel);font-size:12px;letter-spacing:.1em;margin-right:8px}
+pre{margin:12px 0 0;background:var(--bg-deep);border:2px solid var(--line);border-radius:6px;padding:16px 18px;
+  font:16.5px/1.55 ui-monospace,"Cascadia Mono",monospace;color:var(--text);white-space:pre;overflow:hidden}
+pre .c{color:#6f6a94}pre .k{color:var(--accent)}pre .s{color:var(--ok)}pre .f{color:var(--accent2)}
 </style>
 </head>
 <body>
 <div id="stage">
 
 <section class="slide s1 on">
-  <h1>Das Haustier, das <em>dir</em> gehört.</h1>
-  <p>Ein Tamagotchi als NFT mit eigener Wallet. Gepflegt wird an einem 3D-gedruckten Haus mit NFC-Chip.</p>
-  <img class="pet" src="pet-solo.svg" alt="" />
-  <div class="small">BDL PETS · ZHAW · HS 2026</div>
+  <h1>BDL Pets</h1>
+  <p class="sub">Ein Tamagotchi als NFT. Das Tier <b>gehört dir</b> samt Wallet, Items und Trophäen.</p>
+
+  <div class="zoo">
+    <figure><img src="pets/15.svg" alt=""/><figcaption>WOLF</figcaption></figure>
+    <figure><img src="pets/06.svg" alt=""/><figcaption>DRACHE</figcaption></figure>
+    <figure><img src="pets/14.svg" alt=""/><figcaption>LÖWE</figcaption></figure>
+    <figure><img src="pets/13.svg" alt=""/><figcaption>SCHILDKRÖTE</figcaption></figure>
+    <figure><img src="pets/11.svg" alt=""/><figcaption>PINGUIN</figcaption></figure>
+    <figure><img src="pets/08.svg" alt=""/><figcaption>ELEFANT</figcaption></figure>
+  </div>
+
+  <div class="facts">
+    <div><b>Sammeln &amp; pflegen</b>15 Arten, Bild komplett on&#8209;chain</div>
+    <div><b>Fusion &amp; Turniere</b>Mischlinge, Trophäen, Preisgeld</div>
+    <div><b>Haus mit NFC</b>Gepflegt wird nur nach Scan</div>
+  </div>
   <div class="pg">1 / 2</div>
 </section>
 
 <section class="slide s2">
-  <h2>Wo es schwierig wurde</h2>
-  <div class="rows">
-    <div class="r"><span class="n">1</span><div><div class="a">Inventar beim Verbrennen</div><div class="b">Fusion: erst Inhalt verschieben, dann <code>burn</code>.</div></div></div>
-    <div class="r"><span class="n">2</span><div><div class="a">Wallet leeren vor dem Verkauf</div><div class="b">Listing merkt sich <code>state()</code>, Kauf schlägt sonst fehl.</div></div></div>
-    <div class="r"><span class="n">3</span><div><div class="a">Niemandem darf man trauen</div><div class="b">Commit-Reveal im Turnier, Server prüft Spiele, Contract begrenzt.</div></div></div>
-    <div class="r"><span class="n">4</span><div><div class="a">Bild im Contract, max. 24 KB</div><div class="b">Pixel-Art mit 4 Bit pro Pixel, auf mehrere Contracts verteilt.</div></div></div>
+  <h2>Feature, Problem, Lösung</h2>
+  <div class="chain">
+    <div class="step f"><div class="k">FEATURE</div><div class="t">Pets im Haus auslagern</div><div class="d">Pflegen nur nach NFC-Scan am 3D&#8209;Haus</div></div>
+    <div class="ar">&gt;</div>
+    <div class="step p"><div class="k">PROBLEM</div><div class="t">Browser kann kein NFC</div><div class="d">PC hat keinen Leser, iOS kein Web&nbsp;NFC</div></div>
+    <div class="ar">&gt;</div>
+    <div class="step l"><div class="k">LÖSUNG</div><div class="t">Companion-App mit Freigabe</div><div class="d">Handy-Key darf nur pflegen, läuft ab</div></div>
+  </div>
+
+  <div class="code">
+    <div>
+      <div class="h"><span style="color:var(--ok)">LÖSUNG</span>Handy bekommt nur ein Recht</div>
+<pre><span class="k">function</span> <span class="f">authorizeCaretaker</span>(addr, until) {
+  <span class="k">if</span> (until &gt; now + <span class="s">MAX_CARETAKER_TTL</span>) <span class="k">revert</span>;
+  caretakerUntil[msg.sender][addr] = until;
+}
+<span class="c">// interact(): Owner ODER Caretaker</span></pre>
+    </div>
+    <div>
+      <div class="h"><span>PROBLEM</span>Wallet leeren vor dem Verkauf</div>
+<pre><span class="c">// Marketplace.buy</span>
+st = PetAccount(pets.<span class="f">accountOf</span>(petId)).<span class="f">state</span>();
+<span class="k">if</span> (st != l.accountState || st != expectedState)
+  <span class="k">revert</span> <span class="s">InventoryChanged</span>();</pre>
+    </div>
+  </div>
+  <div class="wide">
+    <div class="code" style="display:block;margin:0"><div class="h"><span>PROBLEM</span>Fusion verbrennt ein Pet, sein Inventar darf nicht verloren gehen</div>
+<pre><span class="f">sweepTo</span>(keepAcc)  <span class="c">&gt;</span>  Trophy.<span class="f">migrate</span>(burnAcc, keepAcc)  <span class="c">&gt;</span>  <span class="k">_burn</span>(burnId)   <span class="c">// Reihenfolge entscheidet</span></pre></div>
   </div>
   <div class="pg">2 / 2</div>
 </section>
