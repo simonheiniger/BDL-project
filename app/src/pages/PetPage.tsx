@@ -304,6 +304,10 @@ export default function PetPage() {
           <p className={`xs mb-0 ${newName && !validPetName(newName) ? "warn-text" : "muted"}`}>
             Max. 24 Zeichen: Buchstaben (auch ä ö ü), Zahlen, Bindestrich und einzelne Leerzeichen.
           </p>
+          <p className="xs warn-text mb-0">
+            🔓 Der Name steht <strong>öffentlich und für immer</strong> auf der Blockchain – bitte keine echten Namen
+            oder persönlichen Angaben verwenden.
+          </p>
           <button
             className="btn primary"
             disabled={!!tx.pending || !validPetName(newName)}

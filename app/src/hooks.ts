@@ -136,6 +136,11 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, wor
     (await read<string>(pc, c.PetNFT.address, c.PetNFT.abi, "tokenURI", [id]).then((uri) =>
       JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0)))),
     ));
+  // Wurde das Pet zwischen getPet und tokenURI ausgebruetet (Reveal-Bot ist schnell), passt das Bild nicht zum
+  // geladenen Zustand: das Ei zeigte sonst schon das fertige Pet, bevor das Gluecksrad stoppt -> verwerfen, neu laden
+  if ((pet.dna === 0n) !== String(json.name).startsWith("Mystery-Ei")) {
+    throw new Error("Pet hat sich beim Laden veraendert");
+  }
   const attrs = Object.fromEntries(
     (json.attributes as { trait_type: string; value: string | number }[]).map((a) => [
       prettyDe(a.trait_type),
