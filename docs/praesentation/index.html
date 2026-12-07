@@ -45,10 +45,29 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
 .row code{font-weight:500;font-size:.78em}
 .row .d{font-size:17px;color:var(--muted);margin-top:4px;line-height:1.3}
 .row .ar{font-family:var(--pixel);font-size:26px;color:var(--line-bright);text-align:center}
+
+/* 3,4 */
+.slide.center.on{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.big{font-size:150px;line-height:1;color:var(--accent);text-shadow:8px 8px 0 #0b0916;margin:0}
+.big.q{color:var(--text)}
+.bigpet{width:200px;height:200px;image-rendering:pixelated;box-shadow:8px 8px 0 #0b0916;margin-top:46px}
+.tiny{position:absolute;left:80px;bottom:28px;font-size:14px;color:var(--muted)}
+.tiny a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+.tiny a:hover{color:var(--accent2)}
+/* 5 backup */
+.s5 h2{font-size:34px;color:var(--text)}
+.s5 .sub{color:var(--muted);font-size:20px;margin-top:6px}
+.shots{display:flex;gap:44px;justify-content:center;margin-top:24px}
+.shots figure{margin:0;text-align:center}
+.shots .ph{width:236px;height:470px;overflow:hidden;border:3px solid var(--line);box-shadow:6px 6px 0 #0b0916;background:#000}
+.shots img{width:100%;height:100%;object-fit:cover;object-position:center 55%;display:block}
+.shots figcaption{font-family:var(--pixel);font-size:15px;color:var(--text);margin-top:14px}
+.shots figcaption span{color:var(--accent)}
 </style>
 </head>
 <body>
 <div id="stage">
+<div class="pg" id="pg"></div>
 
 <section class="slide s1 on">
   <h1>BDL Pets</h1>
@@ -68,7 +87,6 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
     <div><b>Turniere &amp; Fusion</b></div>
     <div><b>Handeln &amp; verkaufen</b></div>
   </div>
-  <div class="pg">1 / 2</div>
 </section>
 
 <section class="slide s2">
@@ -101,22 +119,49 @@ code{font-family:ui-monospace,"Cascadia Mono",monospace;color:var(--accent2)}
       <div><div class="t">Direkt abfragen</div><div class="d">Quittung jede Sekunde, Systemzeit</div></div>
     </div>
   </div>
-  <div class="pg">2 / 2</div>
+</section>
+<section class="slide center">
+  <h1 class="big">DEMO</h1>
+  <div class="tiny"><a href="#5">Backup: Screenshots aus der App</a></div>
+</section>
+
+<section class="slide center">
+  <h1 class="big q">FRAGEN?</h1>
+  <img class="bigpet" src="pets/12.svg" alt="" />
+</section>
+
+<section class="slide s5">
+  <h2>Backup: Companion-App</h2>
+  <div class="sub">Falls die Live-Demo nicht läuft. Die Handy-App im echten Betrieb.</div>
+  <div class="shots">
+    <figure><div class="ph"><img src="backup/1.jpeg" alt=""/></div><figcaption><span>1</span> Handy koppeln</figcaption></figure>
+    <figure><div class="ph"><img src="backup/2.jpeg" alt=""/></div><figcaption><span>2</span> NFC-Chip scannen</figcaption></figure>
+    <figure><div class="ph"><img src="backup/3.jpeg" alt=""/></div><figcaption><span>3</span> Pflegen</figcaption></figure>
+  </div>
+  <div class="tiny"><a href="#3">&larr; zurück zur Demo</a></div>
 </section>
 </div>
 
 <script>
-const slides=[...document.querySelectorAll('.slide')];let i=0;
-function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));location.hash=i+1}
+const slides=[...document.querySelectorAll('.slide')];const MAIN=4;let i=0;
+function show(n){i=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,k)=>s.classList.toggle('on',k===i));
+  history.replaceState(null,'','#'+(i+1));document.getElementById('pg').textContent=i<MAIN?(i+1)+' / '+MAIN:''}
+function next(){if(i<MAIN-1)show(i+1);else if(i>=MAIN)show(2)}
+function prev(){if(i>=MAIN)show(2);else show(i-1)}
 function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);document.getElementById('stage').style.transform=`translate(-50%,-50%) scale(${s})`}
 addEventListener('resize',fit);fit();
 addEventListener('keydown',e=>{
-  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key))show(i+1);
-  else if(['ArrowLeft','PageUp','Backspace'].includes(e.key))show(i-1);
-  else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1);
+  if(['ArrowRight','PageDown',' ','Enter'].includes(e.key))next();
+  else if(['ArrowLeft','PageUp','Backspace'].includes(e.key))prev();
+  else if(e.key==='Home')show(0);else if(e.key==='End')show(MAIN-1);
   else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
 });
-addEventListener('click',e=>{if(e.clientX>innerWidth/2)show(i+1);else show(i-1)});
+addEventListener('click',e=>{
+  const a=e.target.closest('a');
+  if(a){e.preventDefault();show((parseInt(a.getAttribute('href').slice(1))||1)-1);return}
+  if(i>=MAIN)return;
+  if(e.clientX>innerWidth/2)next();else prev()
+});
 show((parseInt(location.hash.slice(1))||1)-1);
 </script>
 </body>
