@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "994389502139",
+    "project_id": "bdl-pets",
+    "storage_bucket": "bdl-pets.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:994389502139:android:6cea41ef5dcdd53234219e",
+        "android_client_info": {
+          "package_name": "ch.zhaw.bdl.pets"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAPhgm9r5RgNP1sYTyDhWXuC43SGE2PP7c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

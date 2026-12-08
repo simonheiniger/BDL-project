@@ -12,10 +12,12 @@
     "native:apk": "cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../public/bdl-pets.apk"
   },
   "dependencies": {
+    "@capacitor-firebase/messaging": "^6.3.1",
     "@capacitor/android": "^6.2.3",
     "@capacitor/app": "^6.0.3",
     "@capacitor/core": "^6.2.3",
     "@tanstack/react-query": "^5.107.1",
+    "firebase": "^11.10.0",
     "qrcode": "^1.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

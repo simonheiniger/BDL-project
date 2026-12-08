@@ -7,6 +7,8 @@ import { load, zone, commitOf, SEED_DIR } from "./lib";
  * Turnier anlegen. Seed wird lokal geheim gespeichert, nur der Hash geht on-chain (Commit).
  *
  *   ZONE=u0qnnw MINUTES=30 FEE=0.001 npx hardhat run scripts/create-tournament.ts --network localhost
+ *
+ * Auf dem Kurs-Netz werden danach die Handy-Apps per Push benachrichtigt (APP_URL, Standard: Live-App).
  */
 async function main() {
   const { arena, chainId } = await load();
@@ -25,6 +27,16 @@ async function main() {
   fs.writeFileSync(path.join(SEED_DIR, `${chainId}-${tid}.txt`), seed);
   console.log(`Turnier #${tid} in Zone ${geohash}, ${minutes} min, Fee ${ethers.formatEther(fee)} ETH (tx ${rc!.hash})`);
   console.log(`Seed geheim gespeichert in seeds/${chainId}-${tid}.txt`);
+
+  if (chainId === 24888n) {
+    const app = process.env.APP_URL ?? "https://bdl-project.vercel.app";
+    const res = await fetch(`${app}/api/notify-tournament`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ txHash: rc!.hash }),
+    }).catch((e: Error) => ({ ok: false, text: async () => e.message }));
+    console.log(res.ok ? "Push an die Handy-Apps gesendet" : `Push fehlgeschlagen: ${await res.text()}`);
+  }
 }
 
 main().catch((e) => {

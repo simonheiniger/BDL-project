@@ -16,6 +16,7 @@ import { winProbabilities } from "../gamemath";
 import { loadPet, prettyDe, useChainQuery, useMyPets, useTx, type PetView } from "../hooks";
 import { Modal, PetMiniCard, StatusBanner, TxStatus, formatDuration, short } from "../components/common";
 import { encodeGeohash } from "../../api/_geohash";
+import { API_BASE } from "../native";
 
 const CHECKIN_URL = import.meta.env.VITE_CHECKIN_URL ?? `http://${location.hostname}:8787`;
 const STATUS_LABEL = ["–", "🟢 Offen", "🎲 Auslosung", "🏆 Entschieden", "↩️ Erstattet"];
@@ -254,6 +255,12 @@ export default function Arena() {
     const created = parseEventLogs({ abi: c.Arena.abi, eventName: "TournamentCreated", logs: rc.logs })[0];
     const tid = (created?.args as { id?: bigint } | undefined)?.id;
     if (tid !== undefined) {
+      // Push an die Handy-Apps (Firebase); Fehler hier blockieren das Turnier nicht
+      fetch(`${API_BASE}/api/notify-tournament`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ txHash: rc.transactionHash }),
+      }).catch(() => {});
       saveSeed(chainId, tid, seed);
       setSeeds(loadSeeds());
       setInfo({

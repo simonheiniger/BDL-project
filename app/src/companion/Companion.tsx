@@ -35,7 +35,8 @@ import {
 } from "../caretaker";
 import { keyAddress, listScans, loadScan, saveScan, scanExpiry, signScanWithKey, useScan } from "../scan";
 import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, usePair } from "../relay";
-import { isWebCompanion, onOpenUrl } from "../native";
+import { isNative, isWebCompanion, onOpenUrl } from "../native";
+import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, type AlertMode } from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
 const inSafariTab = () =>
@@ -412,6 +413,66 @@ function HouseGroupCard({
 }
 
 /** Alle Pets eines freigegebenen Kontos, sauber nach Haeusern gruppiert */
+const ALERT_OPTIONS: { mode: AlertMode; label: string }[] = [
+  { mode: "all", label: "🔔 Alle" },
+  { mode: "near", label: "📍 Nur in der Nähe" },
+  { mode: "off", label: "🔕 Aus" },
+];
+
+/** Turnier-Benachrichtigungen (Push ueber Firebase, nur Android-App) */
+function TurnierAlarmCard() {
+  const [mode, setMode] = useState<AlertMode>(getAlertMode);
+  const [zone, setZone] = useState<string | null>(getAlertZone);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
+
+  async function choose(next: AlertMode) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const z = await applyAlertMode(next);
+      setMode(next);
+      setZone(z);
+      if (next === "off") setMsg({ kind: "ok", text: "Turnier-Benachrichtigungen ausgeschaltet." });
+      else if (!z && next === "near") setMsg({ kind: "warn", text: "Standort nicht verfügbar – ohne Standort gibt es keine Meldungen „in der Nähe“. Erlaube den Standort oder wähle „Alle“." });
+      else setMsg({ kind: "ok", text: next === "all" ? "Du wirst bei jedem neuen Turnier benachrichtigt." : `Du wirst bei Turnieren in deiner Zone ${z} benachrichtigt.` });
+    } catch (e) {
+      setMsg({ kind: "err", text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h3>🏟️ Turnier-Benachrichtigungen</h3>
+      <div className="row wrap">
+        {ALERT_OPTIONS.map((o) => (
+          <button
+            key={o.mode}
+            className={`btn small ${mode === o.mode ? "" : "ghost"}`}
+            disabled={busy}
+            onClick={() => choose(o.mode)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="xs muted mt-1 mb-0">
+        Neues Turnier in der Arena → Nachricht aufs Handy, auch wenn die App zu ist.
+        {zone ? ` „In der Nähe“ = deine Zone ${zone} (ca. 20–40 km), aktualisiert bei jedem Öffnen der App.` : ""}
+      </p>
+      {msg && (
+        <div className="mt-1">
+          <StatusBanner kind={msg.kind} onClose={() => setMsg(null)}>
+            {msg.text}
+          </StatusBanner>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }) {
   const chainId = useChainId();
   const { data: ids } = useMyPets(owner);
@@ -591,6 +652,8 @@ export default function Companion() {
   const [copied, setCopied] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const pc = usePublicClient();
+  // Turnier-Push: Themen beim Start mit aktuellem Standort erneuern
+  useEffect(refreshAlerts, []);
   const { data: bal } = useBalance({ address: me });
   const {
     data: grants,
@@ -893,6 +956,8 @@ export default function Companion() {
                     klicken.
                   </p>
                 </section>
+
+                {isNative && <TurnierAlarmCard />}
 
                 <section className="card">
                   <h3>📱 Dieses Gerät</h3>
