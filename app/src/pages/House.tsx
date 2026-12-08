@@ -20,6 +20,7 @@ import {
   MoodBar,
   NftCard,
   PetMiniCard,
+  PixelConfirm,
   SlotPips,
   StatusBanner,
   TxStatus,
@@ -142,27 +143,23 @@ function Resident({
                     🚪 Aus Haus ausziehen
                   </button>
                 ) : (
-                  <div className="row wrap">
-                    <span className="xs warn-text">Wirklich ausziehen? (Ohne Haus nicht pflegbar)</span>
-                    <button
-                      className="btn danger small"
-                      disabled={!!tx.pending || !c}
-                      onClick={async () => {
-                        if (!c) return;
-                        const ok = await tx.send(`${view.name} ist ausgezogen`, {
-                          ...c.PetHouse,
-                          functionName: "moveOut",
-                          args: [petId],
-                        });
-                        if (ok) setConfirmOut(false);
-                      }}
-                    >
-                      Ja, ausziehen
-                    </button>
-                    <button className="btn ghost small" onClick={() => setConfirmOut(false)}>
-                      Abbrechen
-                    </button>
-                  </div>
+                  <PixelConfirm
+                    title={`${view.name} ausziehen?`}
+                    confirmLabel="Ja, ausziehen"
+                    disabled={!!tx.pending || !c}
+                    onCancel={() => setConfirmOut(false)}
+                    onConfirm={async () => {
+                      if (!c) return;
+                      const ok = await tx.send(`${view.name} ist ausgezogen`, {
+                        ...c.PetHouse,
+                        functionName: "moveOut",
+                        args: [petId],
+                      });
+                      if (ok) setConfirmOut(false);
+                    }}
+                  >
+                    Ohne Haus kann {view.name} nicht mehr gepflegt werden.
+                  </PixelConfirm>
                 )}
               </div>
             </>

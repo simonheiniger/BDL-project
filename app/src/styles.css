@@ -659,6 +659,13 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 
+.pnotif-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .pnotif-xp-pill {
   display: inline-block;
   margin: 0 3px;

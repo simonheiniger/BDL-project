@@ -157,7 +157,7 @@ export function XpBar({ pet }: { pet: Pet }) {
   );
 }
 
-export { StatusBanner, TxStatus } from "./Notifications";
+export { PixelConfirm, StatusBanner, TxStatus } from "./Notifications";
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 

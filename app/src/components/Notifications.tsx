@@ -1,5 +1,6 @@
 import type React from "react";
 import { AsciiPixelSvg } from "./Steckbrief";
+import { isNative, isWebCompanion } from "../native";
 
 export type NotifKind = "info" | "ok" | "warn" | "err" | "pending";
 type SpriteKey = "ticket" | "nfc" | "care" | "outfit" | "shop" | "ok" | "pending" | "info" | "warn" | "err";
@@ -267,16 +268,22 @@ function PixelNotifBox({
   isToast = false,
   role,
   onClose,
+  kicker: kickerOverride,
+  actions,
   children,
 }: {
   kind: NotifKind;
   isToast?: boolean;
   role?: "status" | "alert";
   onClose?: () => void;
+  kicker?: string;
+  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const str = typeof children === "string" ? children : null;
-  const { sprite, kicker } = classifyMessage(kind, str);
+  const classified = classifyMessage(kind, str);
+  const sprite = classified.sprite;
+  const kicker = kickerOverride ?? classified.kicker;
   const sp = NOTIF_SPRITES[sprite];
 
   return (
@@ -291,6 +298,7 @@ function PixelNotifBox({
       <div className="pnotif-content">
         <div className="pnotif-kicker">{kicker}</div>
         <div className="pnotif-body">{str !== null ? formatNotifString(str) : children}</div>
+        {actions && <div className="pnotif-actions">{actions}</div>}
       </div>
 
       {onClose && (
@@ -307,6 +315,9 @@ function PixelNotifBox({
     </div>
   );
 }
+
+/** Im Desktop-Browser signiert die Wallet-Erweiterung (MetaMask) selbst; Handy-App und iPhone-Companion laufen ueber den Relay. */
+const WALLET_HINT = isNative || isWebCompanion() ? "" : " (ggf. in MetaMask bestätigen)";
 
 /**
  * Transaktions-HUD (schwebt sticky oben im Viewport, damit Bestaetigungen auch unten im Shop / auf Safari & Android sofort sichtbar sind).
@@ -325,7 +336,7 @@ export function TxStatus({
   if (pending) {
     return (
       <PixelNotifBox kind="pending" isToast role="status">
-        {`${pending} … bitte kurz warten`}
+        {`${pending} … bitte kurz warten${WALLET_HINT}`}
       </PixelNotifBox>
     );
   }
@@ -360,6 +371,47 @@ export function StatusBanner({
 }) {
   return (
     <PixelNotifBox kind={kind} role={kind === "err" ? "alert" : "status"} onClose={onClose}>
+      {children}
+    </PixelNotifBox>
+  );
+}
+
+/**
+ * Retro-Pixel-Rueckfrage vor folgenschweren Aktionen (z.B. Auszug aus dem Haus).
+ */
+export function PixelConfirm({
+  title = "WIRKLICH?",
+  children,
+  confirmLabel,
+  cancelLabel = "Abbrechen",
+  onConfirm,
+  onCancel,
+  disabled,
+}: {
+  title?: string;
+  children: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <PixelNotifBox
+      kind="warn"
+      kicker={title}
+      role="alert"
+      actions={
+        <>
+          <button className="btn danger small" disabled={disabled} onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+          <button className="btn ghost small" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        </>
+      }
+    >
       {children}
     </PixelNotifBox>
   );
