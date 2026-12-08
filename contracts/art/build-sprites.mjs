@@ -493,8 +493,10 @@ const bodies = [
           if (g[y][x] === "b") g[y][x] = "w";
           else if (g[y][x] === "d") g[y][x] = "s";
         }
-        ellipse(g, 11.8, 12.6, 2.4, 2.2, "k", (x, y) => g[y][x] === "w" || g[y][x] === "s");
+        ellipse(g, 12.4, 12.6, 2.4, 2.2, "k", (x, y) => g[y][x] === "w" || g[y][x] === "s");
         ellipse(g, 20.2, 12.6, 2.4, 2.2, "k", (x, y) => g[y][x] === "w" || g[y][x] === "s");
+        // Glanzpunkt des linken Auges (oben rechts im Auge) braucht schwarzen Rand, sonst verschwindet er im Weiss
+        for (const [x, y] of [[13, 10], [14, 10], [14, 11]]) set(g, x, y, "k");
         nose(g);
       },
     }),
