@@ -31,8 +31,8 @@ import {
   NftCard,
   StatBars,
   StatusBanner,
+  SteckbriefCard,
   Tabs,
-  Traits,
   TxStatus,
   XpBar,
   formatDuration,
@@ -600,15 +600,7 @@ export default function PetPage() {
       {/* -------------------- TAB 3: STECKBRIEF & VERKAUF -------------------- */}
       {tab === "details" && (
         <div className="stack">
-          <section className="card">
-            <div className="row between wrap" style={{ marginBottom: 10 }}>
-              <h3 style={{ margin: 0 }}>🧬 Eigenschaften (Steckbrief)</h3>
-              <a className="btn ghost small" href={view.image} target="_blank" rel="noreferrer">
-                🖼️ Originalbild öffnen
-              </a>
-            </div>
-            <Traits view={view} />
-          </section>
+          <SteckbriefCard view={view} />
 
           {isOwner && !view.dead && (
             <section className="card stack">

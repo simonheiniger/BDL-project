@@ -88,40 +88,7 @@ export function NftCard({
   return body;
 }
 
-const TRAIT_KEYS = [
-  "Spezies",
-  "Rasse",
-  "Ohren",
-  "Schwanz",
-  "Farbe",
-  "Augen",
-  "Mund",
-  "Muster",
-  "Fellzeichnung",
-  "Abzeichen",
-  "Fleckfarbe",
-  "Hintergrund",
-  "Kopf",
-  "Gesicht",
-  "Hals",
-  "Rücken",
-  "Kleidung",
-  "Anstecker",
-  "Ausrüstung",
-];
-
-export function Traits({ view }: { view: PetView }) {
-  return (
-    <div className="traits">
-      {TRAIT_KEYS.map((k) => (
-        <div key={k} className="trait">
-          <span className="muted xs">{k}</span>
-          <strong>{String(view.attrs[k] ?? "–")}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
+export { SteckbriefCard, Traits } from "./Steckbrief";
 
 export function StatBars({ stats, compare }: { stats: readonly number[]; compare?: readonly number[] }) {
   const max = Math.max(60, ...stats.map(Number));
