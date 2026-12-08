@@ -13,7 +13,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const CH = { ".": 0, o: 1, b: 2, l: 3, d: 4, w: 5, p: 6, y: 7, k: 8, r: 9, g: 10, c: 11, s: 12, n: 13, e: 14 };
-const SPECIES = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf"];
+const SPECIES = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
 
 // ------------------------------------------------------------------ Zeichen-Werkzeuge
 
@@ -363,6 +363,127 @@ const bodies = [
         for (const [x, y] of [[11, 9], [12, 9], [13, 10], [20, 9], [19, 9], [18, 10]]) set(g, x, y, "k");
       },
     }),
+  // 15 Axolotl: breiter Kopf, Sommersprossen, rosa Baeckchen (Kiemen = Ohren-Ebene)
+  () =>
+    baseBody({
+      head: { cy: 13.8, rx: 9.4, ry: 6.4 },
+      body: { cx: 16, cy: 23.8, rx: 6.6, ry: 4.8 },
+      bellyColor: "p",
+      face: (g) => {
+        for (const [x, y] of [[10, 15], [9, 16], [22, 15], [23, 16]]) set(g, x, y, "d");
+        for (const [x, y] of [[14, 9], [17, 8], [19, 9]]) set(g, x, y, "d");
+      },
+    }),
+  // 16 Nilpferd: breite helle Schnauze mit Nasenloechern und Zaehnchen (eigenes Maul -> kein Mund-Gen)
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 23.5, rx: 7.6, ry: 5.4 },
+      face: (g) => {
+        muzzle(g, "l", 5.4, 3, 16.8);
+        set(g, 13, 15, "k"), set(g, 18, 15, "k");
+        for (let x = 13; x <= 18; x++) set(g, x, 18, "d");
+        set(g, 13, 19, "w"), set(g, 18, 19, "w");
+      },
+    }),
+  // 17 Otter: helle Schnauze, Schnurrhaare, schmaler Koerper
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 23.6, rx: 5.8, ry: 5.2 },
+      face: (g) => {
+        muzzle(g, "l", 3.6, 2.2, 16.2);
+        nose(g);
+        for (const y of [15, 17]) set(g, 6, y, "l"), set(g, 25, y, "l");
+      },
+    }),
+  // 18 Flamingo: langer Hals, gebogener Schnabel (kein Mund-Gen), Fluegel, duenne rosa Beine
+  () =>
+    baseBody({
+      head: { cy: 12.5, rx: 7.2, ry: 6 },
+      body: { cx: 16, cy: 24.4, rx: 6.4, ry: 3.8 },
+      neck: [14, 17, 17, 22],
+      feet: "p",
+      feetY: [28, 30],
+      bodyExtra: (g) => {
+        for (const x of [10, 21]) for (let y = 22; y <= 26; y++) if (g[y][x] !== "o") set(g, x, y, "d");
+      },
+      face: (g) => {
+        stamp(g, 14, 14, ["wwww", " wwk", "  kk"]);
+      },
+    }),
+  // 19 Oktopus: grosser runder Kopf, Tentakel mit Saugnaepfen statt Rumpf und Fuessen
+  () =>
+    baseBody({
+      head: { cy: 13, rx: 9, ry: 7.4 },
+      body: { cx: 16, cy: 22.4, rx: 7, ry: 3 },
+      feetY: [21, 22],
+      belly: false,
+      bodyExtra: (g) => {
+        const tm = new Set();
+        for (const pts of [
+          [[11, 22], [8, 25], [5, 26.5], [4, 25]],
+          [[14, 23], [13, 27], [11, 29]],
+          [[18, 23], [19, 27], [21, 29]],
+          [[21, 22], [24, 25], [27, 26.5], [28, 25]],
+        ])
+          for (const k of stroke(g, pts, 1.7, 0.9, "b")) tm.add(k);
+        outline(g, tm, (x, y) => g[y][x] === ".");
+        shade(g, tm);
+        for (const [x, y] of [[8, 25], [6, 26], [13, 26], [12, 28], [19, 26], [20, 28], [24, 25], [26, 26]]) if (g[y][x] === "b" || g[y][x] === "d") set(g, x, y, "l");
+      },
+    }),
+  // 20 Faultier: helles Gesicht mit dunkler Augenmaske, Krallen
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 23.6, rx: 6.8, ry: 5.2 },
+      bodyExtra: (g) => {
+        for (const [x, y] of [[9, 24], [9, 25], [22, 24], [22, 25]]) set(g, x, y, "w");
+        for (const y of [21, 23, 25]) for (const x of [12, 19]) if (g[y][x] === "b") set(g, x, y, "d");
+      },
+      face: (g) => {
+        ellipse(g, 16, 13.8, 6.6, 5, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
+        for (const [cx, dx] of [[12, -1], [19, 1]]) ellipse(g, cx + 0.5 + dx * 0.6, 12.6, 2.6, 1.7, "n", (x, y) => g[y][x] === "l");
+        nose(g);
+      },
+    }),
+  // 21 Panda: weisser Kopf, schwarze Augenflecken, schwarze Pfoten und Schulterband
+  () =>
+    baseBody({
+      feet: "k",
+      bellyColor: "w",
+      bodyExtra: (g) => {
+        for (let y = 20; y <= 22; y++) for (const x of [9, 10, 11, 20, 21, 22]) if (g[y][x] === "b" || g[y][x] === "d") set(g, x, y, "k");
+      },
+      face: (g, hm) => {
+        for (const k of hm) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "b") g[y][x] = "w";
+          else if (g[y][x] === "d") g[y][x] = "s";
+        }
+        ellipse(g, 11.8, 12.6, 2.4, 2.2, "k", (x, y) => g[y][x] === "w" || g[y][x] === "s");
+        ellipse(g, 20.2, 12.6, 2.4, 2.2, "k", (x, y) => g[y][x] === "w" || g[y][x] === "s");
+        nose(g);
+      },
+    }),
+  // 22 Igel: Stachelkranz hinter dem Kopf, helle Spitzschnauze
+  () =>
+    baseBody({
+      behind: (g) => {
+        const m = new Set();
+        for (let i = 0; i <= 16; i++) {
+          const a = Math.PI * (0.92 + (i / 16) * 1.16);
+          const bx = 16 + Math.cos(a) * 7.6, by = 13.5 + Math.sin(a) * 6.4;
+          const tx = 16 + Math.cos(a) * 12.4, ty = 13.5 + Math.sin(a) * 10.6;
+          const nx = -Math.sin(a) * 2, ny = Math.cos(a) * 2;
+          for (const k of poly(g, [[bx - nx, by - ny], [tx, ty], [bx + nx, by + ny]], i % 2 ? "n" : "d")) m.add(k);
+        }
+        outline(g, m);
+        return m;
+      },
+      face: (g) => {
+        ellipse(g, 16, 16, 3.2, 2.6, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
+        set(g, 15, 15, "k"), set(g, 16, 15, "k");
+      },
+    }),
 ];
 
 // ------------------------------------------------------------------ Ohren (Ebene hinter dem Koerper, Zeilen 0..19)
@@ -440,8 +561,31 @@ function earsOf(sp) {
       const m = poly(g, [[8, 10], [7, 2], [13, 8]], "d");
       outline(g, m);
     });
+  } else if (sp === 15) {
+    // Axolotl: drei gefiederte Kiemenwedel je Seite
+    both((g) => {
+      const m = new Set();
+      for (const tip of [[3, 6], [1.5, 11], [3, 16]]) for (const k of stroke(g, [[8.5, 12], tip], 1.1, 0.8, "p")) m.add(k);
+      outline(g, m);
+      for (const [x, y] of [[4, 7], [2, 11], [4, 15]]) set(g, x, y, "r");
+    });
+  } else if (sp === 16 || sp === 17 || sp === 21) {
+    // Nilpferd / Otter: kleine runde Oehrchen; Panda: schwarze Baerenohren
+    both((g) => {
+      const panda = sp === 21;
+      const r = panda ? 2.8 : 1.7;
+      const m = ellipse(g, panda ? 10 : 10.5, panda ? 7.5 : 6.6, r, r, panda ? "k" : "b");
+      outline(g, m);
+      if (!panda) set(g, 10, 6, "p");
+    });
+  } else if (sp === 18) {
+    // Flamingo: Federschopf
+    both((g) => {
+      const m = stroke(g, [[14.5, 8], [13.5, 4], [11.5, 1.5]], 1.1, 0.6, "p");
+      outline(g, m);
+    });
   }
-  // 10 Pinguin, 12 Schildkroete: keine Ohren
+  // 10 Pinguin, 12 Schildkroete, 19 Oktopus, 20 Faultier, 22 Igel: keine Ohren
   return g;
 }
 
@@ -463,12 +607,25 @@ function tailOf(sp) {
       if (up ? y <= 5 : y >= 13) g[y][x] = up ? "w" : "d";
     }
   } else if (sp === 2) m = ellipse(g, 2, 11.5, 2.6, 2.6, "w");
-  else if (sp === 3) m = ellipse(g, 1.5, 11, 2, 2, "b");
+  else if (sp === 3 || sp === 20) m = ellipse(g, 1.5, 11, 2, 2, "b");
+  else if (sp === 21) m = ellipse(g, 1.5, 11, 2, 2, "w");
+  else if (sp === 15) {
+    // Axolotl: Ruderschwanz mit hellem Flossensaum
+    m = stroke(g, [[1, 12], [5, 12.5], [10, 10.5]], 2.2, 1, "b");
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if (y <= 10 || (y <= 11 && x >= 6)) g[y][x] = "l";
+    }
+  } else if (sp === 17) m = stroke(g, [[1, 11], [5, 13.5], [10.5, 15]], 2.2, 1.2, "b"); // flacher Otterschwanz
+  else if (sp === 18) {
+    m = poly(g, [[0, 10], [5, 11.5], [4, 13], [0, 14]], "p");
+    for (const x of [1, 3]) set(g, x, 12, "d");
+  }
   else if (sp === 5 || sp === 9) {
     const croc = sp === 9;
     m = stroke(g, croc ? [[1, 12], [6, 13.5], [11, 14.5]] : [[1, 11], [6, 9], [10, 4]], croc ? 2.4 : 1.8, 0.7, "b");
     for (const [x, y] of croc ? [[3, 10], [6, 11], [9, 12]] : [[3, 8], [6, 6], [8, 3]]) set(g, x, y, "d"), m.add(y * 64 + x);
-  } else if (sp === 6 || sp === 7 || sp === 8) {
+  } else if (sp === 6 || sp === 7 || sp === 8 || sp === 16) {
     m = stroke(g, [[1, 9], [2.5, 12], [3.5, 14]], 0.6, 0.6, "b");
     tuft(3.5, 14.2, "n");
   } else if (sp === 13) {

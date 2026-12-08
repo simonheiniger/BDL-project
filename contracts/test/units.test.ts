@@ -177,20 +177,41 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     expect(["Common", "Rare", "Epic", "Legendary"]).to.include(attr.Seltenheit);
   });
 
-  it("Spezies-Zuordnung: 15 Arten, identisch zur App (dna.ts SPECIES_CUM)", async () => {
+  it("Spezies-Zuordnung: 15 Basis-Arten + 8 neue aus den gewoehnlichen Arten", async () => {
     const { renderer } = await loadFixture(fast);
     const CUM = [9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94, 100];
+    const COMMON = [0, 1, 2, 3, 10, 11, 12];
     for (let r = 0; r < 100; r++) {
-      expect(await renderer.speciesOf(r)).to.equal(BigInt(CUM.findIndex((c) => r < c)));
+      const base = CUM.findIndex((c) => r < c);
+      // (g / 100) % 20 >= 5: immer die Basis-Art
+      expect(await renderer.speciesOf(r + 500)).to.equal(BigInt(base));
+      // (g / 100) % 20 < 5: gewoehnliche Basis-Arten werden zu Art 15 + (g / 2000) % 8, seltene bleiben
+      for (const k of [0, 3, 7]) {
+        expect(await renderer.speciesOf(2000 * k + r)).to.equal(BigInt(COMMON.includes(base) ? 15 + k : base));
+      }
     }
   });
 
-  it("Alle 15 Arten (auch Mischlinge) erzeugen wohlgeformtes SVG", async () => {
+  it("Neue Arten: ~14 % aller Gene, Seltenheit haengt nur an der Basis-Art", async () => {
     const { renderer } = await loadFixture(fast);
-    const SP = [0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94];
+    let fresh = 0;
+    for (let g = 0; g < 65536; g += 97) if ((await renderer.speciesOf(g)) >= 15n) fresh++;
+    expect(fresh / Math.ceil(65536 / 97)).to.be.within(0.11, 0.17);
+    // Spezies-Gene auf eine nie umgeleitete Variante (g % 100 + 500) setzen -> gleiche Seltenheit wie vorher
+    const unmoved = (dna: bigint) =>
+      [1n, 2n, 7n].reduce((d, k) => (d & ~(0xffffn << (16n * k))) | ((((d >> (16n * k)) & 0xffffn) % 100n + 500n) << (16n * k)), dna);
+    for (let i = 0; i < 40; i++) {
+      const dna = BigInt(ethers.keccak256(ethers.toUtf8Bytes(`neu-${i}`)));
+      expect(await renderer.tierOf(dna)).to.equal(await renderer.tierOf(unmoved(dna)));
+    }
+  });
+
+  it("Alle 23 Arten (auch Mischlinge) erzeugen wohlgeformtes SVG", async () => {
+    const { renderer } = await loadFixture(fast);
+    const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
     const base = { stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level: 20, xp: 0, lastAction: 0, dayStart: 0, actionsToday: 0, fusionCount: 0, generation: 1, equipped: 0 };
-    for (let i = 0; i < 15; i++) {
-      const j = (i + 7) % 15; // fremde Ohren/Schwanz -> Mischling
+    for (let i = 0; i < SP.length; i++) {
+      const j = (i + 7) % SP.length; // fremde Ohren/Schwanz -> Mischling
       for (const [ears, tail] of [[i, i], [j, j]]) {
         const dna = (BigInt(SP[i]) << 16n) | (BigInt(SP[ears]) << 32n) | (BigInt(SP[tail]) << 112n);
         const svg = await renderer.svg({ ...base, dna }, 0);
@@ -204,9 +225,9 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
 
   it("Rendern bleibt deutlich unter dem Node-Gaslimit (30 M) – Worst Case", async () => {
     const { renderer } = await loadFixture(fast);
-    const SP = [0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94];
+    const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
     const base = { stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level: 20, xp: 0, lastAction: 0, dayStart: 0, actionsToday: 0, fusionCount: 0, generation: 2, equipped: 0 };
-    for (let sp = 0; sp < 15; sp++) {
+    for (let sp = 0; sp < SP.length; sp++) {
       const dna = [93, SP[sp], SP[sp], 3, 1, 2, 2, SP[sp]].reduce((a, v, i) => a | (BigInt(v) << BigInt(16 * i)), 0n);
       // alle 4 Slots belegt: Diamantkrone, Herzbrille, Goldkette, Drachenfluegel
       const items = 32n | (21n << 8n) | (24n << 16n) | (31n << 24n);

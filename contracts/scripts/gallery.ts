@@ -49,9 +49,9 @@ async function main() {
     }
   }
 
-  // DNA gezielt bauen: Spezies-Gen = Untergrenze des Bereichs (siehe PetRenderer.speciesOf)
-  const SP = [0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94];
-  const names = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf"];
+  // DNA gezielt bauen: alte Arten = Untergrenze + 500, neue Arten = 2000 * k (siehe PetRenderer.speciesOf)
+  const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
+  const names = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
   const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, mouth = 0, pattern = 0, bg = 5) =>
     [pal, SP[body], SP[ears], eyes, mouth, pattern, bg, SP[tail]].reduce((acc, v, i) => acc | (BigInt(v) << BigInt(16 * i)), 0n);
 

@@ -36,7 +36,8 @@ contract PetRenderer {
     }
 
     string private constant SPECIES =
-        "Katze|Fuchs|Hase|Baer|Frosch|Drache|Giraffe|Elefant|Nashorn|Krokodil|Pinguin|Eule|Schildkroete|Loewe|Wolf";
+        "Katze|Fuchs|Hase|Baer|Frosch|Drache|Giraffe|Elefant|Nashorn|Krokodil|Pinguin|Eule|Schildkroete|Loewe|Wolf"
+        "|Axolotl|Nilpferd|Otter|Flamingo|Oktopus|Faultier|Panda|Igel";
 
     PetDecor public immutable decor;
     SpriteBodies public immutable bodies;
@@ -70,9 +71,17 @@ contract PetRenderer {
         return (dna >> (16 * slot)) & 0xffff;
     }
 
-    /// @notice Spezies aus einem Gen (15 Arten). Haeufig: Katze/Fuchs/Hase je 9 %; selten: Giraffe,
-    ///         Nashorn, Krokodil je 5 %; Drache 4 %. Bytes = kumulierte Prozent-Grenzen.
+    /// @notice Spezies aus einem Gen (23 Arten). Basis-Art wie bisher; von den gewoehnlichen Basis-Arten (Katze,
+    ///         Fuchs, Hase, Baer, Pinguin, Eule, Schildkroete) wird jede vierte zu einer der 8 neuen Arten (~14 %).
+    ///         Gleicher Trick wie beim Schnee-Hintergrund: ein anderer Teil des Gens entscheidet.
     function speciesOf(uint256 g) public pure returns (uint8 i) {
+        i = _baseSpecies(g);
+        if ((i < 4 || (i >= 10 && i <= 12)) && (g / 100) % 20 < 5) i = uint8(15 + (g / 2000) % 8);
+    }
+
+    /// @dev Basis-Art (die urspruenglichen 15). Haeufig: Katze/Fuchs/Hase je 9 %; selten: Giraffe, Nashorn,
+    ///      Krokodil je 5 %; Drache 4 %. Bytes = kumulierte Prozent-Grenzen. Bestimmt die Seltenheit.
+    function _baseSpecies(uint256 g) internal pure returns (uint8 i) {
         bytes15 cum = hex"09121b232a2e33393e434b52585e64";
         uint256 r = g % 100;
         while (r >= uint8(cum[i])) ++i;
@@ -95,14 +104,15 @@ contract PetRenderer {
         r = gene(dna, 6);
         l.bg = (r / 6) % 20 == 19 ? 6 : uint8(r % 6);
 
-        // Seltenheit = Summe der Trait-Punkte; Mischlinge (nur durch Fusion) bekommen Bonus
+        // Seltenheit = Summe der Trait-Punkte; Mischlinge (nur durch Fusion) bekommen Bonus.
+        // Spezies-Punkte aus den Basis-Arten -> die neuen Arten aendern die Seltenheit keines Pets.
         uint256 pts = l.palette == 9 ? 6 : l.palette == 8 ? 4 : l.palette >= 6 ? 2 : 0;
         pts += l.eyes == 5 ? 2 : l.eyes == 4 ? 1 : 0;
-        uint8 s = l.species;
+        uint8 s = _baseSpecies(gene(dna, 1));
         pts += s == 5 ? 3 : (s == 6 || s == 8 || s == 9) ? 2 : (s == 4 || s == 7 || s == 13 || s == 14) ? 1 : 0;
         pts += l.pattern == 4 ? 1 : 0;
         pts += l.bg == 6 ? 2 : 0;
-        pts += (l.ears != l.species ? 1 : 0) + (l.tail != l.species ? 1 : 0);
+        pts += (_baseSpecies(gene(dna, 2)) != s ? 1 : 0) + (_baseSpecies(gene(dna, 7)) != s ? 1 : 0);
         l.tier = pts >= 6 ? 3 : pts >= 4 ? 2 : pts >= 2 ? 1 : 0;
 
         l.stage = level <= 1 ? 0 : level < 5 ? 1 : level < 15 ? 2 : level < 50 ? 3 : 4;
@@ -481,7 +491,7 @@ contract PetRenderer {
 
     /// @dev Frosch (Breitmaul), Elefant (Ruessel), Krokodil (Zaehne), Eule (Schnabel) zeichnen ihr Maul selbst
     function _noMouth(uint8 s) internal pure returns (bool) {
-        return s == 4 || s == 7 || s == 9 || s == 11;
+        return s == 4 || s == 7 || s == 9 || s == 11 || s == 16 || s == 18;
     }
 
     /// @dev An den Puffer anhaengen, in 32-Byte-Woertern (statt Byte fuer Byte -> ~10x weniger Gas).

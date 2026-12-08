@@ -22,13 +22,13 @@ import { HatchModal, useEggMask } from "../components/Hatch";
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
 const SHOWCASE = [
   { file: "01.svg", label: "Katze" },
-  { file: "02.svg", label: "Fuchs" },
+  { file: "16.svg", label: "Axolotl" },
   { file: "06.svg", label: "Drache" },
-  { file: "11.svg", label: "Pinguin" },
-  { file: "14.svg", label: "Löwe" },
-  { file: "16.svg", label: "Mischling" },
-  { file: "25.svg", label: "Mythisch" },
-  { file: "46.svg", label: "Mit Krone" },
+  { file: "22.svg", label: "Panda" },
+  { file: "17.svg", label: "Nilpferd" },
+  { file: "24.svg", label: "Mischling" },
+  { file: "35.svg", label: "Mythisch" },
+  { file: "56.svg", label: "Mit Krone" },
 ];
 
 /** Einstieg fuer neue Spieler ohne verbundene Wallet */

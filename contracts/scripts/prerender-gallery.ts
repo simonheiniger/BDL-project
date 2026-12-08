@@ -10,9 +10,10 @@ import path from "path";
  */
 const OUT = path.join(__dirname, "../../app/public/gallery");
 
-// Spezies-Gen = Untergrenze des Bereichs (PetRenderer.speciesOf)
-const SP = [0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94];
-const SPECIES = ["Katze", "Fuchs", "Hase", "Bär", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkröte", "Löwe", "Wolf"];
+// Spezies-Gen (PetRenderer.speciesOf): alte 15 Arten = Untergrenze + 500 (nie zu neuer Art umgeleitet),
+// neue 8 Arten = 2000 * k (Basis Katze, (g / 100) % 20 = 0 -> umgeleitet auf Art 15 + k)
+const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
+const SPECIES = ["Katze", "Fuchs", "Hase", "Bär", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkröte", "Löwe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
 const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, pattern = 0, bg = 1) =>
   [pal, SP[body], SP[ears], eyes, 0, pattern, bg, SP[tail], 0, 0, 0, 0, 0, 20 | (20 << 5) | (20 << 10)].reduce(
     (a, v, i) => a | (BigInt(v) << BigInt(16 * i)),
@@ -21,8 +22,8 @@ const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, pat
 // Fell (PetFur): Gen 8 Zeichnung, 9+10 Seed, 11 Abzeichen, 12 Fleckfarbe, 13 Farbton (20 = unveraendert)
 const fur = (dna: bigint, marking: number, badge = 0, spot = 0, seed = 0x5eed) =>
   [marking, seed, seed * 7, badge, spot, 20 | (20 << 5) | (20 << 10)].reduce((a, v, i) => a | (BigInt(v & 0xffff) << BigInt(16 * (8 + i))), dna);
-const PAL = [0, 2, 2, 4, 3, 5, 0, 1, 1, 3, 5, 0, 3, 0, 1];
-const BG = [0, 1, 2, 3, 4, 5, 0, 1, 5, 4, 4, 2, 1, 0, 2];
+const PAL = [0, 2, 2, 4, 3, 5, 0, 1, 1, 3, 5, 0, 3, 0, 1, 3, 1, 4, 3, 5, 0, 0, 4];
+const BG = [0, 1, 2, 3, 4, 5, 0, 1, 5, 4, 4, 2, 1, 0, 2, 4, 3, 4, 5, 4, 0, 1, 2];
 
 type Item = { label: string; dna: bigint; level?: number; generation?: number; item?: number };
 const SECTIONS: [string, Item[]][] = [
@@ -35,6 +36,8 @@ const SECTIONS: [string, Item[]][] = [
       { label: "Pinguin + Eulenohren + Fuchsschwanz", dna: mk(5, 10, 11, 1), generation: 2 },
       { label: "Krokodil + Drachenhörner + Katzenschwanz", dna: mk(3, 9, 5, 0), generation: 2 },
       { label: "Bär + Froschaugen + Drachenschwanz", dna: mk(4, 3, 4, 5), generation: 2 },
+      { label: "Panda + Axolotl-Kiemen + Otterschwanz", dna: mk(0, 21, 15, 17), generation: 2 },
+      { label: "Igel + Flamingo-Schopf + Nilpferdschwanz", dna: mk(2, 22, 18, 16), generation: 2 },
     ],
   ],
   [
