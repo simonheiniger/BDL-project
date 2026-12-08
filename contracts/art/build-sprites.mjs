@@ -374,42 +374,76 @@ const bodies = [
         for (const [x, y] of [[14, 9], [17, 8], [19, 9]]) set(g, x, y, "d");
       },
     }),
-  // 16 Nilpferd: breite helle Schnauze mit Nasenloechern und Zaehnchen (eigenes Maul -> kein Mund-Gen)
+  // 16 Nilpferd: riesige breite Schnauze (breiter als der Kopf) mit grossen Nasenloechern, Zaehnchen (kein Mund-Gen)
   () =>
     baseBody({
-      body: { cx: 16, cy: 23.5, rx: 7.6, ry: 5.4 },
+      head: { cy: 12.8, rx: 7.6, ry: 6.2 },
+      body: { cx: 16, cy: 23.8, rx: 8, ry: 5.2 },
+      feetY: [27, 29],
       face: (g) => {
-        muzzle(g, "l", 5.4, 3, 16.8);
-        set(g, 13, 15, "k"), set(g, 18, 15, "k");
-        for (let x = 13; x <= 18; x++) set(g, x, 18, "d");
-        set(g, 13, 19, "w"), set(g, 18, 19, "w");
+        const mm = ellipse(g, 16, 17, 9.2, 3.6, "l", (x, y) => y >= 14);
+        outline(g, mm, (x, y) => g[y][x] === "." || g[y][x] === "b" || g[y][x] === "d" || g[y][x] === "o");
+        for (const k of mm) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "l" && (get(g, x + 1, y) === "o" || get(g, x, y + 1) === "o")) g[y][x] = "d";
+        }
+        for (const x of [11, 12, 19, 20]) set(g, x, 15, "k");
+        for (let x = 10; x <= 21; x++) set(g, x, 18, "o");
+        set(g, 9, 17, "o"), set(g, 22, 17, "o");
+        set(g, 12, 19, "w"), set(g, 19, 19, "w");
       },
     }),
-  // 17 Otter: helle Schnauze, Schnurrhaare, schmaler Koerper
+  // 17 Otter: schlanker Koerper, dicke helle Schnurrhaar-Polster, Schnurrhaare, haelt eine Muschel auf dem Bauch
   () =>
     baseBody({
-      body: { cx: 16, cy: 23.6, rx: 5.8, ry: 5.2 },
-      face: (g) => {
-        muzzle(g, "l", 3.6, 2.2, 16.2);
-        nose(g);
-        for (const y of [15, 17]) set(g, 6, y, "l"), set(g, 25, y, "l");
-      },
-    }),
-  // 18 Flamingo: langer Hals, gebogener Schnabel (kein Mund-Gen), Fluegel, duenne rosa Beine
-  () =>
-    baseBody({
-      head: { cy: 12.5, rx: 7.2, ry: 6 },
-      body: { cx: 16, cy: 24.4, rx: 6.4, ry: 3.8 },
-      neck: [14, 17, 17, 22],
-      feet: "p",
-      feetY: [28, 30],
+      head: { cy: 13.4, rx: 7.8, ry: 6.6 },
+      body: { cx: 16, cy: 23.8, rx: 5.6, ry: 5.2 },
+      bellyColor: "l",
       bodyExtra: (g) => {
-        for (const x of [10, 21]) for (let y = 22; y <= 26; y++) if (g[y][x] !== "o") set(g, x, y, "d");
+        stamp(g, 13, 21, ["_dyyd_", "dyeeyd", "_yyyy_"]);
       },
       face: (g) => {
-        stamp(g, 14, 14, ["wwww", " wwk", "  kk"]);
+        ellipse(g, 16, 15.6, 5.4, 3.8, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
+        for (const cx of [14.2, 17.8]) ellipse(g, cx, 16.6, 2.3, 1.7, "w", (x, y) => g[y][x] === "l");
+        stamp(g, 14, 14, ["kkkk", "_kk_"]);
+        for (const [x, y] of [[8, 15], [7, 16], [8, 17], [23, 15], [24, 16], [23, 17]]) set(g, x, y, "k");
       },
     }),
+  // 18 Flamingo: ganz rosa (unabhaengig von der Fellfarbe), weisser Knickschnabel mit schwarzer Spitze
+  //    (kein Mund-Gen), Fluegel, steht auf einem langen Bein, das andere angewinkelt
+  () => {
+    const g = baseBody({
+      body: { cx: 16, cy: 22.4, rx: 6, ry: 4 },
+      feet: "p",
+      feetY: [24, 25],
+      belly: false,
+      shine: false,
+      bodyExtra: (g) => {
+        for (const s of [-1, 1]) {
+          const wm = ellipse(g, 16 + s * 4.4, 22.8, 2.4, 2.8, "r", (x, y) => g[y][x] !== "o" && (s < 0 ? x <= 13 : x >= 18));
+          for (const k of wm) {
+            const x = k % 64, y = Math.floor(k / 64);
+            if (y <= 21) g[y][x] = "p";
+          }
+        }
+        // langes Standbein mit Knie und Fuss, angewinkeltes zweites Bein
+        for (let y = 27; y <= 30; y++) set(g, 14, y, "o"), set(g, 15, y, "r"), set(g, 16, y, "o");
+        set(g, 15, 28, "o");
+        stamp(g, 13, 30, ["orrro"]);
+        stamp(g, 17, 27, ["oro__", "_orro", "__oo_"]);
+      },
+      face: (g) => {
+        // Knickschnabel: breit und weiss an der Wurzel, knickt nach unten ab, schwarze Spitze
+        const bm = new Set();
+        for (const [x0, y, row] of [[14, 15, "wwww"], [14, 16, "wwwww"], [16, 17, "wwk"], [16, 18, "wkk"], [16, 19, "kk"], [16, 20, "k"]])
+          [...row].forEach((c, i) => (set(g, x0 + i, y, c), bm.add(y * 64 + x0 + i)));
+        outline(g, bm, (x, y) => y >= 15);
+      },
+    });
+    for (const row of g) for (let x = 0; x < 32; x++) if (row[x] === "b" || row[x] === "d" || row[x] === "l") row[x] = "p";
+    set(g, 11, 8, "w"), set(g, 12, 8, "w"), set(g, 10, 9, "w");
+    return g;
+  },
   // 19 Oktopus: grosser runder Kopf, Tentakel mit Saugnaepfen statt Rumpf und Fuessen
   () =>
     baseBody({
@@ -464,23 +498,41 @@ const bodies = [
         nose(g);
       },
     }),
-  // 22 Igel: Stachelkranz hinter dem Kopf, helle Spitzschnauze
+  // 22 Igel: Stacheln rund um Kopf und Koerper, Stachelkleid auf Stirn und Rumpf, helles Gesicht mit Spitzschnauze
   () =>
     baseBody({
+      body: { cx: 16, cy: 23.6, rx: 7, ry: 5.2 },
       behind: (g) => {
         const m = new Set();
-        for (let i = 0; i <= 16; i++) {
-          const a = Math.PI * (0.92 + (i / 16) * 1.16);
-          const bx = 16 + Math.cos(a) * 7.6, by = 13.5 + Math.sin(a) * 6.4;
-          const tx = 16 + Math.cos(a) * 12.4, ty = 13.5 + Math.sin(a) * 10.6;
-          const nx = -Math.sin(a) * 2, ny = Math.cos(a) * 2;
-          for (const k of poly(g, [[bx - nx, by - ny], [tx, ty], [bx + nx, by + ny]], i % 2 ? "n" : "d")) m.add(k);
-        }
+        const ring = (cx, cy, rx, ry, a0, a1, n, len) => {
+          for (let i = 0; i <= n; i++) {
+            const a = Math.PI * (a0 + (i / n) * (a1 - a0));
+            const bx = cx + Math.cos(a) * rx, by = cy + Math.sin(a) * ry;
+            const tx = cx + Math.cos(a) * (rx + len), ty = cy + Math.sin(a) * (ry + len);
+            const nx = -Math.sin(a) * 1.8, ny = Math.cos(a) * 1.8;
+            for (const k of poly(g, [[bx - nx, by - ny], [tx, ty], [bx + nx, by + ny]], i % 2 ? "n" : "d")) m.add(k);
+          }
+        };
+        ring(16, 13.5, 7.6, 6.2, 0.85, 2.15, 16, 4.2);
+        ring(16, 23.6, 6.6, 4.8, -0.2, 0.15, 3, 3);
+        ring(16, 23.6, 6.6, 4.8, 0.85, 1.2, 3, 3);
         outline(g, m);
         return m;
       },
-      face: (g) => {
-        ellipse(g, 16, 16, 3.2, 2.6, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
+      bodyExtra: (g, m) => {
+        for (const k of m) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if ((g[y][x] === "b" || g[y][x] === "d") && (x <= 12 || x >= 19) && y <= 26) g[y][x] = (x + y) % 2 ? "n" : "d";
+        }
+      },
+      face: (g, hm) => {
+        for (const k of hm) {
+          const x = k % 64, y = Math.floor(k / 64);
+          const top = y < 10 || (y < 11 && Math.abs(x - 15.5) > 3);
+          if (top && (g[y][x] === "b" || g[y][x] === "d" || g[y][x] === "w")) g[y][x] = (x + y) % 2 ? "n" : "d";
+          else if (!top && (g[y][x] === "b" || g[y][x] === "d")) g[y][x] = "l";
+        }
+        ellipse(g, 16, 16.2, 2.6, 2, "w", (x, y) => g[y][x] === "l");
         set(g, 15, 15, "k"), set(g, 16, 15, "k");
       },
     }),
@@ -570,22 +622,15 @@ function earsOf(sp) {
       for (const [x, y] of [[4, 7], [2, 11], [4, 15]]) set(g, x, y, "r");
     });
   } else if (sp === 16 || sp === 17 || sp === 21) {
-    // Nilpferd / Otter: kleine runde Oehrchen; Panda: schwarze Baerenohren
+    // Nilpferd: kleine Oehrchen oben; Otter: winzige Oehrchen tief an der Kopfseite; Panda: schwarze Baerenohren
     both((g) => {
-      const panda = sp === 21;
-      const r = panda ? 2.8 : 1.7;
-      const m = ellipse(g, panda ? 10 : 10.5, panda ? 7.5 : 6.6, r, r, panda ? "k" : "b");
+      const [x, y, r, c] = sp === 21 ? [10, 7.5, 2.8, "k"] : sp === 16 ? [10, 6.6, 1.7, "b"] : [8.6, 9.4, 1.4, "b"];
+      const m = ellipse(g, x, y, r, r, c);
       outline(g, m);
-      if (!panda) set(g, 10, 6, "p");
-    });
-  } else if (sp === 18) {
-    // Flamingo: Federschopf
-    both((g) => {
-      const m = stroke(g, [[14.5, 8], [13.5, 4], [11.5, 1.5]], 1.1, 0.6, "p");
-      outline(g, m);
+      if (sp !== 21) set(g, Math.floor(x), Math.floor(y), "p");
     });
   }
-  // 10 Pinguin, 12 Schildkroete, 19 Oktopus, 20 Faultier, 22 Igel: keine Ohren
+  // 10 Pinguin, 12 Schildkroete, 18 Flamingo, 19 Oktopus, 20 Faultier, 22 Igel: keine Ohren
   return g;
 }
 
@@ -616,10 +661,10 @@ function tailOf(sp) {
       const x = k % 64, y = Math.floor(k / 64);
       if (y <= 10 || (y <= 11 && x >= 6)) g[y][x] = "l";
     }
-  } else if (sp === 17) m = stroke(g, [[1, 11], [5, 13.5], [10.5, 15]], 2.2, 1.2, "b"); // flacher Otterschwanz
+  } else if (sp === 17) m = stroke(g, [[1, 12], [4, 14], [8, 14.6], [11, 13.6]], 1.6, 0.7, "b"); // langer, spitz zulaufender Otterschwanz
   else if (sp === 18) {
     m = poly(g, [[0, 10], [5, 11.5], [4, 13], [0, 14]], "p");
-    for (const x of [1, 3]) set(g, x, 12, "d");
+    for (const x of [1, 3]) set(g, x, 12, "r");
   }
   else if (sp === 5 || sp === 9) {
     const croc = sp === 9;
