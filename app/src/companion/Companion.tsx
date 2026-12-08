@@ -18,6 +18,7 @@ import {
   MoodBar,
   SlotPips,
   StatusBanner,
+  TxStatus,
   XpBar,
   formatDuration,
   short,
@@ -294,7 +295,7 @@ function PocketPetCard({
         </div>
       )}
 
-      {busy && <div className="small" style={{ color: "var(--accent2)" }}>⏳ {busy} …</div>}
+      {busy && <TxStatus pending={busy} error={null} />}
       {ok && (
         <StatusBanner kind="ok" onClose={() => setOk(null)}>
           {ok}
@@ -704,9 +705,11 @@ export default function Companion() {
 
       <main>
         {banner && (
-          <StatusBanner kind={banner.kind} onClose={() => setBanner(null)}>
-            {banner.text}
-          </StatusBanner>
+          <div className="companion-sticky-notif">
+            <StatusBanner kind={banner.kind} onClose={() => setBanner(null)}>
+              {banner.text}
+            </StatusBanner>
+          </div>
         )}
 
         <IosHints />

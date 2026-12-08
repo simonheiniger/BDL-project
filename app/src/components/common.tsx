@@ -157,71 +157,7 @@ export function XpBar({ pet }: { pet: Pet }) {
   );
 }
 
-export function TxStatus({
-  pending,
-  error,
-  success,
-  clear,
-}: {
-  pending: string | null;
-  error: string | null;
-  success?: string | null;
-  clear?: () => void;
-}) {
-  if (pending) {
-    return (
-      <div className="toast" role="status">
-        <span>⏳ {pending} … bitte kurz warten (ggf. in MetaMask bestätigen)</span>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <div className="toast error" role="alert">
-        <span>⚠️ {error}</span>
-        {clear && (
-          <button className="banner-close" onClick={clear} aria-label="Schliessen">
-            ✕
-          </button>
-        )}
-      </div>
-    );
-  }
-  if (success) {
-    return (
-      <div className="toast ok" role="status">
-        <span>✅ {success}</span>
-        {clear && (
-          <button className="banner-close" onClick={clear} aria-label="Schliessen">
-            ✕
-          </button>
-        )}
-      </div>
-    );
-  }
-  return null;
-}
-
-export function StatusBanner({
-  kind = "info",
-  children,
-  onClose,
-}: {
-  kind?: "info" | "ok" | "warn" | "err";
-  children: React.ReactNode;
-  onClose?: () => void;
-}) {
-  return (
-    <div className={`banner ${kind}`}>
-      <div className="grow">{children}</div>
-      {onClose && (
-        <button className="banner-close" onClick={onClose} aria-label="Schliessen">
-          ✕
-        </button>
-      )}
-    </div>
-  );
-}
+export { StatusBanner, TxStatus } from "./Notifications";
 
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 

@@ -508,76 +508,276 @@ input[type="checkbox"] {
   padding: 0;
 }
 
-/* ================================================================ Banners & Toasts */
+/* ================================================================ Retro Pixel-RPG Dialog-Banners & HUD-Toasts */
 
-.banner {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 11px 14px;
-  border-radius: 6px;
-  border: 2px solid var(--line-bright);
-  background: var(--card-2);
-  margin-bottom: 14px;
-  box-shadow: var(--pixel-shadow-sm);
-  font-size: 0.92rem;
-}
-.banner.info {
-  border-color: var(--accent2);
-  background: #1a2d3d;
-  color: #d6f4fb;
-}
-.banner.ok {
-  border-color: var(--ok);
-  background: var(--ok-bg);
-  color: #ceffda;
-}
-.banner.warn {
-  border-color: var(--accent);
-  background: var(--warn-bg);
-  color: #ffe5bd;
-}
-.banner.err {
-  border-color: var(--danger);
-  background: var(--danger-bg);
-  color: #ffd3df;
-}
-.banner-close {
-  background: transparent;
-  border: none;
-  color: inherit;
-  font-size: 1.05rem;
-  cursor: pointer;
-  padding: 0 4px;
-  opacity: 0.75;
-  flex-shrink: 0;
-}
-.banner-close:hover {
-  opacity: 1;
-}
-
-.toast {
+.pnotif {
+  --pnotif-accent: #7fd4e6;
+  --pnotif-border: #3d7591;
+  --pnotif-bg: #152336;
+  --pnotif-bg2: #121c2c;
+  --pnotif-text: #e4f6fc;
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: #232a47;
-  border: 2px solid var(--accent2);
-  border-radius: 6px;
-  padding: 10px 14px;
+  gap: 12px;
+  padding: 11px 13px;
   margin-bottom: 14px;
-  box-shadow: var(--pixel-shadow-sm);
+  border-radius: 2px;
+  border: 2px solid var(--pnotif-border);
+  border-left: 6px solid var(--pnotif-accent);
+  background-color: var(--pnotif-bg);
+  background-image:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 0%, transparent 45%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.018) 0,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 4px
+    );
+  color: var(--pnotif-text);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.09),
+    inset -2px -2px 0 rgba(5, 4, 12, 0.6),
+    4px 4px 0 #070510;
+  overflow: hidden;
 }
-.toast.ok {
-  background: var(--ok-bg);
-  border-color: var(--ok);
-  color: #ceffda;
+
+.pnotif.kind-ok {
+  --pnotif-accent: #78e08f;
+  --pnotif-border: #3c8f58;
+  --pnotif-bg: #142a22;
+  --pnotif-bg2: #10211b;
+  --pnotif-text: #e3ffea;
 }
-.toast.error {
-  background: var(--danger-bg);
-  border-color: var(--danger);
-  color: #ffd3df;
+
+.pnotif.kind-warn {
+  --pnotif-accent: #ffc83d;
+  --pnotif-border: #9e7524;
+  --pnotif-bg: #2b2114;
+  --pnotif-bg2: #221a10;
+  --pnotif-text: #fff0cc;
+}
+
+.pnotif.kind-err {
+  --pnotif-accent: #ff6b93;
+  --pnotif-border: #9e3556;
+  --pnotif-bg: #2e1523;
+  --pnotif-bg2: #24101b;
+  --pnotif-text: #ffe0ea;
+}
+
+.pnotif.kind-pending {
+  --pnotif-accent: #f6c177;
+  --pnotif-border: #627ea8;
+  --pnotif-bg: #1b203b;
+  --pnotif-bg2: #151930;
+  --pnotif-text: #eef4ff;
+  padding-bottom: 15px;
+}
+
+.pnotif.is-toast,
+.companion-sticky-notif > .pnotif {
+  position: sticky;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  z-index: 450;
+  border-color: var(--pnotif-accent);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.12),
+    inset -2px -2px 0 rgba(5, 4, 12, 0.65),
+    5px 5px 0 #06040e,
+    0 10px 26px rgba(5, 3, 12, 0.78);
+}
+
+.pnotif.is-dismissible,
+.pnotif.is-toast {
+  animation: pnotif-pop 0.2s steps(4) both;
+}
+
+@keyframes pnotif-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pnotif-icon-well {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0c0a18;
+  border: 2px solid var(--pnotif-border);
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 2px 0 rgba(0, 0, 0, 0.65),
+    2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+.pnotif.kind-ok .pnotif-icon-well,
+.pnotif.is-toast .pnotif-icon-well {
+  border-color: var(--pnotif-accent);
+}
+.pnotif-icon-well.pulse {
+  animation: pnotif-pulse 0.9s steps(2) infinite;
+}
+@keyframes pnotif-pulse {
+  50% {
+    transform: translateY(-2px);
+    border-color: var(--accent2);
+  }
+}
+
+.pnotif-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pnotif-kicker {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  color: var(--pnotif-accent);
+  text-shadow: 1px 1px 0 #070510;
+  text-transform: uppercase;
+}
+
+.pnotif-body {
+  font-size: 0.9rem;
+  line-height: 1.42;
+  color: var(--pnotif-text);
+  overflow-wrap: anywhere;
+}
+
+.pnotif-xp-pill {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 1px 7px;
+  background: #ffc83d;
+  color: #151226;
+  border: 2px solid #fff6d6;
+  border-radius: 2px;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.25;
+  box-shadow: 2px 2px 0 #070510;
+  vertical-align: baseline;
+}
+
+.pnotif-close {
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 7, 18, 0.78);
+  border: 2px solid var(--pnotif-border);
+  border-radius: 2px;
+  color: var(--pnotif-accent);
+  cursor: pointer;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.14),
+    2px 2px 0 #070510;
+  transition: background 0.1s, color 0.1s, border-color 0.1s, transform 0.08s;
+}
+.pnotif-close:hover {
+  background: var(--pnotif-accent);
+  border-color: #ffffff;
+  color: #151226;
+}
+.pnotif-close:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.pnotif-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: #0b0916;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.pnotif-progress-bar {
+  width: 200%;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0 10px,
+    #151226 10px 13px,
+    var(--accent2) 13px 23px,
+    #151226 23px 26px
+  );
+  animation: pnotif-march 0.85s steps(6) infinite;
+}
+@keyframes pnotif-march {
+  from {
+    transform: translateX(-52px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Pocket-Pet Kompakt-Meldungen in der Handy-App / auf Safari */
+.pocket-pet .pnotif {
+  margin-bottom: 0;
+  margin-top: 4px;
+  padding: 9px 11px;
+}
+.pocket-pet .pnotif.is-toast {
+  position: relative;
+  top: auto;
+  z-index: 1;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.09),
+    inset -2px -2px 0 rgba(5, 4, 12, 0.6),
+    3px 3px 0 #070510;
+}
+.pocket-pet .pnotif.kind-pending {
+  padding-bottom: 13px;
+}
+
+@media (max-width: 520px) {
+  .pnotif {
+    gap: 10px;
+    padding: 10px 11px;
+  }
+  .pnotif-icon-well {
+    width: 36px;
+    height: 36px;
+  }
+  .pnotif-body {
+    font-size: 0.85rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pnotif.is-dismissible,
+  .pnotif.is-toast,
+  .pnotif-icon-well.pulse,
+  .pnotif-progress-bar {
+    animation: none;
+  }
 }
 
 /* ================================================================ Badges */

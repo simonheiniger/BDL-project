@@ -396,7 +396,6 @@ export default function Spiele() {
           onBack={() => setActiveGame(null)}
           onVoucher={(v, sig) => {
             addVoucher(v, sig);
-            setMsg(`🎟️ Stark! +${v.xp} XP Gutschein gesammelt – oben rechts kannst du ihn einlösen.`);
           }}
         />
       ) : (
@@ -476,7 +475,10 @@ function GameRound(p: RoundProps) {
       const r = await api({ op: "finish", token: round.token, answer });
       if (r.voucher) {
         p.onVoucher(r.voucher, r.signature);
-        setResult({ ok: true, text: `🎉 Geschafft! +${r.result.xp} XP als Gutschein gesammelt.` });
+        setResult({
+          ok: true,
+          text: `Stark! +${r.result.xp} XP Gutschein gesammelt – oben rechts kannst du ihn einlösen.`,
+        });
       } else {
         setResult({ ok: false, text: "Knapp daneben – diesmal kein Gutschein. Gleich nochmal versuchen?" });
       }
@@ -518,7 +520,11 @@ function GameRound(p: RoundProps) {
           {err}
         </StatusBanner>
       )}
-      {result && <StatusBanner kind={result.ok ? "ok" : "warn"}>{result.text}</StatusBanner>}
+      {result && (
+        <StatusBanner kind={result.ok ? "ok" : "warn"} onClose={() => setResult(null)}>
+          {result.text}
+        </StatusBanner>
+      )}
 
       {round && p.game.id === "memory" && <Memory layout={round.data.layout as number[]} onDone={finish} />}
       {round && p.game.id === "quiz" && (
