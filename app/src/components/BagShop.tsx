@@ -1,0 +1,582 @@
+import { useState } from "react";
+import type React from "react";
+import { Link } from "react-router-dom";
+import { formatEther, type Address } from "viem";
+import { RARITY, SLOTS, accountAbi, slotItem, zoneString, type Contracts } from "../contracts";
+import { certificateWithName, itemContract, type Inventory, type Item, type PetView, type useTx } from "../hooks";
+import { ItemSprite } from "./Loot";
+import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
+
+// ================================================================ Pixel-Art Icons fuer Rucksack, Sparschwein & Shop
+
+const BAG_SPRITES = {
+  backpack: {
+    pal: {
+      "#": "#181224",
+      R: "#d95763",
+      L: "#ff8597",
+      D: "#8f2d3c",
+      G: "#ffc83d",
+      W: "#fff8ee",
+      B: "#7a4b2a",
+    },
+    rows: [
+      "....####....",
+      "...#BBBB#...",
+      "..##RRRR##..",
+      ".#RLRRRRLR#.",
+      ".#RRRRRRRR#.",
+      ".#DDDDDDDD#.",
+      ".#DDRGGRDD#.",
+      ".#RRRRRRRR#.",
+      ".#R#RRRR#R#.",
+      ".#R######R#.",
+      "..########..",
+    ],
+  },
+  piggy: {
+    pal: {
+      "#": "#181224",
+      P: "#ff8fb1",
+      L: "#ffc4d6",
+      D: "#c95b82",
+      G: "#ffc83d",
+      Y: "#fff4b8",
+      E: "#181224",
+    },
+    rows: [
+      ".....####.....",
+      "....#GYYG#....",
+      "..###GGGG###..",
+      ".#PLPP##PPPP#.",
+      "#PLPPPPPPPPP#.",
+      "#PPEPPPPPPPP##",
+      "#PPPPPPPPPPPD#",
+      "#DPPPPPPPPPDD#",
+      ".#DDDDDDDDDD#.",
+      "..#DD#..#DD#..",
+      "..####..####..",
+    ],
+  },
+  trophy: {
+    pal: {
+      "#": "#181224",
+      G: "#ffc83d",
+      Y: "#fff4b8",
+      D: "#b9822f",
+      B: "#6b3f26",
+    },
+    rows: [
+      ".##########.",
+      "#G#YYGGGG#G#",
+      "#G#YGGGGG#G#",
+      ".##GGGGGG##.",
+      "..#GGGGGG#..",
+      "...#DDDD#...",
+      "....#GG#....",
+      "...#GGGG#...",
+      "..#BBBBBB#..",
+      "..########..",
+    ],
+  },
+  shop: {
+    pal: {
+      "#": "#181224",
+      R: "#e23d4f",
+      W: "#fff8ee",
+      G: "#f6c177",
+      B: "#7a4b2a",
+      D: "#4b2d18",
+      C: "#7fd4e6",
+    },
+    rows: [
+      ".############.",
+      "#RRWWRRWWRRWW#",
+      "#RRWWRRWWRRWW#",
+      "#RRWWRRWWRRWW#",
+      ".##..####..##.",
+      ".#B..CCCC..B#.",
+      ".#B..CCCC..B#.",
+      ".############.",
+      ".#GGGGGGGGGG#.",
+      ".#BBBBBBBBBB#.",
+      ".############.",
+    ],
+  },
+  giftbox: {
+    pal: {
+      "#": "#181224",
+      P: "#c77dff",
+      D: "#7b3fbf",
+      G: "#ffc83d",
+      Y: "#fff4b8",
+    },
+    rows: [
+      "..###..###..",
+      ".#GYG##GYG#.",
+      "..##GGGG##..",
+      ".##########.",
+      "#PPPGYYGPPP#",
+      ".##########.",
+      ".#PPGYYGPP#.",
+      ".#DPGGGGPD#.",
+      ".#DDPGGPDD#.",
+      "..########..",
+    ],
+  },
+  hat: {
+    pal: { G: "#f6c177", R: "#ff7597", D: "#362f5c", L: "#655b96" },
+    rows: [
+      "..DDDDD..",
+      "..DLLLD..",
+      "..DLLLD..",
+      "..RRRRR..",
+      "DDDDDDDDD",
+      ".GGGGGGG.",
+    ],
+  },
+  coin: {
+    pal: { "#": "#181224", G: "#ffc83d", Y: "#fff4b8", D: "#b9822f" },
+    rows: [
+      "..#####..",
+      ".#GYYGG#.",
+      "#GYGDGGG#",
+      "#GYGGDGG#",
+      "#GYGDGGG#",
+      ".#GGDDD#.",
+      "..#####..",
+    ],
+  },
+} as const;
+
+function BagPixelIcon({ kind, size = 32 }: { kind: keyof typeof BAG_SPRITES; size?: number }) {
+  const s = BAG_SPRITES[kind];
+  return <AsciiPixelSvg rows={s.rows} palette={s.pal} size={size} />;
+}
+
+// ================================================================ Rucksack & Kleider-Shop (Tab 2 auf PetPage)
+
+export function PetBagAndShop({
+  view,
+  inv,
+  items,
+  isOwner,
+  address,
+  contracts: c,
+  tx,
+  onEquip,
+  onUnequip,
+}: {
+  view: PetView;
+  inv: Inventory | undefined;
+  items: Item[] | undefined;
+  isOwner: boolean;
+  address: Address | undefined;
+  contracts: Contracts;
+  tx: ReturnType<typeof useTx>;
+  onEquip: (item: Item) => void;
+  onUnequip: (slot: number) => void;
+}) {
+  const [slotFilter, setSlotFilter] = useState<number | "all">("all");
+
+  const cosmetics = inv?.cosmetics ?? [];
+  const trophies = inv?.trophies ?? [];
+  const totalPieces = cosmetics.reduce((acc, x) => acc + Number(x.amount), 0);
+  const equippedCount = SLOTS.filter((_, si) => slotItem(view.pet.equipped, view.worn, si) > 0).length;
+  const hasEth = !!inv && inv.eth > 0n;
+
+  // Im Rucksack nach angezogen -> Seltenheit -> Slot sortieren
+  const sortedBag = [...cosmetics].sort((a, b) => {
+    const aOn = slotItem(view.pet.equipped, view.worn, a.item.slot) === a.item.id ? 1 : 0;
+    const bOn = slotItem(view.pet.equipped, view.worn, b.item.slot) === b.item.id ? 1 : 0;
+    if (aOn !== bOn) return bOn - aOn;
+    if (a.item.slot !== b.item.slot) return a.item.slot - b.item.slot;
+    return b.item.rarity - a.item.rarity;
+  });
+
+  // Kaufbare Shop-Items (keine Box-Only-Items)
+  const shopAll = (items ?? []).filter((it) => !it.boxOnly);
+  const shopFiltered = slotFilter === "all" ? shopAll : shopAll.filter((it) => it.slot === slotFilter);
+
+  const ownedMap = new Map<string, bigint>();
+  for (const { item, amount } of cosmetics) ownedMap.set(item.uid, amount);
+
+  return (
+    <div className="stack">
+      {/* ==================== TEIL 1: RUCKSACK & SPARSCHWEIN ==================== */}
+      <section className="card dossier-card" style={{ "--dossier-tier": "#f6c177" } as React.CSSProperties}>
+        <div className="dossier-head">
+          <div className="dossier-identity">
+            <div className="dossier-avatar bag-header-well">
+              <BagPixelIcon kind="backpack" size={38} />
+            </div>
+            <div className="dossier-title-block">
+              <div className="dossier-kicker">PET-INVENTAR (ERC-6551) · GEHÖRT DIREKT DIESEM PET</div>
+              <h3 className="dossier-heading">RUCKSACK &amp; SPARSCHWEIN</h3>
+              <div className="dossier-pills">
+                <span className={`dossier-pill ${totalPieces > 0 ? "tier" : ""}`}>{totalPieces} Teile</span>
+                <span className="dossier-pill">{equippedCount} / 7 Angezogen</span>
+                <span className="dossier-pill">{trophies.length} Trophäen</span>
+              </div>
+            </div>
+          </div>
+          <div className="xs muted bag-transfer-note">
+            Beim Verkauf reist der komplette Rucksack automatisch mit.
+          </div>
+        </div>
+
+        <div className="dossier-sections">
+          {/* Sparschwein-Tresor */}
+          <div className={`bag-vault ${hasEth ? "has-eth" : ""}`}>
+            <div className="bag-vault-left">
+              <div className="dossier-icon-well bag-vault-icon">
+                <BagPixelIcon kind="piggy" size={34} />
+              </div>
+              <div className="bag-vault-info">
+                <span className="dossier-label">SPARSCHWEIN · GEWONNENES PREISGELD</span>
+                <div className="bag-vault-amount">
+                  <BagPixelIcon kind="coin" size={16} />
+                  <span>{inv ? formatEther(inv.eth) : "…"} ETH</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bag-vault-actions">
+              {isOwner && hasEth ? (
+                <button
+                  className="btn primary small"
+                  disabled={!!tx.pending}
+                  onClick={() =>
+                    tx.send("Preisgeld ausgezahlt", {
+                      address: view.account,
+                      abi: accountAbi,
+                      functionName: "execute",
+                      args: [address, inv!.eth, "0x", 0],
+                    })
+                  }
+                >
+                  💸 Auf mein Konto auszahlen
+                </button>
+              ) : (
+                <Link to="/arena" className="btn dossier-img-btn small">
+                  ⚔️ In der Arena Preisgeld gewinnen &gt;
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Kleidung & Accessoires */}
+          <div className="dossier-group">
+            <div className="dossier-group-head">
+              <span className="dossier-group-title">
+                <BagPixelIcon kind="hat" size={15} /> KLEIDUNG &amp; ACCESSOIRES
+              </span>
+              <span className="dossier-group-rule" aria-hidden="true" />
+              <span className={`dossier-equip-count ${totalPieces > 0 ? "has-gear" : ""}`}>
+                {totalPieces} <span className="dossier-equip-word">IM RUCKSACK</span>
+              </span>
+            </div>
+
+            {cosmetics.length === 0 ? (
+              <div className="bag-empty-panel">
+                <div className="bag-empty-slots" aria-label="7 kombinierbare Ausrüstungs-Slots">
+                  {SLOTS.map((s, si) => (
+                    <div key={s.name} className="bag-mini-slot" title={`Slot: ${s.name}`}>
+                      <div className="bag-mini-slot-well">
+                        <AsciiPixelSvg
+                          rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
+                          palette={{ "#": "#1b1630", X: "#4b4278", Y: "#2f2950" }}
+                          size={22}
+                        />
+                      </div>
+                      <span>{s.name}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="bag-empty-copy">
+                  <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
+                    NOCH KEINE OUTFITS IM RUCKSACK
+                  </strong>
+                  <p className="xs muted mb-0">
+                    Dein Pet kann bis zu <strong>7 Teile gleichzeitig</strong> tragen (je eins pro Slot oben) – sie
+                    erscheinen sofort im Pixel-Bild!
+                  </p>
+                </div>
+                <div className="row wrap" style={{ justifyContent: "center" }}>
+                  <a href="#pet-shop" className="btn primary small">
+                    ▼ Im Kleider-Shop stöbern
+                  </a>
+                  <Link to="/boxen" className="btn dossier-img-btn small">
+                    🎁 Zu den Geschenkboxen
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                {isOwner && !view.egg && !view.dead && (
+                  <p className="xs muted" style={{ margin: "0 0 10px" }}>
+                    Tippe auf eine Kachel zum An- oder Ausziehen – erscheint direkt im Pet-Bild (1 Teil pro Slot, alle 7
+                    Slots kombinierbar).
+                  </p>
+                )}
+                <div className="bag-inv-grid">
+                  {sortedBag.map(({ item, amount }) => {
+                    const on = slotItem(view.pet.equipped, view.worn, item.slot) === item.id;
+                    const rar = RARITY[item.rarity] ?? RARITY[0];
+                    const slotMeta = SLOTS[item.slot];
+                    const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
+                    return (
+                      <button
+                        key={item.uid}
+                        type="button"
+                        className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
+                        style={{ "--item-rar": rar.color } as React.CSSProperties}
+                        disabled={!canToggle}
+                        onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
+                      >
+                        <div className="bag-item-top">
+                          <span className="bag-slot-tag">{slotMeta?.name ?? "Item"}</span>
+                          <span className="bag-qty-tag">×{amount.toString()}</span>
+                        </div>
+                        <div className="bag-item-stage">
+                          <ItemSprite item={item} size={44} />
+                        </div>
+                        <strong className="bag-item-name">{item.name}</strong>
+                        <span className="bag-item-rar" style={{ color: rar.color }}>
+                          {rar.name}
+                        </span>
+                        <span className={`bag-item-cta ${on ? "on" : ""}`}>
+                          {on ? "✓ ANGEZOGEN" : canToggle ? "▶ ANZIEHEN" : "IM RUCKSACK"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Gewonnene Trophaeen */}
+          <div className="dossier-group">
+            <div className="dossier-group-head">
+              <span className="dossier-group-title">
+                <BagPixelIcon kind="trophy" size={15} /> GEWONNENE TROPHÄEN
+              </span>
+              <span className="dossier-group-rule" aria-hidden="true" />
+              <span className={`dossier-equip-count ${trophies.length > 0 ? "has-gear" : ""}`}>
+                {trophies.length} {trophies.length === 1 ? "SIEG" : "SIEGE"}
+              </span>
+            </div>
+
+            {trophies.length === 0 ? (
+              <div className="bag-trophy-empty">
+                <div className="dossier-icon-well bag-trophy-well">
+                  <BagPixelIcon kind="trophy" size={30} />
+                </div>
+                <div className="grow" style={{ minWidth: 190 }}>
+                  <strong className="pixel-font xs" style={{ color: "var(--text)", display: "block" }}>
+                    VITRINE NOCH LEER
+                  </strong>
+                  <span className="xs muted">
+                    Noch keine Turniersiege – gewinne in der Arena echte On-Chain-Siegerurkunden!
+                  </span>
+                </div>
+                <Link to="/arena" className="btn dossier-img-btn small">
+                  🏆 Zur Arena &gt;
+                </Link>
+              </div>
+            ) : (
+              <div className="stack-sm">
+                {trophies.some((t) => t.image) && (
+                  <div className="certificates">
+                    {trophies
+                      .filter((t) => t.image)
+                      .map((t) => (
+                        <a
+                          key={t.id.toString()}
+                          href={certificateWithName(t.image!, view.id, view.name, t.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="Urkunde gross ansehen"
+                        >
+                          <img
+                            className="certificate"
+                            src={certificateWithName(t.image!, view.id, view.name, t.id)}
+                            alt={`Siegerurkunde Nr. ${t.id} von ${view.name}`}
+                          />
+                        </a>
+                      ))}
+                  </div>
+                )}
+                <ul className="trophies mb-0">
+                  {trophies.map((t) => (
+                    <li key={t.id.toString()} className="trophy-item small">
+                      <span className="row" style={{ gap: 8 }}>
+                        <BagPixelIcon kind="trophy" size={18} />
+                        <span>
+                          <strong>Urkunde Nr. {t.id.toString()}</strong> · Zone <code>{zoneString(t.zone)}</code>
+                        </span>
+                      </span>
+                      <span className="xs muted">
+                        {t.entrants} Teilnehmer · {new Date(Number(t.timestamp) * 1000).toLocaleDateString("de-CH")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== TEIL 2: KLEIDER-SHOP (PIXEL-BOUTIQUE) ==================== */}
+      <section id="pet-shop" className="card dossier-card" style={{ "--dossier-tier": "#7fd4e6" } as React.CSSProperties}>
+        <div className="dossier-head">
+          <div className="dossier-identity">
+            <div className="dossier-avatar bag-header-well">
+              <BagPixelIcon kind="shop" size={40} />
+            </div>
+            <div className="dossier-title-block">
+              <div className="dossier-kicker">ON-CHAIN PIXEL-BOUTIQUE · NUR FÜRS AUSSEHEN (KEIN PAY-TO-WIN)</div>
+              <h3 className="dossier-heading">KLEIDER-SHOP FÜR {view.name}</h3>
+              <div className="dossier-pills">
+                <span className="dossier-pill tier">{shopAll.length} Artikel</span>
+                <span className="dossier-pill">Direkt in den Pet-Rucksack</span>
+              </div>
+            </div>
+          </div>
+
+          <Link to="/boxen" className="shop-lootbox-banner">
+            <BagPixelIcon kind="giftbox" size={28} />
+            <div>
+              <strong className="pixel-font xs" style={{ color: "#ffc83d", display: "block" }}>
+                EPIC &amp; LEGENDARY
+              </strong>
+              <span className="xs" style={{ color: "#e5d4ff" }}>
+                Nur in Geschenkboxen &gt;
+              </span>
+            </div>
+          </Link>
+        </div>
+
+        {/* Pixel-Slot-Filterleiste */}
+        <div className="shop-filter-bar" role="tablist" aria-label="Kleider-Shop nach Slot filtern">
+          <button
+            type="button"
+            className={`shop-filter-btn ${slotFilter === "all" ? "active" : ""}`}
+            onClick={() => setSlotFilter("all")}
+          >
+            <span>✦ ALLE</span>
+            <span className="shop-filter-cnt">{shopAll.length}</span>
+          </button>
+          {SLOTS.map((s, si) => {
+            const cnt = shopAll.filter((it) => it.slot === si).length;
+            if (cnt === 0) return null;
+            return (
+              <button
+                key={s.name}
+                type="button"
+                className={`shop-filter-btn ${slotFilter === si ? "active" : ""}`}
+                onClick={() => setSlotFilter(si)}
+              >
+                <AsciiPixelSvg
+                  rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
+                  palette={{
+                    "#": "#181224",
+                    X: slotFilter === si ? "#151226" : "#9c95c9",
+                    Y: slotFilter === si ? "#3b2f16" : "#5e568c",
+                  }}
+                  size={15}
+                />
+                <span>{s.name}</span>
+                <span className="shop-filter-cnt">{cnt}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Pixel-Shop-Kacheln */}
+        <div className="pixel-shop-grid">
+          {shopFiltered.map((it) => {
+            const left = it.maxSupply - it.minted;
+            const soldOut = left <= 0n;
+            const rar = RARITY[it.rarity] ?? RARITY[0];
+            const owned = ownedMap.get(it.uid) ?? 0n;
+            const pctLeft =
+              it.maxSupply > 0n ? Math.max(0, Math.min(100, Math.round((Number(left) / Number(it.maxSupply)) * 100))) : 0;
+
+            return (
+              <div
+                key={it.uid}
+                className={`pixel-shop-card rarity-${it.rarity} ${soldOut ? "sold-out" : ""}`}
+                style={{ "--item-rar": rar.color } as React.CSSProperties}
+              >
+                <div className="pixel-shop-top">
+                  <span className="bag-slot-tag">{SLOTS[it.slot]?.name ?? "Slot"}</span>
+                  {owned > 0n ? (
+                    <span className="shop-owned-tag" title="Bereits im Rucksack dieses Pets">
+                      ✓ ×{owned.toString()}
+                    </span>
+                  ) : (
+                    <span className="pixel-shop-rar" style={{ color: rar.color }}>
+                      {rar.name}
+                    </span>
+                  )}
+                </div>
+
+                <div className="pixel-shop-pedestal">
+                  <ItemSprite item={it} size={48} />
+                </div>
+
+                <div className="pixel-shop-info">
+                  <strong className="pixel-shop-name">{it.name}</strong>
+                  {owned > 0n && (
+                    <span className="pixel-shop-rar" style={{ color: rar.color }}>
+                      {rar.name}
+                    </span>
+                  )}
+                  <div className="pixel-stock">
+                    <div className="pixel-stock-bar">
+                      <div
+                        style={{
+                          width: `${pctLeft}%`,
+                          backgroundColor: soldOut ? "var(--danger)" : pctLeft <= 20 ? "var(--accent)" : "var(--accent2)",
+                        }}
+                      />
+                    </div>
+                    <span className="pixel-stock-txt">
+                      {soldOut ? "0 übrig" : `${left.toString()} / ${it.maxSupply.toString()} frei`}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className={`btn small full pixel-buy-btn ${soldOut ? "" : "can-buy"}`}
+                  disabled={!!tx.pending || soldOut}
+                  onClick={() =>
+                    tx.send(`${it.name} gekauft`, {
+                      ...itemContract(c, it),
+                      functionName: "buy",
+                      args: [BigInt(it.id), 1n, view.account],
+                      value: it.price,
+                    })
+                  }
+                >
+                  {soldOut ? (
+                    "AUSVERKAUFT"
+                  ) : (
+                    <>
+                      <span>KAUFEN</span>
+                      <span className="pixel-buy-price">{formatEther(it.price)} ETH</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

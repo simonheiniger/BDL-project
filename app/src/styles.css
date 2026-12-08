@@ -2181,30 +2181,494 @@ img.pixel {
   gap: 10px;
   flex-wrap: wrap;
   padding: 9px 12px;
-  background: var(--bg-deep);
+  background: #151129;
   border: 2px solid var(--accent-dark);
-  border-radius: 5px;
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #080612;
 }
 
-.shop-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
+/* ================================================================ Retro Pixel-Rucksack, Sparschwein & Kleider-Shop */
+
+.bag-header-well {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.shop-item {
+
+.bag-transfer-note {
+  font-family: var(--font-pixel);
+  font-size: 0.6rem;
+  line-height: 1.4;
+  padding: 7px 10px;
+  max-width: 260px;
+  background: #141028;
+  border: 2px dashed var(--line-bright);
+  border-radius: 2px;
+}
+
+.bag-vault {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: linear-gradient(90deg, #151029 0%, #201a3c 100%);
+  border: 2px solid #52467f;
+  border-left: 5px solid var(--accent);
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.06),
+    inset -2px -2px 0 rgba(7, 5, 16, 0.65),
+    3px 3px 0 #080612;
+}
+.bag-vault.has-eth {
+  border-color: var(--accent);
+  background: linear-gradient(90deg, #2a2033 0%, #20193b 100%);
+}
+
+.bag-vault-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.bag-vault-icon {
+  width: 50px;
+  height: 50px;
+  border-color: rgba(246, 193, 119, 0.55);
+}
+
+.bag-vault-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bag-vault-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-pixel);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-shadow: 2px 2px 0 #080612;
+}
+
+/* Leerzustand Kleidung (zeigt die 7 kombinierbaren RPG-Slots visuell) */
+.bag-empty-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 16px 14px;
+  background: #120e23;
+  border: 2px dashed #393160;
+  border-radius: 2px;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.bag-empty-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bag-mini-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  padding: 6px 4px;
+  background: #191430;
+  border: 2px solid #332b57;
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 #080612;
+}
+
+.bag-mini-slot-well {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0d0a1b;
+  border: 2px solid #262044;
+  border-radius: 2px;
+}
+
+.bag-mini-slot span {
+  font-family: var(--font-pixel);
+  font-size: 0.53rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bag-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 520px;
+}
+
+/* RPG-Inventargitter fuer besessene Kleidung */
+.bag-inv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  gap: 10px;
+}
+
+.bag-item-card {
+  --item-rar: #a5a0c4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 9px 9px 8px;
+  min-width: 0;
+  background:
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--item-rar) 22%, transparent), transparent 70%),
+    #1e1937;
+  border: 2px solid color-mix(in srgb, var(--item-rar) 65%, #3d3566);
+  border-bottom-width: 4px;
+  border-radius: 2px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.08),
+    3px 3px 0 #080612;
+  transition: transform 0.08s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.bag-item-card:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  border-color: var(--item-rar);
+  background-color: #251f45;
+}
+.bag-item-card.equipped {
+  border-color: var(--ok);
+  box-shadow:
+    inset 0 0 0 1px rgba(120, 224, 143, 0.35),
+    3px 3px 0 #080612;
+}
+.bag-item-card.rarity-3 {
+  --rar: var(--item-rar);
+  animation: legend-glow 1.2s steps(3) infinite alternate;
+}
+.bag-item-card:disabled {
+  cursor: default;
+  opacity: 0.92;
+}
+
+.bag-item-top,
+.pixel-shop-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bag-slot-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.55rem;
+  padding: 2px 5px;
+  background: #120e24;
+  border: 1px solid #3f3768;
+  border-radius: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.bag-qty-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  color: var(--accent);
+}
+
+.bag-item-stage {
+  width: 62px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e0b1d;
+  border: 2px solid color-mix(in srgb, var(--item-rar) 45%, #2d264f);
+  border-radius: 2px;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.55);
+  margin: 2px 0;
+}
+
+.bag-item-name,
+.pixel-shop-name {
+  font-family: var(--font-pixel);
+  font-size: 0.73rem;
+  line-height: 1.25;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.bag-item-rar,
+.pixel-shop-rar {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.bag-item-cta {
+  width: 100%;
+  margin-top: auto;
+  padding: 4px 6px;
+  border-radius: 2px;
+  background: #141028;
+  border: 1px solid #3c3463;
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: var(--accent2);
+}
+.bag-item-cta.on {
+  background: var(--ok-bg);
+  border-color: var(--ok);
+  color: #ceffda;
+  font-weight: 700;
+}
+
+/* Trophaeen-Leerzustand */
+.bag-trophy-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: #120e23;
+  border: 2px dashed #393160;
+  border-radius: 2px;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+.bag-trophy-well {
+  opacity: 0.72;
+}
+
+/* Kleider-Shop (Pixel-Boutique) */
+.shop-lootbox-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  text-decoration: none;
+  background: linear-gradient(135deg, #2e1b52 0%, #1c1334 100%);
+  border: 2px solid #c77dff;
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.1),
+    3px 3px 0 #080612;
+  transition: transform 0.08s ease, border-color 0.12s ease;
+}
+.shop-lootbox-banner:hover {
+  border-color: #ffc83d;
+  transform: translate(-1px, -1px);
+}
+
+.shop-filter-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px;
+  margin-bottom: 14px;
+  background: #100c20;
+  border: 2px solid var(--line);
+  border-radius: 2px;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.shop-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: #1c1736;
+  border: 2px solid #3c3463;
+  border-radius: 2px;
+  color: var(--muted);
+  font-family: var(--font-pixel);
+  font-size: 0.65rem;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #080612;
+  transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+.shop-filter-btn:hover {
+  color: var(--text);
+  border-color: var(--accent2);
+  background: #261f47;
+}
+.shop-filter-btn.active {
+  background: var(--accent);
+  color: #151226;
+  border-color: #fff3d6;
+  font-weight: 700;
+}
+
+.shop-filter-cnt {
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(11, 9, 22, 0.45);
+  font-size: 0.58rem;
+  color: var(--accent2);
+}
+.shop-filter-btn.active .shop-filter-cnt {
+  background: #151226;
+  color: var(--accent);
+}
+
+.pixel-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+}
+
+.pixel-shop-card {
+  --item-rar: #a5a0c4;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px;
-  background: var(--bg-deep);
-  border: 2px solid var(--line);
-  border-radius: 6px;
+  padding: 10px;
+  min-width: 0;
+  background:
+    radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--item-rar) 18%, transparent), transparent 68%),
+    #1d1835;
+  border: 2px solid color-mix(in srgb, var(--item-rar) 55%, #3f3768);
+  border-bottom-width: 4px;
+  border-radius: 2px;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.06),
+    inset -2px -2px 0 rgba(7, 5, 16, 0.65),
+    3px 3px 0 #080612;
+  transition: transform 0.08s ease, border-color 0.12s ease;
 }
-.shop-item-emoji {
-  font-size: 1.8rem;
-  line-height: 1;
+.pixel-shop-card:hover:not(.sold-out) {
+  transform: translate(-1px, -1px);
+  border-color: var(--item-rar);
+}
+.pixel-shop-card.sold-out {
+  opacity: 0.5;
+}
+
+.shop-owned-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  padding: 2px 5px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok);
+  border-radius: 2px;
+  color: #ceffda;
+  line-height: 1.2;
+}
+
+.pixel-shop-pedestal {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0e0b1d;
+  border: 2px solid color-mix(in srgb, var(--item-rar) 45%, #2b244b);
+  border-radius: 2px;
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.6);
+}
+
+.pixel-shop-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.pixel-stock {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.pixel-stock-bar {
+  width: 100%;
+  height: 6px;
+  background: #0c0918;
+  border: 1px solid #352e59;
+  border-radius: 1px;
+  overflow: hidden;
+}
+.pixel-stock-bar > div {
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 6px,
+    rgba(11, 9, 22, 0.35) 6px 8px
+  );
+}
+
+.pixel-stock-txt {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: var(--muted);
+}
+
+.btn.pixel-buy-btn {
+  border-radius: 2px;
+  font-family: var(--font-pixel);
+  font-size: 0.66rem;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 8px;
+}
+.btn.pixel-buy-btn.can-buy {
+  background: #1a3142;
+  border-color: var(--accent2);
+  color: #d8f6ff;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.12),
+    2px 2px 0 #080612;
+}
+.btn.pixel-buy-btn.can-buy:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: #fff4d8;
+  color: #151226;
+}
+.pixel-buy-price {
+  font-size: 0.6rem;
+  color: var(--accent);
+}
+.btn.pixel-buy-btn.can-buy:hover:not(:disabled) .pixel-buy-price {
+  color: #151226;
+}
+
+@media (max-width: 540px) {
+  .bag-transfer-note {
+    max-width: 100%;
+    width: 100%;
+  }
+  .pixel-shop-grid,
+  .bag-inv-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ================================================================ Houses & Residents */

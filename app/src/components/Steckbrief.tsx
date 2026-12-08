@@ -128,7 +128,7 @@ function traitRarityBonus(key: string, val: string, view: PetView): { pts: numbe
 
 // ================================================================ Pixel-Art Mini-Sprite Renderer (crispEdges SVG)
 
-function AsciiPixelSvg({
+export function AsciiPixelSvg({
   rows,
   palette,
   size = 32,
@@ -898,7 +898,7 @@ function renderAnatomyPartSprite(kind: "Ohren" | "Schwanz" | "Rasse", val: strin
 }
 
 /** Monochrome Pixel-Silhouetten fuer leere RPG-Ausruestungs-Slots */
-const EMPTY_SLOT_SPRITES: readonly (readonly string[])[] = [
+export const EMPTY_SLOT_SPRITES: readonly (readonly string[])[] = [
   // 0 Kopf (Zylinder/Hut)
   [
     "...######...",

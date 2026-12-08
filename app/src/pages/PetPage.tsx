@@ -2,11 +2,9 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
-import { ACTIONS, RARITY, SLOTS, ZERO, accountAbi, slotItem, useContracts, zoneString } from "../contracts";
+import { ACTIONS, ZERO, useContracts } from "../contracts";
 import {
-  certificateWithName,
   wardrobeItemsTransfer,
-  itemContract,
   type Item,
   useCare,
   useCareMeta,
@@ -24,7 +22,7 @@ import { usePhoneStatus } from "../relay";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
 import { HatchModal, useEggMask } from "../components/Hatch";
-import { ItemSprite } from "../components/Loot";
+import { PetBagAndShop } from "../components/BagShop";
 import {
   Modal,
   MoodBar,
@@ -436,165 +434,17 @@ export default function PetPage() {
 
       {/* -------------------- TAB 2: RUCKSACK & SHOP -------------------- */}
       {tab === "bag" && (
-        <div className="stack">
-          <section className="card stack">
-            <h3 style={{ margin: 0 }}>🎒 Rucksack & Sparschwein dieses Pets</h3>
-            <p className="xs muted mb-0">
-              Alles hier drin gehört direkt deinem Pet – bei einem Verkauf wechselt der gesamte Rucksack automatisch mit.
-            </p>
-
-            <div className="card subtle mb-0 row between wrap">
-              <div>
-                <div className="xs muted">Gewonnenes Preisgeld</div>
-                <strong className="pixel-font" style={{ color: "var(--accent)" }}>
-                  💰 {inv ? formatEther(inv.eth) : "…"} ETH
-                </strong>
-              </div>
-              {isOwner && inv && inv.eth > 0n && (
-                <button
-                  className="btn primary small"
-                  disabled={!!tx.pending}
-                  onClick={() =>
-                    tx.send("Preisgeld ausgezahlt", {
-                      address: view.account,
-                      abi: accountAbi,
-                      functionName: "execute",
-                      args: [address, inv.eth, "0x", 0],
-                    })
-                  }
-                >
-                  💸 Auf mein Konto auszahlen
-                </button>
-              )}
-            </div>
-
-            <div>
-              <h4>🎩 Kleidung & Accessoires</h4>
-              {isOwner && (
-                <p className="xs muted">
-                  Tippe auf ein Teil, um es anzuziehen oder auszuziehen (erscheint direkt im Bild). Pro Slot ein Teil – Kopf,
-                  Gesicht, Hals, Rücken, Kleidung, Anstecker und Ausrüstung gehen gleichzeitig.
-                </p>
-              )}
-              {inv?.cosmetics.length === 0 ? (
-                <p className="muted small">Noch keine Kleidung im Rucksack – schau unten im Shop vorbei!</p>
-              ) : (
-                <div className="stack-sm">
-                  {SLOTS.map((slot, si) => {
-                    const own = inv?.cosmetics.filter(({ item }) => item.slot === si) ?? [];
-                    if (own.length === 0) return null;
-                    return (
-                      <div key={slot.name} className="row wrap" style={{ alignItems: "center" }}>
-                        <span className="xs muted slot-label">
-                          {slot.emoji} {slot.name}
-                        </span>
-                        {own.map(({ item, amount }) => {
-                          const on = slotItem(pet.equipped, view.worn, si) === item.id;
-                          return (
-                            <button
-                              key={item.uid}
-                              className={`chip ${on ? "active" : ""}`}
-                              disabled={!isOwner || !!tx.pending || view.egg || view.dead}
-                              onClick={() => (on ? unequip(si) : equip(item))}
-                            >
-                              <ItemSprite item={item} size={20} />{" "}
-                              <span style={{ color: RARITY[item.rarity]?.color }}>{item.name}</span> ×{amount.toString()}
-                              {on && " · Angezogen ✓"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <h4>🏆 Gewonnene Trophäen</h4>
-              {inv?.trophies.length === 0 ? (
-                <p className="muted small mb-0">Noch keine Turniersiege. Probier die Arena aus!</p>
-              ) : (
-                <>
-                  {inv?.trophies.some((t) => t.image) && (
-                    <div className="certificates">
-                      {inv.trophies
-                        .filter((t) => t.image)
-                        .map((t) => (
-                          <a
-                            key={t.id.toString()}
-                            href={certificateWithName(t.image!, view.id, view.name, t.id)}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Urkunde gross ansehen"
-                          >
-                            <img
-                              className="certificate"
-                              src={certificateWithName(t.image!, view.id, view.name, t.id)}
-                              alt={`Siegerurkunde Nr. ${t.id} von ${view.name}`}
-                            />
-                          </a>
-                        ))}
-                    </div>
-                  )}
-                  <ul className="trophies">
-                  {inv?.trophies.map((t) => (
-                    <li key={t.id.toString()} className="trophy-item small">
-                      <span>
-                        🏆 <strong>Urkunde Nr. {t.id.toString()}</strong> · Zone <code>{zoneString(t.zone)}</code>
-                      </span>
-                      <span className="xs muted">
-                        {t.entrants} Teilnehmer · {new Date(Number(t.timestamp) * 1000).toLocaleDateString("de-CH")}
-                      </span>
-                    </li>
-                  ))}
-                  </ul>
-                </>
-              )}
-            </div>
-          </section>
-
-          <section className="card">
-            <h3>🛍️ Kleider-Shop für {view.name}</h3>
-            <p className="xs muted">
-              Gekaufte Accessoires landen direkt im Rucksack dieses Pets. Nur fürs Aussehen – kein Pay-to-Win! Epic- und
-              Legendary-Teile gibt es nur in <Link to="/boxen">🎁 Geschenkboxen</Link>.
-            </p>
-            <div className="shop-grid">
-              {items?.filter((it) => !it.boxOnly).map((it) => {
-                const left = it.maxSupply - it.minted;
-                return (
-                  <div key={it.uid} className={`shop-item rarity-${it.rarity}`}>
-                    <div>
-                      <div className="shop-item-emoji">
-                        <ItemSprite item={it} size={40} />
-                      </div>
-                      <strong className="pixel-font small">{it.name}</strong>
-                      <div className="xs" style={{ color: RARITY[it.rarity]?.color }}>
-                        {RARITY[it.rarity]?.name}
-                      </div>
-                      <div className="xs muted">{left.toString()} Stück verfügbar</div>
-                    </div>
-                    <button
-                      className="btn secondary small full"
-                      disabled={!!tx.pending || left <= 0n}
-                      onClick={() =>
-                        tx.send(`${it.name} gekauft`, {
-                          ...itemContract(c, it),
-                          functionName: "buy",
-                          args: [BigInt(it.id), 1n, view.account],
-                          value: it.price,
-                        })
-                      }
-                    >
-                      {left <= 0n ? "Ausverkauft" : `Kaufen · ${formatEther(it.price)} ETH`}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+        <PetBagAndShop
+          view={view}
+          inv={inv}
+          items={items}
+          isOwner={isOwner}
+          address={address}
+          contracts={c}
+          tx={tx}
+          onEquip={equip}
+          onUnequip={unequip}
+        />
       )}
 
       {/* -------------------- TAB 3: STECKBRIEF & VERKAUF -------------------- */}
