@@ -2902,19 +2902,35 @@ function CodeGame({
 
   return (
     <div className="codegame">
-      <div className="code-mode" role="group" aria-label="Spielmodus">
-        <button className={`btn small ${!unique ? "primary" : "ghost"}`} disabled={guesses.length > 0 && unique} onClick={() => unique && onMode(false)}>
-          Ziffern doppelt erlaubt
-        </button>
-        <button className={`btn small ${unique ? "primary" : "ghost"}`} disabled={guesses.length > 0 && !unique} onClick={() => !unique && onMode(true)}>
-          Alle Ziffern verschieden
-        </button>
+      <div className="code-top">
+        <label className={`code-switch ${guesses.length > 0 ? "locked" : ""}`} title={guesses.length > 0 ? "Modus ist für diese Runde fest" : ""}>
+          <input
+            type="checkbox"
+            checked={!unique}
+            disabled={guesses.length > 0 || busy}
+            onChange={(e) => onMode(!e.target.checked)}
+          />
+          <span className="code-switch-track">
+            <span className="code-switch-thumb" />
+          </span>
+          <span>
+            Doppelte Ziffern {!unique ? "erlaubt" : "aus"}
+            {guesses.length > 0 && " 🔒"}
+          </span>
+        </label>
+        <div className="code-legend-row">
+          <span><i className="code-dot g" /> richtig</span>
+          <span><i className="code-dot y" /> falscher Platz</span>
+          <span><i className="code-dot n" /> nicht im Code</span>
+        </div>
       </div>
-      <p className="xs muted" style={{ textAlign: "center", margin: "0 0 10px" }}>
-        <span className="code-legend g">grün</span> richtige Stelle · <span className="code-legend y">gelb</span> kommt vor,
-        andere Stelle · <span className="code-legend n">grau</span> nicht im Code
-        {guesses.length === 0 && " · Modus vor dem ersten Versuch wählen"}
-      </p>
+      <div className="code-status small">
+        {done ? (solved ? "Code geknackt!" : "Keine Versuche mehr") : (
+          <>
+            Versuch <strong>{guesses.length + 1}</strong>/{CODE.maxGuesses} · jetzt <strong>+{CODE_XP[guesses.length]} XP</strong>
+          </>
+        )}
+      </div>
       <div className="code-board">
         {rows.map((row, r) => (
           <div key={r} className={`code-row ${r === guesses.length && !done ? "current" : ""}`}>
@@ -2927,7 +2943,6 @@ function CodeGame({
                 </div>
               );
             })}
-            <span className="code-xp xs muted">{r < guesses.length || done ? "" : `${CODE_XP[r]} XP`}</span>
           </div>
         ))}
       </div>

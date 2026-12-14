@@ -4801,43 +4801,127 @@ tr.mine {
   --code-g: #78e08f;
   --code-y: #f6c177;
   --code-n: #4a4258;
-  max-width: 340px;
+  max-width: 320px;
   margin: 0 auto;
 }
-.code-mode {
+.code-top {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  margin-bottom: 12px;
+}
+/* Schalter statt zwei Knoepfen */
+.code-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+.code-switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.code-switch-track {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--code-n);
+  transition: background 0.2s;
+}
+.code-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff8ee;
+  transition: transform 0.2s;
+}
+.code-switch input:checked + .code-switch-track {
+  background: var(--code-g);
+}
+.code-switch input:checked + .code-switch-track .code-switch-thumb {
+  transform: translateX(20px);
+}
+.code-switch input:focus-visible + .code-switch-track {
+  outline: 2px solid var(--accent, #f6c177);
+  outline-offset: 2px;
+}
+.code-switch.locked {
+  cursor: default;
+  opacity: 0.7;
+}
+.code-legend-row {
   display: flex;
-  justify-content: center;
-  gap: 6px;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--muted, #a9a3c9);
+}
+.code-legend-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.code-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.code-dot.g {
+  background: var(--code-g);
+}
+.code-dot.y {
+  background: var(--code-y);
+}
+.code-dot.n {
+  background: var(--code-n);
+}
+.code-status {
+  text-align: center;
   margin-bottom: 10px;
+  color: var(--muted, #a9a3c9);
+}
+.code-status strong {
+  color: var(--text, #eceaf8);
 }
 .code-board {
   display: grid;
   gap: 6px;
   justify-content: center;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 .code-row {
-  position: relative;
   display: flex;
   gap: 6px;
-  align-items: center;
 }
 .code-cell {
   width: 52px;
   height: 52px;
   display: grid;
   place-items: center;
-  border: 2px solid var(--line, #3a3450);
-  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
   font: 700 24px var(--font-pixel, monospace);
-  color: var(--text, #e0def4);
-  background: rgba(255, 255, 255, 0.03);
+  color: var(--text, #eceaf8);
+  background: rgba(0, 0, 0, 0.18);
 }
 .code-row.current .code-cell {
-  border-color: rgba(255, 255, 255, 0.28);
+  border-color: rgba(255, 255, 255, 0.25);
 }
 .code-cell.filled {
-  border-color: rgba(255, 255, 255, 0.55);
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
   animation: code-pop 0.12s ease-out;
 }
 .code-cell.g,
@@ -4859,47 +4943,25 @@ tr.mine {
   border-color: var(--code-n);
   color: #cfc9e6;
 }
-/* XP-Hinweis neben der Zeile, ohne das Raster aus der Mitte zu schieben */
-.code-xp {
-  position: absolute;
-  left: 100%;
-  margin-left: 8px;
-  white-space: nowrap;
-}
-.code-legend {
-  padding: 0 5px;
-  border-radius: 4px;
-  color: #1f1d2e;
-  font-weight: 700;
-}
-.code-legend.g {
-  background: #78e08f;
-}
-.code-legend.y {
-  background: #f6c177;
-}
-.code-legend.n {
-  background: #4a4258;
-  color: #cfc9e6;
-}
 .code-pad {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
-  max-width: 260px;
-  margin: 14px auto 0;
+  margin-top: 14px;
 }
 .code-key {
   height: 46px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   font: 700 20px var(--font-pixel, monospace);
-  color: var(--text, #e0def4);
+  color: var(--text, #eceaf8);
   background: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
 .code-key:active {
-  transform: translateY(1px);
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }
 .code-key.g {
   background: var(--code-g);
@@ -4919,11 +4981,13 @@ tr.mine {
 }
 .code-key.ok {
   grid-column: span 3;
-  background: var(--accent, #78e08f);
+  background: var(--code-g);
   color: #1f1d2e;
 }
 .code-key:disabled {
-  opacity: 0.45;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.3);
+  box-shadow: none;
   cursor: default;
 }
 @keyframes code-flip {
