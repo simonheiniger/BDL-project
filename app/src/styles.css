@@ -4933,3 +4933,31 @@ tr.mine {
     height: 46px;
   }
 }
+
+/* ---------------------------------------------------------------- Bild-Vollansicht (ImageViewer) */
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: rgba(10, 8, 20, 0.88);
+  cursor: zoom-out;
+}
+.image-viewer img {
+  max-width: min(92vw, 640px);
+  max-height: 80vh;
+  image-rendering: pixelated;
+  border-radius: 12px;
+}
+.image-viewer-close {
+  justify-self: center;
+}
+.certificate-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}

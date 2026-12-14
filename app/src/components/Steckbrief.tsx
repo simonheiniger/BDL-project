@@ -1,7 +1,9 @@
+import { useState } from "react";
 import type React from "react";
 import { ITEM_EMOJI, RARITY, SLOTS, slotItem } from "../contracts";
 import { useShopItems, type Item, type PetView } from "../hooks";
 import { ItemSprite } from "./Loot";
+import { ImageViewer } from "./common";
 
 // ================================================================ DNA-Farben & Seltenheits-Boni (1:1 wie PetRenderer / PetFur)
 
@@ -1337,6 +1339,11 @@ export function Traits({ view }: { view: PetView }) {
           <div className="pixel-font small" style={{ color: "var(--danger)" }}>
             STATUS: VERHUNGERT
           </div>
+          {view.attrs.Spezies && (
+            <div className="small">
+              War ein Pet der Art <strong>{String(view.attrs.Spezies)}</strong>
+            </div>
+          )}
           <p className="xs muted mb-0">
             Die Eigenschaften dieses Pets sind mit ihm verblasst. Du kannst es unten freilassen, um Hausplatz und
             Rucksack-Inhalt zurückzubekommen.
@@ -1468,6 +1475,7 @@ export function Traits({ view }: { view: PetView }) {
  * Komplette Retro-Pixel-Steckbrief-Karte auf der Pet-Detailseite (inkl. ID-Kopfzeile, Seltenheits-Akzent & Originalbild-Button).
  */
 export function SteckbriefCard({ view }: { view: PetView }) {
+  const [zoom, setZoom] = useState(false);
   const tierColor = tierColorOf(view);
   const rarityLabel = view.egg ? "Mystery-Ei" : view.dead ? "Verhungert" : String(view.attrs.Seltenheit ?? "Common");
   const stageLabel = view.egg ? "Ungeschlüpft" : String(view.attrs.Stufe ?? "–");
@@ -1496,9 +1504,10 @@ export function SteckbriefCard({ view }: { view: PetView }) {
           </div>
         </div>
 
-        <a className="btn dossier-img-btn small" href={view.image} target="_blank" rel="noreferrer">
+        <button className="btn dossier-img-btn small" onClick={() => setZoom(true)}>
           <HeaderPixelIcon kind="frame" size={14} /> Originalbild öffnen
-        </a>
+        </button>
+        {zoom && <ImageViewer src={view.image} alt={view.name} onClose={() => setZoom(false)} />}
       </div>
 
       <Traits view={view} />

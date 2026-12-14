@@ -488,3 +488,23 @@ export function formatDuration(sec: number): string {
   const h = Math.floor(m / 60);
   return `${h}h ${m % 60}m`;
 }
+
+/**
+ * Bild gross ansehen (Vollbild-Overlay). Ersetzt Links auf data:-URLs: die blockieren Browser beim Oeffnen in einem
+ * neuen Tab, und in der Handy-App gaebe es gar keinen Tab. Klick/Esc schliesst.
+ */
+export function ImageViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="image-viewer" role="dialog" aria-label={alt} onClick={onClose}>
+      <img src={src} alt={alt} />
+      <button className="btn ghost small image-viewer-close" onClick={onClose}>
+        ✕ Schliessen
+      </button>
+    </div>
+  );
+}

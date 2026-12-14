@@ -143,18 +143,21 @@ contract PetRenderer {
             (worn, wornAttrs) = wardrobe.render(id);
             items |= worn << 32;
         }
-        // Verhungert (level 0): "Grabstein", Bild = Geist ueber dem Grabstein (svg), nur Status als Attribut
+        // Verhungert (level 0): "Grabstein (Art)", Bild = Geist ueber dem Grabstein (svg), Attribute nur Status + Art
         bool dead = p.level == 0;
+        string memory sp = _pick(l.species, SPECIES);
         string memory json = string.concat(
             '{"name":"',
-            dead ? "Grabstein" : string.concat(_paletteName(l.palette), "-", _pick(l.species, SPECIES)),
+            dead ? string.concat("Grabstein (", sp, ")") : string.concat(_paletteName(l.palette), "-", sp),
             " #",
             id.toString(),
             '","description":"Phygitales Web3-Tamagotchi (ZHAW BDL HS26). Bild und Traits on-chain generiert.",',
             '"image":"data:image/svg+xml;base64,',
             Base64.encode(bytes(svg(p, items))),
             '","attributes":',
-            dead ? '[{"trait_type":"Status","value":"Verhungert"}]' : _attributes(p, l, names, wornAttrs),
+            dead
+                ? string.concat('[{"trait_type":"Status","value":"Verhungert"},{"trait_type":"Spezies","value":"', sp, '"}]')
+                : _attributes(p, l, names, wornAttrs),
             "}"
         );
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));

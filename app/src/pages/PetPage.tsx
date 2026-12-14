@@ -185,7 +185,7 @@ export default function PetPage() {
               )}
               <div className="xs muted">
                 Token #{view.id.toString()} · {Number(pet.fusionCount)}× verschmolzen ·{" "}
-                {isOwner ? "Gehört dir" : `Besitzer ${short(view.owner)}`}
+                {isOwner ? (view.dead ? "Gehörte dir" : "Gehört dir") : `${view.dead ? "Gehörte" : "Besitzer"} ${short(view.owner)}`}
               </div>
             </div>
             {listing && <span className="badge gold">🏷️ {formatEther(listing.price)} ETH</span>}

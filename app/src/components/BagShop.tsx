@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { formatEther, type Address } from "viem";
 import { RARITY, SLOTS, accountAbi, slotItem, zoneString, type Contracts } from "../contracts";
 import { certificateWithName, itemContract, type Inventory, type Item, type PetView, type useTx } from "../hooks";
+import { ImageViewer } from "./common";
 import { ItemSprite } from "./Loot";
 import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
 
@@ -178,6 +179,7 @@ export function PetBagAndShop({
   onUnequip: (slot: number) => void;
 }) {
   const [slotFilter, setSlotFilter] = useState<number | "all">("all");
+  const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   const cosmetics = inv?.cosmetics ?? [];
   const trophies = inv?.trophies ?? [];
@@ -391,23 +393,23 @@ export function PetBagAndShop({
                   <div className="certificates">
                     {trophies
                       .filter((t) => t.image)
-                      .map((t) => (
-                        <a
-                          key={t.id.toString()}
-                          href={certificateWithName(t.image!, view.id, view.name, t.id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          title="Urkunde gross ansehen"
-                        >
-                          <img
-                            className="certificate"
-                            src={certificateWithName(t.image!, view.id, view.name, t.id)}
-                            alt={`Siegerurkunde Nr. ${t.id} von ${view.name}`}
-                          />
-                        </a>
-                      ))}
+                      .map((t) => {
+                        const src = certificateWithName(t.image!, view.id, view.name, t.id);
+                        const alt = `Siegerurkunde Nr. ${t.id} von ${view.name}`;
+                        return (
+                          <button
+                            key={t.id.toString()}
+                            className="certificate-btn"
+                            onClick={() => setZoom({ src, alt })}
+                            title="Urkunde gross ansehen"
+                          >
+                            <img className="certificate" src={src} alt={alt} />
+                          </button>
+                        );
+                      })}
                   </div>
                 )}
+                {zoom && <ImageViewer src={zoom.src} alt={zoom.alt} onClose={() => setZoom(null)} />}
                 <ul className="trophies mb-0">
                   {trophies.map((t) => (
                     <li key={t.id.toString()} className="trophy-item small">
