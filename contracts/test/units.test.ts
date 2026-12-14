@@ -947,6 +947,30 @@ describe("Hungern: Level-Verlust bei 0 % Zufriedenheit, danach Tod", () => {
     expect(await houses.houseOf(id)).to.equal(0n);
   });
 
+  it("Freilassen eines verhungerten Pets: Rucksack verfaellt (Strafe), Hausplatz wird frei", async () => {
+    const { pets, houses, cosmetics, alice, id, hut } = await level3();
+    const account = await pets.accountOf(id);
+    await cosmetics.connect(alice).buy(1, 2, account, { value: ethers.parseEther("0.002") });
+    await alice.sendTransaction({ to: account, value: ethers.parseEther("0.5") });
+    const z = await toZero(houses, id);
+    await time.increaseTo(z + 3n * BigInt(DAY)); // nur "lazy" tot -> release muss selbst festschreiben
+    const occBefore = (await houses.houses(hut)).occupants;
+
+    // vorher herausholen geht nicht: Rucksack-Wallet ist gesperrt, solange das Pet tot ist
+    const acc = await ethers.getContractAt("PetAccount", account);
+    await expect(acc.connect(alice).execute(alice.address, ethers.parseEther("0.5"), "0x", 0)).to.be.revertedWithCustomError(
+      acc,
+      "PetDead",
+    );
+
+    await expect(pets.connect(alice).release(id)).to.emit(pets, "Released");
+    expect(await pets.exists(id)).to.equal(false);
+    expect((await houses.houses(hut)).occupants).to.equal(occBefore - 1n);
+    expect(await cosmetics.balanceOf(alice.address, 1)).to.equal(0n);
+    expect(await cosmetics.balanceOf(account, 1)).to.equal(2n);
+    expect(await ethers.provider.getBalance(account)).to.equal(ethers.parseEther("0.5"));
+  });
+
   it("Eier hungern nicht; nach dem Schluepfen startet das Pet satt", async () => {
     const { pets, houses, alice } = await loadFixture(fast);
     const hut = await mintHouse(houses, alice.address, 0);
@@ -986,7 +1010,10 @@ describe("Hungern: Level-Verlust bei 0 % Zufriedenheit, danach Tod", () => {
     expect([lost, dead]).to.deep.equal([0n, false]);
     expect(attrs(decodeUri(await pets.tokenURI(id))).Status).to.equal(undefined);
 
-    // lebt wieder: Pflege und Transfer gehen, zweites Wiederbeleben nicht
+    // lebt wieder: Rucksack, Pflege und Transfer gehen, zweites Wiederbeleben nicht
+    const acc = await ethers.getContractAt("PetAccount", await pets.accountOf(id));
+    await alice.sendTransaction({ to: await acc.getAddress(), value: 1n });
+    await acc.connect(alice).execute(alice.address, 1n, "0x", 0);
     await care(pets, alice, id);
     await expect(pets.connect(alice).revive(id, { value: price })).to.be.revertedWithCustomError(pets, "NotDead");
     await pets.connect(alice).transferFrom(alice.address, bob.address, id);

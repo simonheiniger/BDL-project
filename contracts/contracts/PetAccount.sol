@@ -10,6 +10,11 @@ import {ERC1155Holder} from "@openzeppelin/contracts/token/ERC1155/utils/ERC1155
 import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 import {IERC6551Account, IERC6551Executable} from "./erc6551/IERC6551.sol";
 
+/// @dev Hunger-Zustand des gebundenen Pets (PetNFT.starvation)
+interface IPetStarvation {
+    function starvation(uint256 petId) external view returns (uint256 lost, bool dead, uint64 nextLossAt);
+}
+
 /// @title PetAccount – Token Bound Account (ERC-6551) eines Pets
 /// @notice Jedes Pet-NFT "besitzt" diese Wallet. Wer das NFT besitzt, kontrolliert die Wallet.
 ///         Wird das Pet verkauft, wechselt das gesamte Inventar (Cosmetics, Trophaeen, ETH) automatisch mit.
@@ -22,6 +27,7 @@ contract PetAccount is IERC165, IERC1271, IERC6551Account, IERC6551Executable, E
     error NotAuthorized();
     error OnlyCallOperation();
     error ApprovalsDisabled();
+    error PetDead();
 
     event Swept(address indexed to, uint256 itemTypes, uint256 ethAmount);
 
@@ -68,6 +74,9 @@ contract PetAccount is IERC165, IERC1271, IERC6551Account, IERC6551Executable, E
         returns (bytes memory result)
     {
         if (!_isValidSigner(msg.sender)) revert NotAuthorized();
+        // Verhungertes Pet: Rucksack gesperrt (Strafe), bis es wiederbelebt wird – sonst liesse sich der Verfall beim
+        // Freilassen umgehen, indem man vorher alles herausholt
+        if (_dead()) revert PetDead();
         if (operation != 0) revert OnlyCallOperation();
         if (data.length >= 4) {
             bytes4 sel = bytes4(data[:4]);
@@ -133,6 +142,15 @@ contract PetAccount is IERC165, IERC1271, IERC6551Account, IERC6551Executable, E
 
     function _isValidSigner(address signer) internal view returns (bool) {
         return signer != address(0) && signer == owner();
+    }
+
+    function _dead() internal view returns (bool) {
+        (, address tokenContract, uint256 tokenId) = token();
+        try IPetStarvation(tokenContract).starvation(tokenId) returns (uint256, bool dead, uint64) {
+            return dead;
+        } catch {
+            return false;
+        }
     }
 
     function supportsInterface(bytes4 interfaceId) public view override(IERC165, ERC1155Holder) returns (bool) {

@@ -288,7 +288,8 @@ export default function PetPage() {
                 {revivePrice != null
                   ? `Du kannst ${view.name} für ${formatEther(revivePrice)} ETH ins Leben zurückholen – es wacht als Baby mit voller Laune wieder auf. Oder du lässt es in Frieden gehen:`
                   : "Du kannst es in Frieden gehen lassen:"}{" "}
-                Unter „Steckbrief“ freilassen, dann bekommst du Hausplatz, Accessoires und ETH aus dem Rucksack zurück.
+                Unter „Steckbrief“ freilassen – dann ist es für immer fort, und mit ihm alles, was in seinem Rucksack
+                war. Nur der Hausplatz wird wieder frei.
               </p>
               {isOwner && revivePrice != null && (
                 <button className="btn primary" disabled={!!tx.pending} onClick={() => setReviveOpen(true)}>
@@ -566,8 +567,17 @@ export default function PetPage() {
             <section className="card danger-zone">
               <h3>🕊️ Freilassen</h3>
               <p className="xs muted">
-                Das Pet wird endgültig gelöscht (Burn) und macht seinen Hausplatz frei. Accessoires und ETH aus dem
-                Rucksack bekommst du vorher zurück. Siegerurkunden gehen verloren.
+                {view.dead ? (
+                  <>
+                    Das Grab wird aufgelöst und der Hausplatz frei. Weil {view.name} verhungert ist, verfällt sein
+                    Rucksack: Accessoires und ETH darin sind für immer verloren.
+                  </>
+                ) : (
+                  <>
+                    Das Pet wird endgültig gelöscht (Burn) und macht seinen Hausplatz frei. Accessoires und ETH aus dem
+                    Rucksack bekommst du vorher zurück. Siegerurkunden gehen verloren.
+                  </>
+                )}
               </p>
               <button className="btn danger small" disabled={!!tx.pending} onClick={() => setReleaseOpen(true)}>
                 🕊️ {view.name} freilassen
@@ -580,6 +590,7 @@ export default function PetPage() {
               <p className="small mb-0">
                 <strong>{view.name}</strong> wird für immer gelöscht – das lässt sich nicht rückgängig machen.
                 {(inv?.trophies.length ?? 0) > 0 && ` Seine ${inv!.trophies.length} Siegerurkunde(n) gehen dabei verloren.`}
+                {view.dead && " Sein Rucksack mit allen Accessoires und ETH verfällt."}
               </p>
               <div className="row wrap">
                 <button className="btn ghost" onClick={() => setReleaseOpen(false)}>
@@ -591,7 +602,8 @@ export default function PetPage() {
                   onClick={async () => {
                     setReleaseOpen(false);
                     // Kleiderschrank-Items nimmt release() nicht mit -> vorher selbst zum Besitzer schicken
-                    if (pc && address) {
+                    // (nicht bei verhungerten Pets: deren Rucksack ist gesperrt und verfaellt)
+                    if (pc && address && !view.dead) {
                       const move = await wardrobeItemsTransfer(pc, c, view.account, address);
                       if (move && !(await tx.send("Kleiderschrank-Teile zu dir geschickt", move))) return;
                     }

@@ -1346,7 +1346,8 @@ export function Traits({ view }: { view: PetView }) {
           )}
           <p className="xs muted mb-0">
             Seine Farben und Eigenschaften sind mit ihm verblasst – nur die Erinnerung an eure gemeinsame Zeit bleibt.
-            Du kannst es wiederbeleben oder unten in Frieden freilassen und bekommst Hausplatz und Rucksack-Inhalt zurück.
+            Du kannst es wiederbeleben – oder unten in Frieden freilassen. Dann ist es für immer fort, und sein
+            Rucksack mit ihm.
           </p>
         </div>
       </div>

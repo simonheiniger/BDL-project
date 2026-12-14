@@ -590,9 +590,12 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     /// @notice Pet endgueltig freilassen (Burn). Der Hausplatz wird frei; Accessoires und ETH aus dem Rucksack
     ///         gehen vorher an den Besitzer. Urkunden sind Soulbound und bleiben im (dann herrenlosen) Rucksack.
+    ///         Verhungerte Pets: Strafe fuers Vernachlaessigen -> der Rucksack verfaellt (bleibt herrenlos zurueck).
     function release(uint256 petId) external nonReentrant {
         if (ownerOf(petId) != msg.sender) revert NotPetOwner();
-        PetAccount(payable(accountOf(petId))).sweepTo(msg.sender, cosmetics, MAX_ITEM_ID);
+        _settle(petId);
+        bool dead = eggBlock[petId] == 0 && _pets[petId].level == 0;
+        if (!dead) PetAccount(payable(accountOf(petId))).sweepTo(msg.sender, cosmetics, MAX_ITEM_ID);
         delete _pets[petId];
         delete eggBlock[petId];
         _burn(petId); // _update -> houses.onPetLeft: Platz frei
