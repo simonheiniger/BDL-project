@@ -19,6 +19,7 @@ import {
   useTx,
 } from "../hooks";
 import { usePhoneStatus } from "../relay";
+import { graveText } from "../graveTexts";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
 import { HatchModal, useEggMask } from "../components/Hatch";
@@ -280,9 +281,8 @@ export default function PetPage() {
             <div className="card danger-zone mb-0 stack-sm">
               <strong className="small">🕯️ {view.name} ist für immer eingeschlafen</strong>
               <p className="xs muted mb-0">
-                {view.name} hat lange auf dich gewartet. Ohne Pflege wurde es jeden Tag ein bisschen schwächer, bis es
-                schliesslich eingeschlafen ist. Jetzt wacht sein kleiner Geist über dem Grabstein – und erinnert sich an
-                jedes Spiel und jedes Abenteuer mit dir.
+                {graveText(view.attrs.Spezies, view.name)} Jetzt wacht sein kleiner Geist über dem Grabstein – und
+                erinnert sich an jedes Spiel und jedes Abenteuer mit dir.
               </p>
               <p className="xs muted mb-0">
                 {revivePrice != null
