@@ -958,6 +958,44 @@ describe("Hungern: Level-Verlust bei 0 % Zufriedenheit, danach Tod", () => {
     expect(await houses.moodOf(egg.id)).to.equal(100n);
     expect((await pets.getPet(egg.id)).level).to.equal(1n);
   });
+
+  it("Wiederbeleben: totes Pet kommt fuer 100 ETH als Baby mit voller Laune zurueck", async () => {
+    const { pets, houses, alice, bob, deployer, id } = await level3();
+    const price = await pets.revivePrice();
+    expect(price).to.equal(ethers.parseEther("100"));
+    // lebend -> nichts wiederzubeleben
+    await expect(pets.connect(alice).revive(id, { value: price })).to.be.revertedWithCustomError(pets, "NotDead");
+
+    const z = await toZero(houses, id);
+    await time.increaseTo(z + 3n * BigInt(DAY)); // nur "lazy" tot, noch nicht festgeschrieben
+    expect((await pets.starvation(id))[1]).to.equal(true);
+    await expect(pets.connect(bob).revive(id, { value: price })).to.be.revertedWithCustomError(pets, "NotPetOwner");
+    await expect(pets.connect(alice).revive(id, { value: price - 1n })).to.be.revertedWithCustomError(pets, "WrongPayment");
+
+    const deadPet = await pets.getPet(id);
+    const before = await ethers.provider.getBalance(await pets.getAddress());
+    await expect(pets.connect(alice).revive(id, { value: price })).to.emit(pets, "Revived").withArgs(id, alice.address);
+    expect(await ethers.provider.getBalance(await pets.getAddress())).to.equal(before + price);
+
+    const p = await pets.getPet(id);
+    expect(p.level).to.equal(2n);
+    expect(p.xp).to.equal(0n);
+    for (let i = 0; i < 4; i++) expect(p.stats[i]).to.equal(deadPet.stats[i]); // Stats wie beim Tod
+    expect(await houses.moodOf(id)).to.equal(100n);
+    const [lost, dead] = await pets.starvation(id);
+    expect([lost, dead]).to.deep.equal([0n, false]);
+    expect(attrs(decodeUri(await pets.tokenURI(id))).Status).to.equal(undefined);
+
+    // lebt wieder: Pflege und Transfer gehen, zweites Wiederbeleben nicht
+    await care(pets, alice, id);
+    await expect(pets.connect(alice).revive(id, { value: price })).to.be.revertedWithCustomError(pets, "NotDead");
+    await pets.connect(alice).transferFrom(alice.address, bob.address, id);
+
+    // Preis ist ohne Neu-Deploy einstellbar, aber nur vom Owner
+    await expect(pets.connect(alice).setRevivePrice(1n)).to.be.revertedWithCustomError(pets, "OwnableUnauthorizedAccount");
+    await expect(pets.connect(deployer).setRevivePrice(ethers.parseEther("5"))).to.emit(pets, "RevivePriceChanged");
+    expect(await pets.revivePrice()).to.equal(ethers.parseEther("5"));
+  });
 });
 
 describe("PetNames: Zufallsname, einmal eigener Name", () => {

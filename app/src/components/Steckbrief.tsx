@@ -1345,8 +1345,8 @@ export function Traits({ view }: { view: PetView }) {
             </div>
           )}
           <p className="xs muted mb-0">
-            Die Eigenschaften dieses Pets sind mit ihm verblasst. Du kannst es unten freilassen, um Hausplatz und
-            Rucksack-Inhalt zurückzubekommen.
+            Seine Farben und Eigenschaften sind mit ihm verblasst – nur die Erinnerung an eure gemeinsame Zeit bleibt.
+            Du kannst es wiederbeleben oder unten in Frieden freilassen und bekommst Hausplatz und Rucksack-Inhalt zurück.
           </p>
         </div>
       </div>

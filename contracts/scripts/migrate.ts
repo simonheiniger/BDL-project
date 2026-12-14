@@ -274,8 +274,15 @@ async function main() {
   const depFile = path.join(__dirname, "../../app/src/contracts/deployments.json");
   // OLD_CHAIN: Probelauf auf einem lokalen Fork (chainId 31337) mit den Adressen des Testnetzes (24888)
   const oldKey = process.env.OLD_CHAIN ?? chainId.toString();
-  // Fork: erst einen eigenen Block minen, sonst gilt der Fork-Block als "historisch" (unbekannte Hardfork-Regeln)
-  if (process.env.OLD_CHAIN) await ethers.provider.send("evm_mine", []);
+  // Frischer Block mit aktueller Zeit vor dem Snapshot: Die Kurs-Chain erzeugt nur bei Transaktionen Bloecke, und
+  // Views rechnen Hunger/Zufriedenheit mit der Zeit des letzten Blocks -> sonst stimmt der Stand nicht (tote Pets
+  // waeren im Snapshot noch lebendig). Fork: Block mit Wanduhr-Zeit minen (auch noetig, weil der Fork-Block sonst
+  // als "historisch" gilt); echte Chain: 0-ETH-Transaktion an sich selbst.
+  if (process.env.OLD_CHAIN) await ethers.provider.send("evm_mine", [Math.floor(Date.now() / 1000)]);
+  else {
+    const [me] = await ethers.getSigners();
+    await (await me.sendTransaction({ to: me.address, value: 0 })).wait();
+  }
   const old = JSON.parse(fs.readFileSync(depFile, "utf8"))[oldKey];
   if (!old) throw new Error(`Kein altes Deployment fuer chainId ${oldKey}`);
   console.log(`Alter Stand: PetNFT ${old.PetNFT}`);

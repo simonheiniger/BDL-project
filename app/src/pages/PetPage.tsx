@@ -81,6 +81,15 @@ export default function PetPage() {
     return () => clearTimeout(t);
   }, [awake]);
 
+  // Wiederbeleben: Preis aus PetNFT (null, solange der Contract das noch nicht kann)
+  const { data: revivePrice } = useChainQuery(
+    ["revivePrice"],
+    async (pc, c) =>
+      ((await pc.readContract({ ...c.PetNFT, functionName: "revivePrice" }).catch(() => null)) as bigint | null),
+    true,
+  );
+  const [reviveOpen, setReviveOpen] = useState(false);
+
   const { data: listing } = useChainQuery(
     ["listing", id?.toString()],
     async (pc, c) => {
@@ -269,12 +278,23 @@ export default function PetPage() {
             </div>
           ) : view.dead ? (
             <div className="card danger-zone mb-0 stack-sm">
-              <strong className="small">🪦 {view.name} ist verhungert</strong>
+              <strong className="small">🕯️ {view.name} ist für immer eingeschlafen</strong>
               <p className="xs muted mb-0">
-                Es stand zu lange auf 0 % Laune und hat jeden Tag ein Level verloren. Pflege, Spiele und Verkauf sind
-                nicht mehr möglich. Unter „Steckbrief“ kannst du es freilassen: der Hausplatz wird frei und du bekommst
-                Accessoires und ETH aus dem Rucksack zurück.
+                {view.name} hat lange auf dich gewartet. Ohne Pflege wurde es jeden Tag ein bisschen schwächer, bis es
+                schliesslich eingeschlafen ist. Jetzt wacht sein kleiner Geist über dem Grabstein – und erinnert sich an
+                jedes Spiel und jedes Abenteuer mit dir.
               </p>
+              <p className="xs muted mb-0">
+                {revivePrice != null
+                  ? `Du kannst ${view.name} für ${formatEther(revivePrice)} ETH ins Leben zurückholen – es wacht als Baby mit voller Laune wieder auf. Oder du lässt es in Frieden gehen:`
+                  : "Du kannst es in Frieden gehen lassen:"}{" "}
+                Unter „Steckbrief“ freilassen, dann bekommst du Hausplatz, Accessoires und ETH aus dem Rucksack zurück.
+              </p>
+              {isOwner && revivePrice != null && (
+                <button className="btn primary" disabled={!!tx.pending} onClick={() => setReviveOpen(true)}>
+                  ✨ {view.name} wiederbeleben ({formatEther(revivePrice)} ETH)
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -285,6 +305,34 @@ export default function PetPage() {
         </div>
       </section>
       <HatchModal petId={hatchOpen ? view.id : null} onClose={() => setHatchOpen(false)} />
+      <Modal open={reviveOpen} title={`✨ ${view.name} zurückholen?`} onClose={() => setReviveOpen(false)}>
+        <div className="stack">
+          <p className="small mb-0">
+            Für <strong>{revivePrice != null ? formatEther(revivePrice) : "?"} ETH</strong> wacht {view.name} wieder auf:
+            als Baby (Level 2), mit voller Laune und den Stats von damals. Diesmal gut aufpassen und regelmässig pflegen!
+          </p>
+          <div className="row wrap">
+            <button
+              className="btn primary"
+              disabled={!!tx.pending || revivePrice == null}
+              onClick={async () => {
+                const ok = await tx.send(`${view.name} ist zurück! 💖`, {
+                  ...c.PetNFT,
+                  functionName: "revive",
+                  args: [view.id],
+                  value: revivePrice!,
+                });
+                if (ok) setReviveOpen(false);
+              }}
+            >
+              ✨ Ja, zurückholen
+            </button>
+            <button className="btn ghost" onClick={() => setReviveOpen(false)}>
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      </Modal>
       <Modal open={nameOpen} title="✏️ Namen geben" onClose={() => setNameOpen(false)}>
         <div className="stack">
           <p className="small mb-0">

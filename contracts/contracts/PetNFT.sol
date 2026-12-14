@@ -115,6 +115,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     event FeesChanged(uint256 careFee, uint256 productPrice);
     event Starved(uint256 indexed petId, uint256 levelsLost, uint256 newLevel);
     event Died(uint256 indexed petId);
+    event Revived(uint256 indexed petId, address indexed owner);
+    event RevivePriceChanged(uint256 price);
 
     error WrongPayment();
     error NotPetOwner();
@@ -135,6 +137,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     error TooEarly();
     error MigrationClosed();
     error PetDead();
+    error NotDead();
 
     constructor(
         IERC6551Registry registry_,
@@ -556,6 +559,31 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         _burn(burnId);
 
         emit Fused(keepId, burnId, k.level, k.fusionCount);
+    }
+
+    // ------------------------------------------------------------------ Wiederbeleben
+
+    /// @notice Preis fuers Wiederbeleben eines verhungerten Pets (bleibt im Contract, Owner kann abheben)
+    uint256 public revivePrice = 100 ether;
+
+    /// @notice Verhungertes Pet zurueckholen: es wacht als Baby (Level 2) mit voller Zufriedenheit auf, die
+    ///         Stats bleiben wie beim Tod, die Hunger-Uhr beginnt neu. Nur der Besitzer, nur gegen `revivePrice`.
+    function revive(uint256 petId) external payable nonReentrant {
+        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        _settle(petId);
+        Pet storage p = _pets[petId];
+        if (p.level != 0) revert NotDead();
+        if (msg.value != revivePrice) revert WrongPayment();
+        p.level = 2; // Level 1 zeigt der Renderer noch als Ei
+        p.xp = 0;
+        _starveMark[petId] = uint64(block.timestamp);
+        if (address(houses) != address(0)) houses.onHatch(petId);
+        emit Revived(petId, msg.sender);
+    }
+
+    function setRevivePrice(uint256 price) external onlyOwner {
+        revivePrice = price;
+        emit RevivePriceChanged(price);
     }
 
     // ------------------------------------------------------------------ Freilassen

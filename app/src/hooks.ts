@@ -580,7 +580,9 @@ export function useInventory(account: Address | undefined, opts?: { perBlock?: b
 /** Bekannte Wallet-Probleme in verstaendliche Anleitungen uebersetzen */
 export function friendlyError(e: unknown): string {
   const raw = e instanceof BaseError ? `${e.shortMessage} ${e.details ?? ""}` : (e as Error).message;
-  if (/PetDead|0x00b01eec/i.test(raw)) return "Dieses Pet ist verhungert 🪦 – es kann nur noch freigelassen werden.";
+  if (/PetDead|0x00b01eec/i.test(raw))
+    return "Dieses Pet ist für immer eingeschlafen 🕯️ – du kannst es wiederbeleben oder in Frieden freilassen.";
+  if (/NotDead/.test(raw)) return "Dieses Pet lebt – es muss nicht wiederbelebt werden.";
   if (/nonce too high/i.test(raw)) {
     return (
       "MetaMask kennt alte Transaktionen dieses Accounts, die das Testnetz (nach einem Neustart) nicht mehr hat. " +
@@ -590,7 +592,7 @@ export function friendlyError(e: unknown): string {
   }
   if (/Cooldown/.test(raw)) return "Noch Cooldown – kurz warten oder ein Pflegeprodukt benutzen.";
   if (/DailyLimit/.test(raw)) return "Diese Aktion hast du heute schon gemacht. Probier eine andere oder warte bis morgen.";
-  if (/WrongPayment/.test(raw)) return "Falscher Betrag für die Pflegegebühr.";
+  if (/WrongPayment/.test(raw)) return "Falscher Betrag – bitte genau den angezeigten Preis senden.";
   if (/NotHoused/.test(raw)) return "Dieses Pet wohnt in keinem Haus. Erst einziehen lassen.";
   if (/HouseFull/.test(raw)) return "Das Haus ist voll. Bessere Häuser haben mehr Plätze.";
   if (/NotHouseOwner/.test(raw)) return "Dieses Haus gehört dir nicht.";
