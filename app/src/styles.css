@@ -4795,3 +4795,141 @@ tr.mine {
   font-size: 34px;
   animation: win-bounce 1.1s ease-in-out infinite;
 }
+
+/* ---------------------------------------------------------------- Zahlen-Code (Wordle mit Zahlen) */
+.codegame {
+  --code-g: #78e08f;
+  --code-y: #f6c177;
+  --code-n: #4a4258;
+  max-width: 340px;
+  margin: 0 auto;
+}
+.code-board {
+  display: grid;
+  gap: 6px;
+  justify-content: center;
+}
+.code-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.code-cell {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line, #3a3450);
+  border-radius: 8px;
+  font: 700 24px var(--font-pixel, monospace);
+  color: var(--text, #e0def4);
+  background: rgba(255, 255, 255, 0.03);
+}
+.code-row.current .code-cell {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.code-cell.filled {
+  border-color: rgba(255, 255, 255, 0.55);
+  animation: code-pop 0.12s ease-out;
+}
+.code-cell.g,
+.code-cell.y,
+.code-cell.n {
+  color: #1f1d2e;
+  animation: code-flip 0.45s ease-out both;
+}
+.code-cell.g {
+  background: var(--code-g);
+  border-color: var(--code-g);
+}
+.code-cell.y {
+  background: var(--code-y);
+  border-color: var(--code-y);
+}
+.code-cell.n {
+  background: var(--code-n);
+  border-color: var(--code-n);
+  color: #cfc9e6;
+}
+.code-xp {
+  width: 44px;
+  text-align: left;
+}
+.code-legend {
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #1f1d2e;
+  font-weight: 700;
+}
+.code-legend.g {
+  background: #78e08f;
+}
+.code-legend.y {
+  background: #f6c177;
+}
+.code-legend.n {
+  background: #4a4258;
+  color: #cfc9e6;
+}
+.code-pad {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+.code-key {
+  height: 46px;
+  border: 0;
+  border-radius: 8px;
+  font: 700 20px var(--font-pixel, monospace);
+  color: var(--text, #e0def4);
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+.code-key:active {
+  transform: translateY(1px);
+}
+.code-key.g {
+  background: var(--code-g);
+  color: #1f1d2e;
+}
+.code-key.y {
+  background: var(--code-y);
+  color: #1f1d2e;
+}
+.code-key.n {
+  background: var(--code-n);
+  color: #8f88aa;
+}
+.code-key.wide {
+  grid-column: span 2;
+  font-size: 18px;
+}
+.code-key.ok {
+  grid-column: span 3;
+  background: var(--accent, #78e08f);
+  color: #1f1d2e;
+}
+.code-key:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@keyframes code-flip {
+  0% {
+    transform: rotateX(90deg);
+  }
+  100% {
+    transform: rotateX(0);
+  }
+}
+@keyframes code-pop {
+  50% {
+    transform: scale(1.08);
+  }
+}
+@media (max-width: 380px) {
+  .code-cell {
+    width: 46px;
+    height: 46px;
+  }
+}

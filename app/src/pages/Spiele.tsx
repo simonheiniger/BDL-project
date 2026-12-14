@@ -55,6 +55,8 @@ import {
   minesAdjacent,
   minesReveal,
   minesXp,
+  CODE,
+  CODE_XP,
 } from "../../api/_games";
 
 type Kind =
@@ -71,7 +73,8 @@ type Kind =
   | "catch"
   | "snake"
   | "whack"
-  | "g2048";
+  | "g2048"
+  | "code";
 type Voucher = { player: Address; petId: string; kind: number; xp: number; nonce: string; expiry: string; chainId: number };
 type Stored = { v: Voucher; sig: `0x${string}` };
 
@@ -81,6 +84,7 @@ const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: numbe
   { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
   { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle & räume alle 40 Retro-Steine ab für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
   { id: "space", icon: "🚀", title: "Space-Pet", desc: "Wehre Wellen von Pixel-Aliens & UFOs ab – 40 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
+  { id: "code", icon: "🔐", title: "Zahlen-Code", desc: "Knacke den 4-stelligen Code in 6 Versuchen – Grün = richtige Stelle, Gelb = andere Stelle. Je schneller, desto mehr XP (bis 40)!", maxXp: 40, focus: "🧠 +INT", color: "#78e08f" },
   { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle 54 sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
   { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 512+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
   { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
@@ -469,10 +473,11 @@ function GameRound(p: RoundProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function finish(answer: unknown) {
+  // token: Spiele mit Zwischenschritten (Zahlen-Code) reichen ihren letzten Token ein
+  async function finish(answer: unknown, token?: string) {
     if (!round) return;
     try {
-      const r = await api({ op: "finish", token: round.token, answer });
+      const r = await api({ op: "finish", token: token ?? round.token, answer });
       if (r.voucher) {
         p.onVoucher(r.voucher, r.signature);
         setResult({
@@ -558,6 +563,7 @@ function GameRound(p: RoundProps) {
         <SpaceGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
       )}
       {round && p.game.id === "mines" && <MinesGame seed={round.data.seed as string} onDone={finish} />}
+      {round && p.game.id === "code" && <CodeGame token={round.token} onDone={(token) => finish(null, token)} />}
     </section>
   );
 }
@@ -2798,5 +2804,137 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
         })}
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- Zahlen-Code (Wordle mit Zahlen)
+
+type CodeMark = 0 | 1 | 2; // 0 grau (nicht im Code), 1 gelb (andere Stelle), 2 gruen (richtige Stelle)
+
+function CodeGame({ token: startToken, onDone }: { token: string; onDone: (token: string) => void }) {
+  const [token, setToken] = useState(startToken);
+  const [guesses, setGuesses] = useState<number[][]>([]);
+  const [feedback, setFeedback] = useState<CodeMark[][]>([]);
+  const [input, setInput] = useState<number[]>([]);
+  const [secret, setSecret] = useState<number[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [startedAt] = useState(() => Date.now());
+  const [waitS, setWaitS] = useState(0);
+  const done = secret !== null;
+  const solved = done && feedback.length > 0 && feedback[feedback.length - 1].every((f) => f === 2);
+
+  // bester bekannter Status je Ziffer fuer die Tastatur (gruen > gelb > grau)
+  const keyMark = useMemo(() => {
+    const m: (CodeMark | undefined)[] = Array(10).fill(undefined);
+    guesses.forEach((g, r) => g.forEach((d, i) => (m[d] = Math.max(m[d] ?? 0, feedback[r][i]) as CodeMark)));
+    return m;
+  }, [guesses, feedback]);
+
+  async function submit() {
+    if (busy || done || input.length !== CODE.len) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api({ op: "guess", token, guess: input });
+      setToken(r.token);
+      setGuesses(r.guesses);
+      setFeedback(r.feedback);
+      setInput([]);
+      if (r.done) {
+        setSecret(r.secret);
+        // Server verlangt eine Mindestdauer pro Runde -> bei sehr schnellem Treffer kurz warten
+        const wait = Math.max(0, CODE.minMs + 300 - (Date.now() - startedAt));
+        setWaitS(Math.ceil(wait / 1000));
+        window.setTimeout(() => onDone(r.token), wait);
+      }
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const press = (d: number) => !done && setInput((cur) => (cur.length < CODE.len ? [...cur, d] : cur));
+  const back = () => !done && setInput((cur) => cur.slice(0, -1));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/^[0-9]$/.test(e.key)) press(Number(e.key));
+      else if (e.key === "Backspace") back();
+      else if (e.key === "Enter") submit();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => {
+    if (waitS <= 0) return;
+    const id = window.setTimeout(() => setWaitS((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [waitS]);
+
+  const rows = Array.from({ length: CODE.maxGuesses }, (_, r) =>
+    r < guesses.length ? guesses[r] : r === guesses.length && !done ? input : [],
+  );
+
+  return (
+    <div className="codegame">
+      <p className="xs muted" style={{ textAlign: "center", margin: "0 0 10px" }}>
+        <span className="code-legend g">grün</span> richtige Stelle · <span className="code-legend y">gelb</span> kommt vor,
+        andere Stelle · <span className="code-legend n">grau</span> nicht im Code · Ziffern dürfen doppelt vorkommen
+      </p>
+      <div className="code-board">
+        {rows.map((row, r) => (
+          <div key={r} className={`code-row ${r === guesses.length && !done ? "current" : ""}`}>
+            {Array.from({ length: CODE.len }, (_, i) => {
+              const mark = r < feedback.length ? feedback[r][i] : undefined;
+              const cls = mark === 2 ? "g" : mark === 1 ? "y" : mark === 0 ? "n" : row[i] !== undefined ? "filled" : "";
+              return (
+                <div key={i} className={`code-cell ${cls}`} style={{ animationDelay: `${i * 90}ms` }}>
+                  {row[i] ?? ""}
+                </div>
+              );
+            })}
+            <span className="code-xp xs muted">{r < guesses.length || done ? "" : `${CODE_XP[r]} XP`}</span>
+          </div>
+        ))}
+      </div>
+
+      {done && (
+        <p className="small" style={{ textAlign: "center", margin: "10px 0" }}>
+          {solved ? (
+            <>
+              🎉 Geknackt im {guesses.length}. Versuch – <strong>+{CODE_XP[guesses.length - 1]} XP</strong>
+            </>
+          ) : (
+            <>
+              🔒 Der Code war <strong className="pixel-font">{secret!.join(" ")}</strong>
+            </>
+          )}
+          {waitS > 0 && <span className="muted xs"> · wird geprüft… {waitS}s</span>}
+        </p>
+      )}
+      {err && <p className="small" style={{ color: "var(--danger)", textAlign: "center" }}>{err}</p>}
+
+      {!done && (
+        <div className="code-pad">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => {
+            const m = keyMark[d];
+            return (
+              <button key={d} className={`code-key ${m === 2 ? "g" : m === 1 ? "y" : m === 0 ? "n" : ""}`} onClick={() => press(d)}>
+                {d}
+              </button>
+            );
+          })}
+          <button className="code-key wide" onClick={back} aria-label="Löschen">
+            ⌫
+          </button>
+          <button className="code-key wide ok" onClick={submit} disabled={busy || input.length !== CODE.len}>
+            {busy ? "…" : "OK"}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

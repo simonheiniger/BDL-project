@@ -51,6 +51,11 @@ import {
   spaceResult,
   MINES,
   minesResult,
+  CODE,
+  codeSecret,
+  codeFeedback,
+  codeResult,
+  isCodeGuess,
   type GameKind,
 } from "./_games.js";
 
@@ -64,7 +69,8 @@ const VOUCHER_TTL_S = 7 * 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 
-type Round = { id: string; kind: GameKind; petId: string; player: Address; chainId: number; seed: string; iat: number };
+// guesses: nur Zahlen-Code – bisherige Versuche, versiegelt im Token (der Geheimcode verlaesst nie den Server)
+type Round = { id: string; kind: GameKind; petId: string; player: Address; chainId: number; seed: string; iat: number; guesses?: number[][] };
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -152,8 +158,25 @@ async function handle(request: Request): Promise<Response> {
       breakout: () => ({ seed: r.seed }),
       space: () => ({ seed: r.seed }),
       mines: () => ({ seed: r.seed }),
+      code: () => ({ len: CODE.len, maxGuesses: CODE.maxGuesses }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
+  }
+
+  // Zahlen-Code: ein Versuch -> Feedback aller Versuche + neuer Token (mit dem Versuch). Nach Treffer oder letztem
+  // Versuch wird der Code aufgeloest.
+  if (body.op === "guess") {
+    const r = open(String(body.token));
+    if (!r || r.kind !== "code") return json({ error: "Runde ungueltig oder abgelaufen" }, 400);
+    const guesses = r.guesses ?? [];
+    const secret = codeSecret(r.seed);
+    if (guesses.length >= CODE.maxGuesses || guesses.some((g) => g.every((d, i) => d === secret[i])))
+      return json({ error: "Runde ist schon vorbei" }, 400);
+    if (!isCodeGuess(body.guess)) return json({ error: `bitte genau ${CODE.len} Ziffern` }, 400);
+    const next = { ...r, guesses: [...guesses, body.guess] };
+    const feedback = next.guesses.map((g) => codeFeedback(secret, g));
+    const done = feedback[feedback.length - 1].every((f) => f === 2) || next.guesses.length >= CODE.maxGuesses;
+    return json({ token: seal(next), guesses: next.guesses, feedback, done, secret: done ? secret : undefined });
   }
 
   if (body.op === "finish") {
@@ -209,6 +232,8 @@ async function handle(request: Request): Promise<Response> {
         const res = minesResult(r.seed, answer);
         return { res, minMs: Math.max(MINES.minMs, res.clickCount * 220) };
       },
+      // gewertet werden die im Token versiegelten Versuche, nicht die Antwort des Browsers
+      code: () => ({ res: codeResult(r.seed, r.guesses ?? []), minMs: CODE.minMs }),
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);
@@ -243,5 +268,5 @@ async function handle(request: Request): Promise<Response> {
     return json({ result: res, voucher: { ...v, chainId: r.chainId }, signature });
   }
 
-  return json({ error: "op muss start oder finish sein" }, 400);
+  return json({ error: "op muss start, guess oder finish sein" }, 400);
 }

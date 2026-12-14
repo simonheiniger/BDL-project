@@ -23,6 +23,7 @@ export const GAME_KINDS = [
   "breakout",
   "space",
   "mines",
+  "code",
 ] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 // Spiele, die im Smart Contract ueber kind=2 den AGI-Wert trainieren (alle anderen trainieren INT)
@@ -1491,4 +1492,41 @@ export function minesResult(seed: string, clicks: number[]) {
   const won = !hitMine && safeCount >= MINES.safe;
   const xp = minesXp(safeCount, won);
   return { ok: xp > 0, revealed: safeCount, won, hitMine, xp, clickCount: usedClicks };
+}
+
+// ------------------------------------------------------------------ Zahlen-Code (Wordle mit Zahlen)
+// Geheimer 4-stelliger Code (Doppelte erlaubt), 6 Versuche. Der Code verlaesst nie den Server: Jeder Versuch geht
+// ueber op "guess", die bisherigen Versuche stecken versiegelt im Runden-Token.
+
+export const CODE = { len: 4, maxGuesses: 6, minMs: 8000 };
+/** XP je nach Versuch, in dem der Code geknackt wurde (1. ... 6.) */
+export const CODE_XP = [40, 40, 35, 30, 25, 20];
+
+export function codeSecret(seed: string): number[] {
+  const r = rng(`${seed}:code`);
+  return Array.from({ length: CODE.len }, () => Math.floor(r() * 10));
+}
+
+export const isCodeGuess = (g: unknown): g is number[] =>
+  Array.isArray(g) && g.length === CODE.len && g.every((d) => Number.isInteger(d) && d >= 0 && d <= 9);
+
+/** Wordle-Regel: 2 = richtige Stelle (gruen), 1 = kommt vor, andere Stelle (gelb), 0 = nicht (mehr) im Code (grau).
+ *  Erst die Gruenen, dann Gelb mit Restzaehler je Ziffer -> eine Ziffer wird nur so oft markiert, wie sie vorkommt. */
+export function codeFeedback(secret: number[], guess: number[]): (0 | 1 | 2)[] {
+  const out: (0 | 1 | 2)[] = guess.map((d, i) => (d === secret[i] ? 2 : 0));
+  const left = Array(10).fill(0) as number[];
+  secret.forEach((d, i) => out[i] !== 2 && left[d]++);
+  guess.forEach((d, i) => {
+    if (out[i] === 0 && left[d] > 0) (out[i] = 1), left[d]--;
+  });
+  return out;
+}
+
+export function codeResult(seed: string, guesses: number[][]) {
+  if (!Array.isArray(guesses) || guesses.length === 0 || guesses.length > CODE.maxGuesses || !guesses.every(isCodeGuess)) {
+    return { ok: false, xp: 0, tries: 0 };
+  }
+  const secret = codeSecret(seed);
+  const hit = guesses.findIndex((g) => g.every((d, i) => d === secret[i]));
+  return hit < 0 ? { ok: false, xp: 0, tries: guesses.length } : { ok: true, xp: CODE_XP[hit], tries: hit + 1 };
 }
