@@ -293,7 +293,7 @@ const bodies = [
       },
     }),
   // 9 Krokodil (Chibi wie die anderen): runder Kopf, breite vorstehende Schnauze mit zwei Nuestern-Punkten und
-  //    Zickzack-Grinsen, Augenwuelste + flache Rueckenschuppen oben (Ohren-Ebene), heller gerippter Bauch,
+  //    Zickzack-Grinsen, hohe Augenhoecker + flache Rueckenschuppen oben (Ohren-Ebene, Augen sitzen darauf), heller gerippter Bauch,
   //    Rueckenschuppen an den Flanken (kein Mund-Gen)
   () =>
     baseBody({
@@ -837,11 +837,11 @@ function earsOf(sp) {
       outline(g, m);
     });
   } else if (sp === 9) {
-    // Krokodil: Augenwuelste ueber den Augen + flache Schuppen dazwischen
+    // Krokodil: hohe Augenhoecker (Augen werden darauf gezeichnet) mit schwerem Lid + flache Schuppen dazwischen
     both((g) => {
-      const m = new Set([...ellipse(g, 11.8, 7.6, 2.8, 1.9, "b"), ...rect(g, 15, 6, 15, 7, "d")]);
+      const m = new Set([...ellipse(g, 11.5, 7.4, 3.1, 3, "b"), ...rect(g, 15, 7, 15, 8, "d")]);
       outline(g, m);
-      set(g, 11, 7, "l");
+      for (const x of [10, 11, 12]) set(g, x, 5, "d");
     });
   } else if (sp === 5) {
     // Drache: elegante, weit nach aussen geschwungene Drachenhoerner mit hellen Spitzen (saubere Silhouette)
@@ -1375,6 +1375,20 @@ function eggSprite() {
   return g;
 }
 
+/** Geister-Schweif (32x8 ab Zeile 24): ersetzt beim verhungerten Pet Beine und Bauchunterteil, laeuft in einen
+ *  zur Seite schwingenden Schweif aus */
+function ghostTail() {
+  return [
+    "........obbbbbbbbbbbbbbo........",
+    "........obbbbbbbbbbbbbbo........",
+    ".........obbbbbbbbbbbbbo........",
+    ".........obbbbbbbbbbbbbbo.......",
+    "..........obbbbbbbbbbbbbbbo.....",
+    "...........ooobbbbbbbbbbbbbo....",
+    "..............oooooobbbbbbo.....",
+    "....................oooooo......",
+  ].map((r) => [...r]);
+}
 function aura() {
   const g = grid();
   for (let i = 0; i < 40; i++) {
@@ -1453,7 +1467,7 @@ writeFileSync(
   new URL("SpriteExtras.sol", OUT),
   header +
     `
-/// @title SpriteExtras – Eierschale, ganzes Ei, Aura
+/// @title SpriteExtras – Eierschale, ganzes Ei, Aura, Geister-Schweif
 contract SpriteExtras {
     /// @dev 32x14 ab Zeile 18
     function shell() external pure returns (bytes memory) {
@@ -1463,6 +1477,11 @@ contract SpriteExtras {
     /// @dev 32x32 ungeschluepftes Ei
     function egg() external pure returns (bytes memory) {
         return hex"${pack(eggSprite())}";
+    }
+
+    /// @dev 32x8 ab Zeile 24: Geister-Schweif statt Beinen (verhungertes Pet)
+    function ghostTail() external pure returns (bytes memory) {
+        return hex"${pack(ghostTail())}";
     }
 
     /// @dev 32x32 Ring fuer legendaere Pets

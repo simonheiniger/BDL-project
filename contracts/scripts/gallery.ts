@@ -85,6 +85,11 @@ async function main() {
       focus.push(card(await r.svg({ ...base, level: 8, dna: mk(3, i, i, i, 0, 0, 0, 1) }, items), `${names[i]} ${label}`));
   }
 
+  // Grab: verhungerte Pets (level 0) -> Geist der eigenen Art steigt aus dem Grabstein
+  const graves: string[] = [];
+  for (const i of [0, 9, 10, 14, 23, 27])
+    graves.push(card(await r.svg({ ...base, level: 0, dna: mk(i % 6, i, i, i) }, 0), `Grab: ${names[i]}`));
+
   const hybrids: string[] = [];
   for (const [b, e, t, label] of [
     [13, 7, 9, "Loewe + Elefantenohren + Krokodilschwanz"],
@@ -119,6 +124,7 @@ async function main() {
 .c{text-align:center}.c img{width:180px;height:180px;border-radius:12px;display:block}</style>
 ${focus.length ? `<h2>Fokus</h2><div class="g">${focus.join("")}</div>` : ""}
 <h2>Spezies (reinrassig)</h2><div class="g">${species.join("")}</div>
+<h2>Grab (verhungert)</h2><div class="g">${graves.join("")}</div>
 <h2>Mischlinge (nur durch Fusion)</h2><div class="g">${hybrids.join("")}</div>
 <h2>Evolution &amp; Cosmetics</h2><div class="g">${evo.join("")}</div>
 <h2>Zufaellige DNA</h2><div class="g">${cards.join("")}</div>`,

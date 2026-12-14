@@ -135,7 +135,6 @@ contract PetRenderer {
         returns (string memory)
     {
         if (p.dna == 0) return _eggURI(id);
-        if (p.level == 0) return _graveURI(id);
         Look memory l = look(p.dna, p.level);
         // Kleiderschrank: 3 weitere Slots (Kleidung, Anstecker, Ausruestung) als Sprite-Index in items ab Bit 32
         string memory wornAttrs;
@@ -144,31 +143,19 @@ contract PetRenderer {
             (worn, wornAttrs) = wardrobe.render(id);
             items |= worn << 32;
         }
+        // Verhungert (level 0): "Grabstein", Bild = Geist ueber dem Grabstein (svg), nur Status als Attribut
+        bool dead = p.level == 0;
         string memory json = string.concat(
             '{"name":"',
-            _paletteName(l.palette),
-            "-",
-            _pick(l.species, SPECIES),
+            dead ? "Grabstein" : string.concat(_paletteName(l.palette), "-", _pick(l.species, SPECIES)),
             " #",
             id.toString(),
             '","description":"Phygitales Web3-Tamagotchi (ZHAW BDL HS26). Bild und Traits on-chain generiert.",',
             '"image":"data:image/svg+xml;base64,',
             Base64.encode(bytes(svg(p, items))),
             '","attributes":',
-            _attributes(p, l, names, wornAttrs),
+            dead ? '[{"trait_type":"Status","value":"Verhungert"}]' : _attributes(p, l, names, wornAttrs),
             "}"
-        );
-        return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
-    }
-
-    /// @dev Verhungertes Pet (PetNFT.getPet: level 0). Bewusst schlicht: der Renderer liegt am 24-KB-Limit.
-    function _graveURI(uint256 id) internal pure returns (string memory) {
-        string memory json = string.concat(
-            '{"name":"Grabstein #',
-            id.toString(),
-            "\",\"image\":\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'>",
-            "<path fill='%23889' d='M2 2h4v6H2z'/><path fill='%23556' d='M3.5 3h1v3h-1zM3 4h2v.6H3z'/></svg>",
-            '","attributes":[{"trait_type":"Status","value":"Verhungert"}]}'
         );
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
     }
@@ -309,7 +296,8 @@ contract PetRenderer {
     /// @param items angezogene Items als Sprite-Index: Bits 0..31 die 4 PetNFT-Slots (Kopf, Gesicht, Hals, Ruecken),
     ///        Bits 32..55 die 3 Kleiderschrank-Slots (Kleidung, Anstecker, Ausruestung)
     function svg(Pet memory p, uint256 items) public view returns (string memory) {
-        Look memory l = look(p.dna, p.level);
+        bool ghost = p.level == 0; // verhungert: Geist ueber dem Grabstein (gezeichnet wie ein erwachsenes Pet)
+        Look memory l = look(p.dna, ghost ? 8 : p.level);
         uint256 dy = l.stage == 0 ? 7 : 0; // Ei: Baby sitzt tiefer, schaut aus der Schale
         bytes memory c = new bytes(1024);
 
@@ -323,7 +311,7 @@ contract PetRenderer {
         c = fur.paint(c, p.dna, l.pattern, dy);
         if (!_noMouth(l.species)) _mouth(c, l.mouth, dy);
         _blush(c, dy);
-        bool bump = l.ears == 4;
+        bool bump = l.ears == 4 || l.ears == 9; // Frosch- und Krokodil-Augen sitzen oben auf Hoeckern
         _eyes(c, l.eyes, bump, dy);
         // vorne: Kleidung (PetWear faerbt den Koerper -> passt jeder Art), Anstecker, dann Hals, Gesicht, Kopf
         uint256 cloth = (items >> 32) & 0xff;
@@ -337,14 +325,20 @@ contract PetRenderer {
             if (it != 0) _blit(c, cosmetics.cosmetic(it), 0, 0, 32, 32, dy);
         }
         if (l.stage == 0) _blit(c, extras.shell(), 0, 21, 32, 14, 0); // Augen bleiben ueber dem Schalenrand
+        if (ghost) {
+            // Geist: unten statt Beinen ein Geister-Schweif
+            for (uint256 i = 768; i < 1024; ++i) c[i] = 0;
+            _blit(c, extras.ghostTail(), 0, 24, 32, 8, 0);
+        }
 
         Buf memory o = Buf(new bytes(48_000), 0);
         _w(o, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" shape-rendering="crispEdges"><style>');
         _style(o, l.palette);
         _w(o, bytes(fur.style(p.dna, l.palette)));
         _w(o, bytes(wear.style()));
+        if (ghost) _w(o, bytes(decor.grave(0)));
         _w(o, '</style><g transform="scale(12.5)">');
-        _w(o, bytes(decor.background(l.bg)));
+        _w(o, bytes(ghost ? decor.grave(1) : decor.background(l.bg)));
         _w(o, '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>');
         if (l.stage == 4) _w(o, bytes(decor.mythic(false)));
         if (l.stage >= 3) {
@@ -353,7 +347,8 @@ contract PetRenderer {
             _w(o, "</g>");
         }
         // Fledermaus (27) haengt kopfueber: ganze Figur vertikal spiegeln (Ast ist unten im Sprite -> oben im Bild)
-        bool bat = l.species == 27 && l.stage > 0;
+        bool bat = l.species == 27 && l.stage > 0 && !ghost;
+        if (ghost) _w(o, bytes(decor.grave(2)));
         if (l.stage == 1) _w(o, bytes(bat ? '<g transform="translate(4 32) scale(.75 -.75)">' : '<g transform="translate(4 8) scale(.75)">'));
         else _w(o, bytes(bat ? '<g transform="matrix(1 0 0 -1 0 32)">' : "<g>"));
         _w(
@@ -368,7 +363,7 @@ contract PetRenderer {
         uint256 face = (items >> 8) & 0xff;
         if (!(face != 0 && cosmetics.coversEyes(face)) && l.eyes != 1 && l.eyes != 2) _blink(o, bump, dy);
         if (l.stage == 4) _w(o, bytes(decor.mythic(true)));
-        _w(o, "</g></g></g>");
+        _w(o, bytes(ghost ? "</g></g></g></g>" : "</g></g></g>"));
         if (l.stage >= 3 || l.palette == 9) _w(o, bytes(decor.sparkles()));
         _w(o, bytes(decor.frame(l.tier)));
         _w(o, "</svg>");

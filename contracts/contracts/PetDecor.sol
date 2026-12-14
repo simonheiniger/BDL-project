@@ -93,6 +93,28 @@ contract PetDecor {
     }
 
     /// @notice Seltenheits-Rahmen + Badge -> Seltenheit ist im Bild selbst sichtbar (auf jedem Marktplatz)
+    // ------------------------------------------------------------------ Grab (verhungertes Pet)
+
+    /// @notice Teile des Grab-Bilds: 0 CSS fuer den Geist (blasse Farben), 1 Szene (Nachtfriedhof mit kleinem
+    ///         Grabstein, unter dem Geist), 2 oeffnende Gruppe des Geists (kleiner, schwebt ruhig ueber dem Grabstein, Heiligenschein).
+    function grave(uint8 part) external pure returns (string memory) {
+        if (part == 0) return ".gh rect{fill:#e4ebff}.gh .c1{fill:#7f88c9}.gh .c8{fill:#3b3470}.gh .c6{fill:#c9cff5}";
+        if (part == 1)
+            return string.concat(
+                '<rect width="32" height="32" fill="#191c38"/><rect y="19" width="32" height="10" fill="#22264d"/>',
+                '<g fill="#f4f0c8"><rect x="24" y="3" width="4" height="4"/><rect x="25" y="2" width="2" height="6"/><rect x="23" y="4" width="6" height="2"/></g><rect x="25" y="4" width="1" height="1" fill="#d9d4a8"/>',
+                '<g fill="#fff"><rect x="4" y="4" width="1" height="1"/><rect x="11" y="2" width="1" height="1"/><rect x="18" y="6" width="1" height="1"/><rect x="29" y="11" width="1" height="1"/><rect x="2" y="12" width="1" height="1"/></g>',
+                '<g fill="#2f3566"><rect x="4" y="21" width="1" height="8"/><rect x="2" y="23" width="5" height="1"/><rect x="27" y="22" width="1" height="7"/><rect x="25" y="24" width="5" height="1"/></g>',
+                '<rect y="29" width="32" height="3" fill="#243a2e"/><g fill="#3f6b4a"><rect x="3" y="28" width="1" height="1"/><rect x="8" y="28" width="1" height="1"/><rect x="23" y="28" width="1" height="1"/><rect x="29" y="28" width="1" height="1"/></g>',
+                '<g fill="#2a2440"><rect x="13" y="19" width="6" height="1"/><rect x="12" y="20" width="8" height="1"/><rect x="11" y="21" width="10" height="8"/><rect x="10" y="28" width="12" height="2"/></g>',
+                '<rect x="13" y="20" width="6" height="1" fill="#8c8fae"/><rect x="12" y="21" width="8" height="7" fill="#8c8fae"/><rect x="11" y="28" width="10" height="1" fill="#5b5e7c"/>',
+                '<g fill="#b8bbd6"><rect x="13" y="20" width="2" height="1"/><rect x="12" y="21" width="1" height="6"/></g><rect x="19" y="21" width="1" height="7" fill="#6a6d8c"/>',
+                '<g fill="#4b4e6e"><rect x="15" y="22" width="2" height="5"/><rect x="13" y="23" width="6" height="1"/></g>',
+                '<rect y="25" width="32" height="3" fill="#c9d2ff" opacity=".1"/>'
+            );
+        return '<g class="gh" transform="translate(6 -.5) scale(.62)" opacity=".85"><ellipse cx="16" cy="3" rx="5" ry="1.4" fill="none" stroke="#ffe680" stroke-width=".9"/>';
+    }
+
     function frame(uint8 tier) external pure returns (string memory) {
         if (tier == 0) return "";
         string memory c = _pick(tier, "|#4cc9f0|#b15cff|#ffc83d");
