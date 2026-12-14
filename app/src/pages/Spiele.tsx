@@ -450,16 +450,17 @@ type RoundProps = {
 
 function GameRound(p: RoundProps) {
   const [round, setRound] = useState<{ token: string; data: Record<string, unknown> } | null>(null);
+  const [codeUnique, setCodeUnique] = useState(false); // Zahlen-Code: alle Ziffern verschieden?
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  async function start() {
+  async function start(unique = codeUnique) {
     setErr(null);
     setResult(null);
     setLoading(true);
     try {
-      setRound(await api({ op: "start", kind: p.game.id, petId: p.petId, player: p.player, chainId: p.chainId }));
+      setRound(await api({ op: "start", kind: p.game.id, petId: p.petId, player: p.player, chainId: p.chainId, unique }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -509,7 +510,7 @@ function GameRound(p: RoundProps) {
         </div>
         <div className="row wrap">
           {!round && !loading && (
-            <button className="btn primary" onClick={start}>
+            <button className="btn primary" onClick={() => start()}>
               🔁 Nochmal spielen
             </button>
           )}
@@ -563,7 +564,18 @@ function GameRound(p: RoundProps) {
         <SpaceGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
       )}
       {round && p.game.id === "mines" && <MinesGame seed={round.data.seed as string} onDone={finish} />}
-      {round && p.game.id === "code" && <CodeGame token={round.token} onDone={(token) => finish(null, token)} />}
+      {round && p.game.id === "code" && (
+        <CodeGame
+          key={round.token}
+          token={round.token}
+          unique={codeUnique}
+          onMode={(u) => {
+            setCodeUnique(u);
+            start(u);
+          }}
+          onDone={(token) => finish(null, token)}
+        />
+      )}
     </section>
   );
 }
@@ -2811,7 +2823,17 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
 
 type CodeMark = 0 | 1 | 2; // 0 grau (nicht im Code), 1 gelb (andere Stelle), 2 gruen (richtige Stelle)
 
-function CodeGame({ token: startToken, onDone }: { token: string; onDone: (token: string) => void }) {
+function CodeGame({
+  token: startToken,
+  unique,
+  onMode,
+  onDone,
+}: {
+  token: string;
+  unique: boolean;
+  onMode: (unique: boolean) => void;
+  onDone: (token: string) => void;
+}) {
   const [token, setToken] = useState(startToken);
   const [guesses, setGuesses] = useState<number[][]>([]);
   const [feedback, setFeedback] = useState<CodeMark[][]>([]);
@@ -2880,9 +2902,18 @@ function CodeGame({ token: startToken, onDone }: { token: string; onDone: (token
 
   return (
     <div className="codegame">
+      <div className="code-mode" role="group" aria-label="Spielmodus">
+        <button className={`btn small ${!unique ? "primary" : "ghost"}`} disabled={guesses.length > 0 && unique} onClick={() => unique && onMode(false)}>
+          Ziffern doppelt erlaubt
+        </button>
+        <button className={`btn small ${unique ? "primary" : "ghost"}`} disabled={guesses.length > 0 && !unique} onClick={() => !unique && onMode(true)}>
+          Alle Ziffern verschieden
+        </button>
+      </div>
       <p className="xs muted" style={{ textAlign: "center", margin: "0 0 10px" }}>
         <span className="code-legend g">grün</span> richtige Stelle · <span className="code-legend y">gelb</span> kommt vor,
-        andere Stelle · <span className="code-legend n">grau</span> nicht im Code · Ziffern dürfen doppelt vorkommen
+        andere Stelle · <span className="code-legend n">grau</span> nicht im Code
+        {guesses.length === 0 && " · Modus vor dem ersten Versuch wählen"}
       </p>
       <div className="code-board">
         {rows.map((row, r) => (

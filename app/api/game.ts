@@ -69,8 +69,19 @@ const VOUCHER_TTL_S = 7 * 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 
-// guesses: nur Zahlen-Code – bisherige Versuche, versiegelt im Token (der Geheimcode verlaesst nie den Server)
-type Round = { id: string; kind: GameKind; petId: string; player: Address; chainId: number; seed: string; iat: number; guesses?: number[][] };
+// guesses/unique: nur Zahlen-Code – bisherige Versuche (versiegelt, der Geheimcode verlaesst nie den Server) und
+// ob alle Ziffern verschieden sind
+type Round = {
+  id: string;
+  kind: GameKind;
+  petId: string;
+  player: Address;
+  chainId: number;
+  seed: string;
+  iat: number;
+  guesses?: number[][];
+  unique?: boolean;
+};
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -127,6 +138,7 @@ async function handle(request: Request): Promise<Response> {
       chainId,
       seed: randomBytes(16).toString("hex"),
       iat: Date.now(),
+      ...(kind === "code" ? { unique: body.unique === true } : {}),
     };
     // Spieldaten fuer den Browser: Memory-Layout und Quiz-Loesungen sind sichtbar (Schummeln moeglich -> Tageslimit
     // begrenzt Schaden), das Rennen wird nachsimuliert.
@@ -158,7 +170,7 @@ async function handle(request: Request): Promise<Response> {
       breakout: () => ({ seed: r.seed }),
       space: () => ({ seed: r.seed }),
       mines: () => ({ seed: r.seed }),
-      code: () => ({ len: CODE.len, maxGuesses: CODE.maxGuesses }),
+      code: () => ({ len: CODE.len, maxGuesses: CODE.maxGuesses, unique: r.unique === true }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
   }
@@ -169,7 +181,7 @@ async function handle(request: Request): Promise<Response> {
     const r = open(String(body.token));
     if (!r || r.kind !== "code") return json({ error: "Runde ungueltig oder abgelaufen" }, 400);
     const guesses = r.guesses ?? [];
-    const secret = codeSecret(r.seed);
+    const secret = codeSecret(r.seed, r.unique);
     if (guesses.length >= CODE.maxGuesses || guesses.some((g) => g.every((d, i) => d === secret[i])))
       return json({ error: "Runde ist schon vorbei" }, 400);
     if (!isCodeGuess(body.guess)) return json({ error: `bitte genau ${CODE.len} Ziffern` }, 400);
@@ -233,7 +245,7 @@ async function handle(request: Request): Promise<Response> {
         return { res, minMs: Math.max(MINES.minMs, res.clickCount * 220) };
       },
       // gewertet werden die im Token versiegelten Versuche, nicht die Antwort des Browsers
-      code: () => ({ res: codeResult(r.seed, r.guesses ?? []), minMs: CODE.minMs }),
+      code: () => ({ res: codeResult(r.seed, r.guesses ?? [], r.unique), minMs: CODE.minMs }),
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);

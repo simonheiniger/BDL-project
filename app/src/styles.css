@@ -4804,6 +4804,13 @@ tr.mine {
   max-width: 340px;
   margin: 0 auto;
 }
+.code-mode {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
 .code-board {
   display: grid;
   gap: 6px;

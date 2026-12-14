@@ -1495,16 +1495,18 @@ export function minesResult(seed: string, clicks: number[]) {
 }
 
 // ------------------------------------------------------------------ Zahlen-Code (Wordle mit Zahlen)
-// Geheimer 4-stelliger Code (Doppelte erlaubt), 6 Versuche. Der Code verlaesst nie den Server: Jeder Versuch geht
+// Geheimer 4-stelliger Code (waehlbar: Doppelte erlaubt oder alle verschieden), 6 Versuche. Der Code verlaesst nie den Server: Jeder Versuch geht
 // ueber op "guess", die bisherigen Versuche stecken versiegelt im Runden-Token.
 
 export const CODE = { len: 4, maxGuesses: 6, minMs: 8000 };
 /** XP je nach Versuch, in dem der Code geknackt wurde (1. ... 6.) */
 export const CODE_XP = [40, 40, 35, 30, 25, 20];
 
-export function codeSecret(seed: string): number[] {
+/** unique: alle Ziffern verschieden (leichter), sonst duerfen Ziffern mehrfach vorkommen */
+export function codeSecret(seed: string, unique = false): number[] {
   const r = rng(`${seed}:code`);
-  return Array.from({ length: CODE.len }, () => Math.floor(r() * 10));
+  const pool = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  return Array.from({ length: CODE.len }, () => (unique ? pool.splice(Math.floor(r() * pool.length), 1)[0] : Math.floor(r() * 10)));
 }
 
 export const isCodeGuess = (g: unknown): g is number[] =>
@@ -1522,11 +1524,11 @@ export function codeFeedback(secret: number[], guess: number[]): (0 | 1 | 2)[] {
   return out;
 }
 
-export function codeResult(seed: string, guesses: number[][]) {
+export function codeResult(seed: string, guesses: number[][], unique = false) {
   if (!Array.isArray(guesses) || guesses.length === 0 || guesses.length > CODE.maxGuesses || !guesses.every(isCodeGuess)) {
     return { ok: false, xp: 0, tries: 0 };
   }
-  const secret = codeSecret(seed);
+  const secret = codeSecret(seed, unique);
   const hit = guesses.findIndex((g) => g.every((d, i) => d === secret[i]));
   return hit < 0 ? { ok: false, xp: 0, tries: guesses.length } : { ok: true, xp: CODE_XP[hit], tries: hit + 1 };
 }
