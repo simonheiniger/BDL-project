@@ -99,6 +99,7 @@ const UMLAUT_MAP: [RegExp, string][] = [
   [/Koenig/g, "König"],
   [/Raetsel/g, "Rätsel"],
   [/Loewe/g, "Löwe"],
+  [/Waschbaer/g, "Waschbär"],
   [/Baer/g, "Bär"],
   [/Kruemel/g, "Krümel"],
 ];

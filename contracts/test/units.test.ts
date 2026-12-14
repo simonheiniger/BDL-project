@@ -177,38 +177,40 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     expect(["Common", "Rare", "Epic", "Legendary"]).to.include(attr.Seltenheit);
   });
 
-  it("Spezies-Zuordnung: 15 Basis-Arten + 8 neue aus den gewoehnlichen Arten", async () => {
+  it("Spezies-Zuordnung: 15 Basis-Arten + 2 x 8 neue aus den gewoehnlichen Arten", async () => {
     const { renderer } = await loadFixture(fast);
     const CUM = [9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94, 100];
     const COMMON = [0, 1, 2, 3, 10, 11, 12];
     for (let r = 0; r < 100; r++) {
       const base = CUM.findIndex((c) => r < c);
-      // (g / 100) % 20 >= 5: immer die Basis-Art
-      expect(await renderer.speciesOf(r + 500)).to.equal(BigInt(base));
-      // (g / 100) % 20 < 5: gewoehnliche Basis-Arten werden zu Art 15 + (g / 2000) % 8, seltene bleiben
+      // (g / 100) % 20 >= 10: immer die Basis-Art
+      expect(await renderer.speciesOf(r + 1500)).to.equal(BigInt(base));
+      // (g / 100) % 20 < 5 bzw. 5..9: gewoehnliche Basis-Arten werden zu Art 15 bzw. 23 + (g / 2000) % 8, seltene bleiben
       for (const k of [0, 3, 7]) {
         expect(await renderer.speciesOf(2000 * k + r)).to.equal(BigInt(COMMON.includes(base) ? 15 + k : base));
+        expect(await renderer.speciesOf(2000 * k + 500 + r)).to.equal(BigInt(COMMON.includes(base) ? 23 + k : base));
       }
     }
   });
 
-  it("Neue Arten: ~14 % aller Gene, Seltenheit haengt nur an der Basis-Art", async () => {
+  it("Neue Arten: ~28 % aller Gene, Seltenheit haengt nur an der Basis-Art", async () => {
     const { renderer } = await loadFixture(fast);
     let fresh = 0;
     for (let g = 0; g < 65536; g += 97) if ((await renderer.speciesOf(g)) >= 15n) fresh++;
-    expect(fresh / Math.ceil(65536 / 97)).to.be.within(0.11, 0.17);
-    // Spezies-Gene auf eine nie umgeleitete Variante (g % 100 + 500) setzen -> gleiche Seltenheit wie vorher
+    expect(fresh / Math.ceil(65536 / 97)).to.be.within(0.24, 0.32);
+    // Spezies-Gene auf eine nie umgeleitete Variante (g % 100 + 1500) setzen -> gleiche Seltenheit wie vorher
     const unmoved = (dna: bigint) =>
-      [1n, 2n, 7n].reduce((d, k) => (d & ~(0xffffn << (16n * k))) | ((((d >> (16n * k)) & 0xffffn) % 100n + 500n) << (16n * k)), dna);
+      [1n, 2n, 7n].reduce((d, k) => (d & ~(0xffffn << (16n * k))) | ((((d >> (16n * k)) & 0xffffn) % 100n + 1500n) << (16n * k)), dna);
     for (let i = 0; i < 40; i++) {
       const dna = BigInt(ethers.keccak256(ethers.toUtf8Bytes(`neu-${i}`)));
       expect(await renderer.tierOf(dna)).to.equal(await renderer.tierOf(unmoved(dna)));
     }
   });
 
-  it("Alle 23 Arten (auch Mischlinge) erzeugen wohlgeformtes SVG", async () => {
+  it("Alle 31 Arten (auch Mischlinge) erzeugen wohlgeformtes SVG", async () => {
     const { renderer } = await loadFixture(fast);
-    const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
+    const ks = [0, 1, 2, 3, 4, 5, 6, 7];
+    const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 1500), ...ks.map((k) => 2000 * k), ...ks.map((k) => 2000 * k + 500)];
     const base = { stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level: 20, xp: 0, lastAction: 0, dayStart: 0, actionsToday: 0, fusionCount: 0, generation: 1, equipped: 0 };
     for (let i = 0; i < SP.length; i++) {
       const j = (i + 7) % SP.length; // fremde Ohren/Schwanz -> Mischling
@@ -241,7 +243,7 @@ describe("PetNFT: Mint + Pflege-Loop", () => {
     const { id } = await mintPet(pets, alice);
     const dnaBefore = (await pets.getPet(id)).dna;
     const decor = await ethers.deployContract("PetDecor");
-    const bodies = await ethers.deployContract("SpriteBodies");
+    const bodies = await ethers.deployContract("SpriteBodies", [await (await ethers.deployContract("SpriteBodies2")).getAddress()]);
     const extras = await ethers.deployContract("SpriteExtras");
     const sc = await ethers.deployContract("SpriteCosmetics");
     const r2 = await ethers.deployContract("PetRenderer", [await decor.getAddress(), await bodies.getAddress(), await extras.getAddress(), await sc.getAddress(), await (await ethers.deployContract("PetFur")).getAddress(), await (await ethers.deployContract("PetWear")).getAddress(), ethers.ZeroAddress]);

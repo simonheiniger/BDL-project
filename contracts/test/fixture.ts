@@ -19,7 +19,7 @@ export async function deployAll(cooldown = 0n, maxPerDay = 1000n) {
     maxPerDay,
   ]);
   const decor = await ethers.deployContract("PetDecor");
-  const bodies = await ethers.deployContract("SpriteBodies");
+  const bodies = await ethers.deployContract("SpriteBodies", [await (await ethers.deployContract("SpriteBodies2")).getAddress()]);
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");

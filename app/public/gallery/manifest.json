@@ -93,6 +93,38 @@
       {
         "label": "Igel",
         "file": "23.svg"
+      },
+      {
+        "label": "Alpaka",
+        "file": "24.svg"
+      },
+      {
+        "label": "Papagei",
+        "file": "25.svg"
+      },
+      {
+        "label": "Strauss",
+        "file": "26.svg"
+      },
+      {
+        "label": "Hund",
+        "file": "27.svg"
+      },
+      {
+        "label": "Fledermaus",
+        "file": "28.svg"
+      },
+      {
+        "label": "Waschbär",
+        "file": "29.svg"
+      },
+      {
+        "label": "Schlange",
+        "file": "30.svg"
+      },
+      {
+        "label": "Maus",
+        "file": "31.svg"
       }
     ]
   },
@@ -101,31 +133,35 @@
     "items": [
       {
         "label": "Wolf + Fuchsohren + Löwenschwanz",
-        "file": "24.svg"
+        "file": "32.svg"
       },
       {
         "label": "Löwe + Elefantenohren + Krokodilschwanz",
-        "file": "25.svg"
+        "file": "33.svg"
       },
       {
         "label": "Pinguin + Eulenohren + Fuchsschwanz",
-        "file": "26.svg"
+        "file": "34.svg"
       },
       {
         "label": "Krokodil + Drachenhörner + Katzenschwanz",
-        "file": "27.svg"
+        "file": "35.svg"
       },
       {
         "label": "Bär + Froschaugen + Drachenschwanz",
-        "file": "28.svg"
+        "file": "36.svg"
       },
       {
         "label": "Panda + Axolotl-Kiemen + Otterschwanz",
-        "file": "29.svg"
+        "file": "37.svg"
       },
       {
         "label": "Igel + Flamingo-Schopf + Nilpferdschwanz",
-        "file": "30.svg"
+        "file": "38.svg"
+      },
+      {
+        "label": "Waschbär + Mausohren + Papageienschwanz",
+        "file": "39.svg"
       }
     ]
   },
@@ -134,23 +170,23 @@
     "items": [
       {
         "label": "Ei (Lv 1)",
-        "file": "31.svg"
+        "file": "40.svg"
       },
       {
         "label": "Baby (Lv 3)",
-        "file": "32.svg"
+        "file": "41.svg"
       },
       {
         "label": "Erwachsen (Lv 8)",
-        "file": "33.svg"
+        "file": "42.svg"
       },
       {
         "label": "Held (Lv 20)",
-        "file": "34.svg"
+        "file": "43.svg"
       },
       {
         "label": "Mythisch (Lv 50)",
-        "file": "35.svg"
+        "file": "44.svg"
       }
     ]
   },
@@ -159,55 +195,55 @@
     "items": [
       {
         "label": "Tupfen",
-        "file": "36.svg"
-      },
-      {
-        "label": "Leopard",
-        "file": "37.svg"
-      },
-      {
-        "label": "Kuhflecken",
-        "file": "38.svg"
-      },
-      {
-        "label": "Zebra",
-        "file": "39.svg"
-      },
-      {
-        "label": "Sattel",
-        "file": "40.svg"
-      },
-      {
-        "label": "Scheckig",
-        "file": "41.svg"
-      },
-      {
-        "label": "Sommersprossen",
-        "file": "42.svg"
-      },
-      {
-        "label": "Socken",
-        "file": "43.svg"
-      },
-      {
-        "label": "Augenringe",
-        "file": "44.svg"
-      },
-      {
-        "label": "Blesse",
         "file": "45.svg"
       },
       {
-        "label": "Schwanzspitze",
+        "label": "Leopard",
         "file": "46.svg"
       },
       {
-        "label": "Ohrenspitzen",
+        "label": "Kuhflecken",
         "file": "47.svg"
       },
       {
-        "label": "Brustlatz",
+        "label": "Zebra",
         "file": "48.svg"
+      },
+      {
+        "label": "Sattel",
+        "file": "49.svg"
+      },
+      {
+        "label": "Scheckig",
+        "file": "50.svg"
+      },
+      {
+        "label": "Sommersprossen",
+        "file": "51.svg"
+      },
+      {
+        "label": "Socken",
+        "file": "52.svg"
+      },
+      {
+        "label": "Augenringe",
+        "file": "53.svg"
+      },
+      {
+        "label": "Blesse",
+        "file": "54.svg"
+      },
+      {
+        "label": "Schwanzspitze",
+        "file": "55.svg"
+      },
+      {
+        "label": "Ohrenspitzen",
+        "file": "56.svg"
+      },
+      {
+        "label": "Brustlatz",
+        "file": "57.svg"
       }
     ]
   },
@@ -216,43 +252,43 @@
     "items": [
       {
         "label": "Galaxie",
-        "file": "49.svg"
+        "file": "58.svg"
       },
       {
         "label": "Gold",
-        "file": "50.svg"
+        "file": "59.svg"
       },
       {
         "label": "Punkte",
-        "file": "51.svg"
+        "file": "60.svg"
       },
       {
         "label": "Tigerstreifen",
-        "file": "52.svg"
+        "file": "61.svg"
       },
       {
         "label": "Herz-Muster",
-        "file": "53.svg"
+        "file": "62.svg"
       },
       {
         "label": "Zylinder",
-        "file": "54.svg"
+        "file": "63.svg"
       },
       {
         "label": "Sonnenbrille",
-        "file": "55.svg"
+        "file": "64.svg"
       },
       {
         "label": "Krone",
-        "file": "56.svg"
+        "file": "65.svg"
       },
       {
         "label": "Schal",
-        "file": "57.svg"
+        "file": "66.svg"
       },
       {
         "label": "Flügel",
-        "file": "58.svg"
+        "file": "67.svg"
       }
     ]
   }

@@ -11,7 +11,7 @@ const DEP_FILE = path.join(__dirname, "../../app/src/contracts/deployments.json"
  */
 export async function upgradeRenderer(pets: any, wardrobe: string) { // eslint-disable-line @typescript-eslint/no-explicit-any
   const decor = await ethers.deployContract("PetDecor");
-  const bodies = await ethers.deployContract("SpriteBodies");
+  const bodies = await ethers.deployContract("SpriteBodies", [await (await ethers.deployContract("SpriteBodies2")).getAddress()]);
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");

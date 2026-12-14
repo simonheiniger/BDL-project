@@ -13,7 +13,7 @@ const OUT = path.join(__dirname, "../../docs/gallery");
 
 async function main() {
   const decor = await ethers.deployContract("PetDecor");
-  const bodies = await ethers.deployContract("SpriteBodies");
+  const bodies = await ethers.deployContract("SpriteBodies", [await (await ethers.deployContract("SpriteBodies2")).getAddress()]);
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");
@@ -49,15 +49,40 @@ async function main() {
     }
   }
 
-  // DNA gezielt bauen: alte Arten = Untergrenze + 500, neue Arten = 2000 * k (siehe PetRenderer.speciesOf)
-  const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
-  const names = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
+  // DNA gezielt bauen: alte Arten = Untergrenze + 1500 (nie umgeleitet), Arten 15..22 = 2000 * k, Arten 23..30 = 2000 * k + 500
+  // (Basis Katze; (g / 100) % 20 = 0 bzw. 5 -> umgeleitet, siehe PetRenderer.speciesOf)
+  const ks = [0, 1, 2, 3, 4, 5, 6, 7];
+  const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 1500), ...ks.map((k) => 2000 * k), ...ks.map((k) => 2000 * k + 500)];
+  const names = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel", "Alpaka", "Papagei", "Strauss", "Hund", "Fledermaus", "Waschbaer", "Schlange", "Maus"];
   const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, mouth = 0, pattern = 0, bg = 5) =>
     [pal, SP[body], SP[ears], eyes, mouth, pattern, bg, SP[tail]].reduce((acc, v, i) => acc | (BigInt(v) << BigInt(16 * i)), 0n);
 
   const species: string[] = [];
   for (let i = 0; i < names.length; i++) {
-    species.push(card(await r.svg({ ...base, level: 8, dna: mk(i % 6, i, i, i, i % 4 === 3 ? 3 : 0, i % 4, i === 3 ? 1 : 0, i % 6) }, 0), names[i]));
+    const pal = i === 10 ? 1 : i === 5 ? 81 : i % 6;
+    species.push(card(await r.svg({ ...base, level: 8, dna: mk(pal, i, i, i, i % 4 === 3 ? 3 : 0, i % 4, i === 3 ? 1 : 0, i % 6) }, 0), names[i]));
+  }
+
+  // Fokus (FOCUS=5,9,10): gewaehlte Arten in allen Fellfarben + Evolutionsstufen, zum Beurteilen neuer Sprites
+  // Farb-Gen (PetRenderer.look): 0..5 gewoehnlich, 80/81 selten, 93 Galaxie, 98 Gold
+  const focus: string[] = [];
+  for (const i of (process.env.FOCUS ?? "").split(",").filter(Boolean).map(Number)) {
+    for (const pal of [0, 1, 2, 3, 4, 5, 80, 81, 93, 98])
+      focus.push(card(await r.svg({ ...base, level: 8, dna: mk(pal, i, i, i, 0, 0, 0, pal % 6) }, 0), `${names[i]} Farbe ${pal}`));
+    for (const [level, label] of [[3, "Baby"], [20, "Held"], [50, "Mythisch"]] as const)
+      focus.push(card(await r.svg({ ...base, level, dna: mk(i % 6, i, i, i, 0, 0, 0, 1) }, 0), `${names[i]} ${label}`));
+    // Accessoires: Slots als Bytes 0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken, 4 Kleidung, 5 Anstecker, 6 Ausruestung
+    const slots = (...ids: number[]) => ids.reduce((a, id, k) => a | (BigInt(id) << BigInt(8 * k)), 0n);
+    for (const [items, label] of [
+      [slots(1), "Zylinder"],
+      [slots(0, 2, 4), "Sonnenbrille + Schal"],
+      [slots(3, 0, 0, 5), "Krone + Fluegel"],
+      [slots(13, 0, 0, 0, 34), "Wollmuetze + Hoodie"],
+      [slots(16, 14, 10, 0, 0, 0, 45), "Kopfhoerer, Nerdbrille, Rucksack"],
+      [slots(26, 0, 0, 27, 40), "Ritter"],
+      [slots(28, 0, 9, 0, 33), "Astronaut + T-Shirt"],
+    ] as const)
+      focus.push(card(await r.svg({ ...base, level: 8, dna: mk(3, i, i, i, 0, 0, 0, 1) }, items), `${names[i]} ${label}`));
   }
 
   const hybrids: string[] = [];
@@ -92,6 +117,7 @@ async function main() {
     `<!doctype html><meta charset="utf-8"><title>BDL Pets Galerie</title>
 <style>body{background:#1f1d2e;color:#e0def4;font:14px system-ui;margin:16px}.g{display:grid;grid-template-columns:repeat(auto-fill,180px);gap:12px}
 .c{text-align:center}.c img{width:180px;height:180px;border-radius:12px;display:block}</style>
+${focus.length ? `<h2>Fokus</h2><div class="g">${focus.join("")}</div>` : ""}
 <h2>Spezies (reinrassig)</h2><div class="g">${species.join("")}</div>
 <h2>Mischlinge (nur durch Fusion)</h2><div class="g">${hybrids.join("")}</div>
 <h2>Evolution &amp; Cosmetics</h2><div class="g">${evo.join("")}</div>

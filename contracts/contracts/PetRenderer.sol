@@ -37,7 +37,8 @@ contract PetRenderer {
 
     string private constant SPECIES =
         "Katze|Fuchs|Hase|Baer|Frosch|Drache|Giraffe|Elefant|Nashorn|Krokodil|Pinguin|Eule|Schildkroete|Loewe|Wolf"
-        "|Axolotl|Nilpferd|Otter|Flamingo|Oktopus|Faultier|Panda|Igel";
+        "|Axolotl|Nilpferd|Otter|Flamingo|Oktopus|Faultier|Panda|Igel|Alpaka|Papagei|Strauss|Hund|Fledermaus|Waschbaer"
+        "|Schlange|Maus";
 
     PetDecor public immutable decor;
     SpriteBodies public immutable bodies;
@@ -71,12 +72,13 @@ contract PetRenderer {
         return (dna >> (16 * slot)) & 0xffff;
     }
 
-    /// @notice Spezies aus einem Gen (23 Arten). Basis-Art wie bisher; von den gewoehnlichen Basis-Arten (Katze,
-    ///         Fuchs, Hase, Baer, Pinguin, Eule, Schildkroete) wird jede vierte zu einer der 8 neuen Arten (~14 %).
-    ///         Gleicher Trick wie beim Schnee-Hintergrund: ein anderer Teil des Gens entscheidet.
+    /// @notice Spezies aus einem Gen (31 Arten). Basis-Art wie bisher; von den gewoehnlichen Basis-Arten (Katze,
+    ///         Fuchs, Hase, Baer, Pinguin, Eule, Schildkroete) wird je ein Viertel zu einer der Arten 15..22 bzw.
+    ///         23..30 (je ~14 %). Gleicher Trick wie beim Schnee-Hintergrund: ein anderer Teil des Gens entscheidet.
     function speciesOf(uint256 g) public pure returns (uint8 i) {
         i = _baseSpecies(g);
-        if ((i < 4 || (i >= 10 && i <= 12)) && (g / 100) % 20 < 5) i = uint8(15 + (g / 2000) % 8);
+        uint256 r = (g / 100) % 20;
+        if ((i < 4 || (i >= 10 && i <= 12)) && r < 10) i = uint8((r < 5 ? 15 : 23) + (g / 2000) % 8);
     }
 
     /// @dev Basis-Art (die urspruenglichen 15). Haeufig: Katze/Fuchs/Hase je 9 %; selten: Giraffe, Nashorn,
@@ -321,7 +323,7 @@ contract PetRenderer {
         c = fur.paint(c, p.dna, l.pattern, dy);
         if (!_noMouth(l.species)) _mouth(c, l.mouth, dy);
         _blush(c, dy);
-        bool bump = l.ears == 4 || l.ears == 9;
+        bool bump = l.ears == 4;
         _eyes(c, l.eyes, bump, dy);
         // vorne: Kleidung (PetWear faerbt den Koerper -> passt jeder Art), Anstecker, dann Hals, Gesicht, Kopf
         uint256 cloth = (items >> 32) & 0xff;
@@ -350,8 +352,10 @@ contract PetRenderer {
             _emit(o, extras.aura(), 1);
             _w(o, "</g>");
         }
-        if (l.stage == 1) _w(o, '<g transform="translate(4 8) scale(.75)">');
-        else _w(o, "<g>");
+        // Fledermaus (27) haengt kopfueber: ganze Figur vertikal spiegeln (Ast ist unten im Sprite -> oben im Bild)
+        bool bat = l.species == 27 && l.stage > 0;
+        if (l.stage == 1) _w(o, bytes(bat ? '<g transform="translate(4 32) scale(.75 -.75)">' : '<g transform="translate(4 8) scale(.75)">'));
+        else _w(o, bytes(bat ? '<g transform="matrix(1 0 0 -1 0 32)">' : "<g>"));
         _w(
             o,
             bytes(
@@ -489,9 +493,11 @@ contract PetRenderer {
         );
     }
 
-    /// @dev Frosch (Breitmaul), Elefant (Ruessel), Krokodil (Zaehne), Eule (Schnabel) zeichnen ihr Maul selbst
+    /// @dev Frosch, Drache, Elefant, Krokodil, Pinguin, Eule, Nilpferd, Flamingo, Papagei, Strauss, Fledermaus,
+    ///      Schlange zeichnen ihr Maul selbst
     function _noMouth(uint8 s) internal pure returns (bool) {
-        return s == 4 || s == 7 || s == 9 || s == 11 || s == 16 || s == 18;
+        return s == 4 || s == 5 || s == 7 || s == 9 || s == 10 || s == 11 || s == 16 || s == 18 || s == 24 || s == 25 || s == 27
+            || s == 29;
     }
 
     /// @dev An den Puffer anhaengen, in 32-Byte-Woertern (statt Byte fuer Byte -> ~10x weniger Gas).

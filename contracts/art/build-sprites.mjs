@@ -13,7 +13,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const CH = { ".": 0, o: 1, b: 2, l: 3, d: 4, w: 5, p: 6, y: 7, k: 8, r: 9, g: 10, c: 11, s: 12, n: 13, e: 14 };
-const SPECIES = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
+const SPECIES = ["Katze", "Fuchs", "Hase", "Baer", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkroete", "Loewe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel", "Alpaka", "Papagei", "Strauss", "Hund", "Fledermaus", "Waschbaer", "Schlange", "Maus"];
 
 // ------------------------------------------------------------------ Zeichen-Werkzeuge
 
@@ -95,6 +95,16 @@ const mirror = (g) => {
 /** ASCII-Stempel an Position */
 function stamp(g, x0, y0, rows) {
   rows.forEach((r, dy) => [...r].forEach((c, dx) => c !== " " && c !== "_" && set(g, x0 + dx, y0 + dy, c)));
+}
+
+/** Handgezeichnetes, spiegelsymmetrisches Sprite: je Zeile die linke Haelfte (16 Zeichen) */
+function symmetric(half) {
+  const g = grid();
+  half.forEach((r, y) => {
+    if (r.length !== 16) throw new Error(`symmetric: Zeile ${y} hat ${r.length} Zeichen`);
+    [...r].forEach((c, x) => ((g[y][x] = c), (g[y][31 - x] = c)));
+  });
+  return g;
 }
 
 // ------------------------------------------------------------------ Grundkoerper (Chibi)
@@ -192,22 +202,54 @@ const bodies = [
         ellipse(g, 16, 19, 6, 1.6, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
       },
     }),
-  // 5 Drache: Bauchschuppen, kleine Fluegel, Nuestern
+  // 5 Drache: epische hochgeschwungene Drachenfluegel, echte Drachenschnauze mit Fangzaehnen (kein Mund-Gen),
+  //    goldene Bauchplatten, markante Brauen, Krallen
   () =>
     baseBody({
+      head: { cy: 13.0, rx: 7.8, ry: 6.2 },
+      body: { cx: 16, cy: 23.6, rx: 6.3, ry: 5.0 },
       behind: (g) => {
-        const m = new Set([
-          ...poly(g, [[10, 21], [3, 16], [5, 20], [3, 22], [6, 23], [5, 25], [10, 25]], "d"),
-          ...poly(g, [[22, 21], [29, 16], [27, 20], [29, 22], [26, 23], [27, 25], [22, 25]], "d"),
-        ]);
+        const m = new Set();
+        // hochgeschwungene, spitze Drachenfluegel (lassen unten rechts Platz fuer den Drachenschwanz!)
+        for (const pts of [
+          [[10, 19], [5, 11], [0.5, 8], [2, 13], [0.5, 16], [4, 16.5], [2.5, 19.5], [6.5, 19.5], [10, 22]],
+          [[22, 19], [27, 11], [31.5, 8], [30, 13], [31.5, 16], [28, 16.5], [29.5, 19.5], [25.5, 19.5], [22, 22]],
+        ])
+          for (const k of poly(g, pts, "e")) m.add(k);
+        // dunkle Fluegelknochen und Rippen im eigenen Schuppen-Ton ('d')
+        for (const seg of [
+          [[10, 19], [5, 11], [1, 8]],
+          [[9, 19.5], [1.5, 15.5]],
+          [[9, 21], [3.5, 19]],
+          [[22, 19], [27, 11], [31, 8]],
+          [[23, 19.5], [30.5, 15.5]],
+          [[23, 21], [28.5, 19]],
+        ])
+          for (const k of stroke(g, seg, 0.75, 0.55, "d")) m.add(k);
         outline(g, m);
+        // spitze Fluegelklauen oben am Gelenk
+        set(g, 5, 10, "w"), set(g, 26, 10, "w");
         return m;
       },
       bellyColor: "y",
       bodyExtra: (g) => {
-        for (const y of [22, 24, 26]) for (let x = 13; x <= 18; x++) if (g[y][x] === "y") g[y][x] = "e";
+        for (const y of [21, 23, 25, 27]) for (let x = 13; x <= 18; x++) if (g[y][x] === "y") g[y][x] = "e";
+        // scharfe weisse Drachenkrallen
+        for (const x of [11, 13, 18, 20]) set(g, x, 29, "w");
       },
-      face: (g) => (set(g, 14, 15, "k"), set(g, 17, 15, "k")),
+      face: (g) => {
+        // grimmige Drachen-Brauen ueber den 3x3-Augen
+        for (const [x, y] of [[10, 9], [11, 9], [12, 9], [13, 10], [21, 9], [20, 9], [19, 9], [18, 10]]) set(g, x, y, "d");
+        // plastische Drachenschnauze mit Nuestern und Fangzaehnen
+        const sm = ellipse(g, 16, 16.4, 5.2, 2.5, "b", (x, y) => y >= 14);
+        outline(g, sm, (x, y) => y >= 16);
+        for (let x = 13; x <= 18; x++) set(g, x, 15, "l");
+        set(g, 13, 15, "k"), set(g, 18, 15, "k");
+        // Maul-Linie mit zwei scharfen Fangzaehnen
+        for (let x = 12; x <= 19; x++) set(g, x, 17, "k");
+        set(g, 11, 16, "k"), set(g, 20, 16, "k");
+        set(g, 13, 18, "w"), set(g, 18, 18, "w");
+      },
     }),
   // 6 Giraffe: langer Hals, Flecken
   () =>
@@ -250,40 +292,56 @@ const bodies = [
         set(g, 14, 17, "k"), set(g, 17, 17, "k");
       },
     }),
-  // 9 Krokodil: flacher Kopf, Zahnreihe, Ruecken-Schuppen (kein Mund-Gen)
+  // 9 Krokodil (Chibi wie die anderen): runder Kopf, breite vorstehende Schnauze mit zwei Nuestern-Punkten und
+  //    Zickzack-Grinsen, Augenwuelste + flache Rueckenschuppen oben (Ohren-Ebene), heller gerippter Bauch,
+  //    Rueckenschuppen an den Flanken (kein Mund-Gen)
   () =>
     baseBody({
-      head: { cy: 14.5, rx: 9.8, ry: 5.6 },
-      body: { cx: 16, cy: 24.2, rx: 7.6, ry: 4.2 },
-      feetY: [27, 28],
-      face: (g) => {
-        ellipse(g, 16, 17.6, 7.2, 1.9, "l", (x, y) => g[y][x] === "b" || g[y][x] === "d");
-        for (let x = 10; x <= 21; x++) set(g, x, 16, "k");
-        for (let x = 10; x <= 21; x += 2) set(g, x, 17, "w");
-        set(g, 14, 14, "k"), set(g, 17, 14, "k");
-      },
+      head: { cy: 12.8, rx: 8.2, ry: 6.2 },
+      body: { cx: 16, cy: 24, rx: 6.8, ry: 4.8 },
       bodyExtra: (g) => {
-        for (let x = 11; x <= 20; x += 2) set(g, x, 20, "d");
+        for (const y of [22, 24, 26]) for (let x = 12; x <= 19; x++) if (g[y][x] === "l") g[y][x] = "b";
+        for (const [x, y] of [[10, 21], [9, 23], [10, 25]]) set(g, x, y, "d"), set(g, 31 - x, y, "d");
+        for (const x of [11, 13, 18, 20]) set(g, x, 29, "w");
+      },
+      face: (g) => {
+        // breite Schnauze, die unten ueber den Kopf hinausragt
+        const sm = ellipse(g, 16, 17.2, 6.4, 3.2, "b");
+        outline(g, sm, (x, y) => y >= 17);
+        // Nuestern: zwei Punkte
+        set(g, 14, 15, "k"), set(g, 17, 15, "k");
+        // Zickzack-Grinsen mit Zaehnchen
+        for (let x = 11; x <= 20; x++) set(g, x, 18, "o");
+        set(g, 10, 17, "o"), set(g, 21, 17, "o");
+        for (const x of [12, 14, 17, 19]) set(g, x, 19, "w");
+        for (const x of [13, 18]) set(g, x, 17, "w");
       },
     }),
-  // 10 Pinguin: Frack (dunkel), weisser Bauch + Gesicht, Schnabel, Flossen
+  // 10 Pinguin (Tux-Anklang im Chibi-Stil der anderen): Gefieder in Fellfarbe, weisse Gesichtsmaske um Augen
+  //    und Schnabel, weisser Bauch, kleiner oranger Schnabel (kein Mund-Gen), Flossen, orange Fuesse
   () =>
     baseBody({
-      body: { cx: 16, cy: 22.8, rx: 7, ry: 6.4 },
+      body: { cx: 16, cy: 23.2, rx: 7, ry: 5.6 },
       feet: "e",
       feetY: [28, 29],
       bellyColor: "w",
-      bodyExtra: (g) => {
-        ellipse(g, 16, 23.6, 4.6, 5, "w", (x, y) => g[y][x] === "b" || g[y][x] === "l" || g[y][x] === "d");
-        for (const [x0, s] of [[8, -1], [23, 1]]) stamp(g, s < 0 ? x0 : x0, 19, ["d", "d", "d", "d", "d"]);
-      },
-      face: (g, hm) => {
-        for (const k of hm) {
+      behind: (g) => {
+        const m = poly(g, [[10.5, 19], [5.5, 24.5], [8.5, 25], [11, 22.5]], "b");
+        for (const k of [...m]) {
           const x = k % 64, y = Math.floor(k / 64);
-          if (y >= 11 && Math.abs(x - 15.5) < 6 && (g[y][x] === "b" || g[y][x] === "d")) g[y][x] = "w";
+          set(g, 31 - x, y, "b"), m.add(y * 64 + 31 - x);
         }
-        stamp(g, 15, 15, ["ee", "ee"]);
-        set(g, 15, 17, "e"), set(g, 16, 17, "e");
+        outline(g, m);
+        return m;
+      },
+      bodyExtra: (g) => ellipse(g, 16, 24, 4.8, 4.6, "w", (x, y) => g[y][x] === "b" || g[y][x] === "l" || g[y][x] === "d"),
+      face: (g) => {
+        const fur = (x, y) => g[y][x] === "b" || g[y][x] === "d";
+        ellipse(g, 12.5, 12.6, 2.7, 2.9, "w", fur);
+        ellipse(g, 19.5, 12.6, 2.7, 2.9, "w", fur);
+        ellipse(g, 16, 16, 4.6, 2.6, "w", fur);
+        stamp(g, 14, 15, ["eeee", " ee "]);
+        set(g, 14, 15, "y"), set(g, 15, 15, "y");
       },
     }),
   // 11 Eule: Gesichtsscheiben, Schnabel, Fluegel, Brustfedern (kein Mund-Gen)
@@ -538,6 +596,202 @@ const bodies = [
         set(g, 15, 15, "k"), set(g, 16, 15, "k");
       },
     }),
+  // 23 Alpaka (Kuschel-Stil): Kopf in einem dicken wolligen Rahmen (helle Fellfarbe, gewellte Kontur), Gesicht in
+  //    Fellfarbe, kleine Spitzohren (Ohren-Ebene), wolkiger Woll-Koerper, kurze Beine
+  () => {
+    const g = grid();
+    const ring = (cx, cy, rx, ry, n, r, sides = false) => {
+      const m = new Set(ellipse(g, cx, cy, rx, ry, "l"));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        if (sides && Math.abs(Math.sin(a)) > 0.6) continue;
+        for (const k of ellipse(g, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, r, r, "l")) m.add(k);
+      }
+      return m;
+    };
+    // Beine
+    const lm = new Set([...rect(g, 11, 25, 13, 29, "b"), ...rect(g, 18, 25, 20, 29, "b")]);
+    outline(g, lm);
+    shade(g, lm);
+    // Woll-Koerper (tief), langer Woll-Hals, Woll-Kopf
+    const bm = ring(16, 24.2, 5.2, 2.8, 10, 1.8, true);
+    outline(g, bm);
+    const nm = rect(g, 13, 17, 18, 22, "l");
+    outline(g, nm, (x, y) => !bm.has(y * 64 + x));
+    for (const y of [19, 21]) set(g, 14, y, "w");
+    const hm = ring(16, 12.2, 7.2, 5, 11, 2);
+    outline(g, hm);
+    // Gesicht in Fellfarbe, unten etwas dunkler
+    ellipse(g, 16, 14.2, 5.4, 3.9, "b");
+    // Woll-Locken ueber der Stirn
+    for (const [cx, cy] of [[12.6, 9.6], [16, 9.2], [19.4, 9.6]]) ellipse(g, cx, cy, 1.9, 1.5, "l");
+    for (const [x, y] of [[10, 7], [11, 7], [9, 8], [16, 6]]) set(g, x, y, "w");
+    set(g, 15, 15, "k"), set(g, 16, 15, "k");
+    return g;
+  },
+  // 24 Papagei: Gefieder in Fellfarbe, bunte Fluegel (rot/gelb/cyan, fix), krummer
+  //    Hakenschnabel (kein Mund-Gen), graue Greiffuesse
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 23.4, rx: 6.6, ry: 5.4 },
+      feet: "s",
+      feetY: [28, 29],
+      behind: (g) => {
+        const m = new Set();
+        for (const s of [1, -1]) {
+          const X = (x) => (s > 0 ? x : 31 - x);
+          const pts = [[X(10), 18.5], [X(5.5), 21], [X(5), 26], [X(9.5), 27.5]];
+          for (const k of poly(g, pts.map(([x, y]) => [s > 0 ? x : x + 1, y]), "r")) m.add(k);
+        }
+        outline(g, m);
+        for (const [x, y] of [[6, 22], [7, 22], [6, 23], [7, 23], [6, 24], [7, 25]]) set(g, x, y, "y"), set(g, 31 - x, y, "y");
+        for (const [x, y] of [[6, 25], [7, 26], [8, 26]]) set(g, x, y, "c"), set(g, 31 - x, y, "c");
+        return m;
+      },
+      bellyColor: "l",
+      face: (g) => {
+        stamp(g, 13, 13, ["_oooo_", "owwwwo", "owwwko", "_owwko", "__owo_", "___o__"]);
+      },
+    }),
+  // 25 Strauss: kleiner hellgrauer Kopf mit Wimpern und flachem Schnabel (kein Mund-Gen), langer duenner Hals,
+  //    grosser runder dunkler Federkoerper (dunkle Fellfarbe) mit weissen Federspitzen, lange rosa Beine
+  () =>
+    baseBody({
+      head: { cy: 11.6, rx: 6.6, ry: 4.7 },
+      body: { cx: 16, cy: 23.2, rx: 8.2, ry: 3.4 },
+      neck: [14, 15, 17, 20],
+      feet: "p",
+      feetY: [26, 29],
+      belly: false,
+      bodyExtra: (g, torso) => {
+        for (const k of torso) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "b") g[y][x] = y >= 20 && y <= 26 ? "d" : "s";
+        }
+        // weisse Federspitzen am Fluegelrand, zerzauster Saum unten
+        for (const [x, y] of [[9, 22], [9, 23], [10, 24], [22, 22], [22, 23], [21, 24]]) set(g, x, y, "w");
+        // duenne rosa Beine, breite Zehen
+        for (let y = 26; y <= 28; y++) for (const x of [11, 13, 18, 20]) set(g, x, y, y === 26 && g[y][x] !== "." ? g[y][x] : "o");
+        for (let y = 26; y <= 28; y++) for (const x of [12, 19]) set(g, x, y, "p");
+        for (const x of [11, 12, 13, 18, 19, 20]) set(g, x, 29, "p");
+      },
+      face: (g, hm) => {
+        for (const k of hm) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "b" || g[y][x] === "d") g[y][x] = "s";
+        }
+        for (const [x, y] of [[10, 10], [11, 9], [13, 9], [18, 9], [20, 9], [21, 10]]) set(g, x, y, "k");
+        stamp(g, 12, 14, ["_oooooo_", "oppppppo", "_oooooo_"]);
+      },
+    }),
+  // 26 Hund (Dobermann): dunkles Fell (dunkle Variante der Fellfarbe) mit orange-braunen Abzeichen (Punkte ueber
+  //    den Augen, Schnauze, Brust, Pfoten), grosse schwarze Nase, hohe spitze Stehohren (Ohren-Ebene), Stummelschwanz
+  () =>
+    baseBody({
+      feet: "e",
+      belly: false,
+      body: { cx: 16, cy: 23.6, rx: 6.4, ry: 5 },
+      bodyExtra: (g, torso) => {
+        for (const k of torso) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "b") g[y][x] = "d";
+        }
+        stamp(g, 13, 21, ["eeeeee", "_eeee_", "__ee__"]);
+      },
+      face: (g, hm) => {
+        for (const k of hm) {
+          const x = k % 64, y = Math.floor(k / 64);
+          if (g[y][x] === "b") g[y][x] = "d";
+        }
+        set(g, 11, 8, "b"), set(g, 12, 8, "b"), set(g, 10, 9, "b");
+        muzzle(g, "e", 3.4, 2.4, 16.2);
+        ellipse(g, 16, 16.4, 3.4, 2.4, "e", (x, y) => g[y][x] === "d");
+        for (const [x, y] of [[11, 9], [12, 9], [19, 9], [20, 9]]) set(g, x, y, "e");
+        stamp(g, 14, 14, ["kkkk", "_kk_"]);
+      },
+    }),
+  // 27 Fledermaus: in die Fluegel gehuellt, grosse Ohren, Fangzaehnchen (kein Mund-Gen), Fuesse krallen sich
+  //    an einen Ast. Der Renderer spiegelt sie vertikal -> haengt kopfueber am Ast.
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 23, rx: 6.6, ry: 5.4 },
+      feetY: [28, 29],
+      feet: "d",
+      bodyExtra: (g) => {
+        // Fluegel-Umhang: zwei Fluegel wickeln den Koerper ein, mit Fingerfalten
+        const wm = new Set();
+        for (const s of [1, -1]) {
+          const X = (x) => (s > 0 ? x : 31 - x);
+          for (const k of poly(g, [[X(9), 18.5], [X(15.5), 20], [X(15.5), 27.5], [X(10), 28], [X(8.5), 25]].map(([x, y]) => [s > 0 ? x : x + 1, y]), "d")) wm.add(k);
+        }
+        outline(g, wm, (x, y) => g[y][x] !== "o" && !(x === 15 || x === 16) || y < 21);
+        for (let y = 21; y <= 27; y++) set(g, 15, y, "o"), set(g, 16, y, "o");
+        for (const [x, y] of [[11, 22], [12, 24], [11, 26]]) set(g, x, y, "o"), set(g, 31 - x, y, "o");
+        // Ast unter den Fuessen
+        const am = rect(g, 3, 30, 28, 30, "n");
+        for (const x of [3, 28]) set(g, x, 30, "o");
+        for (let x = 3; x <= 28; x++) set(g, x, 31, "o");
+        for (const x of [8, 17, 24]) set(g, x, 30, "d");
+        for (const x of [11, 13, 18, 20]) set(g, x, 29, "w");
+      },
+      face: (g) => {
+        set(g, 15, 15, "p"), set(g, 16, 15, "p");
+        for (const x of [14, 15, 16, 17]) set(g, x, 17, "k");
+        set(g, 14, 18, "w"), set(g, 17, 18, "w");
+      },
+    }),
+  // 28 Waschbaer: Augenmaske in dunkler Fellfarbe (schraeg nach aussen-unten, kein Balken), weisse Brauen,
+  //    weisse Schnauze mit dunkler Nase und dunklem Nasenstreif, runde Ohren mit hellem Rand, Ringelschwanz
+  () =>
+    baseBody({
+      bellyColor: "l",
+      face: (g) => {
+        const fur = (x, y) => g[y][x] === "b" || g[y][x] === "d";
+        ellipse(g, 16, 16.6, 4.6, 2.8, "w", fur);
+        for (const s of [1, -1]) {
+          const X = (x) => (s > 0 ? x : 31 - x);
+          poly(g, [[X(8.6), 11], [X(14.2), 10.6], [X(14.2), 13.6], [X(11.5), 15.2], [X(8.6), 14.6]].map(([x, y]) => [s > 0 ? x : x + 1, y]), "d");
+          for (const [x, y] of [[10, 9], [11, 9], [12, 9], [13, 9]]) set(g, X(x), y, "w");
+        }
+        for (let y = 9; y <= 14; y++) set(g, 15, y, "d"), set(g, 16, y, "d");
+        stamp(g, 14, 15, ["kkkk", "_kk_"]);
+      },
+    }),
+  // 29 Schlange: aufgerollter Koerper (drei Windungen) ohne Fuesse, Rautenmuster, gespaltene Zunge (kein Mund-Gen)
+  () => {
+    const g = grid();
+    for (const [cy, rx, ry] of [[27.2, 9.4, 2.6], [24.2, 8, 2.4], [21.4, 6.4, 2.2]]) {
+      const m = ellipse(g, 16, cy, rx, ry, "b");
+      outline(g, m);
+      shade(g, m);
+      for (const k of m) {
+        const x = k % 64, y = Math.floor(k / 64);
+        if (y === Math.round(cy - 0.5) && x % 4 === 1 && g[y][x] === "b") g[y][x] = "d", set(g, x + 1, y, "d"), set(g, x, y - 1, "d");
+        if (y === Math.round(cy + 0.5) && g[y][x] === "b") g[y][x] = "l";
+      }
+    }
+    const hm = ellipse(g, 16, 13.6, 8.4, 6.2, "b");
+    outline(g, hm);
+    shade(g, hm);
+    set(g, 11, 8, "w"), set(g, 12, 8, "w"), set(g, 10, 9, "w");
+    for (const [x, y] of [[15, 9], [16, 9], [14, 10], [17, 10], [15, 11], [16, 11]]) set(g, x, y, "d");
+    set(g, 14, 15, "k"), set(g, 17, 15, "k");
+    stamp(g, 15, 17, ["rr", "rr"]);
+    set(g, 14, 19, "r"), set(g, 17, 19, "r");
+    return g;
+  },
+  // 30 Maus: riesige runde Ohren (Ohren-Ebene), rosa Naeschen, Schnurrhaare, rosa Pfoten, langer duenner Schwanz
+  () =>
+    baseBody({
+      body: { cx: 16, cy: 24, rx: 5.8, ry: 4.8 },
+      feet: "p",
+      feetY: [28, 29],
+      face: (g) => {
+        muzzle(g, "l", 3, 2, 16.2);
+        set(g, 15, 15, "p"), set(g, 16, 15, "p");
+        for (const [x, y] of [[7, 14], [8, 15], [7, 16], [24, 14], [23, 15], [24, 16]]) set(g, x, y, "k");
+      },
+    }),
 ];
 
 // ------------------------------------------------------------------ Ohren (Ebene hinter dem Koerper, Zeilen 0..19)
@@ -576,18 +830,29 @@ function earsOf(sp) {
       outline(g, m);
       ellipse(g, 10, 7.5, r * 0.45, r * 0.45, "p");
     });
-  } else if (sp === 4 || sp === 9) {
-    // Augenhuegel (Augen werden darauf gezeichnet)
+  } else if (sp === 4) {
+    // Frosch: Augenhuegel (Augen werden darauf gezeichnet)
     both((g) => {
-      const r = sp === 9 ? 3 : 3.6;
-      const m = ellipse(g, 12, 8.2, r, r, "b");
+      const m = ellipse(g, 12, 8.2, 3.6, 3.6, "b");
       outline(g, m);
     });
-  } else if (sp === 5) {
-    // Drachenhoerner
+  } else if (sp === 9) {
+    // Krokodil: Augenwuelste ueber den Augen + flache Schuppen dazwischen
     both((g) => {
-      const m = stroke(g, [[11, 9], [9.5, 5], [8, 2]], 1.2, 0.6, "y");
+      const m = new Set([...ellipse(g, 11.8, 7.6, 2.8, 1.9, "b"), ...rect(g, 15, 6, 15, 7, "d")]);
       outline(g, m);
+      set(g, 11, 7, "l");
+    });
+  } else if (sp === 5) {
+    // Drache: elegante, weit nach aussen geschwungene Drachenhoerner mit hellen Spitzen (saubere Silhouette)
+    both((g) => {
+      const hm = stroke(g, [[11.5, 8.5], [8.5, 5], [4.5, 2], [3.5, 0.8]], 1.5, 0.55, "y");
+      for (const k of hm) {
+        const x = k % 64, y = Math.floor(k / 64);
+        if (y === 4 || y === 6) g[y][x] = "e";
+        if (y <= 2) g[y][x] = "w";
+      }
+      outline(g, hm);
     });
   } else if (sp === 6) {
     // Ossikone + seitliche Ohren
@@ -631,8 +896,54 @@ function earsOf(sp) {
       outline(g, m);
       if (sp !== 21) set(g, Math.floor(x), Math.floor(y), "p");
     });
+  } else if (sp === 23) {
+    // Alpaka: kleine Spitzohren, die aus der Wolle schauen
+    both((g) => {
+      const m = poly(g, [[8, 8.5], [8.6, 2.8], [12, 6.5]], "b");
+      outline(g, m);
+      set(g, 9, 6, "p"), set(g, 9, 5, "p");
+    });
+  } else if (sp === 24) {
+    // Papagei: Federschopf
+    both((g) => {
+      const m = new Set([...stroke(g, [[14.5, 8], [13.5, 3]], 1, 0.6, "b"), ...stroke(g, [[15.5, 8], [15.5, 1.5]], 1, 0.6, "y")]);
+      outline(g, m);
+    });
+  } else if (sp === 25) {
+    // Strauss: ein paar zerzauste Flaumhaare auf dem Kopf
+    both((g) => {
+      for (const [x, y] of [[13, 6], [14, 5], [15, 6]]) set(g, x, y, "o");
+    });
+  } else if (sp === 26) {
+    // Hund (Dobermann): hohe spitze Stehohren
+    both((g) => {
+      const m = poly(g, [[8.5, 11], [9.5, 0.5], [13.5, 8]], "d");
+      outline(g, m);
+      poly(g, [[10, 9], [10.2, 3.5], [12.3, 8]], "e");
+    });
+  } else if (sp === 27) {
+    // Fledermaus: grosse spitze Ohren
+    both((g) => {
+      const m = poly(g, [[7.5, 12], [6.5, 1.5], [13.5, 8]], "b");
+      outline(g, m);
+      poly(g, [[8.7, 10], [8, 4.5], [11.8, 8.4]], "p");
+    });
+  } else if (sp === 28) {
+    // Waschbaer: runde Ohren mit hellem Rand
+    both((g) => {
+      const m = ellipse(g, 10, 7.4, 2.8, 2.8, "w");
+      outline(g, m);
+      ellipse(g, 10, 7.8, 1.6, 1.6, "d");
+    });
+  } else if (sp === 30) {
+    // Maus: riesige runde Ohren
+    both((g) => {
+      const m = ellipse(g, 8.4, 7, 4.4, 4.4, "b");
+      outline(g, m);
+      ellipse(g, 8.6, 7.3, 2.7, 2.7, "p");
+    });
   }
-  // 10 Pinguin, 12 Schildkroete, 18 Flamingo, 19 Oktopus, 20 Faultier, 22 Igel: keine Ohren
+  // 10 Pinguin, 12 Schildkroete, 18 Flamingo, 19 Oktopus, 20 Faultier, 22 Igel, 29 Schlange: keine Ohren
   return g;
 }
 
@@ -668,10 +979,16 @@ function tailOf(sp) {
     m = poly(g, [[0, 10], [5, 11.5], [4, 13], [0, 14]], "p");
     for (const x of [1, 3]) set(g, x, 12, "r");
   }
-  else if (sp === 5 || sp === 9) {
-    const croc = sp === 9;
-    m = stroke(g, croc ? [[1, 12], [6, 13.5], [11, 14.5]] : [[1, 11], [6, 9], [10, 4]], croc ? 2.4 : 1.8, 0.7, "b");
-    for (const [x, y] of croc ? [[3, 10], [6, 11], [9, 12]] : [[3, 8], [6, 6], [8, 3]]) set(g, x, y, "d"), m.add(y * 64 + x);
+  else if (sp === 5) {
+    // Epischer Drachenschwanz: schwingt frei unter dem rechten Fluegel heraus mit Rueckenzacken & feuriger Pfeilspitze
+    m = stroke(g, [[0, 12], [4, 13.5], [8, 12], [10, 9.5]], 1.8, 0.75, "b");
+    for (const [x, y] of [[3, 11], [6, 11], [8, 10]]) set(g, x, y, "y"), m.add(y * 64 + x);
+    for (const k of poly(g, [[8, 9.5], [11.5, 6.5], [11.5, 11], [9, 11]], "r")) m.add(k);
+    set(g, 10, 8, "e"), set(g, 10, 9, "y");
+  } else if (sp === 9) {
+    // Kraeftiger Krokodilschwanz mit deutlichen dreieckigen Rueckenschuppen
+    m = stroke(g, [[0, 12], [5, 13], [11, 11.5]], 2.5, 0.8, "b");
+    for (const [x, y] of [[2, 9], [3, 10], [5, 10], [6, 10], [8, 9], [9, 10]]) set(g, x, y, "d"), m.add(y * 64 + x);
   } else if (sp === 6 || sp === 7 || sp === 8 || sp === 16) {
     m = stroke(g, [[1, 9], [2.5, 12], [3.5, 14]], 0.6, 0.6, "b");
     tuft(3.5, 14.2, "n");
@@ -681,6 +998,25 @@ function tailOf(sp) {
   } else if (sp === 10) m = poly(g, [[0, 12], [4, 15], [0, 15]], "d");
   else if (sp === 11) for (const [x, y] of [[2, 12], [3, 13], [2, 14]]) for (const k of stroke(g, [[0, y], [x + 2, y]], 0.8, 0.8, "d")) m.add(k);
   else if (sp === 12) m = poly(g, [[0, 11.5], [3.5, 13], [0, 14]], "b"); // kleines Spitzschwaenzchen
+  else if (sp === 23) m = ellipse(g, 1.8, 10.6, 2.3, 2.1, "l"); // Alpaka: Wollpuschel
+  else if (sp === 24) {
+    // Papagei: lange bunte Schwanzfedern
+    for (const [pts, c] of [[[[0, 11], [6, 14], [9, 15.4]], "r"], [[[0, 12.5], [5, 15.2]], "c"], [[[0, 10], [7, 11.5], [10.5, 11.2]], "y"]])
+      for (const k of stroke(g, pts, 1, 0.6, c)) m.add(k);
+  } else if (sp === 25) {
+    // Strauss: weisser Federbusch
+    for (const [cx, cy] of [[1.5, 8], [3.5, 6.5], [4, 9]]) for (const k of ellipse(g, cx, cy, 1.8, 1.6, "w")) m.add(k);
+  } else if (sp === 26) m = stroke(g, [[0.5, 11], [2.5, 8.5]], 1.1, 0.9, "d"); // Dobermann: Stummelschwanz
+  else if (sp === 27) m = poly(g, [[0, 11], [3, 13], [0, 14]], "d"); // Fledermaus: kleines Schwanzsegel
+  else if (sp === 28) {
+    // Waschbaer: buschiger Ringelschwanz
+    m = stroke(g, [[1, 12], [5, 10], [8, 5], [8.5, 2]], 2, 1.6, "b");
+    for (const k of m) {
+      const x = k % 64, y = Math.floor(k / 64);
+      if (y % 3 === 0) g[y][x] = "k";
+    }
+  } else if (sp === 29) m = stroke(g, [[0, 14], [3.5, 13.5], [6.5, 12]], 1.2, 0.45, "b"); // Schlange: Schwanzspitze
+  else if (sp === 30) m = stroke(g, [[0, 13], [4, 14.6], [8, 13.6], [9.5, 10], [7.5, 8]], 0.55, 0.5, "p"); // Maus: langer duenner Schwanz
   outline(g, m);
   return g;
 }
@@ -1048,6 +1384,9 @@ function aura() {
   return g;
 }
 
+// Nur beim direkten Aufruf schreiben; als Modul importiert (z. B. fuer Varianten-Entwuerfe) nur die Zeichen-Werkzeuge
+export { CH, SPECIES, grid, set, get, ellipse, rect, poly, stroke, outline, shade, mirror, stamp, symmetric, baseBody, nose, muzzle, bodies, earsOf, tailOf };
+if (import.meta.url === `file://${process.argv[1]}`) {
 // ------------------------------------------------------------------ Kodierung + Solidity
 
 function pack(g) {
@@ -1061,10 +1400,12 @@ function pack(g) {
   return hex;
 }
 
-const chain = (name, items, size) =>
-  `    /// @dev ${size}\n    function ${name}(uint256 i) external pure returns (bytes memory) {\n` +
-  items.map((h, i) => `        if (i == ${i}) return hex"${h}";`).join("\n") +
-  `\n        return "";\n    }\n`;
+const chain = (name, items, size, from = 0, rest = `""`) =>
+  `    /// @dev ${size}\n    function ${name}(uint256 i) external ${rest === `""` ? "pure" : "view"} returns (bytes memory) {\n` +
+  items.map((h, i) => `        if (i == ${i + from}) return hex"${h}";`).join("\n") +
+  `\n        return ${rest};\n    }\n`;
+// Arten ab SPLIT liegen in SpriteBodies2 (24-KB-Limit pro Contract); SpriteBodies leitet dorthin weiter
+const SPLIT = 23;
 
 const bodyHex = bodies.map((f) => pack(f()));
 const earHex = SPECIES.map((_, i) => pack(earsOf(i)));
@@ -1081,12 +1422,31 @@ writeFileSync(
   new URL("SpriteBodies.sol", OUT),
   header +
     `
+import {SpriteBodies2} from "./SpriteBodies2.sol";
+
 /// @title SpriteBodies – Pixel-Art der ${SPECIES.length} Arten (4 Bit pro Pixel, Zeile fuer Zeile)
-/// @notice Index = Spezies (${SPECIES.map((s, i) => `${i} ${s}`).join(", ")})
+/// @notice Index = Spezies (${SPECIES.map((s, i) => `${i} ${s}`).join(", ")}). Arten ab ${SPLIT} liegen in SpriteBodies2.
 contract SpriteBodies {
-${chain("body", bodyHex, "32x32")}
-${chain("ears", earHex, "32x20, Zeilen 0..19, hinter dem Koerper")}
-${chain("tail", tailHex, "12x16 ab (20,13), hinter dem Koerper")}}
+    SpriteBodies2 public immutable more;
+
+    constructor(SpriteBodies2 more_) {
+        more = more_;
+    }
+
+${chain("body", bodyHex.slice(0, SPLIT), "32x32", 0, "more.body(i)")}
+${chain("ears", earHex.slice(0, SPLIT), "32x20, Zeilen 0..19, hinter dem Koerper", 0, "more.ears(i)")}
+${chain("tail", tailHex.slice(0, SPLIT), "12x16 ab (20,13), hinter dem Koerper", 0, "more.tail(i)")}}
+`,
+);
+writeFileSync(
+  new URL("SpriteBodies2.sol", OUT),
+  header +
+    `
+/// @title SpriteBodies2 – Pixel-Art der Arten ab ${SPLIT} (${SPECIES.slice(SPLIT).map((s, i) => `${i + SPLIT} ${s}`).join(", ")})
+contract SpriteBodies2 {
+${chain("body", bodyHex.slice(SPLIT), "32x32", SPLIT)}
+${chain("ears", earHex.slice(SPLIT), "32x20, Zeilen 0..19, hinter dem Koerper", SPLIT)}
+${chain("tail", tailHex.slice(SPLIT), "12x16 ab (20,13), hinter dem Koerper", SPLIT)}}
 `,
 );
 writeFileSync(
@@ -1158,3 +1518,4 @@ const catWith = (id) => {
 const itemPreview = COSMETICS.map((_, i) => i).slice(1).map(catWith).join("\n\n");
 writeFileSync(new URL("./out/preview.txt", import.meta.url), preview + "\n\n" + itemPreview + "\n\nEi\n" + eggSprite().map((r) => r.join("")).join("\n"));
 console.log(`Sprites: ${SPECIES.length} Arten, Bytes Koerper ${bodyHex.join("").length / 2}, Ohren ${earHex.join("").length / 2}, Schwaenze ${tailHex.join("").length / 2}`);
+}

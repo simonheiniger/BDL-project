@@ -10,10 +10,11 @@ import path from "path";
  */
 const OUT = path.join(__dirname, "../../app/public/gallery");
 
-// Spezies-Gen (PetRenderer.speciesOf): alte 15 Arten = Untergrenze + 500 (nie zu neuer Art umgeleitet),
-// neue 8 Arten = 2000 * k (Basis Katze, (g / 100) % 20 = 0 -> umgeleitet auf Art 15 + k)
-const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 500), ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => 2000 * k)];
-const SPECIES = ["Katze", "Fuchs", "Hase", "Bär", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkröte", "Löwe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel"];
+// Spezies-Gen (PetRenderer.speciesOf): alte 15 Arten = Untergrenze + 1500 (nie zu neuer Art umgeleitet),
+// Arten 15..22 = 2000 * k, Arten 23..30 = 2000 * k + 500 (Basis Katze, (g / 100) % 20 = 0 bzw. 5 -> umgeleitet)
+const ks = [0, 1, 2, 3, 4, 5, 6, 7];
+const SP = [...[0, 9, 18, 27, 35, 42, 46, 51, 57, 62, 67, 75, 82, 88, 94].map((v) => v + 1500), ...ks.map((k) => 2000 * k), ...ks.map((k) => 2000 * k + 500)];
+const SPECIES = ["Katze", "Fuchs", "Hase", "Bär", "Frosch", "Drache", "Giraffe", "Elefant", "Nashorn", "Krokodil", "Pinguin", "Eule", "Schildkröte", "Löwe", "Wolf", "Axolotl", "Nilpferd", "Otter", "Flamingo", "Oktopus", "Faultier", "Panda", "Igel", "Alpaka", "Papagei", "Strauss", "Hund", "Fledermaus", "Waschbär", "Schlange", "Maus"];
 const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, pattern = 0, bg = 1) =>
   [pal, SP[body], SP[ears], eyes, 0, pattern, bg, SP[tail], 0, 0, 0, 0, 0, 20 | (20 << 5) | (20 << 10)].reduce(
     (a, v, i) => a | (BigInt(v) << BigInt(16 * i)),
@@ -22,12 +23,12 @@ const mk = (pal: number, body: number, ears: number, tail: number, eyes = 0, pat
 // Fell (PetFur): Gen 8 Zeichnung, 9+10 Seed, 11 Abzeichen, 12 Fleckfarbe, 13 Farbton (20 = unveraendert)
 const fur = (dna: bigint, marking: number, badge = 0, spot = 0, seed = 0x5eed) =>
   [marking, seed, seed * 7, badge, spot, 20 | (20 << 5) | (20 << 10)].reduce((a, v, i) => a | (BigInt(v & 0xffff) << BigInt(16 * (8 + i))), dna);
-const PAL = [0, 2, 2, 4, 3, 5, 0, 1, 1, 3, 5, 0, 3, 0, 1, 3, 1, 4, 3, 5, 0, 0, 4];
-const BG = [0, 1, 2, 3, 4, 5, 0, 1, 5, 4, 4, 2, 1, 0, 2, 4, 3, 4, 5, 4, 0, 1, 2];
+const PAL = [0, 2, 2, 4, 3, 81, 0, 1, 1, 3, 1, 0, 3, 0, 1, 3, 1, 4, 3, 5, 0, 0, 4, 1, 4, 0, 2, 3, 1, 2, 0];
+const BG = [0, 1, 2, 3, 4, 5, 0, 1, 5, 4, 4, 2, 1, 0, 2, 4, 3, 4, 5, 4, 0, 1, 2, 1, 2, 3, 0, 4, 5, 1, 2];
 
 type Item = { label: string; dna: bigint; level?: number; generation?: number; item?: number };
 const SECTIONS: [string, Item[]][] = [
-  ["Arten (reinrassig)", SPECIES.map((n, i) => ({ label: n, dna: mk(PAL[i], i, i, i, i % 3 === 0 ? 3 : 0, 0, BG[i]) }))],
+  ["Arten (reinrassig)", SPECIES.map((n, i) => ({ label: n, dna: i === 10 ? fur(mk(1, i, i, i, 0, 0, BG[i]), 0, 0, 0, 0) & ~(0xffffn << (16n * 13n)) : mk(PAL[i], i, i, i, i % 3 === 0 ? 3 : 0, 0, BG[i]) }))],
   [
     "Mischlinge (nur durch Fusion)",
     [
@@ -38,6 +39,7 @@ const SECTIONS: [string, Item[]][] = [
       { label: "Bär + Froschaugen + Drachenschwanz", dna: mk(4, 3, 4, 5), generation: 2 },
       { label: "Panda + Axolotl-Kiemen + Otterschwanz", dna: mk(0, 21, 15, 17), generation: 2 },
       { label: "Igel + Flamingo-Schopf + Nilpferdschwanz", dna: mk(2, 22, 18, 16), generation: 2 },
+      { label: "Waschbär + Mausohren + Papageienschwanz", dna: mk(1, 28, 30, 24), generation: 2 },
     ],
   ],
   [
@@ -88,7 +90,7 @@ const SECTIONS: [string, Item[]][] = [
 
 async function main() {
   const decor = await ethers.deployContract("PetDecor");
-  const bodies = await ethers.deployContract("SpriteBodies");
+  const bodies = await ethers.deployContract("SpriteBodies", [await (await ethers.deployContract("SpriteBodies2")).getAddress()]);
   const extras = await ethers.deployContract("SpriteExtras");
   const spriteCosmetics = await ethers.deployContract("SpriteCosmetics");
   const fur = await ethers.deployContract("PetFur");

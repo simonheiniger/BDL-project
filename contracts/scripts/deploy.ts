@@ -49,7 +49,7 @@ export async function deploySuite() {
   ]);
   const names = await deploy("PetNames", [await pets.getAddress()]);
   const decor = await deploy("PetDecor");
-  const bodies = await deploy("SpriteBodies");
+  const bodies = await deploy("SpriteBodies", [await (await deploy("SpriteBodies2")).getAddress()]);
   const extras = await deploy("SpriteExtras");
   const spriteCosmetics = await deploy("SpriteCosmetics");
   const fur = await deploy("PetFur");

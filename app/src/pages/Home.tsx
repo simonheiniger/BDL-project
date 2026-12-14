@@ -26,9 +26,9 @@ const SHOWCASE = [
   { file: "06.svg", label: "Drache" },
   { file: "22.svg", label: "Panda" },
   { file: "17.svg", label: "Nilpferd" },
-  { file: "24.svg", label: "Mischling" },
-  { file: "35.svg", label: "Mythisch" },
-  { file: "56.svg", label: "Mit Krone" },
+  { file: "32.svg", label: "Mischling" },
+  { file: "44.svg", label: "Mythisch" },
+  { file: "65.svg", label: "Mit Krone" },
 ];
 
 /** Einstieg fuer neue Spieler ohne verbundene Wallet */
