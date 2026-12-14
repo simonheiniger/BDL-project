@@ -5,8 +5,9 @@ import { xpToNext, MAX_LEVEL } from "../gamemath";
 import type { PetView } from "../hooks";
 
 const tierClass = (v: PetView) => (v.egg ? "tier-egg" : `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`);
-/** Seltenheit fuer Anzeige; Eier sind noch geheim */
-const tierText = (v: PetView) => (v.egg ? "???" : String(v.attrs.Seltenheit));
+/** Seltenheit fuer Anzeige; Eier sind noch geheim, verhungerte Pets haben keine Traits mehr */
+const tierText = (v: PetView) => (v.egg ? "???" : v.dead ? "R.I.P." : String(v.attrs.Seltenheit));
+const stageText = (v: PetView) => (v.dead ? "Geist" : String(v.attrs.Stufe));
 const STAT_ICONS = ["⚔️", "⚡", "🧠", "❤️"] as const;
 
 /**
@@ -75,7 +76,7 @@ export function NftCard({
         <div className="row between small">
           <span className="tier-label">{tierText(view)}</span>
           <span className="muted xs">
-            {String(view.attrs.Stufe)}
+            {stageText(view)}
             {!view.egg && ` · Gen ${Number(view.pet.generation)}`}
           </span>
         </div>
@@ -381,7 +382,7 @@ export function PetSelect({
                   </div>
                   <div className="row between xs muted" style={{ marginTop: 2 }}>
                     <span>
-                      {tierText(v)} · {String(v.attrs.Stufe)}
+                      {tierText(v)} · {stageText(v)}
                     </span>
                     {sub && <span style={{ color: "var(--accent)", fontWeight: 600 }}>{sub}</span>}
                   </div>
