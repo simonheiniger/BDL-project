@@ -4810,6 +4810,7 @@ tr.mine {
   justify-content: center;
 }
 .code-row {
+  position: relative;
   display: flex;
   gap: 6px;
   align-items: center;
@@ -4851,9 +4852,12 @@ tr.mine {
   border-color: var(--code-n);
   color: #cfc9e6;
 }
+/* XP-Hinweis neben der Zeile, ohne das Raster aus der Mitte zu schieben */
 .code-xp {
-  width: 44px;
-  text-align: left;
+  position: absolute;
+  left: 100%;
+  margin-left: 8px;
+  white-space: nowrap;
 }
 .code-legend {
   padding: 0 5px;
@@ -4875,7 +4879,8 @@ tr.mine {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
-  margin-top: 14px;
+  max-width: 260px;
+  margin: 14px auto 0;
 }
 .code-key {
   height: 46px;
