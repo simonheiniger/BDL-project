@@ -278,7 +278,11 @@ async function main() {
   // Views rechnen Hunger/Zufriedenheit mit der Zeit des letzten Blocks -> sonst stimmt der Stand nicht (tote Pets
   // waeren im Snapshot noch lebendig). Fork: Block mit Wanduhr-Zeit minen (auch noetig, weil der Fork-Block sonst
   // als "historisch" gilt); echte Chain: 0-ETH-Transaktion an sich selbst.
-  if (process.env.OLD_CHAIN) await ethers.provider.send("evm_mine", [Math.floor(Date.now() / 1000)]);
+  if (process.env.OLD_CHAIN) {
+    // nie vor den letzten Block (die Chain-Uhr kann der Wanduhr voraus sein)
+    const last = (await ethers.provider.getBlock("latest"))!.timestamp;
+    await ethers.provider.send("evm_mine", [Math.max(Math.floor(Date.now() / 1000), last + 1)]);
+  }
   else {
     const [me] = await ethers.getSigners();
     await (await me.sendTransaction({ to: me.address, value: 0 })).wait();

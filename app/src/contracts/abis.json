@@ -144,6 +144,11 @@
       "type": "error"
     },
     {
+      "inputs": [],
+      "name": "PetDead",
+      "type": "error"
+    },
+    {
       "anonymous": false,
       "inputs": [
         {
