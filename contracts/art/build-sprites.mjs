@@ -1015,7 +1015,13 @@ function tailOf(sp) {
       const x = k % 64, y = Math.floor(k / 64);
       if (y % 3 === 0) g[y][x] = "k";
     }
-  } else if (sp === 29) m = stroke(g, [[0, 14], [3.5, 13.5], [6.5, 12]], 1.2, 0.45, "b"); // Schlange: Schwanzspitze
+  } else if (sp === 29) {
+    // Schlange: Schwanz kommt rechts aus der untersten Windung, steigt hoch und endet in einer Klapper
+    m = stroke(g, [[3, 13], [7, 11.5], [9, 8.5], [9.5, 6.5]], 1.4, 0.9, "b");
+    for (const [x, y] of [[6, 11], [8, 9]]) set(g, x, y, "d");
+    for (const cy of [5.4, 3.6, 1.8]) for (const k of ellipse(g, 9.6, cy, 1.6, 1.05, "y")) m.add(k);
+    for (const y of [4, 2]) for (let x = 8; x <= 11; x++) if (g[y][x] === "y") g[y][x] = "n";
+  }
   else if (sp === 30) m = stroke(g, [[0, 13], [4, 14.6], [8, 13.6], [9.5, 10], [7.5, 8]], 0.55, 0.5, "p"); // Maus: langer duenner Schwanz
   outline(g, m);
   return g;
