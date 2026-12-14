@@ -681,10 +681,13 @@ export async function waitReceipt(pc: PublicClient, hash: `0x${string}`) {
   throw new Error("Keine Bestätigung von der Chain erhalten – Transaktion später im Verlauf prüfen.");
 }
 
+/** Gas-Obergrenze pro Transaktion seit dem Osaka-Hardfork (EIP-7825) */
+const TX_GAS_CAP = 16_777_216n;
+
 export function useTx() {
   const { writeContractAsync } = useWriteContract();
   const { switchChainAsync } = useSwitchChain();
-  const { chainId: walletChain } = useAccount();
+  const { chainId: walletChain, address } = useAccount();
   const appChain = useChainId();
   const pc = usePublicClient();
   const qc = useQueryClient();
@@ -706,7 +709,11 @@ export function useTx() {
         await switchChainAsync({ chainId: appChain });
         setPending(label);
       }
-      const hash = await writeContractAsync({ ...req, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
+      // Gas selbst schaetzen: MetaMask setzt sonst 35 % des Block-Gaslimits (60 Mio -> 21 Mio) ein,
+      // und die Chain (Osaka, EIP-7825) lehnt alles ueber 2^24 Gas pro Transaktion ab.
+      const est = await pc!.estimateContractGas({ ...req, account: address! } as Parameters<PublicClient["estimateContractGas"]>[0]);
+      const gas = est + est / 5n < TX_GAS_CAP ? est + est / 5n : TX_GAS_CAP;
+      const hash = await writeContractAsync({ ...req, gas, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
       const rc = await waitReceipt(pc!, hash);
       if (rc.status !== "success") throw new Error("Transaktion wurde abgelehnt");
       await qc.invalidateQueries();
