@@ -48,9 +48,12 @@ function spriteToSvgRects(spriteId: number, d: Uint8Array | undefined): string {
   return out;
 }
 
-/** Entfernt Wackel-Animation aus dem Pet-SVG, damit das Pet beim Anprobieren ruhig steht */
+const PET_BOB_RE =
+  /<animateTransform attributeName="transform" type="translate" values="(?:0 0;0 1|0 0;1 0;0 0;-1 0)"[^>]*\/>/;
+
+/** Entfernt alle Animationen aus dem Pet-SVG, damit das Pet beim Anprobieren absolut ruhig steht */
 function freezePetSvg(svg: string): string {
-  return svg.replace(/<animateTransform[^>]*\/>/g, "");
+  return svg.replace(/<animateTransform[^>]*\/>/g, "").replace(/<animate[^>]*\/>/g, "");
 }
 
 /** Baut das komplette Vorschau-SVG in 0ms lokal im Browser (Back-Slots hinter, Front-Slots vor dem Pet) */
@@ -85,12 +88,18 @@ function composeInstantPreviewSvg(
       .join(""),
   );
 
-  let out = baseSvg.replace(/<animateTransform[^>]*\/>/, backSvg);
-  const closeIdx = out.indexOf("</g></g></g>");
+  const bobMatch = PET_BOB_RE.exec(baseSvg);
+  let out = baseSvg;
+  let petPos = 0;
+  if (bobMatch) {
+    petPos = bobMatch.index;
+    out = out.slice(0, petPos) + backSvg + out.slice(petPos + bobMatch[0].length);
+  }
+  const closeIdx = out.indexOf("</g></g></g>", petPos);
   if (closeIdx >= 0 && frontSvg) {
     out = out.slice(0, closeIdx) + frontSvg + out.slice(closeIdx);
   }
-  return out;
+  return freezePetSvg(out);
 }
 
 // ================================================================ Pixel-Art Icons fuer Rucksack, Sparschwein & Shop
