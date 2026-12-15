@@ -17,9 +17,8 @@ import { ImageViewer } from "./common";
 import { ItemSprite } from "./Loot";
 import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
 
-// RAM-Caches fuer blitzschnelle 0ms-Umkleide-Vorschauen (Basis-Pet + fertige SVGs)
+// RAM-Caches fuer blitzschnelle 0ms-Umkleide-Vorschauen (Basis-Pet pro Kleidung + Sprite-Rechtecke)
 const basePetSvgCache = new Map<string, string>();
-const previewSvgCache = new Map<string, string>();
 const spriteRectsCache = new Map<number, string>();
 
 /** 512-Byte 4-Bit-Sprite (32x32) -> kompakte SVG-Rechtecke fuer 0ms-Overlay */
@@ -62,14 +61,16 @@ function composeInstantPreviewSvg(
   slots: { index: number; shownItem: Item | null }[],
   sprites: Record<number, Uint8Array>,
   level: number,
+  includeClothOverlay: boolean,
 ): string {
   const dy = level < 2 ? 7 : 0;
   const wrap = (inner: string) => (inner ? (dy ? `<g transform="translate(0 ${dy})">${inner}</g>` : inner) : "");
   // Z-Reihenfolge identisch zu PetRenderer.svg():
   // Hinter dem Koerper: Ausruestung (6), dann Ruecken (3)
   const backOrder = [6, 3];
-  // Vor dem Koerper: Kleidung (4), Anstecker (5), Hals (2), Gesicht (1), Kopf (0)
-  const frontOrder = [4, 5, 2, 1, 0];
+  // Vor dem Koerper: Anstecker (5), Hals (2), Gesicht (1), Kopf (0)
+  // (Kleidung Slot 4 ist bei exactCloth bereits im baseSvg vom PetWear-Renderer eingemalt!)
+  const frontOrder = includeClothOverlay ? [4, 5, 2, 1, 0] : [5, 2, 1, 0];
 
   const backSvg = wrap(
     backOrder
@@ -277,8 +278,7 @@ export function PetBagAndShop({
   const [slotFilter, setSlotFilter] = useState<number | "all">("all");
   const [activeSlot, setActiveSlot] = useState<number | "all" | null>(null);
   const [draft, setDraft] = useState<Record<number, Item | null>>({});
-  const [baseSvg, setBaseSvg] = useState<string | null>(null);
-  const [exactPreviewImg, setExactPreviewImg] = useState<string | null>(null);
+  const [baseSvg, setBaseSvg] = useState<{ cloth: number; svg: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [applying, setApplying] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
@@ -325,50 +325,82 @@ export function PetBagAndShop({
   const ownedChanges = draftChanges.filter((s) => s.shownItem === null || (ownedMap.get(s.shownItem.uid) ?? 0n) > 0n);
   const shopTryOns = draftChanges.filter((s) => s.shownItem !== null && (ownedMap.get(s.shownItem.uid) ?? 0n) === 0n);
 
-  // Bitmaske fuer PetRenderer.svg(pet, items) berechnen
-  const packedPreview = useMemo(() => {
-    let packed = 0n;
-    for (const s of slotData) {
-      if (s.shownItem) packed |= BigInt(s.shownItem.sprite) << BigInt(s.index * 8);
-    }
-    return packed;
-  }, [slotData]);
+  const clothSprite = slotData[4]?.shownItem?.sprite ?? 0;
 
-  // Basis-Pet (ohne Accessoires) einmalig im Hintergrund vorladen -> danach 0ms-Anprobe fuer alle Slots!
+  // Basis-Pet mit genau der aktuellen Kleidung (Slot 4) laden & cachen -> alle anderen 6 Slots sind IMMER 0ms sofort!
   useEffect(() => {
     if (view.egg || view.dead || !pc) return;
-    const baseKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:0`;
+    const baseKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:c${clothSprite}`;
     const cached = basePetSvgCache.get(baseKey);
     if (cached) {
-      setBaseSvg(cached);
+      setBaseSvg({ cloth: clothSprite, svg: cached });
+      setPreviewBusy(false);
       return;
     }
     let cancelled = false;
+    setPreviewBusy(true);
+    const packedCloth = clothSprite > 0 ? BigInt(clothSprite) << 32n : 0n;
     pc.readContract({
       ...c.PetRenderer,
       functionName: "svg",
-      args: [view.pet, 0n],
+      args: [view.pet, packedCloth],
     })
       .then((svgStr) => {
         if (cancelled) return;
         const s = String(svgStr);
         basePetSvgCache.set(baseKey, s);
-        setBaseSvg(s);
+        setBaseSvg({ cloth: clothSprite, svg: s });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setPreviewBusy(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [pc, c.PetRenderer, view.pet, view.egg, view.dead]);
+  }, [pc, c.PetRenderer, view.pet, view.egg, view.dead, clothSprite]);
+
+  // Wenn die Kleidung-Schublade (Slot 4) geoeffnet wird, alle eigenen Kleidungsstuecke still vorladen
+  useEffect(() => {
+    if (activeSlot !== 4 || view.egg || view.dead || !pc) return;
+    let cancelled = false;
+    const ownedClothes = slotData[4]?.owned ?? [];
+    (async () => {
+      for (const { item } of ownedClothes) {
+        if (cancelled) break;
+        const k = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:c${item.sprite}`;
+        if (basePetSvgCache.has(k)) continue;
+        try {
+          const svgStr = await pc.readContract({
+            ...c.PetRenderer,
+            functionName: "svg",
+            args: [view.pet, BigInt(item.sprite) << 32n],
+          });
+          if (!cancelled) basePetSvgCache.set(k, String(svgStr));
+        } catch {
+          /* ignorieren */
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlot, slotData, pc, c.PetRenderer, view.pet, view.egg, view.dead]);
 
   // Sofortige 0ms-Vorschau im Browser (ruhiges Pet ohne Wackel-Animation!)
-  const instantImg = useMemo(() => {
+  const displayedPetImg = useMemo(() => {
     if (view.egg || view.dead) return view.image;
     if (baseSvg && sprites) {
-      const composed = composeInstantPreviewSvg(baseSvg, slotData, sprites, Number(view.pet.level));
+      const clothMatches = baseSvg.cloth === clothSprite;
+      const composed = composeInstantPreviewSvg(
+        baseSvg.svg,
+        slotData,
+        sprites,
+        Number(view.pet.level),
+        !clothMatches && clothSprite > 0,
+      );
       return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(composed)}`;
     }
-    // Fallback solange baseSvg noch laedt: bestehendes Pet-Bild ebenfalls ruhigstellen
     if (view.image.startsWith("data:image/svg+xml;base64,")) {
       try {
         const raw = atob(view.image.slice("data:image/svg+xml;base64,".length));
@@ -378,53 +410,7 @@ export function PetBagAndShop({
       }
     }
     return view.image;
-  }, [baseSvg, sprites, slotData, view.pet.level, view.egg, view.dead, view.image]);
-
-  // Nur wenn Kleidung (Slot 4, PetWear faerbt Fell um) geaendert wurde ODER baseSvg noch nicht da ist,
-  // holen wir im Hintergrund zusaetzlich das exakte On-Chain-SVG nach (0ms-Vorschau ist sofort sichtbar!).
-  const clothingChanged = slotData[4]?.changed;
-  useEffect(() => {
-    if (draftChanges.length === 0 || view.egg || view.dead || !pc) {
-      setExactPreviewImg(null);
-      setPreviewBusy(false);
-      return;
-    }
-    // Fuer alle Slots ausser Kleidung (Slot 4) reicht die 0ms-Browser-Komposition komplett!
-    if (baseSvg && sprites && !clothingChanged) {
-      setExactPreviewImg(null);
-      setPreviewBusy(false);
-      return;
-    }
-    const cacheKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:${packedPreview}`;
-    const cached = previewSvgCache.get(cacheKey);
-    if (cached) {
-      setExactPreviewImg(cached);
-      setPreviewBusy(false);
-      return;
-    }
-    let cancelled = false;
-    setPreviewBusy(true);
-    pc.readContract({
-      ...c.PetRenderer,
-      functionName: "svg",
-      args: [view.pet, packedPreview],
-    })
-      .then((svgStr) => {
-        if (cancelled) return;
-        const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(freezePetSvg(String(svgStr)))}`;
-        previewSvgCache.set(cacheKey, uri);
-        setExactPreviewImg(uri);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setPreviewBusy(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [draftChanges.length, clothingChanged, baseSvg, sprites, packedPreview, pc, c.PetRenderer, view.pet, view.egg, view.dead]);
-
-  const displayedPetImg = exactPreviewImg ?? instantImg;
+  }, [baseSvg, sprites, slotData, clothSprite, view.pet.level, view.egg, view.dead, view.image]);
 
   function toggleTryOn(item: Item) {
     setDraft((prev) => {
