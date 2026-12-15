@@ -6265,6 +6265,140 @@ tr.mine {
   background: #131026;
 }
 
+/* ================================================================ Retro Arcade Cabinet (7 neue Spiele) */
+.arc-cabinet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 3px solid var(--line-bright);
+  background: linear-gradient(180deg, #1b1534 0%, #100c20 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.04), var(--pixel-shadow-sm);
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+}
+.arc-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #0b0817;
+  border: 2px solid var(--line);
+}
+.arc-hud-left,
+.arc-hud-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.arc-hud-title {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  color: var(--accent);
+}
+.arc-hud-extra {
+  font-family: var(--font-pixel);
+  font-size: 0.54rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 117, 151, 0.2);
+  color: #ff7597;
+}
+.arc-hud-pill {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #1a1430;
+  border: 1px solid var(--line-bright);
+}
+.arc-hud-pill.time { color: #7fd4e6; }
+.arc-hud-pill.pts { color: #fbbf24; }
+.arc-sfx-btn {
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line-bright);
+  background: #231b3f;
+  color: var(--muted);
+  cursor: pointer;
+}
+.arc-sfx-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.arc-screen {
+  border: 3px solid #2b234a;
+  box-shadow: 0 0 0 2px #090714, 0 0 18px rgba(127, 212, 230, 0.14);
+}
+.arc-ctrl {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 #090714;
+}
+.arc-ctrl:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #090714;
+}
+
+/* Pet-Diner Markise */
+.diner-awning {
+  height: 14px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #ef4444 0 18px,
+    #fff8ee 18px 36px
+  );
+  border: 2px solid #090714;
+}
+.cook-ing-btn:hover {
+  border-color: var(--ing-col, var(--accent));
+}
+
+/* Wario-Blitz LEDs & Bomben-Zuendschnur */
+.wario-leds {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+}
+.wario-led {
+  height: 8px;
+  border-radius: 2px;
+  background: #1f1938;
+  border: 1px solid var(--line);
+}
+.wario-led.now {
+  background: #fbbf24;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.7);
+}
+.wario-led.ok {
+  background: #78e08f;
+}
+.wario-led.bad {
+  background: #ef4444;
+}
+.wario-fuse-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wario-stage.ok {
+  border-color: #78e08f;
+  background: rgba(120, 224, 143, 0.12);
+}
+.wario-stage.bad {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.14);
+}
+
 @media (max-width: 760px) {
   .paperdoll-wrap {
     grid-template-columns: 1fr;

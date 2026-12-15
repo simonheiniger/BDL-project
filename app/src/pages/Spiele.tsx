@@ -202,6 +202,7 @@ export default function Spiele() {
   const [search] = useSearchParams();
   const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
   const [activeGame, setActiveGame] = useState<Kind | null>(null);
+  const [statFilter, setStatFilter] = useState<"ALL" | "+STR" | "+VIT" | "+AGI" | "+INT">("ALL");
   const [store, setStore] = useState<Stored[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
   const [badVouchers, setBadVouchers] = useState(false);
@@ -434,8 +435,21 @@ export default function Spiele() {
           }}
         />
       ) : (
-        <div className="arcade-grid">
-          {GAMES.map((g) => (
+        <div className="stack-sm">
+          <div className="row wrap" style={{ gap: 8 }}>
+            {(["ALL", "+STR", "+VIT", "+AGI", "+INT"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`chip small ${statFilter === f ? "active" : ""}`}
+                onClick={() => setStatFilter(f)}
+              >
+                {f === "ALL" ? `Alle Spiele (${GAMES.length})` : `${f} (${GAMES.filter((g) => g.focus === f).length})`}
+              </button>
+            ))}
+          </div>
+          <div className="arcade-grid">
+            {GAMES.filter((g) => statFilter === "ALL" || g.focus === statFilter).map((g) => (
             <button
               key={g.id}
               type="button"
@@ -467,6 +481,7 @@ export default function Spiele() {
               </span>
             </button>
           ))}
+          </div>
         </div>
       )}
     </>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
+import { isSfxMuted, sfx, toggleSfxMuted } from "../sfx";
 
 function seededRng(seed: string) {
   let h = 2166136261;
@@ -18,15 +19,116 @@ export type NewGameProps = {
   onDone: (score: number) => void;
 };
 
+/** Gemeinsame Retro-Arcade-Kopfzeile mit Pixel-HUD und 8-Bit-SFX-Schalter */
+function ArcadeHud({
+  title,
+  timer,
+  score,
+  extra,
+}: {
+  title: string;
+  timer: string;
+  score: number | string;
+  extra?: string;
+}) {
+  const [muted, setMuted] = useState(isSfxMuted);
+  return (
+    <div className="arc-hud">
+      <div className="arc-hud-left">
+        <span className="arc-hud-title">{title}</span>
+        {extra && <span className="arc-hud-extra">{extra}</span>}
+      </div>
+      <div className="arc-hud-right">
+        <span className="arc-hud-pill time">{timer}</span>
+        <span className="arc-hud-pill pts">{score} PKT</span>
+        <button
+          type="button"
+          className="arc-sfx-btn"
+          title={muted ? "8-Bit Sound an" : "8-Bit Sound aus"}
+          onClick={() => setMuted(toggleSfxMuted())}
+        >
+          {muted ? "MUTE" : "SFX"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Hilfsfunktion: zeichnet einen suessen 16x16 Pixel-Pet-Kopf/Koerper auf ein Canvas */
+function drawPixelPet(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale = 1,
+  opts?: { body?: string; accent?: string; dir?: -1 | 1; axe?: boolean; glove?: boolean },
+) {
+  const s = scale;
+  const body = opts?.body ?? "#f6c177";
+  const dark = "#1a1228";
+  const cheek = "#ff7597";
+  const dir = opts?.dir ?? 1;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(dir, 1);
+  // Ohren
+  ctx.fillStyle = dark;
+  ctx.fillRect(-10 * s, -16 * s, 6 * s, 6 * s);
+  ctx.fillRect(4 * s, -16 * s, 6 * s, 6 * s);
+  ctx.fillStyle = body;
+  ctx.fillRect(-9 * s, -15 * s, 4 * s, 4 * s);
+  ctx.fillRect(5 * s, -15 * s, 4 * s, 4 * s);
+  // Kopf/Koerper Outline + Fill
+  ctx.fillStyle = dark;
+  ctx.fillRect(-12 * s, -11 * s, 24 * s, 22 * s);
+  ctx.fillStyle = body;
+  ctx.fillRect(-10 * s, -9 * s, 20 * s, 18 * s);
+  // Bauch hell
+  ctx.fillStyle = "#fff4e0";
+  ctx.fillRect(-6 * s, 1 * s, 12 * s, 7 * s);
+  // Augen
+  ctx.fillStyle = dark;
+  ctx.fillRect(-6 * s, -5 * s, 3 * s, 4 * s);
+  ctx.fillRect(3 * s, -5 * s, 3 * s, 4 * s);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(-6 * s, -5 * s, 1 * s, 1 * s);
+  ctx.fillRect(3 * s, -5 * s, 1 * s, 1 * s);
+  // Wangen
+  ctx.fillStyle = cheek;
+  ctx.fillRect(-9 * s, -1 * s, 3 * s, 2 * s);
+  ctx.fillRect(6 * s, -1 * s, 3 * s, 2 * s);
+  // Optional: Pixel-Axt
+  if (opts?.axe) {
+    ctx.fillStyle = "#8b5a2b";
+    ctx.fillRect(10 * s, -8 * s, 3 * s, 14 * s);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(12 * s, -10 * s, 7 * s, 6 * s);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(16 * s, -10 * s, 3 * s, 6 * s);
+  }
+  // Optional: Boxhandschuh
+  if (opts?.glove) {
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(10 * s, -4 * s, 8 * s, 8 * s);
+    ctx.fillStyle = "#fca5a5";
+    ctx.fillRect(11 * s, -3 * s, 3 * s, 3 * s);
+  }
+  ctx.restore();
+}
+
 /* ============================================================================
- * 1. TIMBER-PET (+STR) — Holzhacken mit Ästen, Gold-Stämmen & Eis-Zeitbonus
+ * 1. TIMBER-PET (+STR) — Vollwertiges Pixel-Canvas Holzhacker-Arcade-Spiel
  * ========================================================================== */
 type TimberSeg = { branch: -1 | 0 | 1; kind: "normal" | "gold" | "ice" };
+type ChipPart = { x: number; y: number; vx: number; vy: number; color: string; life: number };
+type FloatTxt = { x: number; y: number; text: string; color: string; life: number };
 
 export function TimberGame({ seed, onDone }: NewGameProps) {
   const segs = useMemo<TimberSeg[]>(() => {
     const r = seededRng(`${seed}:timber`);
-    const out: TimberSeg[] = [{ branch: 0, kind: "normal" }, { branch: 0, kind: "normal" }];
+    const out: TimberSeg[] = [
+      { branch: 0, kind: "normal" },
+      { branch: 0, kind: "normal" },
+    ];
     for (let i = 2; i < 240; i++) {
       const prev = out[i - 1].branch;
       let branch: -1 | 0 | 1 = 0;
@@ -37,21 +139,25 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
         branch = r() < 0.42 ? prev : 0;
       }
       const k = r();
-      const kind: TimberSeg["kind"] = k < 0.12 ? "gold" : k < 0.19 ? "ice" : "normal";
+      const kind: TimberSeg["kind"] = k < 0.13 ? "gold" : k < 0.2 ? "ice" : "normal";
       out.push({ branch, kind });
     }
     return out;
   }, [seed]);
 
-  const [idx, setIdx] = useState(0);
-  const [side, setSide] = useState<-1 | 1>(-1);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
-  const [leftMs, setLeftMs] = useState(25000);
-  const [msg, setMsg] = useState("Hacke links oder rechts – weiche den Ästen aus!");
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stateRef = useRef({
+    idx: 0,
+    side: -1 as -1 | 1,
+    score: 0,
+    combo: 0,
+    leftMs: 25000,
+    swing: 0,
+    chips: [] as ChipPart[],
+    floats: [] as FloatTxt[],
+  });
+  const [hud, setHud] = useState({ left: "25.0s", score: 0, combo: 0 });
   const doneRef = useRef(false);
-  const scoreRef = useRef(0);
-  scoreRef.current = score;
 
   function finish(finalScore: number) {
     if (doneRef.current) return;
@@ -59,45 +165,172 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
     onDone(finalScore);
   }
 
-  useEffect(() => {
-    const t = setInterval(() => {
-      setLeftMs((ms) => {
-        if (ms <= 100) {
-          finish(scoreRef.current);
-          return 0;
-        }
-        return ms - 100;
-      });
-    }, 100);
-    return () => clearInterval(t);
-  }, []);
-
   function chop(dir: -1 | 1) {
     if (doneRef.current) return;
-    setSide(dir);
-    const cur = segs[idx];
-    const next = segs[idx + 1];
+    const st = stateRef.current;
+    st.side = dir;
+    st.swing = 7;
+    const cur = segs[st.idx];
+    const next = segs[st.idx + 1];
     if (cur.branch === dir || next.branch === dir) {
-      setMsg("Ast getroffen!");
-      finish(scoreRef.current);
+      sfx.miss();
+      finish(st.score);
       return;
     }
-    const nextCombo = combo + 1;
-    const fever = nextCombo >= 10 ? 2 : 1;
+    st.combo++;
+    const fever = st.combo >= 10 ? 2 : 1;
     const pts = (cur.kind === "gold" ? 3 : 1) * fever;
-    const ns = score + pts;
-    setScore(ns);
-    setCombo(nextCombo);
-    setIdx((i) => i + 1);
-    if (cur.kind === "gold") setMsg(`GOLD-STAMM! +${pts} Pkt`);
-    else if (cur.kind === "ice") {
-      setLeftMs((m) => Math.min(30000, m + 2000));
-      setMsg("EIS-STAMM! +2s Zeitbonus!");
-    } else if (nextCombo === 10) setMsg("FIEBER-MODUS! 2× Punkte!");
-    else setMsg(fever > 1 ? `Fieber ${nextCombo}× (2× Pkt)` : `Serie: ${nextCombo}`);
+    st.score += pts;
+    st.idx++;
+
+    const chipCol = cur.kind === "gold" ? "#fbbf24" : cur.kind === "ice" ? "#7dd3fc" : "#b45309";
+    for (let i = 0; i < 7; i++) {
+      st.chips.push({
+        x: 160,
+        y: 266,
+        vx: -dir * (2 + Math.random() * 4.5),
+        vy: -2.5 - Math.random() * 3.5,
+        color: i % 2 ? chipCol : "#fde68a",
+        life: 24,
+      });
+    }
+
+    if (cur.kind === "gold") {
+      sfx.coin();
+      st.floats.push({ x: 160, y: 235, text: `GOLD +${pts}!`, color: "#fbbf24", life: 32 });
+    } else if (cur.kind === "ice") {
+      sfx.coin();
+      st.leftMs = Math.min(30000, st.leftMs + 2000);
+      st.floats.push({ x: 160, y: 235, text: "+2.0s EIS!", color: "#7dd3fc", life: 34 });
+    } else {
+      sfx.chop();
+      if (st.combo === 10) {
+        sfx.win();
+        st.floats.push({ x: 160, y: 220, text: "FIEBER 2x!", color: "#ff7597", life: 42 });
+      }
+    }
   }
 
   useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const W = 320;
+    const H = 310;
+
+    const loop = (now: number) => {
+      if (doneRef.current) return;
+      const dt = Math.min(50, now - last);
+      last = now;
+      const st = stateRef.current;
+      st.leftMs = Math.max(0, st.leftMs - dt);
+      if (st.swing > 0) st.swing--;
+      if (st.leftMs <= 0) {
+        sfx.win();
+        finish(st.score);
+        return;
+      }
+
+      for (const c of st.chips) {
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vy += 0.28;
+        c.life--;
+      }
+      st.chips = st.chips.filter((c) => c.life > 0);
+      for (const f of st.floats) {
+        f.y -= 1.1;
+        f.life--;
+      }
+      st.floats = st.floats.filter((f) => f.life > 0);
+
+      setHud({ left: `${(st.leftMs / 1000).toFixed(1)}s`, score: st.score, combo: st.combo });
+
+      const ctx = canvasRef.current?.getContext("2d");
+      if (ctx) {
+        // Pixel-Abendhimmel
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, st.combo >= 10 ? "#2e1065" : "#0f172a");
+        sky.addColorStop(0.75, st.combo >= 10 ? "#4c1d95" : "#1e293b");
+        sky.addColorStop(1, "#14532d");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Sterne & Pixel-Mond
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        for (let i = 0; i < 16; i++) ctx.fillRect((i * 47 + 12) % W, (i * 29 + 10) % 150, 2, 2);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(262, 22, 20, 20);
+        ctx.fillStyle = st.combo >= 10 ? "#2e1065" : "#0f172a";
+        ctx.fillRect(270, 24, 14, 14);
+
+        // Hintergrund-Tannen (Pixel-Silhouetten)
+        ctx.fillStyle = "#0f2e22";
+        for (let x = -10; x < W + 20; x += 48) {
+          ctx.fillRect(x + 14, 220, 12, 55);
+          ctx.fillRect(x + 6, 232, 28, 30);
+          ctx.fillRect(x, 248, 40, 28);
+        }
+
+        // Wiese & Gras-Kante
+        ctx.fillStyle = "#166534";
+        ctx.fillRect(0, 274, W, 36);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(0, 274, W, 6);
+
+        // Baumstamm (6 sichtbare Segmente von unten nach oben)
+        const segH = 42;
+        const trunkW = 58;
+        const tx = (W - trunkW) / 2;
+        for (let k = 0; k < 7; k++) {
+          const s = segs[st.idx + k];
+          const sy = 274 - (k + 1) * segH;
+          // Stamm-Farbe & Maserung
+          ctx.fillStyle = s.kind === "gold" ? "#f59e0b" : s.kind === "ice" ? "#38bdf8" : "#78350f";
+          ctx.fillRect(tx, sy, trunkW, segH);
+          ctx.fillStyle = s.kind === "gold" ? "#fde047" : s.kind === "ice" ? "#bae6fd" : "#92400e";
+          ctx.fillRect(tx + 8, sy, trunkW - 18, segH);
+          ctx.fillStyle = s.kind === "gold" ? "#b45309" : s.kind === "ice" ? "#0284c7" : "#451a03";
+          ctx.fillRect(tx, sy, 6, segH);
+          ctx.fillRect(tx + trunkW - 6, sy, 6, segH);
+          ctx.fillRect(tx + 16, sy + 10, 4, 14);
+          ctx.fillRect(tx + 34, sy + 20, 4, 12);
+
+          // Pixel-Aeste mit Blaettern
+          if (s.branch !== 0) {
+            const bx = s.branch === -1 ? tx - 76 : tx + trunkW;
+            ctx.fillStyle = "#5c3a1a";
+            ctx.fillRect(bx, sy + 14, 76, 12);
+            ctx.fillStyle = "#15803d";
+            ctx.fillRect(s.branch === -1 ? bx - 8 : bx + 20, sy + 4, 64, 18);
+            ctx.fillStyle = "#4ade80";
+            ctx.fillRect(s.branch === -1 ? bx - 2 : bx + 26, sy + 6, 46, 8);
+          }
+        }
+
+        // Lumberjack-Pet mit Pixel-Axt
+        const petX = st.side === -1 ? tx - 34 + (st.swing > 3 ? 10 : 0) : tx + trunkW + 34 - (st.swing > 3 ? 10 : 0);
+        drawPixelPet(ctx, petX, 258, 1.15, { dir: st.side === -1 ? 1 : -1, axe: true });
+
+        // Holzspaene-Partikel
+        for (const c of st.chips) {
+          ctx.fillStyle = c.color;
+          ctx.fillRect(c.x, c.y, 6, 6);
+        }
+
+        // Schwebende Texte
+        ctx.font = "bold 12px monospace";
+        ctx.textAlign = "center";
+        for (const f of st.floats) {
+          ctx.fillStyle = "#090714";
+          ctx.fillText(f.text, f.x + 1, f.y + 1);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
         e.preventDefault();
@@ -108,55 +341,26 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
-
-  const visible = segs.slice(idx, idx + 6).reverse();
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [segs]);
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{(leftMs / 1000).toFixed(1)}s</span>
-        <span>
-          Punkte: <strong>{score}</strong> · Serie: <strong>{combo}</strong>
-        </span>
-      </div>
-      <div className="xs muted" style={{ textAlign: "center" }}>{msg}</div>
-
-      <div className="timber-stage">
-        {visible.map((s, k) => {
-          const isBottom = k === visible.length - 1;
-          return (
-            <div key={idx + (visible.length - 1 - k)} className="timber-row">
-              <div className={`timber-side ${s.branch === -1 ? "has-branch" : ""}`}>
-                {s.branch === -1 && <div className="timber-branch left" />}
-                {isBottom && side === -1 && (
-                  <div className="timber-pet">
-                    <PixelIcon name="sword" size={26} />
-                  </div>
-                )}
-              </div>
-              <div className={`timber-trunk ${s.kind}`}>
-                {s.kind === "gold" ? <PixelIcon name="star" size={16} /> : s.kind === "ice" ? <PixelIcon name="clock" size={16} /> : null}
-              </div>
-              <div className={`timber-side ${s.branch === 1 ? "has-branch" : ""}`}>
-                {s.branch === 1 && <div className="timber-branch right" />}
-                {isBottom && side === 1 && (
-                  <div className="timber-pet">
-                    <PixelIcon name="sword" size={26} />
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="TIMBER-PET"
+        timer={hud.left}
+        score={hud.score}
+        extra={hud.combo >= 10 ? `FIEBER ${hud.combo}x!` : `SERIE ${hud.combo}`}
+      />
+      <canvas ref={canvasRef} width={320} height={310} className="mg-canvas arc-screen" />
       <div className="mg-btn-row">
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => chop(-1)}>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => chop(-1)}>
           ← LINKS HACKEN
         </button>
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => chop(1)}>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => chop(1)}>
           RECHTS HACKEN →
         </button>
       </div>
@@ -165,15 +369,15 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 2. SANDSACK-KOMBO (+STR) — Schlag-Kombos + roter Konter-Block (Ducken!)
+ * 2. SANDSACK-KOMBO (+STR) — Pixel-Boxring mit schwingendem Sandsack & Funken
  * ========================================================================== */
-type PunchMove = 0 | 1 | 2 | 3 | 4; // 0=Links, 1=Haken, 2=Rechts, 3=Power, 4=DUCKEN (Rot!)
-const PUNCH_LABELS: { id: PunchMove; label: string; short: string; key: string; danger?: boolean }[] = [
-  { id: 0, label: "← Links", short: "←", key: "ArrowLeft" },
-  { id: 1, label: "↑ Haken", short: "↑", key: "ArrowUp" },
-  { id: 2, label: "→ Rechts", short: "→", key: "ArrowRight" },
-  { id: 3, label: "Power", short: "⚡", key: "Space" },
-  { id: 4, label: "↓ Ducken", short: "DUCK!", key: "ArrowDown", danger: true },
+type PunchMove = 0 | 1 | 2 | 3 | 4;
+const PUNCH_LABELS: { id: PunchMove; short: string; danger?: boolean }[] = [
+  { id: 0, short: "←" },
+  { id: 1, short: "↑" },
+  { id: 2, short: "→" },
+  { id: 3, short: "⚡" },
+  { id: 4, short: "DUCK!", danger: true },
 ];
 
 export function PunchGame({ seed, onDone }: NewGameProps) {
@@ -184,23 +388,38 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
       const len = Math.min(6, 3 + Math.floor(c / 4));
       const seq: PunchMove[] = [];
       for (let i = 0; i < len; i++) {
-        const x = r();
-        seq.push(x < 0.16 && c >= 1 ? 4 : (Math.floor(r() * 4) as PunchMove));
+        seq.push(r() < 0.16 && c >= 1 ? 4 : (Math.floor(r() * 4) as PunchMove));
       }
       list.push(seq);
     }
     return list;
   }, [seed]);
 
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animRef = useRef({
+    bagAngle: 0,
+    bagVel: 0,
+    petAnim: 0,
+    duckAnim: 0,
+    hitFlash: 0,
+    missFlash: 0,
+    sparks: [] as ChipPart[],
+    floats: [] as FloatTxt[],
+    dangerActive: false,
+  });
+
   const [cIdx, setCIdx] = useState(0);
   const [step, setStep] = useState(0);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [left, setLeft] = useState(25);
-  const [flash, setFlash] = useState<"hit" | "miss" | null>(null);
   const doneRef = useRef(false);
   const scoreRef = useRef(0);
   scoreRef.current = score;
+
+  const curCombo = combos[cIdx % combos.length];
+  const expected = curCombo[step];
+  animRef.current.dangerActive = expected === 4;
 
   useEffect(() => {
     const t = setInterval(() => setLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
@@ -210,20 +429,131 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
   useEffect(() => {
     if (left > 0 || doneRef.current) return;
     doneRef.current = true;
+    sfx.win();
     onDone(scoreRef.current);
   }, [left, onDone]);
 
-  const curCombo = combos[cIdx % combos.length];
-  const expected = curCombo[step];
+  useEffect(() => {
+    let raf = 0;
+    const W = 320;
+    const H = 176;
+    const loop = () => {
+      if (doneRef.current) return;
+      const a = animRef.current;
+      a.bagVel += -a.bagAngle * 0.14;
+      a.bagVel *= 0.84;
+      a.bagAngle += a.bagVel;
+      if (a.petAnim > 0) a.petAnim--;
+      if (a.duckAnim > 0) a.duckAnim--;
+      if (a.hitFlash > 0) a.hitFlash--;
+      if (a.missFlash > 0) a.missFlash--;
+      for (const s of a.sparks) {
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vy += 0.2;
+        s.life--;
+      }
+      a.sparks = a.sparks.filter((s) => s.life > 0);
+      for (const f of a.floats) {
+        f.y -= 1;
+        f.life--;
+      }
+      a.floats = a.floats.filter((f) => f.life > 0);
+
+      const ctx = canvasRef.current?.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = a.missFlash > 0 ? "#450a0a" : "#171129";
+        ctx.fillRect(0, 0, W, H);
+        // Boxring-Seile & Boden
+        ctx.fillStyle = "#2b2149";
+        ctx.fillRect(0, 134, W, 42);
+        ctx.fillStyle = "#4c3b7a";
+        ctx.fillRect(0, 134, W, 4);
+        for (const ry of [46, 78, 110]) {
+          ctx.fillStyle = "#3b2c63";
+          ctx.fillRect(0, ry, W, 3);
+        }
+
+        // Sandsack an Kette (schwingt physikalisch!)
+        ctx.save();
+        ctx.translate(198, 0);
+        ctx.rotate(a.bagAngle);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(-2, 0, 4, 34);
+        ctx.fillStyle = "#7f1d1d";
+        ctx.fillRect(-22, 34, 44, 78);
+        ctx.fillStyle = a.hitFlash > 0 ? "#fbbf24" : "#dc2626";
+        ctx.fillRect(-18, 38, 36, 70);
+        ctx.fillStyle = "#fca5a5";
+        ctx.fillRect(-14, 44, 6, 56);
+        ctx.fillStyle = "#1a1228";
+        ctx.fillRect(-22, 54, 44, 6);
+        ctx.fillRect(-22, 92, 44, 6);
+        ctx.restore();
+
+        // Roter Konter-Blitz bei DUCK-Signal
+        if (a.dangerActive) {
+          ctx.fillStyle = "rgba(239,68,68,0.35)";
+          ctx.fillRect(0, 52, W, 34);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(0, 52, W, 4);
+          ctx.fillRect(0, 82, W, 4);
+        }
+
+        // Boxer-Pet
+        const px = 112 + (a.petAnim > 0 ? 18 : 0);
+        const py = a.duckAnim > 0 ? 132 : 112;
+        drawPixelPet(ctx, px, py, 1.35, { dir: 1, glove: true });
+
+        // Treffer-Funken
+        for (const s of a.sparks) {
+          ctx.fillStyle = s.color;
+          ctx.fillRect(s.x, s.y, 5, 5);
+        }
+        ctx.font = "bold 13px monospace";
+        ctx.textAlign = "center";
+        for (const f of a.floats) {
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   function press(m: PunchMove) {
     if (left <= 0 || doneRef.current) return;
+    const a = animRef.current;
     if (m === expected) {
-      setFlash("hit");
+      if (m === 4) {
+        sfx.duck();
+        a.duckAnim = 12;
+        a.floats.push({ x: 112, y: 82, text: "AUSGEWICHEN!", color: "#78e08f", life: 28 });
+      } else {
+        sfx.punch();
+        a.petAnim = 8;
+        a.hitFlash = 6;
+        a.bagVel = m === 3 ? -0.26 : -0.15;
+        for (let i = 0; i < 8; i++) {
+          a.sparks.push({
+            x: 178,
+            y: 78,
+            vx: -3 + Math.random() * 6,
+            vy: -3 + Math.random() * 4,
+            color: i % 2 ? "#fbbf24" : "#fff",
+            life: 18,
+          });
+        }
+      }
       const ns = streak + 1;
       setStreak(ns);
       if (step + 1 >= curCombo.length) {
-        setScore((s) => s + curCombo.length + (ns >= 8 ? 3 : 1));
+        const bonus = curCombo.length + (ns >= 8 ? 3 : 1);
+        sfx.coin();
+        a.floats.push({ x: 198, y: 55, text: `KOMBO +${bonus}!`, color: "#fbbf24", life: 32 });
+        setScore((s) => s + bonus);
         setCIdx((i) => i + 1);
         setStep(0);
       } else {
@@ -231,11 +561,11 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
         setStep((s) => s + 1);
       }
     } else {
-      setFlash("miss");
+      sfx.miss();
+      a.missFlash = 10;
       setStreak(0);
       setScore((s) => Math.max(0, s - 2));
     }
-    setTimeout(() => setFlash(null), 130);
   }
 
   useEffect(() => {
@@ -253,42 +583,35 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
   });
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{left}s</span>
-        <span>
-          Punkte: <strong>{score}</strong> · Kombo: <strong>{streak}×</strong>
-        </span>
-      </div>
+    <div className="arc-cabinet">
+      <ArcadeHud title="SANDSACK-KOMBO" timer={`${left}s`} score={score} extra={`KOMBO ${streak}x`} />
+      <canvas ref={canvasRef} width={320} height={176} className="mg-canvas arc-screen" />
 
-      <div className={`punch-bag-box ${flash ?? ""}`}>
-        <div className="xs muted">Kombo #{cIdx + 1} – bei Rot unbedingt DUCKEN!</div>
-        <div className="punch-seq">
-          {curCombo.map((mv, i) => {
-            const meta = PUNCH_LABELS[mv];
-            const active = i === step;
-            const done = i < step;
-            return (
-              <div
-                key={i}
-                className={`punch-pip ${active ? "active" : ""} ${done ? "done" : ""} ${meta.danger ? "danger" : ""}`}
-              >
-                {mv === 3 ? <PixelIcon name="bolt" size={18} /> : meta.short}
-              </div>
-            );
-          })}
-        </div>
+      <div className="punch-seq">
+        {curCombo.map((mv, i) => {
+          const meta = PUNCH_LABELS[mv];
+          const active = i === step;
+          const done = i < step;
+          return (
+            <div
+              key={i}
+              className={`punch-pip ${active ? "active" : ""} ${done ? "done" : ""} ${meta.danger ? "danger" : ""}`}
+            >
+              {mv === 3 ? <PixelIcon name="bolt" size={18} /> : meta.short}
+            </div>
+          );
+        })}
       </div>
 
       <div className="punch-pad">
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => press(0)}>← Links</button>
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => press(1)}>↑ Haken</button>
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => press(2)}>→ Rechts</button>
-        <button type="button" className="btn primary mg-big-btn" onClick={() => press(3)}>
-          <PixelIcon name="bolt" size={16} /> Power
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(0)}>← LINKS</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(1)}>↑ HAKEN</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(2)}>→ RECHTS</button>
+        <button type="button" className="btn primary mg-big-btn arc-ctrl" onClick={() => press(3)}>
+          <PixelIcon name="bolt" size={16} /> POWER
         </button>
-        <button type="button" className="btn danger mg-big-btn punch-duck-btn" onClick={() => press(4)}>
-          ↓ DUCKEN (bei Rot!)
+        <button type="button" className="btn danger mg-big-btn punch-duck-btn arc-ctrl" onClick={() => press(4)}>
+          ↓ DUCKEN (BEI ROT!)
         </button>
       </div>
     </div>
@@ -296,7 +619,7 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 3. SNACK-KOCH (+VIT) — Pixel-Rezepte & VIP-Goldbestellungen zusammenbauen
+ * 3. SNACK-KOCH (+VIT) — Retro Pixel-Diner mit Markise, Tablett & VIP-Menüs
  * ========================================================================== */
 const INGREDIENTS: { id: number; name: string; icon: PixelIconName; color: string }[] = [
   { id: 0, name: "Apfel", icon: "apple", color: "#ff7597" },
@@ -327,7 +650,7 @@ export function CookGame({ seed, onDone }: NewGameProps) {
   const [score, setScore] = useState(0);
   const [served, setServed] = useState(0);
   const [left, setLeft] = useState(32);
-  const [feedback, setFeedback] = useState<string>("Baue die Bestellung in exakter Reihenfolge nach!");
+  const [pop, setPop] = useState<{ text: string; ok: boolean } | null>(null);
   const doneRef = useRef(false);
   const scoreRef = useRef(0);
   scoreRef.current = score;
@@ -340,6 +663,7 @@ export function CookGame({ seed, onDone }: NewGameProps) {
   useEffect(() => {
     if (left > 0 || doneRef.current) return;
     doneRef.current = true;
+    sfx.win();
     onDone(scoreRef.current);
   }, [left, onDone]);
 
@@ -349,9 +673,10 @@ export function CookGame({ seed, onDone }: NewGameProps) {
     if (left <= 0 || doneRef.current) return;
     const expected = order.items[tray.length];
     if (ingId !== expected) {
+      sfx.miss();
       setTray([]);
       setScore((s) => Math.max(0, s - 1));
-      setFeedback("Falsche Zutat – Teller neu gestartet! (-1)");
+      setPop({ text: "FALSCHE ZUTAT! (-1)", ok: false });
       return;
     }
     const next = [...tray, ingId];
@@ -360,31 +685,33 @@ export function CookGame({ seed, onDone }: NewGameProps) {
       setScore((s) => s + pts);
       setServed((n) => n + 1);
       if (order.vip) {
+        sfx.catch();
         setLeft((t) => Math.min(40, t + 3));
-        setFeedback(`VIP-MENÜ SERVIERT! +${pts} Pkt & +3s Bonus!`);
+        setPop({ text: `VIP SERVIERT! +${pts} & +3s`, ok: true });
       } else {
-        setFeedback(`Serviert! +${pts} Pkt`);
+        sfx.coin();
+        setPop({ text: `SERVIERT! +${pts} PKT`, ok: true });
       }
       setOIdx((i) => i + 1);
       setTray([]);
     } else {
+      sfx.hop();
       setTray(next);
     }
   }
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{left}s</span>
-        <span>
-          Punkte: <strong>{score}</strong> · Menüs: <strong>{served}</strong>
-        </span>
-      </div>
+    <div className="arc-cabinet">
+      <ArcadeHud title="PET-DINER" timer={`${left}s`} score={score} extra={`${served} MENÜS`} />
+
+      <div className="diner-awning" aria-hidden="true" />
 
       <div className={`cook-order ${order.vip ? "vip" : ""}`}>
         <div className="row between">
-          <strong className="xs">{order.vip ? "★ VIP-GOLD-BESTELLUNG (2× Pkt + 3s)" : `Bestellung #${oIdx + 1}`}</strong>
-          <span className="xs muted">{tray.length}/{order.items.length}</span>
+          <strong className="pixel-font xs" style={{ color: order.vip ? "#fbbf24" : "var(--accent2)" }}>
+            {order.vip ? "★ VIP-GOLD-BESTELLUNG (2× PKT + 3s)" : `BESTELLUNG #${oIdx + 1}`}
+          </strong>
+          <span className="pixel-font xs muted">{tray.length}/{order.items.length}</span>
         </div>
         <div className="cook-seq">
           {order.items.map((id, i) => {
@@ -393,7 +720,7 @@ export function CookGame({ seed, onDone }: NewGameProps) {
             const current = i === tray.length;
             return (
               <div key={i} className={`cook-slot ${done ? "done" : ""} ${current ? "current" : ""}`}>
-                <PixelIcon name={ing.icon} size={24} />
+                <PixelIcon name={ing.icon} size={26} />
                 <span className="xs">{ing.name}</span>
               </div>
             );
@@ -401,12 +728,22 @@ export function CookGame({ seed, onDone }: NewGameProps) {
         </div>
       </div>
 
-      <div className="xs muted" style={{ textAlign: "center" }}>{feedback}</div>
+      {pop && (
+        <div className="pixel-font xs" style={{ textAlign: "center", color: pop.ok ? "var(--ok)" : "var(--danger)" }}>
+          {pop.text}
+        </div>
+      )}
 
       <div className="cook-pad">
         {INGREDIENTS.map((ing) => (
-          <button key={ing.id} type="button" className="cook-ing-btn" onClick={() => pick(ing.id)}>
-            <PixelIcon name={ing.icon} size={28} />
+          <button
+            key={ing.id}
+            type="button"
+            className="cook-ing-btn"
+            style={{ "--ing-col": ing.color } as React.CSSProperties}
+            onClick={() => pick(ing.id)}
+          >
+            <PixelIcon name={ing.icon} size={30} />
             <span>{ing.name}</span>
           </button>
         ))}
@@ -416,14 +753,14 @@ export function CookGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 4. PET-ANGELN (+VIT) — Stardew-Valley-Stil mit 5 Fisch-Arten & Mustern
+ * 4. PET-ANGELN (+VIT) — Stardew-Valley Pixel-See Canvas mit 5 Pixel-Fischen!
  * ========================================================================== */
 const FISH_TYPES = [
-  { name: "Karpfen", pts: 5, speed: 0.45, dart: 0.02, color: "#78e08f" },
-  { name: "Forelle", pts: 8, speed: 0.75, dart: 0.04, color: "#38bdf8" },
-  { name: "Zitteraal", pts: 11, speed: 1.05, dart: 0.07, color: "#c084fc" },
-  { name: "Gold-Koi", pts: 14, speed: 1.25, dart: 0.06, color: "#fbbf24" },
-  { name: "Schatz-Krabbe", pts: 18, speed: 1.45, dart: 0.09, color: "#ff7597" },
+  { name: "Karpfen", pts: 5, speed: 0.45, dart: 0.02, color: "#78e08f", fin: "#15803d" },
+  { name: "Forelle", pts: 8, speed: 0.75, dart: 0.04, color: "#38bdf8", fin: "#0369a1" },
+  { name: "Zitteraal", pts: 11, speed: 1.05, dart: 0.07, color: "#c084fc", fin: "#7e22ce" },
+  { name: "Gold-Koi", pts: 14, speed: 1.25, dart: 0.06, color: "#fbbf24", fin: "#d97706" },
+  { name: "Schatz-Krabbe", pts: 18, speed: 1.45, dart: 0.09, color: "#ff7597", fin: "#be123c" },
 ] as const;
 
 export function FishGame({ seed, onDone }: NewGameProps) {
@@ -435,46 +772,48 @@ export function FishGame({ seed, onDone }: NewGameProps) {
     });
   }, [seed]);
 
-  const [fIdx, setFIdx] = useState(0);
-  const [score, setScore] = useState(0);
-  const [caught, setCaught] = useState(0);
-  const [left, setLeft] = useState(32);
-  const [ui, setUi] = useState({ barY: 50, fishY: 50, prog: 25, onFish: false });
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [hud, setHud] = useState({ left: 32, score: 0, caught: 0, fIdx: 0 });
   const holdingRef = useRef(false);
   const doneRef = useRef(false);
-  const scoreRef = useRef(0);
-  scoreRef.current = score;
 
-  const stateRef = useRef({
+  const stRef = useRef({
     barY: 55,
     barV: 0,
     fishY: 50,
     fishTarget: 35,
     prog: 28,
     fIdx: 0,
+    score: 0,
+    caught: 0,
+    leftMs: 32000,
+    t: 0,
+    floats: [] as FloatTxt[],
     rng: seededRng(`${seed}:fish-ai`),
   });
 
   useEffect(() => {
-    const t = setInterval(() => setLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    if (left > 0 || doneRef.current) return;
-    doneRef.current = true;
-    onDone(scoreRef.current);
-  }, [left, onDone]);
-
-  useEffect(() => {
     let raf = 0;
+    let last = performance.now();
+    const W = 320;
+    const H = 240;
     const BAR_H = 26;
-    const loop = () => {
-      if (doneRef.current) return;
-      const st = stateRef.current;
-      const fish = FISH_TYPES[fishQueue[st.fIdx % fishQueue.length]];
 
-      // Balken-Physik (Stardew-Style)
+    const loop = (now: number) => {
+      if (doneRef.current) return;
+      const dt = Math.min(50, now - last);
+      last = now;
+      const st = stRef.current;
+      st.t += dt * 0.005;
+      st.leftMs = Math.max(0, st.leftMs - dt);
+      if (st.leftMs <= 0) {
+        doneRef.current = true;
+        sfx.win();
+        onDone(st.score);
+        return;
+      }
+
+      const fish = FISH_TYPES[fishQueue[st.fIdx % fishQueue.length]];
       st.barV += holdingRef.current ? -0.42 : 0.36;
       st.barV *= 0.9;
       st.barY += st.barV;
@@ -486,33 +825,132 @@ export function FishGame({ seed, onDone }: NewGameProps) {
         st.barV = -st.barV * 0.25;
       }
 
-      // Fisch-KI
       if (Math.abs(st.fishY - st.fishTarget) < 3 || st.rng() < fish.dart) {
-        st.fishTarget = 8 + st.rng() * 84;
+        st.fishTarget = 10 + st.rng() * 80;
       }
       const diff = st.fishTarget - st.fishY;
       st.fishY += Math.sign(diff) * Math.min(Math.abs(diff), fish.speed);
 
       const onFish = st.fishY >= st.barY - 3 && st.fishY <= st.barY + BAR_H + 3;
-      st.prog = Math.max(0, Math.min(100, st.prog + (onFish ? 0.95 : -0.42)));
+      st.prog = Math.max(0, Math.min(100, st.prog + (onFish ? 0.98 : -0.4)));
 
       if (st.prog >= 100) {
-        setScore((s) => s + fish.pts);
-        setCaught((c) => c + 1);
+        sfx.catch();
+        st.score += fish.pts;
+        st.caught++;
+        st.floats.push({ x: 160, y: 90, text: `${fish.name.toUpperCase()} +${fish.pts}!`, color: fish.color, life: 40 });
         st.fIdx++;
         st.prog = 28;
         st.fishY = 50;
-        setFIdx(st.fIdx);
       }
 
-      setUi({ barY: st.barY, fishY: st.fishY, prog: st.prog, onFish });
+      for (const f of st.floats) {
+        f.y -= 0.9;
+        f.life--;
+      }
+      st.floats = st.floats.filter((f) => f.life > 0);
+      setHud({ left: Math.ceil(st.leftMs / 1000), score: st.score, caught: st.caught, fIdx: st.fIdx });
+
+      const ctx = canvasRef.current?.getContext("2d");
+      if (ctx) {
+        // See-Szene links + Angel-Minigame-Saeule rechts (Stardew-Stil)
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#1e1b4b");
+        sky.addColorStop(0.35, "#312e81");
+        sky.addColorStop(0.36, "#0ea5e9");
+        sky.addColorStop(1, "#0f172a");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+
+        // Holzsteg & Pet mit Angel links
+        ctx.fillStyle = "#78350f";
+        ctx.fillRect(0, 86, 94, 14);
+        ctx.fillStyle = "#92400e";
+        ctx.fillRect(0, 86, 94, 4);
+        ctx.fillStyle = "#451a03";
+        ctx.fillRect(14, 100, 8, 40);
+        ctx.fillRect(72, 100, 8, 40);
+        drawPixelPet(ctx, 56, 72, 1.0, { dir: 1 });
+        // Angelrute + Schnur
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(68, 72);
+        ctx.lineTo(126, 42);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,0.65)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(126, 42);
+        ctx.lineTo(126, 118 + Math.sin(st.t * 2) * 4);
+        ctx.stroke();
+        // Schwimmer
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(122, 114 + Math.sin(st.t * 2) * 4, 8, 6);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(122, 120 + Math.sin(st.t * 2) * 4, 8, 4);
+
+        // Wasserwellen
+        ctx.fillStyle = "rgba(186,230,253,0.22)";
+        for (let wy = 0; wy < 5; wy++) {
+          const wx = ((wy * 43 + st.t * 14) % 140) + 10;
+          ctx.fillRect(wx, 115 + wy * 24, 24, 3);
+        }
+
+        // Angel-Saeule (rechts)
+        const colX = 186;
+        const colY = 16;
+        const colW = 64;
+        const colH = H - 32;
+        ctx.fillStyle = "#082f49";
+        ctx.fillRect(colX - 4, colY - 4, colW + 8, colH + 8);
+        ctx.fillStyle = "#0369a1";
+        ctx.fillRect(colX, colY, colW, colH);
+        // Gruener Fang-Balken
+        const by = colY + (st.barY / 100) * colH;
+        const bh = (BAR_H / 100) * colH;
+        ctx.fillStyle = onFish ? "rgba(120,224,143,0.78)" : "rgba(120,224,143,0.35)";
+        ctx.fillRect(colX + 4, by, colW - 8, bh);
+        ctx.strokeStyle = "#78e08f";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(colX + 4, by, colW - 8, bh);
+
+        // Pixel-Fisch Sprite!
+        const fy = colY + (st.fishY / 100) * colH;
+        const fx = colX + colW / 2;
+        ctx.fillStyle = "#131026";
+        ctx.fillRect(fx - 14, fy - 8, 24, 16);
+        ctx.fillStyle = fish.color;
+        ctx.fillRect(fx - 12, fy - 6, 20, 12);
+        ctx.fillStyle = fish.fin;
+        ctx.fillRect(fx + 8, fy - 8, 6, 16); // Schwanzflosse
+        ctx.fillRect(fx - 4, fy - 10, 8, 4); // Rueckenflosse
+        ctx.fillStyle = "#131026";
+        ctx.fillRect(fx - 8, fy - 2, 3, 3); // Auge
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(fx - 8, fy - 2, 1, 1);
+
+        // Vertikale Fang-Leiste daneben
+        const px = 266;
+        ctx.fillStyle = "#131026";
+        ctx.fillRect(px - 2, colY - 2, 24, colH + 4);
+        const fh = (st.prog / 100) * colH;
+        ctx.fillStyle = st.prog > 70 ? "#78e08f" : st.prog > 35 ? "#fbbf24" : "#ff7597";
+        ctx.fillRect(px, colY + colH - fh, 20, fh);
+
+        ctx.font = "bold 12px monospace";
+        ctx.textAlign = "center";
+        for (const f of st.floats) {
+          ctx.fillStyle = "#090714";
+          ctx.fillText(f.text, f.x + 1, f.y + 1);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y);
+        }
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [fishQueue]);
 
-  useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === " " || e.key === "ArrowUp") {
         e.preventDefault();
@@ -525,51 +963,38 @@ export function FishGame({ seed, onDone }: NewGameProps) {
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, []);
+  }, [fishQueue, onDone]);
 
-  const curFish = FISH_TYPES[fishQueue[fIdx % fishQueue.length]];
+  const curFish = FISH_TYPES[fishQueue[hud.fIdx % fishQueue.length]];
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{left}s</span>
-        <span>
-          Punkte: <strong>{score}</strong> · Gefangen: <strong>{caught}</strong>
-        </span>
-      </div>
-
-      <div className="row between xs">
+    <div className="arc-cabinet">
+      <ArcadeHud title="PET-ANGELN" timer={`${hud.left}s`} score={hud.score} extra={`${hud.caught} FISCHE`} />
+      <div className="row between xs" style={{ padding: "0 4px" }}>
         <span style={{ color: curFish.color }}>
-          Am Haken: <strong>{curFish.name}</strong> (+{curFish.pts} Pkt)
+          Am Haken: <strong>{curFish.name}</strong> (+{curFish.pts})
         </span>
         <span className="muted">Halten = Hoch · Loslassen = Sinken</span>
       </div>
-
-      <div className="fish-arena">
-        <div className="fish-water">
-          <div
-            className={`fish-bar ${ui.onFish ? "hit" : ""}`}
-            style={{ top: `${ui.barY}%`, height: "26%" }}
-          />
-          <div
-            className="fish-sprite"
-            style={{ top: `${ui.fishY}%`, background: curFish.color }}
-            title={curFish.name}
-          >
-            <PixelIcon name="star" size={14} />
-          </div>
-        </div>
-        <div className="fish-prog-wrap">
-          <div className="fish-prog-fill" style={{ height: `${ui.prog}%` }} />
-        </div>
-      </div>
-
+      <canvas
+        ref={canvasRef}
+        width={320}
+        height={240}
+        className="mg-canvas arc-screen"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          holdingRef.current = true;
+        }}
+        onPointerUp={() => (holdingRef.current = false)}
+        onPointerLeave={() => (holdingRef.current = false)}
+      />
       <button
         type="button"
-        className="btn primary mg-big-btn full"
+        className="btn primary mg-big-btn full arc-ctrl"
         onPointerDown={(e) => {
           e.preventDefault();
           holdingRef.current = true;
@@ -585,9 +1010,17 @@ export function FishGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 5. WOLKEN-HÜPFER (+AGI) — Doodle-Jump mit 4 Wolken-Typen & Bonus-Sternen
+ * 5. WOLKEN-HÜPFER (+AGI) — Pixel Doodle-Jump mit Hoehen-Himmel, Federn & Sternen
  * ========================================================================== */
-type CloudPlat = { x: number; y: number; w: number; kind: "normal" | "move" | "break" | "spring"; vx: number; broken?: boolean; star?: boolean };
+type CloudPlat = {
+  x: number;
+  y: number;
+  w: number;
+  kind: "normal" | "move" | "break" | "spring";
+  vx: number;
+  broken?: boolean;
+  star?: boolean;
+};
 
 export function JumpGame({ seed, onDone }: NewGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -596,51 +1029,54 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
   const [hud, setHud] = useState({ score: 0, left: 30 });
 
   useEffect(() => {
-    const W = 300;
+    const W = 320;
     const H = 360;
     const r = seededRng(`${seed}:jump`);
-    const plats: CloudPlat[] = [{ x: W / 2 - 36, y: H - 24, w: 72, kind: "normal", vx: 0 }];
-    for (let i = 1; i < 120; i++) {
+    const plats: CloudPlat[] = [{ x: W / 2 - 38, y: H - 24, w: 76, kind: "normal", vx: 0 }];
+    for (let i = 1; i < 130; i++) {
       const y = H - 24 - i * 44;
       const k = r();
       const kind: CloudPlat["kind"] =
         i > 3 && k < 0.16 ? "spring" : i > 5 && k < 0.36 ? "move" : i > 8 && k < 0.52 ? "break" : "normal";
-      const w = kind === "break" ? 56 : 64;
+      const w = kind === "break" ? 58 : 68;
       plats.push({
         x: 10 + r() * (W - w - 20),
         y,
         w,
         kind,
         vx: kind === "move" ? (r() < 0.5 ? -1.4 : 1.4) : 0,
-        star: r() < 0.22,
+        star: r() < 0.24,
       });
     }
 
     let px = W / 2;
     let py = H - 48;
     let vy = -8.5;
+    let facing: -1 | 1 = 1;
     let camY = 0;
     let maxHeight = 0;
     let bonus = 0;
+    const puffs: ChipPart[] = [];
     const startMs = Date.now();
     let raf = 0;
 
     const finish = () => {
       if (doneRef.current) return;
       doneRef.current = true;
+      sfx.win();
       onDone(Math.max(0, Math.floor(maxHeight / 18) + bonus));
     };
 
     const tick = () => {
       if (doneRef.current) return;
-      const elapsed = Math.floor((Date.now() - startMs) / 1000);
-      const left = Math.max(0, 30 - elapsed);
+      const left = Math.max(0, 30 - Math.floor((Date.now() - startMs) / 1000));
       if (left <= 0) {
         finish();
         return;
       }
 
-      px += dirRef.current * 4.4;
+      if (dirRef.current !== 0) facing = dirRef.current;
+      px += dirRef.current * 4.6;
       if (px < -10) px = W + 10;
       if (px > W + 10) px = -10;
 
@@ -652,73 +1088,98 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
           p.x += p.vx;
           if (p.x < 4 || p.x + p.w > W - 4) p.vx *= -1;
         }
-        if (p.star && Math.hypot(px - (p.x + p.w / 2), py - (p.y - 16)) < 18) {
+        if (p.star && Math.hypot(px - (p.x + p.w / 2), py - (p.y - 16)) < 20) {
           p.star = false;
           bonus += 4;
+          sfx.coin();
         }
-        if (!p.broken && vy > 0 && px > p.x - 8 && px < p.x + p.w + 8 && py + 12 >= p.y && py + 12 <= p.y + 14) {
+        if (!p.broken && vy > 0 && px > p.x - 10 && px < p.x + p.w + 10 && py + 12 >= p.y && py + 12 <= p.y + 14) {
           if (p.kind === "break") {
             p.broken = true;
-            vy = -7.8;
+            vy = -8.0;
+            sfx.chop();
           } else if (p.kind === "spring") {
-            vy = -13.5;
+            vy = -13.8;
+            sfx.spring();
           } else {
-            vy = -8.8;
+            vy = -8.9;
+            sfx.jump();
+          }
+          for (let k = 0; k < 5; k++) {
+            puffs.push({ x: px, y: p.y, vx: -2 + Math.random() * 4, vy: -1 - Math.random() * 2, color: "#fff", life: 14 });
           }
         }
       }
 
-      if (py - camY < H * 0.42) {
-        camY = py - H * 0.42;
+      for (const pf of puffs) {
+        pf.x += pf.vx;
+        pf.y += pf.vy;
+        pf.life--;
       }
-      maxHeight = Math.max(maxHeight, -camY);
+      while (puffs.length && puffs[0].life <= 0) puffs.shift();
 
+      if (py - camY < H * 0.42) camY = py - H * 0.42;
+      maxHeight = Math.max(maxHeight, -camY);
       if (py - camY > H + 30) {
+        sfx.miss();
         finish();
         return;
       }
 
-      const curScore = Math.floor(maxHeight / 18) + bonus;
-      setHud({ score: curScore, left });
+      setHud({ score: Math.floor(maxHeight / 18) + bonus, left });
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
-        ctx.fillStyle = "#120e24";
+        // Hoehenabhaengiger Pixel-Himmel (Wiese -> Abendrot -> Weltraum!)
+        const alt = Math.min(1, maxHeight / 2600);
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, alt > 0.6 ? "#090714" : "#1e1b4b");
+        sky.addColorStop(1, alt > 0.6 ? "#1e1b4b" : "#312e81");
+        ctx.fillStyle = sky;
         ctx.fillRect(0, 0, W, H);
-        // Sterne im Hintergrund
-        ctx.fillStyle = "rgba(255,255,255,0.12)";
-        for (let s = 0; s < 18; s++) {
-          ctx.fillRect((s * 53) % W, ((s * 89 - camY * 0.2) % H + H) % H, 2, 2);
+        ctx.fillStyle = "rgba(255,255,255,0.35)";
+        for (let s = 0; s < 24; s++) {
+          ctx.fillRect((s * 53) % W, (((s * 89 - camY * 0.25) % H) + H) % H, s % 3 === 0 ? 3 : 2, s % 3 === 0 ? 3 : 2);
         }
-        // Plattformen
+
+        // Pixel-Wolken-Plattformen
         for (const p of plats) {
           const sy = p.y - camY;
-          if (sy < -20 || sy > H + 20 || p.broken) continue;
-          ctx.fillStyle =
-            p.kind === "spring" ? "#fbbf24" : p.kind === "move" ? "#38bdf8" : p.kind === "break" ? "#b45309" : "#78e08f";
+          if (sy < -24 || sy > H + 24 || p.broken) continue;
+          const base =
+            p.kind === "spring" ? "#f59e0b" : p.kind === "move" ? "#0284c7" : p.kind === "break" ? "#92400e" : "#16a34a";
+          const top =
+            p.kind === "spring" ? "#fde047" : p.kind === "move" ? "#7dd3fc" : p.kind === "break" ? "#d97706" : "#86efac";
+          ctx.fillStyle = "#131026";
+          ctx.fillRect(p.x - 2, sy - 2, p.w + 4, 14);
+          ctx.fillStyle = base;
           ctx.fillRect(p.x, sy, p.w, 10);
-          ctx.fillStyle = "rgba(255,255,255,0.35)";
-          ctx.fillRect(p.x + 2, sy + 2, p.w - 4, 3);
+          ctx.fillStyle = top;
+          ctx.fillRect(p.x + 2, sy, p.w - 4, 4);
           if (p.kind === "spring") {
-            ctx.fillStyle = "#fff";
-            ctx.fillRect(p.x + p.w / 2 - 6, sy - 5, 12, 5);
+            ctx.fillStyle = "#e2e8f0";
+            ctx.fillRect(p.x + p.w / 2 - 7, sy - 6, 14, 6);
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(p.x + p.w / 2 - 9, sy - 9, 18, 4);
           }
           if (p.star) {
+            const sx = p.x + p.w / 2;
+            const sty = sy - 18;
             ctx.fillStyle = "#fde047";
-            ctx.fillRect(p.x + p.w / 2 - 5, sy - 20, 10, 10);
+            ctx.fillRect(sx - 2, sty - 6, 4, 12);
+            ctx.fillRect(sx - 6, sty - 2, 12, 4);
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(sx - 1, sty - 1, 2, 2);
           }
         }
-        // Pet-Sprite (Pixel-Kopf)
-        const sy = py - camY;
-        ctx.fillStyle = "#f6c177";
-        ctx.fillRect(px - 11, sy - 11, 22, 22);
-        ctx.fillStyle = "#131026";
-        ctx.fillRect(px - 6, sy - 4, 4, 4);
-        ctx.fillRect(px + 2, sy - 4, 4, 4);
-        ctx.fillStyle = "#ff7597";
-        ctx.fillRect(px - 3, sy + 3, 6, 3);
-      }
 
+        for (const pf of puffs) {
+          ctx.fillStyle = "rgba(255,255,255,0.7)";
+          ctx.fillRect(pf.x, pf.y - camY, 4, 4);
+        }
+
+        drawPixelPet(ctx, px, py - camY, 1.0, { dir: facing });
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -740,19 +1201,13 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
   }, [seed, onDone]);
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{hud.left}s</span>
-        <span>Höhe &amp; Sterne: <strong>{hud.score}</strong></span>
-      </div>
-      <div className="xs muted" style={{ textAlign: "center" }}>
-        Grün = Fest · Blau = Beweglich · Braun = Bricht · Gold = Sprungfeder!
-      </div>
-      <canvas ref={canvasRef} width={300} height={360} className="mg-canvas" />
+    <div className="arc-cabinet">
+      <ArcadeHud title="WOLKEN-HÜPFER" timer={`${hud.left}s`} score={hud.score} extra="STERNE +4" />
+      <canvas ref={canvasRef} width={320} height={360} className="mg-canvas arc-screen" />
       <div className="mg-btn-row">
         <button
           type="button"
-          className="btn secondary mg-big-btn"
+          className="btn secondary mg-big-btn arc-ctrl"
           onPointerDown={() => (dirRef.current = -1)}
           onPointerUp={() => (dirRef.current = 0)}
           onPointerLeave={() => (dirRef.current = 0)}
@@ -761,7 +1216,7 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
         </button>
         <button
           type="button"
-          className="btn secondary mg-big-btn"
+          className="btn secondary mg-big-btn arc-ctrl"
           onPointerDown={() => (dirRef.current = 1)}
           onPointerUp={() => (dirRef.current = 0)}
           onPointerLeave={() => (dirRef.current = 0)}
@@ -774,7 +1229,7 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 6. CROSSY-PET (+AGI) — Frogger/Crossy-Road mit Straßen, Flüssen & Münzen
+ * 6. CROSSY-PET (+AGI) — Pixel Crossy-Road mit Autos, Flüssen, Bäumen & Münzen
  * ========================================================================== */
 type Lane = {
   kind: "grass" | "road" | "river";
@@ -792,7 +1247,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
 
   useEffect(() => {
     const COLS = 9;
-    const CELL = 32;
+    const CELL = 34;
     const W = COLS * CELL;
     const ROWS_VIS = 10;
     const H = ROWS_VIS * CELL;
@@ -811,9 +1266,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       const items: Lane["items"] = [];
       const trees: number[] = [];
       if (kind === "grass") {
-        for (let c = 0; c < COLS; c++) {
-          if (r() < 0.26) trees.push(c);
-        }
+        for (let c = 0; c < COLS; c++) if (r() < 0.26) trees.push(c);
         if (trees.length >= COLS - 1) trees.length = 2;
       } else if (kind === "road") {
         const count = 2 + Math.floor(r() * 2);
@@ -821,8 +1274,8 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         for (let i = 0; i < count; i++) {
           items.push({
             x: (i * (W / count) + r() * 35) % W,
-            w: fast ? 34 : 46,
-            color: fast ? "#ff7597" : "#fbbf24",
+            w: fast ? 38 : 50,
+            color: fast ? "#ff7597" : i % 2 ? "#fbbf24" : "#38bdf8",
           });
         }
       } else {
@@ -830,19 +1283,20 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         for (let i = 0; i < count; i++) {
           items.push({
             x: (i * (W / count) + r() * 20) % W,
-            w: 68 + Math.floor(r() * 24),
-            color: "#b45309",
+            w: 72 + Math.floor(r() * 24),
+            color: "#92400e",
           });
         }
       }
-      const coinCol = kind !== "river" && r() < 0.22 ? Math.floor(r() * COLS) : null;
+      const coinCol = kind !== "river" && r() < 0.24 ? Math.floor(r() * COLS) : null;
       lanes.push({ kind, speed: spd, items, trees, coinCol });
     }
 
     let px = Math.floor(COLS / 2) * CELL + CELL / 2;
-    let py = 0; // lane index (going up)
+    let py = 0;
     let maxRow = 0;
     let coins = 0;
+    let facing: -1 | 1 = 1;
     const startMs = Date.now();
     let raf = 0;
 
@@ -854,16 +1308,19 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
 
     moveRef.current = (dx: number, dy: number) => {
       if (doneRef.current) return;
+      if (dx !== 0) facing = dx > 0 ? 1 : -1;
       const ny = Math.max(0, Math.min(lanes.length - 1, py + dy));
       const nx = Math.max(CELL / 2, Math.min(W - CELL / 2, px + dx * CELL));
       const col = Math.floor(nx / CELL);
       if (lanes[ny].kind === "grass" && lanes[ny].trees.includes(col)) return;
       px = nx;
       py = ny;
+      sfx.hop();
       if (py > maxRow) maxRow = py;
       if (lanes[py].coinCol === col) {
         lanes[py].coinCol = null;
         coins++;
+        sfx.coin();
       }
     };
 
@@ -871,6 +1328,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       if (doneRef.current) return;
       const left = Math.max(0, 35 - Math.floor((Date.now() - startMs) / 1000));
       if (left <= 0) {
+        sfx.win();
         finish();
         return;
       }
@@ -879,8 +1337,8 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         if (l.speed === 0) continue;
         for (const it of l.items) {
           it.x += l.speed;
-          if (l.speed > 0 && it.x > W + 10) it.x = -it.w - 10;
-          if (l.speed < 0 && it.x + it.w < -10) it.x = W + 10;
+          if (l.speed > 0 && it.x > W + 12) it.x = -it.w - 12;
+          if (l.speed < 0 && it.x + it.w < -12) it.x = W + 12;
         }
       }
 
@@ -888,6 +1346,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       if (cur.kind === "road") {
         for (const car of cur.items) {
           if (px + 9 > car.x && px - 9 < car.x + car.w) {
+            sfx.miss();
             finish();
             return;
           }
@@ -902,6 +1361,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
           }
         }
         if (!onLog || px < 0 || px > W) {
+          sfx.miss();
           finish();
           return;
         }
@@ -917,36 +1377,62 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
           const sy = H - (rIdx + 1) * CELL;
           const l = lanes[laneIdx];
           if (!l) continue;
-          ctx.fillStyle = l.kind === "grass" ? "#1e3a2f" : l.kind === "road" ? "#1f1d2e" : "#153657";
+          ctx.fillStyle = l.kind === "grass" ? (laneIdx % 2 ? "#166534" : "#15803d") : l.kind === "road" ? "#1e1b2e" : "#0369a1";
           ctx.fillRect(0, sy, W, CELL);
           if (l.kind === "road") {
-            ctx.fillStyle = "rgba(255,255,255,0.16)";
-            for (let d = 6; d < W; d += 26) ctx.fillRect(d, sy + CELL / 2 - 1, 12, 2);
+            ctx.fillStyle = "rgba(255,255,255,0.22)";
+            for (let d = 6; d < W; d += 28) ctx.fillRect(d, sy + CELL / 2 - 1, 14, 2);
+          } else if (l.kind === "river") {
+            ctx.fillStyle = "rgba(186,230,253,0.2)";
+            ctx.fillRect(((laneIdx * 37) % W), sy + 8, 22, 3);
+            ctx.fillRect(((laneIdx * 71 + 90) % W), sy + 22, 18, 3);
           }
+          // Pixel-Tannen
           for (const tCol of l.trees) {
-            ctx.fillStyle = "#15803d";
-            ctx.fillRect(tCol * CELL + 5, sy + 4, CELL - 10, CELL - 8);
+            const tx = tCol * CELL;
+            ctx.fillStyle = "#5c3a1a";
+            ctx.fillRect(tx + 14, sy + 22, 6, 9);
+            ctx.fillStyle = "#064e3b";
+            ctx.fillRect(tx + 5, sy + 4, 24, 20);
+            ctx.fillStyle = "#10b981";
+            ctx.fillRect(tx + 8, sy + 6, 18, 12);
           }
+          // Pixel-Autos & Baumstaemme
           for (const it of l.items) {
-            ctx.fillStyle = it.color;
-            ctx.fillRect(it.x, sy + 5, it.w, CELL - 10);
-            ctx.fillStyle = "rgba(255,255,255,0.3)";
-            ctx.fillRect(it.x + 3, sy + 7, it.w - 6, 4);
+            if (l.kind === "road") {
+              ctx.fillStyle = "#090714";
+              ctx.fillRect(it.x - 1, sy + 4, it.w + 2, CELL - 8);
+              ctx.fillStyle = it.color;
+              ctx.fillRect(it.x, sy + 5, it.w, CELL - 10);
+              // Windschutzscheibe & Lichter
+              ctx.fillStyle = "#bae6fd";
+              const wx = l.speed > 0 ? it.x + it.w - 14 : it.x + 5;
+              ctx.fillRect(wx, sy + 8, 9, CELL - 16);
+              ctx.fillStyle = "#fde047";
+              const lx = l.speed > 0 ? it.x + it.w - 3 : it.x;
+              ctx.fillRect(lx, sy + 7, 3, 5);
+              ctx.fillRect(lx, sy + CELL - 12, 3, 5);
+            } else {
+              ctx.fillStyle = "#451a03";
+              ctx.fillRect(it.x, sy + 5, it.w, CELL - 10);
+              ctx.fillStyle = "#92400e";
+              ctx.fillRect(it.x + 3, sy + 7, it.w - 6, CELL - 14);
+              ctx.fillStyle = "#b45309";
+              ctx.fillRect(it.x + 8, sy + 10, it.w - 16, 4);
+            }
           }
+          // Gold-Muenze
           if (l.coinCol !== null) {
+            const cx = l.coinCol * CELL + 11;
+            ctx.fillStyle = "#d97706";
+            ctx.fillRect(cx, sy + 10, 12, 12);
             ctx.fillStyle = "#fde047";
-            ctx.fillRect(l.coinCol * CELL + 11, sy + 11, 10, 10);
+            ctx.fillRect(cx + 2, sy + 12, 8, 8);
           }
         }
-        // Pet zeichnen
-        const petSy = H - (py - baseRow + 1) * CELL + 5;
-        ctx.fillStyle = "#f6c177";
-        ctx.fillRect(px - 10, petSy, 20, 22);
-        ctx.fillStyle = "#131026";
-        ctx.fillRect(px - 5, petSy + 6, 3, 3);
-        ctx.fillRect(px + 2, petSy + 6, 3, 3);
+        const petSy = H - (py - baseRow + 1) * CELL + CELL / 2;
+        drawPixelPet(ctx, px, petSy, 0.88, { dir: facing });
       }
-
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -974,26 +1460,23 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
   }, [seed, onDone]);
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{hud.left}s</span>
-        <span>Punkte: <strong>{hud.score}</strong></span>
-      </div>
-      <canvas ref={canvasRef} width={288} height={320} className="mg-canvas" />
+    <div className="arc-cabinet">
+      <ArcadeHud title="CROSSY-PET" timer={`${hud.left}s`} score={hud.score} extra="MÜNZE +3" />
+      <canvas ref={canvasRef} width={306} height={340} className="mg-canvas arc-screen" />
       <div className="crossy-dpad">
         <div />
-        <button type="button" className="btn primary mg-big-btn" onClick={() => moveRef.current(0, 1)}>↑ VOR</button>
+        <button type="button" className="btn primary mg-big-btn arc-ctrl" onClick={() => moveRef.current(0, 1)}>↑ VOR</button>
         <div />
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => moveRef.current(-1, 0)}>←</button>
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => moveRef.current(0, -1)}>↓</button>
-        <button type="button" className="btn secondary mg-big-btn" onClick={() => moveRef.current(1, 0)}>→</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(-1, 0)}>←</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(0, -1)}>↓</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(1, 0)}>→</button>
       </div>
     </div>
   );
 }
 
 /* ============================================================================
- * 7. WARIO-BLITZ (+INT) — 10 schnelle Mikrospiele aus 8 Variationen!
+ * 7. WARIO-BLITZ (+INT) — Retro-CRT Mikrospiel-TV mit brennender Zündschnur!
  * ========================================================================== */
 type MicroTask =
   | { kind: "max" | "min"; prompt: string; choices: number[]; answer: number }
@@ -1074,9 +1557,10 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
 
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
+  const [results, setResults] = useState<(boolean | null)[]>(() => Array(10).fill(null));
   const [mash, setMash] = useState(0);
   const [timeLeft, setTimeLeft] = useState(4200);
-  const [banner, setBanner] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ text: string; ok: boolean } | null>(null);
   const doneRef = useRef(false);
   const scoreRef = useRef(0);
   scoreRef.current = score;
@@ -1085,20 +1569,26 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
 
   function nextRound(won: boolean) {
     if (doneRef.current) return;
+    if (won) sfx.coin();
+    else sfx.miss();
     const gain = won ? 10 : 0;
     const nextScore = scoreRef.current + gain;
     setScore(nextScore);
-    setBanner(won ? "RICHTIG! +10" : "ZU LANGSAM / FALSCH!");
+    setResults((prev) => prev.map((v, idx) => (idx === round ? won : v)));
+    setBanner({ text: won ? "RICHTIG! +10" : "OH NEIN!", ok: won });
     setMash(0);
     if (round + 1 >= tasks.length) {
       doneRef.current = true;
-      setTimeout(() => onDone(nextScore), 350);
+      setTimeout(() => {
+        sfx.win();
+        onDone(nextScore);
+      }, 380);
     } else {
       setTimeout(() => {
         setBanner(null);
         setRound((n) => n + 1);
         setTimeLeft(Math.max(2800, 4200 - (round + 1) * 140));
-      }, 320);
+      }, 340);
     }
   }
 
@@ -1120,29 +1610,33 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
   const pct = Math.max(0, Math.min(100, Math.round((timeLeft / roundMs) * 100)));
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">
-          {round + 1}/{tasks.length}
-        </span>
-        <span>
-          Punkte: <strong>{score}</strong>
-        </span>
+    <div className="arc-cabinet">
+      <ArcadeHud title="WARIO-BLITZ" timer={`#${round + 1}/10`} score={score} extra={round >= 5 ? "SPEED UP!" : undefined} />
+
+      {/* 10 LED-Runden-Lichter */}
+      <div className="wario-leds">
+        {results.map((r, i) => (
+          <span key={i} className={`wario-led ${r === true ? "ok" : r === false ? "bad" : i === round ? "now" : ""}`} />
+        ))}
       </div>
 
-      <div className="wario-timer-bar">
-        <div className="wario-timer-fill" style={{ width: `${pct}%` }} />
+      {/* Brennende Bomben-Zuendschnur */}
+      <div className="wario-fuse-row">
+        <PixelIcon name="bomb" size={20} />
+        <div className="wario-timer-bar grow">
+          <div className="wario-timer-fill" style={{ width: `${pct}%` }} />
+        </div>
       </div>
 
-      <div className="wario-stage">
-        <div className="wario-prompt">{banner ?? task.prompt}</div>
+      <div className={`wario-stage ${banner ? (banner.ok ? "ok" : "bad") : ""}`}>
+        <div className="wario-prompt">{banner ? banner.text : task.prompt}</div>
 
         {!banner && (task.kind === "max" || task.kind === "min" || task.kind === "math") && (
           <>
             {task.kind === "math" && <div className="wario-big-text">{task.expr}</div>}
             <div className="wario-grid-2">
               {task.choices.map((n, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn" onClick={() => nextRound(i === task.answer)}>
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.answer)}>
                   {n}
                 </button>
               ))}
@@ -1178,8 +1672,8 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
           <>
             <div className="wario-big-text">{["↑", "→", "↓", "←"][task.dir]}</div>
             <div className="wario-grid-2">
-              {["↑ Hoch", "→ Rechts", "↓ Runter", "← Links"].map((lbl, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn" onClick={() => nextRound(i === task.dir)}>
+              {["↑ HOCH", "→ RECHTS", "↓ RUNTER", "← LINKS"].map((lbl, i) => (
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.dir)}>
                   {lbl}
                 </button>
               ))}
@@ -1192,12 +1686,13 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
             type="button"
             className="btn primary wario-mash-btn"
             onClick={() => {
+              sfx.hop();
               const nm = mash + 1;
               setMash(nm);
               if (nm >= task.target) nextRound(true);
             }}
           >
-            <PixelIcon name="bolt" size={32} />
+            <PixelIcon name="bolt" size={34} />
             <span>
               {mash} / {task.target}
             </span>
@@ -1211,7 +1706,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
             </div>
             <div className="wario-grid-2">
               {task.options.map((opt, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn" onClick={() => nextRound(i === task.colorIdx)}>
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.colorIdx)}>
                   {opt.label}
                 </button>
               ))}
