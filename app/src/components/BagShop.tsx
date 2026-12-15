@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 import { Link } from "react-router-dom";
+import { usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
 import { RARITY, SLOTS, accountAbi, slotItem, zoneString, type Contracts } from "../contracts";
 import { certificateWithName, itemContract, type Inventory, type Item, type PetView, type useTx } from "../hooks";
 import { ImageViewer } from "./common";
 import { ItemSprite } from "./Loot";
 import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
+
+// RAM-Cache fuer kostenlose PetRenderer.svg()-Vorschauen (sofortiges Hin- und Herschalten)
+const previewSvgCache = new Map<string, string>();
 
 // ================================================================ Pixel-Art Icons fuer Rucksack, Sparschwein & Shop
 
@@ -175,11 +179,16 @@ export function PetBagAndShop({
   address: Address | undefined;
   contracts: Contracts;
   tx: ReturnType<typeof useTx>;
-  onEquip: (item: Item) => void;
-  onUnequip: (slot: number) => void;
+  onEquip: (item: Item) => Promise<unknown> | void;
+  onUnequip: (slot: number) => Promise<unknown> | void;
 }) {
+  const pc = usePublicClient();
   const [slotFilter, setSlotFilter] = useState<number | "all">("all");
   const [activeSlot, setActiveSlot] = useState<number | "all" | null>(null);
+  const [draft, setDraft] = useState<Record<number, Item | null>>({});
+  const [previewImg, setPreviewImg] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   const cosmetics = inv?.cosmetics ?? [];
@@ -188,23 +197,134 @@ export function PetBagAndShop({
   const equippedCount = SLOTS.filter((_, si) => slotItem(view.pet.equipped, view.worn, si) > 0).length;
   const hasEth = !!inv && inv.eth > 0n;
 
-  // Pro Slot: aktuell angezogenes Item + alle besessenen Items fuer diesen Slot
-  const slotData = SLOTS.map((meta, si) => {
-    const equippedId = slotItem(view.pet.equipped, view.worn, si);
-    const owned = cosmetics
-      .filter((x) => x.item.slot === si)
-      .sort((a, b) => {
-        const aOn = a.item.id === equippedId ? 1 : 0;
-        const bOn = b.item.id === equippedId ? 1 : 0;
-        if (aOn !== bOn) return bOn - aOn;
-        return b.item.rarity - a.item.rarity;
+  const ownedMap = useMemo(() => {
+    const m = new Map<string, bigint>();
+    for (const { item, amount } of cosmetics) m.set(item.uid, amount);
+    return m;
+  }, [cosmetics]);
+
+  // Pro Slot: aktuell on-chain angezogenes Item, Vorschau-Item + alle besessenen Items
+  const slotData = useMemo(
+    () =>
+      SLOTS.map((meta, si) => {
+        const equippedId = slotItem(view.pet.equipped, view.worn, si);
+        const owned = cosmetics
+          .filter((x) => x.item.slot === si)
+          .sort((a, b) => {
+            const aOn = a.item.id === equippedId ? 1 : 0;
+            const bOn = b.item.id === equippedId ? 1 : 0;
+            if (aOn !== bOn) return bOn - aOn;
+            return b.item.rarity - a.item.rarity;
+          });
+        const equippedItem =
+          owned.find((x) => x.item.id === equippedId)?.item ??
+          (items ?? []).find((it) => it.slot === si && it.id === equippedId) ??
+          null;
+        const hasDraft = Object.prototype.hasOwnProperty.call(draft, si);
+        const shownItem = hasDraft ? draft[si] : equippedItem;
+        const changed = hasDraft && (draft[si]?.uid ?? null) !== (equippedItem?.uid ?? null);
+        return { index: si, name: meta.name, equippedId, equippedItem, shownItem, changed, owned };
+      }),
+    [cosmetics, items, view.pet.equipped, view.worn, draft],
+  );
+
+  // Effektive Aenderungen im Umkleide-Entwurf
+  const draftChanges = slotData.filter((s) => s.changed);
+  const ownedChanges = draftChanges.filter((s) => s.shownItem === null || (ownedMap.get(s.shownItem.uid) ?? 0n) > 0n);
+  const shopTryOns = draftChanges.filter((s) => s.shownItem !== null && (ownedMap.get(s.shownItem.uid) ?? 0n) === 0n);
+
+  // Bitmaske fuer PetRenderer.svg(pet, items) berechnen
+  const packedPreview = useMemo(() => {
+    let packed = 0n;
+    for (const s of slotData) {
+      if (s.shownItem) packed |= BigInt(s.shownItem.sprite) << BigInt(s.index * 8);
+    }
+    return packed;
+  }, [slotData]);
+
+  // Kostenlose Live-Vorschau direkt ueber PetRenderer.svg() (0 Gas, kein MetaMask!)
+  useEffect(() => {
+    if (draftChanges.length === 0 || view.egg || view.dead || !pc) {
+      setPreviewImg(null);
+      setPreviewBusy(false);
+      return;
+    }
+    const cacheKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:${packedPreview}`;
+    const cached = previewSvgCache.get(cacheKey);
+    if (cached) {
+      setPreviewImg(cached);
+      setPreviewBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setPreviewBusy(true);
+    pc.readContract({
+      ...c.PetRenderer,
+      functionName: "svg",
+      args: [view.pet, packedPreview],
+    })
+      .then((svgStr) => {
+        if (cancelled) return;
+        const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(String(svgStr))}`;
+        previewSvgCache.set(cacheKey, uri);
+        setPreviewImg(uri);
+      })
+      .catch(() => {
+        /* Fallback auf aktuelles Bild */
+      })
+      .finally(() => {
+        if (!cancelled) setPreviewBusy(false);
       });
-    const equippedItem =
-      owned.find((x) => x.item.id === equippedId)?.item ??
-      (items ?? []).find((it) => it.slot === si && it.id === equippedId) ??
-      null;
-    return { index: si, name: meta.name, equippedId, equippedItem, owned };
-  });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftChanges.length, packedPreview, pc, c.PetRenderer, view.pet, view.egg, view.dead]);
+
+  function toggleTryOn(item: Item) {
+    setDraft((prev) => {
+      const next = { ...prev };
+      const curShown = Object.prototype.hasOwnProperty.call(prev, item.slot)
+        ? prev[item.slot]
+        : slotData[item.slot].equippedItem;
+      const onChain = slotData[item.slot].equippedItem;
+      // Wenn genau dieses Teil gerade anprobiert/angezogen ist -> Ausziehen vorschlagen
+      const target = curShown?.uid === item.uid ? null : item;
+      if ((target?.uid ?? null) === (onChain?.uid ?? null)) {
+        delete next[item.slot];
+      } else {
+        next[item.slot] = target;
+      }
+      return next;
+    });
+  }
+
+  function tryUnequipSlot(slot: number) {
+    setDraft((prev) => {
+      const next = { ...prev };
+      const onChain = slotData[slot].equippedItem;
+      if (onChain === null) delete next[slot];
+      else next[slot] = null;
+      return next;
+    });
+  }
+
+  async function applyDraft() {
+    if (ownedChanges.length === 0 || applying) return;
+    setApplying(true);
+    try {
+      for (const ch of ownedChanges) {
+        const res = ch.shownItem ? await onEquip(ch.shownItem) : await onUnequip(ch.index);
+        if (res === null || res === false) break; // Nutzer hat in MetaMask abgebrochen
+        setDraft((prev) => {
+          const next = { ...prev };
+          delete next[ch.index];
+          return next;
+        });
+      }
+    } finally {
+      setApplying(false);
+    }
+  }
 
   // Im Rucksack nach angezogen -> Seltenheit -> Slot sortieren
   const sortedBag = [...cosmetics].sort((a, b) => {
@@ -218,9 +338,6 @@ export function PetBagAndShop({
   // Kaufbare Shop-Items (keine Box-Only-Items)
   const shopAll = (items ?? []).filter((it) => !it.boxOnly);
   const shopFiltered = slotFilter === "all" ? shopAll : shopAll.filter((it) => it.slot === slotFilter);
-
-  const ownedMap = new Map<string, bigint>();
-  for (const { item, amount } of cosmetics) ownedMap.set(item.uid, amount);
 
   return (
     <div className="stack">
@@ -337,8 +454,8 @@ export function PetBagAndShop({
               <div className="stack">
                 <div className="row between wrap" style={{ gap: 8 }}>
                   <p className="xs muted mb-0">
-                    Tippe direkt auf ein Körperteil deines Pets oder auf einen der 7 Slots, um passende Accessoires zu
-                    öffnen!
+                    Tippe auf ein Körperteil oder einen Slot zum <strong>kostenlosen Anprobieren</strong> – erst beim Klick
+                    auf <strong>„Outfit anziehen“</strong> öffnet sich MetaMask!
                   </p>
                   <button
                     type="button"
@@ -349,23 +466,23 @@ export function PetBagAndShop({
                   </button>
                 </div>
 
-                {/* Interaktive Paper-Doll Ankleide */}
-                <div className="paperdoll-wrap">
+                {/* Interaktive Paper-Doll Ankleide mit Live-Vorschau */}
+                <div id="pet-paperdoll" className="paperdoll-wrap">
                   <div className="paperdoll-col left">
                     {[0, 1, 2].map((si) => {
                       const sd = slotData[si];
                       const sel = activeSlot === si;
-                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      const avail = !sd.shownItem && sd.owned.length > 0;
                       return (
                         <button
                           key={si}
                           type="button"
-                          className={`pd-slot ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          className={`pd-slot ${sd.changed ? "preview" : sd.shownItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
                           onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
                         >
                           <div className="pd-slot-ico">
-                            {sd.equippedItem ? (
-                              <ItemSprite item={sd.equippedItem} size={34} />
+                            {sd.shownItem ? (
+                              <ItemSprite item={sd.shownItem} size={34} />
                             ) : (
                               <AsciiPixelSvg
                                 rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
@@ -375,13 +492,18 @@ export function PetBagAndShop({
                             )}
                           </div>
                           <div className="pd-slot-info">
-                            <span className="pd-slot-label">{sd.name}</span>
+                            <span className="pd-slot-label">
+                              {sd.name}
+                              {sd.changed ? " · VORSCHAU" : ""}
+                            </span>
                             <strong className="pd-slot-val">
-                              {sd.equippedItem
-                                ? sd.equippedItem.name
-                                : avail
-                                  ? `Frei · ${sd.owned.length} verfügbar`
-                                  : "Frei"}
+                              {sd.shownItem
+                                ? sd.shownItem.name
+                                : sd.changed
+                                  ? "Ausziehen"
+                                  : avail
+                                    ? `Frei · ${sd.owned.length} verfügbar`
+                                    : "Frei"}
                             </strong>
                           </div>
                           {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
@@ -390,10 +512,13 @@ export function PetBagAndShop({
                     })}
                   </div>
 
-                  {/* Mitte: Klickbares Pet mit Körper-Hotspots */}
+                  {/* Mitte: Klickbares Pet mit Körper-Hotspots + Live-Anprobe */}
                   <div className="paperdoll-center">
-                    <div className="paperdoll-pet-frame">
-                      <img src={view.image} alt={view.name} className="paperdoll-pet-img" />
+                    <div className={`paperdoll-pet-frame ${draftChanges.length > 0 ? "previewing" : ""}`}>
+                      <img src={previewImg ?? view.image} alt={view.name} className="paperdoll-pet-img" />
+                      {draftChanges.length > 0 && (
+                        <span className="pd-preview-badge">{previewBusy ? "LÄDT…" : "VORSCHAU"}</span>
+                      )}
                       {[
                         { si: 0, cls: "hs-head" },
                         { si: 1, cls: "hs-face" },
@@ -405,13 +530,13 @@ export function PetBagAndShop({
                       ].map(({ si, cls }) => {
                         const sd = slotData[si];
                         const sel = activeSlot === si;
-                        const avail = !sd.equippedItem && sd.owned.length > 0;
+                        const avail = !sd.shownItem && sd.owned.length > 0;
                         return (
                           <button
                             key={si}
                             type="button"
                             className={`pd-hotspot ${cls} ${sel ? "active" : ""} ${avail ? "avail" : ""}`}
-                            title={`${sd.name}: ${sd.equippedItem ? sd.equippedItem.name : avail ? `Frei (${sd.owned.length} verfügbar)` : "Frei"}`}
+                            title={`${sd.name}: ${sd.shownItem ? sd.shownItem.name : avail ? `Frei (${sd.owned.length} verfügbar)` : "Frei"}`}
                             aria-label={`Slot ${sd.name} öffnen`}
                             onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
                           >
@@ -424,16 +549,16 @@ export function PetBagAndShop({
                     {(() => {
                       const sd = slotData[6];
                       const sel = activeSlot === 6;
-                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      const avail = !sd.shownItem && sd.owned.length > 0;
                       return (
                         <button
                           type="button"
-                          className={`pd-slot pd-slot-bottom ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          className={`pd-slot pd-slot-bottom ${sd.changed ? "preview" : sd.shownItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
                           onClick={() => setActiveSlot((cur) => (cur === 6 ? null : 6))}
                         >
                           <div className="pd-slot-ico">
-                            {sd.equippedItem ? (
-                              <ItemSprite item={sd.equippedItem} size={34} />
+                            {sd.shownItem ? (
+                              <ItemSprite item={sd.shownItem} size={34} />
                             ) : (
                               <AsciiPixelSvg
                                 rows={EMPTY_SLOT_SPRITES[6]}
@@ -443,13 +568,18 @@ export function PetBagAndShop({
                             )}
                           </div>
                           <div className="pd-slot-info">
-                            <span className="pd-slot-label">{sd.name}</span>
+                            <span className="pd-slot-label">
+                              {sd.name}
+                              {sd.changed ? " · VORSCHAU" : ""}
+                            </span>
                             <strong className="pd-slot-val">
-                              {sd.equippedItem
-                                ? sd.equippedItem.name
-                                : avail
-                                  ? `Frei · ${sd.owned.length} verfügbar`
-                                  : "Frei"}
+                              {sd.shownItem
+                                ? sd.shownItem.name
+                                : sd.changed
+                                  ? "Ausziehen"
+                                  : avail
+                                    ? `Frei · ${sd.owned.length} verfügbar`
+                                    : "Frei"}
                             </strong>
                           </div>
                           {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
@@ -462,17 +592,17 @@ export function PetBagAndShop({
                     {[3, 4, 5].map((si) => {
                       const sd = slotData[si];
                       const sel = activeSlot === si;
-                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      const avail = !sd.shownItem && sd.owned.length > 0;
                       return (
                         <button
                           key={si}
                           type="button"
-                          className={`pd-slot ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          className={`pd-slot ${sd.changed ? "preview" : sd.shownItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
                           onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
                         >
                           <div className="pd-slot-ico">
-                            {sd.equippedItem ? (
-                              <ItemSprite item={sd.equippedItem} size={34} />
+                            {sd.shownItem ? (
+                              <ItemSprite item={sd.shownItem} size={34} />
                             ) : (
                               <AsciiPixelSvg
                                 rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
@@ -482,13 +612,18 @@ export function PetBagAndShop({
                             )}
                           </div>
                           <div className="pd-slot-info">
-                            <span className="pd-slot-label">{sd.name}</span>
+                            <span className="pd-slot-label">
+                              {sd.name}
+                              {sd.changed ? " · VORSCHAU" : ""}
+                            </span>
                             <strong className="pd-slot-val">
-                              {sd.equippedItem
-                                ? sd.equippedItem.name
-                                : avail
-                                  ? `Frei · ${sd.owned.length} verfügbar`
-                                  : "Frei"}
+                              {sd.shownItem
+                                ? sd.shownItem.name
+                                : sd.changed
+                                  ? "Ausziehen"
+                                  : avail
+                                    ? `Frei · ${sd.owned.length} verfügbar`
+                                    : "Frei"}
                             </strong>
                           </div>
                           {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
@@ -498,10 +633,57 @@ export function PetBagAndShop({
                   </div>
                 </div>
 
+                {/* Umkleide-Bestaetigungsleiste: erst hier oeffnet sich MetaMask! */}
+                {draftChanges.length > 0 && (
+                  <div className="pd-draft-bar">
+                    <div className="stack-sm grow">
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        <strong className="pixel-font xs" style={{ color: "#fbbf24" }}>
+                          UMKLEIDE-VORSCHAU ({draftChanges.length} {draftChanges.length === 1 ? "Änderung" : "Änderungen"})
+                        </strong>
+                        {draftChanges.map((ch) => (
+                          <span key={ch.index} className="badge gold">
+                            {ch.name}: {ch.shownItem ? ch.shownItem.name : "Ausziehen"}
+                          </span>
+                        ))}
+                      </div>
+                      {shopTryOns.length > 0 && (
+                        <div className="xs muted">
+                          Nur im Shop anprobiert:{" "}
+                          <strong>{shopTryOns.map((s) => s.shownItem?.name).join(", ")}</strong> – kaufe es unten im Shop,
+                          um es dauerhaft anzuziehen!
+                        </div>
+                      )}
+                    </div>
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      {isOwner && !view.egg && !view.dead && ownedChanges.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn primary small"
+                          disabled={!!tx.pending || applying}
+                          onClick={applyDraft}
+                        >
+                          {applying
+                            ? "Wird angezogen…"
+                            : `Outfit anziehen (${ownedChanges.length} ${ownedChanges.length === 1 ? "Tx" : "Tx"})`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        disabled={applying}
+                        onClick={() => setDraft({})}
+                      >
+                        Zurücksetzen
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Geöffnete Slot-Schublade ODER Alle-Teile-Ansicht */}
                 {typeof activeSlot === "number" && (() => {
                   const sd = slotData[activeSlot];
-                  const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
+                  const canTry = !view.egg && !view.dead;
                   return (
                     <div className="pd-drawer stack-sm">
                       <div className="row between wrap" style={{ gap: 8 }}>
@@ -509,18 +691,22 @@ export function PetBagAndShop({
                           <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
                             SLOT: {sd.name.toUpperCase()}
                           </strong>
-                          <span className={`badge ${sd.equippedItem ? "ok" : ""}`}>
-                            {sd.equippedItem ? `Aktiv: ${sd.equippedItem.name}` : "Aktuell frei"}
+                          <span className={`badge ${sd.changed ? "gold" : sd.shownItem ? "ok" : ""}`}>
+                            {sd.changed
+                              ? `Vorschau: ${sd.shownItem ? sd.shownItem.name : "Ausziehen"}`
+                              : sd.shownItem
+                                ? `Angezogen: ${sd.shownItem.name}`
+                                : "Aktuell frei"}
                           </span>
                         </div>
                         <div className="row" style={{ gap: 6 }}>
-                          {sd.equippedItem && canToggle && (
+                          {sd.shownItem && canTry && (
                             <button
                               type="button"
                               className="btn ghost small"
-                              onClick={() => onUnequip(sd.index)}
+                              onClick={() => tryUnequipSlot(sd.index)}
                             >
-                              Ausziehen
+                              Ausziehen (Vorschau)
                             </button>
                           )}
                           <button type="button" className="btn ghost small" onClick={() => setActiveSlot(null)}>
@@ -550,16 +736,17 @@ export function PetBagAndShop({
                       ) : (
                         <div className="bag-inv-grid">
                           {sd.owned.map(({ item, amount }) => {
-                            const on = sd.equippedId === item.id;
+                            const onChain = sd.equippedId === item.id;
+                            const inPreview = sd.changed && sd.shownItem?.uid === item.uid;
                             const rar = RARITY[item.rarity] ?? RARITY[0];
                             return (
                               <button
                                 key={item.uid}
                                 type="button"
-                                className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
+                                className={`bag-item-card ${inPreview ? "preview" : onChain && !sd.changed ? "equipped" : ""} rarity-${item.rarity}`}
                                 style={{ "--item-rar": rar.color } as React.CSSProperties}
-                                disabled={!canToggle}
-                                onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
+                                disabled={!canTry}
+                                onClick={() => toggleTryOn(item)}
                               >
                                 <div className="bag-item-top">
                                   <span className="bag-slot-tag">{sd.name}</span>
@@ -572,14 +759,12 @@ export function PetBagAndShop({
                                 <span className="bag-item-rar" style={{ color: rar.color }}>
                                   {rar.name}
                                 </span>
-                                <span className={`bag-item-cta ${on ? "on" : !sd.equippedItem ? "free" : ""}`}>
-                                  {on
-                                    ? "✓ ANGEZOGEN"
-                                    : !canToggle
-                                      ? "IM RUCKSACK"
-                                      : sd.equippedItem
-                                        ? "⇄ TAUSCHEN"
-                                        : "▶ ANZIEHEN"}
+                                <span className={`bag-item-cta ${inPreview ? "preview" : onChain && !sd.changed ? "on" : !sd.shownItem ? "free" : ""}`}>
+                                  {inPreview
+                                    ? "★ ANPROBIERT"
+                                    : onChain && !sd.changed
+                                      ? "✓ ANGEZOGEN"
+                                      : "▶ ANPROBIEREN"}
                                 </span>
                               </button>
                             );
@@ -593,19 +778,20 @@ export function PetBagAndShop({
                 {activeSlot === "all" && (
                   <div className="bag-inv-grid">
                     {sortedBag.map(({ item, amount }) => {
-                      const equippedInSlot = slotData[item.slot]?.equippedItem;
-                      const on = slotItem(view.pet.equipped, view.worn, item.slot) === item.id;
+                      const sd = slotData[item.slot];
+                      const onChain = sd.equippedId === item.id;
+                      const inPreview = sd.changed && sd.shownItem?.uid === item.uid;
                       const rar = RARITY[item.rarity] ?? RARITY[0];
                       const slotMeta = SLOTS[item.slot];
-                      const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
+                      const canTry = !view.egg && !view.dead;
                       return (
                         <button
                           key={item.uid}
                           type="button"
-                          className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
+                          className={`bag-item-card ${inPreview ? "preview" : onChain && !sd.changed ? "equipped" : ""} rarity-${item.rarity}`}
                           style={{ "--item-rar": rar.color } as React.CSSProperties}
-                          disabled={!canToggle}
-                          onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
+                          disabled={!canTry}
+                          onClick={() => toggleTryOn(item)}
                         >
                           <div className="bag-item-top">
                             <span className="bag-slot-tag">{slotMeta?.name ?? "Item"}</span>
@@ -618,14 +804,12 @@ export function PetBagAndShop({
                           <span className="bag-item-rar" style={{ color: rar.color }}>
                             {rar.name}
                           </span>
-                          <span className={`bag-item-cta ${on ? "on" : !equippedInSlot ? "free" : ""}`}>
-                            {on
-                              ? "✓ ANGEZOGEN"
-                              : !canToggle
-                                ? "IM RUCKSACK"
-                                : equippedInSlot
-                                  ? "⇄ TAUSCHEN"
-                                  : "▶ SLOT FREI"}
+                          <span className={`bag-item-cta ${inPreview ? "preview" : onChain && !sd.changed ? "on" : !sd.shownItem ? "free" : ""}`}>
+                            {inPreview
+                              ? "★ ANPROBIERT"
+                              : onChain && !sd.changed
+                                ? "✓ ANGEZOGEN"
+                                : "▶ ANPROBIEREN"}
                           </span>
                         </button>
                       );
@@ -829,6 +1013,22 @@ export function PetBagAndShop({
                     </span>
                   </div>
                 </div>
+
+                {!view.egg && !view.dead && cosmetics.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn ghost small full"
+                    style={{ marginBottom: 6 }}
+                    onClick={() => {
+                      toggleTryOn(it);
+                      document.getElementById("pet-paperdoll")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                  >
+                    {slotData[it.slot]?.shownItem?.uid === it.uid && slotData[it.slot]?.changed
+                      ? "★ Wird anprobiert"
+                      : "Anprobieren"}
+                  </button>
+                )}
 
                 <button
                   type="button"

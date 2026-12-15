@@ -6180,6 +6180,55 @@ tr.mine {
   box-shadow: var(--pixel-shadow-sm);
 }
 
+.paperdoll-pet-frame.previewing {
+  border-color: #fbbf24;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.45);
+}
+.pd-preview-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 4;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #fbbf24;
+  color: #131026;
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.pd-slot.preview {
+  border-style: solid;
+  border-color: #fbbf24;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.2), rgba(18, 14, 34, 0.96));
+}
+.pd-slot.preview .pd-slot-label,
+.pd-slot.preview .pd-slot-val {
+  color: #fbbf24;
+}
+.bag-item-card.preview {
+  border-color: #fbbf24;
+  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
+}
+.bag-item-cta.preview {
+  background: #fbbf24;
+  border-color: #fde047;
+  color: #131026;
+}
+.pd-draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 2px solid #fbbf24;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.14), rgba(24, 18, 42, 0.96));
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.22);
+}
+
 @media (max-width: 760px) {
   .paperdoll-wrap {
     grid-template-columns: 1fr;
