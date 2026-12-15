@@ -1050,15 +1050,19 @@ const COSMETICS = [
   "Piratenhut R", "Kopfhoerer R", "Monokel R", "Cowboyhut R", "Zauberhut R", "Bandana R", "Herzbrille R", "Matrosenmuetze R", "Kochmuetze R", "Goldkette R",
   "Wikingerhelm E", "Ritterhelm E", "Umhang E", "Astronautenhelm E", "Teufelshoerner E",
   "Heiligenschein L", "Drachenfluegel L", "Diamantkrone L",
-  // 33.. Koerper & Ruecken (Kleidung 33-38, 40: PetWear faerbt den Koerper, hier nur das Shop-Bild)
+  // 33.. Koerper & Ruecken (Kleidung 33-38, 40, 59-61: PetWear faerbt den Koerper, hier nur das Shop-Bild)
   "T-Shirt C", "Hoodie C", "Latzhose R", "Fussballtrikot R", "Weihnachtspulli R", "Lederjacke E", "Tutu R", "Ritterruestung E",
   "Krawatte C", "Medaille R", "Sheriffstern R", "Rettungsring C",
   "Rucksack C", "Gitarre R", "Bienenfluegel R", "Schwert E", "Jetpack L",
+  // 50..61 Erweiterungs-Paket (4 Anstecker, 5 Ruecken/Ausruestung, 3 Kleidung)
+  "Herz-Brosche C", "Gold-Kompass R", "Blitz-Abzeichen E", "Diamant-Orden L",
+  "Bogen & Koecher R", "Skateboard R", "Zauberstab E", "Schmetterlingsfluegel E", "Phoenix-Fluegel L",
+  "Ninja-Anzug R", "Zauberer-Robe E", "Astronauten-Anzug L",
 ];
 /** Hinter dem Koerper gezeichnet (vor den Ohren) */
-const BACK_ITEMS = [5, 27, 31, 45, 46, 47, 48, 49];
+const BACK_ITEMS = [5, 27, 31, 45, 46, 47, 48, 49, 54, 55, 56, 57, 58];
 /** Kleidung: Renderer faerbt mit PetWear den Koerper; das Sprite hier ist nur das Shop-Bild */
-const WEAR_ITEMS = [33, 34, 35, 36, 37, 38, 40];
+const WEAR_ITEMS = [33, 34, 35, 36, 37, 38, 40, 59, 60, 61];
 /** Verdecken die Augen -> kein Blinzeln */
 const EYE_ITEMS = [2, 21];
 
@@ -1286,7 +1290,7 @@ function cosmetic(id) {
     set(g, 10, 4, "w"), set(g, 17, 4, "w");
   } else if (WEAR_ITEMS.includes(id)) {
     // Shop-Bild: Oberteil mit Aermeln (bzw. Latzhose) in der Stofffarbe
-    const col = { 33: "r", 34: "g", 35: "c", 36: "w", 37: "r", 38: "k", 40: "s" }[id];
+    const col = { 33: "r", 34: "g", 35: "c", 36: "w", 37: "r", 38: "k", 40: "s", 59: "k", 60: "p", 61: "w" }[id];
     if (id === 35) {
       m = new Set([...rect(g, 10, 23, 21, 28, col), ...rect(g, 12, 20, 19, 22, col)]);
       for (const y of [17, 18, 19]) for (const k of rect(g, 12, y, 12, y, col)) m.add(k), set(g, 19, y, col), m.add(y * 64 + 19);
@@ -1301,6 +1305,18 @@ function cosmetic(id) {
       if (id === 37) for (let x = 7; x <= 24; x++) set(g, x, x % 2 ? 22 : 23, "g"), x % 3 === 1 && set(g, x, 25, "w");
       if (id === 38) for (let y = 20; y <= 27; y++) set(g, 15, y, "w"), set(g, 16, y, "w"), set(g, 14, y, "s"), set(g, 17, y, "s");
       if (id === 40) for (let y = 20; y <= 26; y++) set(g, 15, y, "y"), set(g, 16, y, "y");
+      if (id === 59) {
+        for (let x = 10; x <= 21; x++) set(g, x, 24, "r");
+        set(g, 15, 25, "r"), set(g, 16, 26, "r");
+      }
+      if (id === 60) {
+        for (const [x, y] of [[12, 21], [19, 22], [14, 24], [18, 25]]) set(g, x, y, "y");
+        for (let x = 10; x <= 21; x++) set(g, x, 27, "y");
+      }
+      if (id === 61) {
+        for (let x = 14; x <= 17; x++) for (let y = 21; y <= 23; y++) set(g, x, y, "c");
+        for (let x = 10; x <= 21; x++) set(g, x, 25, "r");
+      }
     }
   } else if (id === 39) {
     // Tutu: Rueschenrock um die Huefte
@@ -1362,6 +1378,60 @@ function cosmetic(id) {
       for (const k of poly(g, [[cx - 2.5, 27], [cx + 2.5, 27], [cx, 31.5]], "e")) m.add(k);
       set(g, cx, 28, "y"), set(g, cx, 29, "y");
     }
+  } else if (id === 50) {
+    // Herz-Brosche auf der Brust
+    stamp(g, 13, 21, [".rr.rr", "rwrrrr", "rrrrrr", ".rrrr.", "..rr.."]);
+    m = allMask(g);
+  } else if (id === 51) {
+    // Gold-Kompass auf der Brust
+    m = ellipse(g, 16, 23.5, 2.6, 2.6, "y");
+    for (const k of ellipse(g, 16, 23.5, 1.6, 1.6, "w")) m.add(k);
+    set(g, 16, 22, "r"), set(g, 16, 23, "r"), set(g, 16, 24, "c"), set(g, 16, 25, "c");
+  } else if (id === 52) {
+    // Blitz-Abzeichen auf der Brust
+    stamp(g, 13, 20, ["..yyy", ".yyw.", "yyyyy", "..yy.", ".yy..", "y...."]);
+    m = allMask(g);
+  } else if (id === 53) {
+    // Diamant-Orden an blauem Band
+    m = new Set([...stroke(g, [[12, 20], [15.5, 23]], 0.6, 0.6, "c"), ...stroke(g, [[20, 20], [16.5, 23]], 0.6, 0.6, "c")]);
+    for (const k of poly(g, [[16, 22], [19, 25], [16, 28.5], [13, 25]], "c")) m.add(k);
+    set(g, 15, 24, "w"), set(g, 16, 24, "w"), set(g, 16, 25, "y");
+  } else if (id === 54) {
+    // Bogen & Koecher (hinter dem Koerper)
+    m = new Set([
+      ...stroke(g, [[22, 8], [26, 16], [22, 26]], 0.8, 0.8, "n"),
+      ...stroke(g, [[22, 8], [22, 26]], 0.4, 0.4, "w"),
+      ...rect(g, 6, 14, 9, 25, "n"),
+    ]);
+    for (const [x, y] of [[6, 12], [8, 11], [7, 13]]) set(g, x, y, "r");
+    set(g, 7, 12, "w"), set(g, 9, 12, "w");
+  } else if (id === 55) {
+    // Skateboard schraeg am Ruecken
+    m = stroke(g, [[6, 27], [26, 6]], 1.8, 1.8, "c");
+    for (const k of stroke(g, [[8, 25], [24, 8]], 0.7, 0.7, "y")) m.add(k);
+    for (const [cx, cy] of [[10, 24], [22, 10]]) for (const k of ellipse(g, cx, cy, 1.4, 1.4, "r")) m.add(k);
+  } else if (id === 56) {
+    // Zauberstab auf dem Ruecken mit leuchtendem Stern-Kristall
+    m = stroke(g, [[6, 29], [25, 7]], 0.7, 0.7, "n");
+    for (const k of ellipse(g, 26, 6, 2.6, 2.6, "y")) m.add(k);
+    set(g, 26, 6, "w"), set(g, 26, 3, "y"), set(g, 29, 6, "y"), set(g, 23, 6, "c");
+  } else if (id === 57) {
+    // Schmetterlingsfluegel (hinter dem Koerper, gespiegelt)
+    m = new Set([...ellipse(g, 6, 14, 5, 4.2, "p"), ...ellipse(g, 7, 21.5, 4, 3.2, "c")]);
+    for (const [x, y] of [[5, 13], [6, 14], [7, 21]]) set(g, x, y, "y");
+    set(g, 4, 12, "w"), set(g, 6, 22, "w");
+    mirror(g);
+    m = allMask(g);
+  } else if (id === 58) {
+    // Phoenix-Fluegel: feurige Gold-Rot-Fluegel (gespiegelt)
+    m = new Set([
+      ...poly(g, [[11, 16], [2, 9], [1, 16], [4, 22], [11, 22]], "r"),
+      ...poly(g, [[10, 17], [4, 12], [3, 17], [6, 21]], "e"),
+      ...poly(g, [[9, 18], [6, 15], [6, 19]], "y"),
+    ]);
+    set(g, 3, 11, "y"), set(g, 2, 14, "y");
+    mirror(g);
+    m = allMask(g);
   }
   if (!noOutline) outline(g, m);
   return g;

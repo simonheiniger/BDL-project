@@ -16,6 +16,8 @@ contract PetWear {
     uint8 private constant SILVER_D = 21;
     uint8 private constant LEATHER = 22;
     uint8 private constant LEATHER_L = 23;
+    uint8 private constant PURPLE = 24;
+    uint8 private constant PURPLE_D = 25;
     // Grundfarben aus PetRenderer._style
     uint8 private constant WHITE = 5;
     uint8 private constant YELLOW = 7;
@@ -32,15 +34,18 @@ contract PetWear {
     uint256 private constant SWEATER = 37;
     uint256 private constant JACKET = 38;
     uint256 private constant ARMOR = 40;
+    uint256 private constant NINJA = 59;
+    uint256 private constant WIZARD_ROBE = 60;
+    uint256 private constant ASTRONAUT = 61;
 
     /// @notice true = Kleidung (wird auf den Koerper gefaerbt), false = normales Sprite aus SpriteCosmetics
     function isWear(uint256 id) public pure returns (bool) {
-        return (id >= T_SHIRT && id <= JACKET) || id == ARMOR;
+        return (id >= T_SHIRT && id <= JACKET) || id == ARMOR || (id >= NINJA && id <= ASTRONAUT);
     }
 
     function style() external pure returns (string memory) {
         return ".c16{fill:#3b6fb6}.c17{fill:#284f86}.c18{fill:#a8283a}.c19{fill:#3c8f3b}.c20{fill:#e4ddd2}"
-            ".c21{fill:#8f96a3}.c22{fill:#2a2230}.c23{fill:#4a4258}";
+            ".c21{fill:#8f96a3}.c22{fill:#2a2230}.c23{fill:#4a4258}.c24{fill:#7e3af2}.c25{fill:#4c1d95}";
     }
 
     /// @notice Kleidung `id` auf die Leinwand (1024 Farbindizes) faerben
@@ -92,6 +97,22 @@ contract PetWear {
                 _dot(c, 16, y, YELLOW, dy);
             }
             _dot(c, 14, 22, YELLOW, dy); _dot(c, 17, 22, YELLOW, dy);
+        } else if (id == NINJA) {
+            _dye(c, 21, 27, LEATHER, BLACK, dy);
+            for (uint256 x = 8; x <= 23; ++x) _dot(c, x, 24, RED, dy); // roter Guertel
+            _dot(c, 15, 25, RED, dy); _dot(c, 16, 26, RED, dy);
+        } else if (id == WIZARD_ROBE) {
+            _dye(c, 21, 27, PURPLE, PURPLE_D, dy);
+            _dot(c, 13, 22, YELLOW, dy); _dot(c, 18, 23, YELLOW, dy);
+            _dot(c, 15, 25, YELLOW, dy); _dot(c, 20, 25, YELLOW, dy);
+            for (uint256 x = 8; x <= 23; ++x) _dot(c, x, 26, YELLOW, dy); // Goldsaum
+        } else if (id == ASTRONAUT) {
+            _dye(c, 21, 27, WHITE, SILVER, dy);
+            for (uint256 x = 14; x <= 17; ++x) {
+                _dot(c, x, 22, CYAN, dy); // Brust-Display
+                _dot(c, x, 23, CYAN, dy);
+            }
+            for (uint256 x = 8; x <= 23; ++x) _dot(c, x, 25, RED, dy); // roter Streifen
         }
         return c;
     }

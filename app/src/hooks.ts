@@ -103,6 +103,8 @@ const UMLAUT_MAP: [RegExp, string][] = [
   [/Waschbaer/g, "Waschbär"],
   [/Baer/g, "Bär"],
   [/Kruemel/g, "Krümel"],
+  [/Koecher/g, "Köcher"],
+  [/Phoenix/g, "Phönix"],
 ];
 export function prettyDe(text: string): string {
   let out = text;
