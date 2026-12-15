@@ -107,8 +107,8 @@ export async function POST(request: Request): Promise<Response> {
 
   const id = ev.args.id.toString();
   const zone = hexToString(ev.args.zone).replace(/\0+$/, "");
-  const cell = zone.slice(0, 4).replace(/[^0-9a-z]/g, "");
-  if (cell.length !== 4) return json({ error: `ungueltige Zone ${zone}` }, 400);
+  const cell = zone.toLowerCase().slice(0, 4).replace(/[^0-9b-hjkmnp-z]/g, "");
+  if (cell.length < 2) return json({ error: `ungueltige Zone ${zone}` }, 400);
   const text = `Turnier #${id} · Zone ${zone} · Start ${fmt(Number(ev.args.start))}`;
   const tag = `turnier-${id}`;
 

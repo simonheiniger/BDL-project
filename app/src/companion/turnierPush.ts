@@ -55,7 +55,10 @@ export async function applyAlertMode(mode: AlertMode): Promise<string | null> {
   const oldZone = getAlertZone();
   if (mode === "off") {
     await FirebaseMessaging.unsubscribeFromTopic({ topic: ALL_TOPIC }).catch(() => {});
-    if (oldZone) await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone}` }).catch(() => {});
+    if (oldZone) {
+      await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone}` }).catch(() => {});
+      if (oldZone.length >= 4) await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone.slice(0, 3)}` }).catch(() => {});
+    }
     write(MODE_KEY, mode);
     return oldZone;
   }
@@ -71,8 +74,17 @@ export async function applyAlertMode(mode: AlertMode): Promise<string | null> {
   }).catch(() => {});
 
   const zone = (await myCell()) ?? oldZone;
-  if (oldZone && oldZone !== zone) await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone}` }).catch(() => {});
-  if (zone) await FirebaseMessaging.subscribeToTopic({ topic: `zone-${zone}` });
+  if (oldZone && oldZone !== zone) {
+    await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone}` }).catch(() => {});
+    if (oldZone.length >= 4 && oldZone.slice(0, 3) !== zone?.slice(0, 3)) {
+      await FirebaseMessaging.unsubscribeFromTopic({ topic: `zone-${oldZone.slice(0, 3)}` }).catch(() => {});
+    }
+  }
+  if (zone) {
+    await FirebaseMessaging.subscribeToTopic({ topic: `zone-${zone}` });
+    // Auch 3-Zeichen-Region abonnieren (z.B. u0q = Region Zuerich), damit "Nur in der Naehe" regionale Turniere erhaelt
+    if (zone.length >= 4) await FirebaseMessaging.subscribeToTopic({ topic: `zone-${zone.slice(0, 3)}` }).catch(() => {});
+  }
   if (mode === "all") await FirebaseMessaging.subscribeToTopic({ topic: ALL_TOPIC });
   else await FirebaseMessaging.unsubscribeFromTopic({ topic: ALL_TOPIC }).catch(() => {});
   write(MODE_KEY, mode);
