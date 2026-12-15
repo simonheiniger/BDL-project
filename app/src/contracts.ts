@@ -15,8 +15,8 @@ type Name =
   | "PetHouse"
   | "PetGames"
   | "GiftBoxes";
-/** Kleiderschrank (zweiter Cosmetics-Contract, Wardrobe, zweite Box-Reihe) – fehlt auf aelteren Deployments */
-type WardrobeName = "Cosmetics2" | "Wardrobe" | "GiftBoxes2" | "PetNames";
+/** Optionale Zusatz-Contracts (Kleiderschrank, Namen, Progression) – fehlen auf aelteren Deployments */
+type WardrobeName = "Cosmetics2" | "Wardrobe" | "GiftBoxes2" | "PetNames" | "PetProgression";
 
 type C = { address: Address; abi: Abi };
 export type Contracts = Record<Name, C> & Partial<Record<WardrobeName, C>>;
@@ -42,6 +42,7 @@ export function useContracts(): Contracts | null {
     Wardrobe: opt("Wardrobe"),
     GiftBoxes2: opt("GiftBoxes2"),
     PetNames: opt("PetNames"),
+    PetProgression: opt("PetProgression"),
   };
 }
 

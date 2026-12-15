@@ -20,6 +20,8 @@ import {
 } from "../hooks";
 import { usePhoneStatus } from "../relay";
 import { graveText } from "../graveTexts";
+import { ProgressionWidgets } from "../components/ProgressionWidgets";
+import { BattleArena } from "../components/BattleArena";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
 import { HatchModal, useEggMask } from "../components/Hatch";
@@ -126,7 +128,7 @@ export default function PetPage() {
 
   const { pet } = view;
   const cdLeft =
-    cooldownSec !== undefined
+    cooldownSec !== undefined && cooldownSec > 0
       ? Math.max(0, Number(pet.lastAction) + cooldownSec - Math.floor(now / 1000))
       : 0;
   const freeHouses = (myHouses ?? []).filter((h) => h.occupants < tierInfo(h.tier).capacity);
@@ -499,6 +501,13 @@ export default function PetPage() {
       {/* -------------------- TAB 3: STECKBRIEF & VERKAUF -------------------- */}
       {tab === "details" && (
         <div className="stack">
+          <ProgressionWidgets view={view} isOwner={isOwner} />
+          {isOwner && !view.egg && !view.dead && address && (
+            <section className="card stack-sm">
+              <h3 style={{ margin: 0 }}>⚔️ KI-Taktikkampf</h3>
+              <BattleArena pet={view} owner={address} mode="wallet" />
+            </section>
+          )}
           <SteckbriefCard view={view} />
 
           {isOwner && !view.dead && (

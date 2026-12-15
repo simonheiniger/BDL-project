@@ -16,7 +16,8 @@
     "Cosmetics2": "0xF153B0C5d6385EC29Cf9846A05b196f05DF6EC98",
     "Wardrobe": "0xaB236feAB2E468952c6D5aCCf3F69AA8132616F4",
     "GiftBoxes2": "0xa0e48063Ad7F26ae4c980cD303A7C2eD96473de5",
-    "PetNames": "0xbAabbf3117aa3e9F120d8332a6C834208D2F11d9"
+    "PetNames": "0xbAabbf3117aa3e9F120d8332a6C834208D2F11d9",
+    "PetProgression": "0xf9C3819D720F08bd67DCF018574f1b8c543b829d"
   },
   "31337": {
     "network": "localhost",

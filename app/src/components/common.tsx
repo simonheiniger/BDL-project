@@ -50,8 +50,12 @@ export function NftCard({
     <div className={`art ${awake ? "awake" : ""}`}>{art ?? <img src={view.image} alt={view.name} />}</div>
   );
 
+  const lv = Number(view.pet.level);
+  const milestoneCls =
+    view.egg || view.dead ? "" : lv >= 50 ? "milestone-lv50" : lv >= 30 ? "milestone-lv30" : lv >= 15 ? "milestone-lv15" : "";
+
   const body = (
-    <div ref={ref} className={`nft ${size} ${tierClass(view)}`} onPointerMove={onMove} onPointerLeave={onLeave}>
+    <div ref={ref} className={`nft ${size} ${tierClass(view)} ${milestoneCls}`} onPointerMove={onMove} onPointerLeave={onLeave}>
       {link ? (
         <Link to={`/pet/${view.id}`} className="nft-link">
           {artBlock}

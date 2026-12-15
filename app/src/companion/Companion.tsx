@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { ACTIONS, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import {
@@ -37,6 +38,7 @@ import { keyAddress, listScans, loadScan, saveScan, scanExpiry, signScanWithKey,
 import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, usePair } from "../relay";
 import { isNative, isWebCompanion, onOpenUrl } from "../native";
 import { graveText } from "../graveTexts";
+import { BattleArena } from "../components/BattleArena";
 import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, type AlertMode } from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
@@ -97,7 +99,7 @@ function IosHints() {
 const pairIdFrom = (text: string) => /(?:p=)?([0-9a-f]{32})/i.exec(text.trim())?.[1]?.toLowerCase() ?? null;
 const SCAN_TTL_MIN = 15;
 
-type TabId = "care" | "nfc" | "settings";
+type TabId = "care" | "battle" | "nfc" | "settings";
 
 function friendlyCaretakerError(e: unknown): string {
   const raw = e instanceof Error ? `${e.message}` : String(e);
@@ -162,7 +164,7 @@ function PocketPetCard({
 
   const housed = houseId > 0n;
   const cdLeft =
-    cooldownSec !== undefined
+    cooldownSec !== undefined && cooldownSec > 0
       ? Math.max(0, Number(view.pet.lastAction) + cooldownSec - Math.floor(now / 1000))
       : 0;
 
@@ -535,20 +537,47 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
           return sb - sa || Number(a.id - b.id);
         });
 
-      // Gescannte eigene Haeuser mit freiem Platz (fuer obdachlose Pets)
+      // Gescannte eigene Haeuser mit freiem Platz (fuer obdachlose Pets) + fremde Haeuser (fuer NFC-Playdates)
       const targets: { id: bigint; tier: number }[] = [];
+      const playdateHosts: { house: HouseView; key: `0x${string}`; hostPet: PetView }[] = [];
       for (const s of listScans(chainId)) {
         const h = await loadHouse(pc, c, s.houseId);
-        if (h && h.owner.toLowerCase() === owner.toLowerCase() && h.occupants < tierInfo(h.tier).capacity) {
-          targets.push({ id: h.id, tier: h.tier });
+        if (!h) continue;
+        if (h.owner.toLowerCase() === owner.toLowerCase()) {
+          if (h.occupants < tierInfo(h.tier).capacity) targets.push({ id: h.id, tier: h.tier });
+        } else {
+          // Fremdes Haus: erstes lebendes Gastgeber-Pet finden
+          const logs = await pc.getContractEvents({
+            address: c.PetHouse.address,
+            abi: c.PetHouse.abi,
+            eventName: "MovedIn",
+            args: { houseId: h.id },
+            fromBlock: 0n,
+          });
+          const candIds = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
+          for (const cid of candIds) {
+            const cur = (await pc.readContract({ ...c.PetHouse, functionName: "houseOf", args: [cid] })) as bigint;
+            if (cur !== h.id) continue;
+            const hv = await loadPet(pc, c, cid);
+            if (hv && !hv.egg && !hv.dead) {
+              playdateHosts.push({ house: h, key: s.key, hostPet: hv });
+              break;
+            }
+          }
         }
       }
 
       const homeless = bundles.filter((b) => b.houseId === 0n);
-      return { houses, bundles, homeless, targets };
+      return { houses, bundles, homeless, targets, playdateHosts };
     },
     !!ids,
   );
+
+  const c = useContracts();
+  const pc = usePublicClient();
+  const qc = useQueryClient();
+  const [pdBusy, setPdBusy] = useState<string | null>(null);
+  const [pdMsg, setPdMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   if (isLoading || !grouped) return <p className="muted small">Lade deine Pets…</p>;
 
@@ -564,8 +593,97 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
     );
   }
 
+  const living = grouped.bundles.filter((b) => !b.view.egg && !b.view.dead);
+
+  async function doPlaydate(visitorPet: PetView, host: { house: HouseView; key: `0x${string}`; hostPet: PetView }) {
+    if (!c?.PetProgression || !pc) {
+      setPdMsg({ kind: "err", text: "PetProgression-Contract ist auf diesem Netzwerk noch nicht deployed." });
+      return;
+    }
+    setPdMsg(null);
+    setPdBusy(`Playdate mit ${host.hostPet.name}…`);
+    try {
+      const block = await pc.getBlock();
+      const day = block.timestamp / 86400n;
+      const expiry = block.timestamp + 1800n;
+      const sig = await privateKeyToAccount(host.key).signTypedData({
+        domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: c.PetProgression.address },
+        types: {
+          Playdate: [
+            { name: "visitor", type: "address" },
+            { name: "visitorPetId", type: "uint256" },
+            { name: "hostHouseId", type: "uint256" },
+            { name: "day", type: "uint256" },
+            { name: "expiry", type: "uint256" },
+          ],
+        },
+        primaryType: "Playdate",
+        message: {
+          visitor: owner,
+          visitorPetId: visitorPet.id,
+          hostHouseId: host.house.id,
+          day,
+          expiry,
+        },
+      });
+      const chain = config.chains.find((x) => x.id === chainId)!;
+      await sendAsCaretaker({
+        pc,
+        chain,
+        target: c.PetProgression,
+        functionName: "playdate",
+        args: [visitorPet.id, host.hostPet.id, host.house.id, expiry, sig],
+      });
+      await qc.invalidateQueries();
+      setPdMsg({
+        kind: "ok",
+        text: `🤝 Playdate erfolgreich! ${visitorPet.name} & ${host.hostPet.name} erhalten je +30 XP + Freundschafts-Souvenir!`,
+      });
+    } catch (e) {
+      setPdMsg({ kind: "err", text: friendlyCaretakerError(e) });
+    } finally {
+      setPdBusy(null);
+    }
+  }
+
   return (
     <>
+      {grouped.playdateHosts.length > 0 && living.length > 0 && (
+        <section className="card highlight stack-sm">
+          <div className="row between">
+            <strong className="pixel-font small">🤝 Soziales NFC-Playdate!</strong>
+            <span className="badge ok">+30 XP &amp; Souvenir</span>
+          </div>
+          {pdBusy && <TxStatus pending={pdBusy} error={null} />}
+          {pdMsg && (
+            <StatusBanner kind={pdMsg.kind} onClose={() => setPdMsg(null)}>
+              {pdMsg.text}
+            </StatusBanner>
+          )}
+          {grouped.playdateHosts.map((host) => (
+            <div key={host.house.id.toString()} className="card subtle mb-0 stack-sm">
+              <div className="row">
+                <img src={host.hostPet.image} alt={host.hostPet.name} width={44} height={44} className="pixel" />
+                <div className="grow">
+                  <strong className="small">
+                    Zu Besuch bei Haus #{host.house.id.toString()} ({host.hostPet.name})
+                  </strong>
+                  <div className="xs muted">Beide Pets erhalten +30 XP &amp; ein gemeinsames Souvenir-Item!</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn primary full small"
+                disabled={!!pdBusy}
+                onClick={() => doPlaydate(living[0].view, host)}
+              >
+                🤝 Playdate mit {living[0].view.name} starten
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {grouped.houses.map((house) => (
         <HouseGroupCard
           key={house.id.toString()}
@@ -596,6 +714,40 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
         </section>
       )}
     </>
+  );
+}
+
+/** KI-Taktikkampf-Tab fuer die Handy-App (Caretaker zahlt kleine Kampf-Gebuehr direkt aus Pflege-Guthaben) */
+function OwnerBattleView({ owner }: { owner: Address }) {
+  const { data: ids } = useMyPets(owner);
+  const { data: pets } = useChainQuery<PetView[]>(
+    ["companionBattlePets", owner, ids?.join(",")],
+    async (pc, ct) =>
+      (await Promise.all(ids!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
+    !!ids,
+  );
+  const [selectedId, setSelectedId] = useState<string>("");
+  const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
+
+  if (!pets) return <p className="muted small">Lade deine Pets…</p>;
+  if (!active) return <p className="muted small">Kein lebendes Pet zum Kämpfen verfügbar.</p>;
+
+  return (
+    <section className="card stack-sm">
+      <div className="row between wrap">
+        <h3 style={{ margin: 0 }}>⚔️ KI-Taktikkampf</h3>
+        {pets.length > 1 && (
+          <select value={active.id.toString()} onChange={(e) => setSelectedId(e.target.value)} style={{ maxWidth: 160 }}>
+            {pets.map((p) => (
+              <option key={p.id.toString()} value={p.id.toString()}>
+                {p.name} (Lv {Number(p.pet.level)})
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <BattleArena pet={active} owner={owner} mode="caretaker" />
+    </section>
   );
 }
 
@@ -911,6 +1063,14 @@ export default function Companion() {
               </div>
             )}
 
+            {tab === "battle" && (
+              <div className="stack">
+                {grants.map((g) => (
+                  <OwnerBattleView key={g.owner} owner={g.owner} />
+                ))}
+              </div>
+            )}
+
             {tab === "nfc" && (
               <div className="stack">
                 <section className="card highlight">
@@ -1072,6 +1232,14 @@ export default function Companion() {
           >
             <span className="ico">🐾</span>
             <span>Pflege</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-nav-btn ${tab === "battle" ? "active" : ""}`}
+            onClick={() => setTab("battle")}
+          >
+            <span className="ico">⚔️</span>
+            <span>Kampf</span>
           </button>
           <button
             type="button"

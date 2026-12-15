@@ -13,6 +13,8 @@ import Boxen from "./pages/Boxen";
 import Arena from "./pages/Arena";
 import Galerie from "./pages/Galerie";
 import Spiele from "./pages/Spiele";
+import Ranking from "./pages/Ranking";
+import Duelle from "./pages/Duelle";
 import HousePage from "./pages/House";
 import NfcSetup from "./pages/NfcSetup";
 import Admin from "./pages/Admin";
@@ -237,6 +239,8 @@ function Shell() {
         <NavLink to="/boxen">🎁 Boxen</NavLink>
         <NavLink to="/market">🏪 Markt</NavLink>
         <NavLink to="/arena">⚔️ Arena</NavLink>
+        <NavLink to="/duelle">🥊 Kämpfe</NavLink>
+        <NavLink to="/ranking">🏆 Rangliste</NavLink>
         <NavLink to="/galerie">🖼️ Galerie</NavLink>
         {isAdmin && <NavLink to="/admin">🛠️ Admin</NavLink>}
       </nav>
@@ -256,6 +260,8 @@ function Shell() {
           <Route path="/market" element={<Market />} />
           <Route path="/boxen" element={<Boxen />} />
           <Route path="/arena" element={<Arena />} />
+          <Route path="/duelle" element={<Duelle />} />
+          <Route path="/ranking" element={<Ranking />} />
           <Route path="/galerie" element={<Galerie />} />
           <Route path="/spiele" element={<Spiele />} />
           {import.meta.env.DEV && <Route path="/companion" element={<Companion />} />}

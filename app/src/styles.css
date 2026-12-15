@@ -5041,3 +5041,185 @@ tr.mine {
   background: none;
   cursor: zoom-in;
 }
+
+
+/* ================================================================ Global Ranking, BattleArena, Duelle, Streaks & Meilensteine */
+
+.ranking-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.ranking-podium-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  text-decoration: none;
+  color: inherit;
+  margin-bottom: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.ranking-podium-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+.ranking-podium-card.rank-1 {
+  border-color: #fbbf24;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.25);
+}
+.ranking-podium-card.mine {
+  background: rgba(120, 224, 143, 0.08);
+}
+.ranking-medal {
+  font-size: 1.5rem;
+}
+.ranking-podium-art img {
+  width: 84px;
+  height: 84px;
+  border-radius: 6px;
+  border: 2px solid var(--line-bright);
+  background: #131026;
+}
+.ranking-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ranking-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 2px solid var(--line);
+  background: var(--bg-deep);
+  text-decoration: none;
+  color: inherit;
+}
+.ranking-row:hover {
+  border-color: var(--accent);
+}
+.ranking-row.mine {
+  border-color: var(--ok);
+}
+.ranking-pos {
+  width: 36px;
+  text-align: center;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+.ranking-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  border: 2px solid var(--line-bright);
+  background: #131026;
+  flex-shrink: 0;
+}
+
+.boss-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.boss-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  margin-bottom: 0;
+  color: inherit;
+}
+.boss-card:hover {
+  border-color: var(--accent);
+}
+.battle-stage {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--bg-deep);
+  border: 2px solid var(--line);
+}
+.battle-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.reflex-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 260px;
+  margin: 0 auto;
+}
+.reflex-cell {
+  aspect-ratio: 1;
+  font-size: 1.5rem;
+  border-radius: 6px;
+  border: 2px solid var(--line-bright);
+  background: var(--bg-deep);
+  color: var(--muted);
+  cursor: pointer;
+}
+.reflex-cell.target {
+  background: var(--accent);
+  color: #131026;
+  border-color: #fff;
+  transform: scale(1.03);
+}
+
+.streak-bar {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.streak-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 6px;
+  border: 2px solid var(--line);
+  background: var(--bg-deep);
+  color: var(--muted);
+}
+.streak-day.done {
+  border-color: #fbbf24;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+}
+.quest-row,
+.milestone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg-deep);
+  font-size: 0.85rem;
+}
+.milestone-row.reached {
+  border-color: var(--ok);
+}
+
+/* Sichtbare Level-Meilenstein-Auren auf Pet-Karten */
+.nft.milestone-lv15 {
+  box-shadow: 0 0 14px rgba(127, 212, 230, 0.35);
+}
+.nft.milestone-lv30 {
+  box-shadow: 0 0 20px rgba(167, 139, 250, 0.48);
+}
+.nft.milestone-lv50 {
+  box-shadow: 0 0 26px rgba(251, 191, 36, 0.6);
+  border-color: #fbbf24;
+}
