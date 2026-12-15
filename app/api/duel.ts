@@ -121,8 +121,21 @@ async function kvSet(key: string, val: string): Promise<void> {
   });
 }
 
+const CORS = {
+  "access-control-allow-origin": "https://localhost",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
+  });
+
+export function OPTIONS(): Response {
+  return new Response(null, { status: 204, headers: CORS });
+}
 
 export async function POST(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Duell-Server nicht konfiguriert (GAME_PRIVATE_KEY fehlt)" }, 500);

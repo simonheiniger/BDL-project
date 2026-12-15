@@ -39,6 +39,7 @@ import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, u
 import { isNative, isWebCompanion, onOpenUrl } from "../native";
 import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
+import { DuelPanel } from "../components/DuelPanel";
 import { PixelIcon } from "../components/PixelIcons";
 import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, subscribePlayerTopics, type AlertMode } from "./turnierPush";
 
@@ -100,7 +101,7 @@ function IosHints() {
 const pairIdFrom = (text: string) => /(?:p=)?([0-9a-f]{32})/i.exec(text.trim())?.[1]?.toLowerCase() ?? null;
 const SCAN_TTL_MIN = 15;
 
-type TabId = "care" | "battle" | "nfc" | "settings";
+type TabId = "care" | "battle" | "settings";
 
 function friendlyCaretakerError(e: unknown): string {
   const raw = e instanceof Error ? `${e.message}` : String(e);
@@ -742,21 +743,32 @@ function OwnerBattleView({ owner }: { owner: Address }) {
   if (!active) return <p className="muted small">Kein lebendes Pet zum Kämpfen verfügbar.</p>;
 
   return (
-    <section className="card stack-sm">
-      <div className="row between wrap">
-        <h3 style={{ margin: 0 }}>KI-Taktikkampf</h3>
-        {pets.length > 1 && (
-          <select value={active.id.toString()} onChange={(e) => setSelectedId(e.target.value)} style={{ maxWidth: 160 }}>
-            {pets.map((p) => (
-              <option key={p.id.toString()} value={p.id.toString()}>
-                {p.name} (Lv {Number(p.pet.level)})
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <BattleArena pet={active} owner={owner} mode="caretaker" />
-    </section>
+    <div className="stack">
+      <section className="card stack-sm">
+        <div className="row between wrap">
+          <h3 style={{ margin: 0 }} className="row">
+            <PixelIcon name="sword" size={18} /> KI-Boss-Kämpfe
+          </h3>
+          {pets.length > 1 && (
+            <select value={active.id.toString()} onChange={(e) => setSelectedId(e.target.value)} style={{ maxWidth: 160 }}>
+              {pets.map((p) => (
+                <option key={p.id.toString()} value={p.id.toString()}>
+                  {p.name} (Lv {Number(p.pet.level)})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <BattleArena pet={active} owner={owner} mode="caretaker" />
+      </section>
+
+      <section className="card stack-sm">
+        <h3 style={{ margin: 0 }} className="row">
+          <PixelIcon name="duel" size={18} /> 1v1-Skill-Duelle
+        </h3>
+        <DuelPanel pet={active} owner={owner} mode="caretaker" />
+      </section>
+    </div>
   );
 }
 
@@ -842,6 +854,7 @@ export default function Companion() {
   const c = useContracts();
   const pair = usePair("phone");
   const [tab, setTab] = useState<TabId>("care");
+  const [handySub, setHandySub] = useState<"nfc" | "device">("nfc");
   const [banner, setBanner] = useState<{ kind: "ok" | "warn" | "err" | "info"; text: string } | null>(null);
   const [manual, setManual] = useState("");
   const [scanTick, setScanTick] = useState(0);
@@ -1091,152 +1104,171 @@ export default function Companion() {
               </div>
             )}
 
-            {tab === "nfc" && (
+            {tab === "settings" && (
               <div className="stack">
-                <section className="card highlight">
-                  <h3>NFC-Chip scannen</h3>
-                  <p className="small mb-0">
-                    Halte einfach {isWebCompanion() ? <>den <strong>oberen Rand deines iPhones</strong></> : <>die <strong>Rückseite deines Handys</strong></>} an den NFC-Sticker unter deinem 3D-Haus.
-                    {isWebCompanion() && " Tippe dann auf die Mitteilung, die erscheint."}
-                    {" "}Die App erkennt das Haus automatisch und schaltet die Pflege für <strong>15 Minuten</strong> frei.
-                  </p>
-                </section>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className={`chip ${handySub === "nfc" ? "active" : ""}`}
+                    onClick={() => setHandySub("nfc")}
+                  >
+                    <PixelIcon name="nfc" size={14} /> NFC &amp; Häuser ({scans.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip ${handySub === "device" ? "active" : ""}`}
+                    onClick={() => setHandySub("device")}
+                  >
+                    <PixelIcon name="gear" size={14} /> Gerät &amp; Push
+                  </button>
+                </div>
 
-                <section className="card">
-                  <h3>Aktive Scans ({scans.length})</h3>
-                  {scans.length === 0 ? (
-                    <p className="muted small mb-0">
-                      Gerade ist kein Haus entsperrt. Halte dein Handy an ein 3D-Haus, um loszulegen!
-                    </p>
-                  ) : (
-                    <div className="stack-sm">
-                      {scans.map((s) => {
-                        const exp = loadScan(chainId, s.houseId)?.expiresAt ?? 0;
-                        const mins = Math.max(0, Math.ceil((exp - Date.now()) / 60000));
-                        const pct = Math.max(4, Math.min(100, Math.round(((exp - Date.now()) / (SCAN_TTL_MIN * 60000)) * 100)));
+                {handySub === "nfc" ? (
+                  <>
+                    <section className="card highlight">
+                      <h3>NFC-Chip scannen</h3>
+                      <p className="small mb-0">
+                        Halte einfach {isWebCompanion() ? <>den <strong>oberen Rand deines iPhones</strong></> : <>die <strong>Rückseite deines Handys</strong></>} an den NFC-Sticker unter deinem 3D-Haus.
+                        {isWebCompanion() && " Tippe dann auf die Mitteilung, die erscheint."}
+                        {" "}Die App erkennt das Haus automatisch und schaltet die Pflege für <strong>15 Minuten</strong> frei.
+                      </p>
+                    </section>
+
+                    <section className="card">
+                      <h3>Aktive Scans ({scans.length})</h3>
+                      {scans.length === 0 ? (
+                        <p className="muted small mb-0">
+                          Gerade ist kein Haus entsperrt. Halte dein Handy an ein 3D-Haus, um loszulegen!
+                        </p>
+                      ) : (
+                        <div className="stack-sm">
+                          {scans.map((s) => {
+                            const exp = loadScan(chainId, s.houseId)?.expiresAt ?? 0;
+                            const mins = Math.max(0, Math.ceil((exp - Date.now()) / 60000));
+                            const pct = Math.max(4, Math.min(100, Math.round(((exp - Date.now()) / (SCAN_TTL_MIN * 60000)) * 100)));
+                            return (
+                              <div key={s.houseId.toString()} className="card subtle mb-0">
+                                <div className="row between small">
+                                  <strong>Haus #{s.houseId.toString()}</strong>
+                                  <span className="badge ok">noch {mins} min</span>
+                                </div>
+                                <div className="bar mt-1">
+                                  <div style={{ width: `${pct}%`, backgroundColor: "var(--ok)" }} />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                    <section className="card">
+                      <h3>Deine Häuser</h3>
+                      <NfcHousesList owners={grants.map((g) => g.owner)} scanTick={scanTick} />
+                    </section>
+                  </>
+                ) : (
+                  <>
+                    <section className="card">
+                      <h3>Verbundene Konten</h3>
+                      {grants.map((g) => {
+                        const days = Math.max(0, Math.ceil((g.until * 1000 - Date.now()) / 86_400_000));
                         return (
-                          <div key={s.houseId.toString()} className="card subtle mb-0">
-                            <div className="row between small">
-                              <strong>Haus #{s.houseId.toString()}</strong>
-                              <span className="badge ok">noch {mins} min</span>
+                          <div key={g.owner} className="card subtle mb-0 row between wrap">
+                            <div>
+                              <div className="small">
+                                <strong>Konto {short(g.owner)}</strong>
+                              </div>
+                              <div className="xs muted">
+                                Freigegeben bis {new Date(g.until * 1000).toLocaleDateString("de-CH")}
+                              </div>
                             </div>
-                            <div className="bar mt-1">
-                              <div style={{ width: `${pct}%`, backgroundColor: "var(--ok)" }} />
-                            </div>
+                            <span className={`badge ${days <= 3 ? "danger" : "ok"}`}>noch {days} Tage</span>
                           </div>
                         );
                       })}
-                    </div>
-                  )}
-                </section>
-                <section className="card">
-                  <h3>Deine Häuser</h3>
-                  <NfcHousesList owners={grants.map((g) => g.owner)} scanTick={scanTick} />
-                </section>
-              </div>
-            )}
+                    </section>
 
-            {tab === "settings" && (
-              <div className="stack">
-                <section className="card">
-                  <h3>Verbundene Konten</h3>
-                  {grants.map((g) => {
-                    const days = Math.max(0, Math.ceil((g.until * 1000 - Date.now()) / 86_400_000));
-                    return (
-                      <div key={g.owner} className="card subtle mb-0 row between wrap">
-                        <div>
-                          <div className="small">
-                            <strong>Konto {short(g.owner)}</strong>
-                          </div>
-                          <div className="xs muted">
-                            Freigegeben bis {new Date(g.until * 1000).toLocaleDateString("de-CH")}
-                          </div>
-                        </div>
-                        <span className={`badge ${days <= 3 ? "danger" : "ok"}`}>noch {days} Tage</span>
+                    <section className="card">
+                      <h3>Pflege-Guthaben</h3>
+                      <div className="row between">
+                        <span className="small">Aktuelles Guthaben:</span>
+                        <strong className={`pixel-font ${lowGas ? "warn-text" : "ok-text"}`}>
+                          {bal ? `${Number(formatEther(bal.value)).toFixed(4)} ETH` : "…"}
+                        </strong>
                       </div>
-                    );
-                  })}
-                </section>
+                      <p className="xs muted mt-1 mb-0">
+                        Damit zahlt die App automatisch die kleinen Pflege- &amp; Kampf-Gebühren. Zum Aufladen am PC oben
+                        auf „Handy“ klicken.
+                      </p>
+                    </section>
 
-                <section className="card">
-                  <h3>Pflege-Guthaben</h3>
-                  <div className="row between">
-                    <span className="small">Aktuelles Guthaben:</span>
-                    <strong className={`pixel-font ${lowGas ? "warn-text" : "ok-text"}`}>
-                      {bal ? `${Number(formatEther(bal.value)).toFixed(4)} ETH` : "…"}
-                    </strong>
-                  </div>
-                  <p className="xs muted mt-1 mb-0">
-                    Damit zahlt die App automatisch die kleinen Pflege-Gebühren. Zum Aufladen am PC oben auf „Handy“
-                    klicken.
-                  </p>
-                </section>
+                    {isNative && <TurnierAlarmCard />}
 
-                {isNative && <TurnierAlarmCard />}
-
-                <section className="card">
-                  <h3>Dieses Gerät</h3>
-                  <p className="xs muted">
-                    Dieses Handy darf <strong>nur deine Pets pflegen & ein-/ausziehen</strong> – es kann nichts verkaufen
-                    oder übertragen.
-                  </p>
-                  <div className="row between small">
-                    <span>Geräte-Code:</span>
-                    <strong>{fingerprint(me)}</strong>
-                  </div>
-                  <div className="row between wrap xs muted mt-1">
-                    <code>{short(me)}</code>
-                    <button
-                      type="button"
-                      className="btn ghost small"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(me);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                    >
-                      {copied ? "Kopiert" : "Adresse kopieren"}
-                    </button>
-                  </div>
-
-                  <details className="tech-box">
-                    <summary>Weiteres Konto koppeln / Abmelden</summary>
-                    <div className="stack-sm">
-                      <div className="row">
-                        <input
-                          className="grow"
-                          value={manual}
-                          onChange={(e) => setManual(e.target.value)}
-                          placeholder="8-stelliger Code vom PC"
-                        />
-                        <button className="btn secondary small" disabled={!manual.trim()} onClick={pairFromInput}>
-                          Koppeln
+                    <section className="card">
+                      <h3>Dieses Gerät</h3>
+                      <p className="xs muted">
+                        Dieses Handy darf <strong>nur deine Pets pflegen, kämpfen &amp; ein-/ausziehen</strong> – es kann
+                        nichts verkaufen oder übertragen.
+                      </p>
+                      <div className="row between small">
+                        <span>Geräte-Code:</span>
+                        <strong>{fingerprint(me)}</strong>
+                      </div>
+                      <div className="row between wrap xs muted mt-1">
+                        <code>{short(me)}</code>
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(me);
+                            setCopied(true);
+                            setTimeout(() => setCopied(false), 2000);
+                          }}
+                        >
+                          {copied ? "Kopiert" : "Adresse kopieren"}
                         </button>
                       </div>
 
-                      {!confirmLogout ? (
-                        <button className="btn danger small" onClick={() => setConfirmLogout(true)}>
-                          Handy abmelden
-                        </button>
-                      ) : (
-                        <div className="card warn mb-0 stack-sm">
-                          <span className="xs">
-                            Wirklich abmelden? Das Handy bekommt einen neuen Schlüssel und muss danach am PC neu
-                            freigegeben werden.
-                          </span>
-                          <div className="row wrap">
-                            <button className="btn danger small" onClick={doLogout}>
-                              Ja, abmelden
-                            </button>
-                            <button className="btn ghost small" onClick={() => setConfirmLogout(false)}>
-                              Abbrechen
+                      <details className="tech-box">
+                        <summary>Weiteres Konto koppeln / Abmelden</summary>
+                        <div className="stack-sm">
+                          <div className="row">
+                            <input
+                              className="grow"
+                              value={manual}
+                              onChange={(e) => setManual(e.target.value)}
+                              placeholder="8-stelliger Code vom PC"
+                            />
+                            <button className="btn secondary small" disabled={!manual.trim()} onClick={pairFromInput}>
+                              Koppeln
                             </button>
                           </div>
+
+                          {!confirmLogout ? (
+                            <button className="btn danger small" onClick={() => setConfirmLogout(true)}>
+                              Handy abmelden
+                            </button>
+                          ) : (
+                            <div className="card warn mb-0 stack-sm">
+                              <span className="xs">
+                                Wirklich abmelden? Das Handy bekommt einen neuen Schlüssel und muss danach am PC neu
+                                freigegeben werden.
+                              </span>
+                              <div className="row wrap">
+                                <button className="btn danger small" onClick={doLogout}>
+                                  Ja, abmelden
+                                </button>
+                                <button className="btn ghost small" onClick={() => setConfirmLogout(false)}>
+                                  Abbrechen
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </details>
-                </section>
+                      </details>
+                    </section>
+                  </>
+                )}
               </div>
             )}
           </>
@@ -1263,19 +1295,11 @@ export default function Companion() {
           </button>
           <button
             type="button"
-            className={`bottom-nav-btn ${tab === "nfc" ? "active" : ""}`}
-            onClick={() => setTab("nfc")}
-          >
-            <PixelIcon name="nfc" size={20} />
-            <span>NFC {scans.length > 0 ? `(${scans.length})` : ""}</span>
-          </button>
-          <button
-            type="button"
             className={`bottom-nav-btn ${tab === "settings" ? "active" : ""}`}
             onClick={() => setTab("settings")}
           >
             <PixelIcon name="gear" size={20} />
-            <span>Handy</span>
+            <span>Handy {scans.length > 0 ? `(${scans.length})` : ""}</span>
           </button>
         </nav>
       )}

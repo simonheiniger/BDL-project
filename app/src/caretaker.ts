@@ -66,7 +66,19 @@ export async function sendAsCaretaker(args: {
   pc: PublicClient;
   chain: Chain;
   target: { address: Address; abi: Abi };
-  functionName: "interact" | "moveIn" | "moveOut" | "claimBattle" | "playdate" | "claimStreakReward" | "claimMilestone" | "syncCareStreak";
+  functionName:
+    | "interact"
+    | "moveIn"
+    | "moveOut"
+    | "claimBattle"
+    | "createDuel"
+    | "joinDuel"
+    | "settleDuel"
+    | "cancelDuel"
+    | "playdate"
+    | "claimStreakReward"
+    | "claimMilestone"
+    | "syncCareStreak";
   args: readonly unknown[];
   value?: bigint;
 }) {

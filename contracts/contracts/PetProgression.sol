@@ -92,6 +92,7 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
     uint256 public constant STREAK_BONUS_XP = 50;
     uint256 public constant DUEL_FEE_BP = 500; // 5 % Plattform-Fee bei bezahlten Duellen
     uint256 public constant MAX_PLAYDATE_TTL = 1 hours;
+    uint256 public constant MAX_CARETAKER_STAKE = 0.05 ether; // Sicherheitslimit fuer Handy-Caretaker bei 1v1-Duellen
 
     IPetProgressionTarget public immutable pets;
     IPetHouseView public immutable houses;
@@ -314,11 +315,12 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ 3) Async-1v1-Skill-Duelle
 
     function createDuel(uint256 petId, uint8 gameKind, bytes32 seedHash) external payable returns (uint256 id) {
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address petOwner = _ownerOrCaretaker(petId);
+        if (msg.sender != petOwner && msg.value > MAX_CARETAKER_STAKE) revert WrongPayment();
         if (seedHash == bytes32(0) || msg.value > type(uint96).max) revert BadParams();
         id = ++duelCount;
         duels[id] = Duel({
-            creator: msg.sender,
+            creator: petOwner,
             creatorPet: petId,
             challenger: address(0),
             challengerPet: 0,
@@ -329,19 +331,20 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
             status: 1,
             winnerPet: 0
         });
-        emit DuelCreated(id, msg.sender, petId, gameKind, uint96(msg.value));
+        emit DuelCreated(id, petOwner, petId, gameKind, uint96(msg.value));
     }
 
     function joinDuel(uint256 duelId, uint256 petId) external payable {
         Duel storage d = duels[duelId];
         if (d.status != 1) revert WrongStatus();
         if (msg.value != d.stake) revert WrongPayment();
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
-        if (msg.sender == d.creator) revert SameOwner();
-        d.challenger = msg.sender;
+        address petOwner = _ownerOrCaretaker(petId);
+        if (msg.sender != petOwner && msg.value > MAX_CARETAKER_STAKE) revert WrongPayment();
+        if (petOwner == d.creator) revert SameOwner();
+        d.challenger = petOwner;
         d.challengerPet = petId;
         d.status = 2;
-        emit DuelJoined(duelId, msg.sender, petId);
+        emit DuelJoined(duelId, petOwner, petId);
     }
 
     function settleDuel(
@@ -390,7 +393,7 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
     function cancelDuel(uint256 duelId) external nonReentrant {
         Duel storage d = duels[duelId];
         if (d.status != 1) revert WrongStatus();
-        if (msg.sender != d.creator) revert NotPlayer();
+        if (msg.sender != d.creator && !pets.isCaretaker(d.creator, msg.sender)) revert NotPlayer();
         d.status = 4;
         if (d.stake > 0) pending[d.creator] += d.stake;
         emit DuelCancelled(duelId);

@@ -10693,6 +10693,19 @@
     },
     {
       "inputs": [],
+      "name": "MAX_CARETAKER_STAKE",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
       "name": "MAX_PLAYDATE_TTL",
       "outputs": [
         {
