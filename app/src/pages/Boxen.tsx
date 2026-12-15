@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useChainId } from "wagmi";
 import { formatEther, parseEventLogs } from "viem";
 import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
@@ -50,6 +51,7 @@ const boxIcon = (b: GiftBox): PixelIconName =>
 export default function Boxen() {
   const c = useContracts();
   const chainId = useChainId();
+  const qc = useQueryClient();
   const tx = useTx();
   const { data: boxes } = useGiftBoxes();
   const { data: items } = useShopItems();
@@ -64,10 +66,11 @@ export default function Boxen() {
   const [search] = useSearchParams();
   const [petSel, setPetSel] = useState(() => search.get("pet") ?? "");
   const [open, setOpen] = useState<Opening | null>(null);
+  const [openedKeys, setOpenedKeys] = useState<string[]>([]);
 
   const pets = views ?? [];
   const pet = pets.find((p) => p.id.toString() === petSel) ?? pets[0];
-  const unopened = (tickets ?? []).filter((t) => !t.opened);
+  const unopened = (tickets ?? []).filter((t) => !t.opened && !openedKeys.includes(`${t.source}:${t.id}`));
 
   /** Fallback ohne Reveal-Bot: eigene Wallet oeffnet. Ergebnis = itemId, null = abgebrochen/neu versiegelt */
   async function openViaWallet(ticketId: bigint, box: GiftBox): Promise<number | null> {
@@ -100,6 +103,9 @@ export default function Boxen() {
     }
     if (itemId === null) itemId = await openViaWallet(ticketId, box);
     if (itemId === null) return setOpen(null);
+    const ticketKey = `${box.source}:${ticketId}`;
+    setOpenedKeys((prev) => (prev.includes(ticketKey) ? prev : [...prev, ticketKey]));
+    qc.invalidateQueries();
     const winner = items.find((i) => i.source === box.source && i.id === itemId) ?? null;
     setOpen({
       box,
@@ -157,15 +163,23 @@ export default function Boxen() {
             {unopened.map((t: Ticket) => {
               const box = boxes.find((b) => b.source === t.source && b.id === t.boxId);
               if (!box) return null;
-              const petName = pets.find((p) => p.id === t.petId)?.name ?? `Pet #${t.petId}`;
+              const targetPet = pets.find((p) => p.id === t.petId);
+              const petName = targetPet?.name ?? `Pet #${t.petId}`;
               return (
                 <div key={`${t.source}:${t.id}`} className={`unopened-box giftbox-${box.id}`}>
                   <div className="giftbox-art small shaking" aria-hidden>
-                    {boxStyle(box).emoji}
+                    <PixelIcon name={boxIcon(box)} size={56} />
                   </div>
-                  <strong className="small">{box.name}</strong>
-                  <span className="xs muted">für {petName}</span>
-                  <button className="btn primary small" disabled={busy} onClick={() => openTicket(t.id, box, petName)}>
+                  <strong className="pixel-font small">{box.name}</strong>
+                  <span className="unopened-pet-chip">
+                    {targetPet && <img src={targetPet.image} alt="" className="unopened-pet-avatar" />}
+                    <span>für {petName}</span>
+                  </span>
+                  <button
+                    className="btn primary small full"
+                    disabled={busy}
+                    onClick={() => openTicket(t.id, box, petName)}
+                  >
                     Öffnen!
                   </button>
                 </div>

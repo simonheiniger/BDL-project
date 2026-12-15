@@ -6069,9 +6069,6 @@ tr.mine {
 .pd-hotspot.active .pd-hs-tag {
   opacity: 1;
 }
-.pd-hotspot.avail:not(.active) {
-  border-color: rgba(251, 191, 36, 0.45);
-}
 
 .pd-hotspot.hs-head { top: 4%; left: 24%; width: 52%; height: 24%; }
 .pd-hotspot.hs-face { top: 28%; left: 26%; width: 48%; height: 20%; }
@@ -6227,6 +6224,45 @@ tr.mine {
   border: 2px solid #fbbf24;
   background: linear-gradient(90deg, rgba(251, 191, 36, 0.14), rgba(24, 18, 42, 0.96));
   box-shadow: 0 0 16px rgba(251, 191, 36, 0.22);
+}
+
+/* Ungeoeffnete Truhen mit passender Seltenheits-Umrandung & Pet-Chip */
+.unopened-box {
+  border-style: solid;
+  border-width: 2px;
+  border-radius: 10px;
+  padding: 16px 14px;
+  gap: 8px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+.unopened-box.giftbox-1 {
+  border-color: #7fd4e6;
+  background: linear-gradient(180deg, rgba(127, 212, 230, 0.12), rgba(20, 16, 38, 0.96));
+}
+.unopened-box.giftbox-2 {
+  border-color: #c084fc;
+  background: linear-gradient(180deg, rgba(192, 132, 252, 0.16), rgba(22, 16, 40, 0.96));
+  box-shadow: 0 0 16px rgba(192, 132, 252, 0.22);
+}
+.unopened-box.giftbox-3 {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.2), rgba(28, 20, 32, 0.96));
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.3);
+}
+.unopened-pet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.unopened-pet-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--line-bright);
+  image-rendering: pixelated;
+  background: #131026;
 }
 
 @media (max-width: 760px) {
