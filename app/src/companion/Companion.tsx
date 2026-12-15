@@ -36,6 +36,7 @@ import {
 import { keyAddress, listScans, loadScan, saveScan, scanExpiry, signScanWithKey, useScan } from "../scan";
 import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, usePair } from "../relay";
 import { isNative, isWebCompanion, onOpenUrl } from "../native";
+import { graveText } from "../graveTexts";
 import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, type AlertMode } from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
@@ -135,6 +136,12 @@ function PocketPetCard({
   const chainId = useChainId();
   const qc = useQueryClient();
   const { careInfo, cooldownSec } = useCareMeta(view.id, Number(view.pet.level), owner);
+  const { data: revivePrice } = useChainQuery(
+    ["revivePrice"],
+    async (pc, c) =>
+      ((await pc.readContract({ ...c.PetNFT, functionName: "revivePrice" }).catch(() => null)) as bigint | null),
+    view.dead,
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -208,7 +215,7 @@ function PocketPetCard({
   }
 
   return (
-    <div className="pocket-pet stack-sm">
+    <div className={`pocket-pet stack-sm ${view.dead ? "dead" : ""}`}>
       <div className="pocket-pet-head">
         <div className={`pocket-pet-avatar ${awake ? "awake" : ""}`}>
           <img src={view.image} alt={view.name} />
@@ -216,12 +223,24 @@ function PocketPetCard({
         <div className="grow stack-sm" style={{ minWidth: 0 }}>
           <div className="row between">
             <strong className="nft-name">{view.name}</strong>
-            <span className={`lv tier-${view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
-              Lv {Number(view.pet.level)}
-            </span>
+            {view.dead ? (
+              <span className="badge danger">🪦 R.I.P.</span>
+            ) : (
+              <span className={`lv tier-${view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
+                Lv {Number(view.pet.level)}
+              </span>
+            )}
           </div>
-          <XpBar pet={view.pet} />
-          {housed && <MoodBar mood={mood} compact />}
+          {view.dead ? (
+            <div className="xs muted">
+              Geist{view.attrs.Spezies ? ` · ${String(view.attrs.Spezies)}` : ""}
+            </div>
+          ) : (
+            <>
+              <XpBar pet={view.pet} />
+              {housed && <MoodBar mood={mood} compact />}
+            </>
+          )}
         </div>
       </div>
 
@@ -231,13 +250,28 @@ function PocketPetCard({
         </div>
       )}
 
-      {housed && !view.egg && mood < 50 && (
+      {view.dead && (
+        <div className="card danger-zone mb-0 stack-sm">
+          <strong className="small">🕯️ {view.name} ist für immer eingeschlafen</strong>
+          <p className="xs muted mb-0">
+            {graveText(view.attrs.Spezies, view.name)} Jetzt wacht sein kleiner Geist über dem Grabstein – und erinnert
+            sich an jedes Spiel und jedes Abenteuer mit dir.
+          </p>
+          <p className="xs muted mb-0">
+            {revivePrice != null
+              ? `Am PC unter „Pets“ kannst du ${view.name} für ${formatEther(revivePrice)} ETH wiederbeleben oder unter „Steckbrief“ in Frieden freilassen.`
+              : `Am PC unter „Pets“ → „Steckbrief“ kannst du ${view.name} in Frieden freilassen, damit der Hausplatz wieder frei wird.`}
+          </p>
+        </div>
+      )}
+
+      {housed && !view.egg && !view.dead && mood < 50 && (
         <div className="xs warn-text">
           ⚠️ Laune unter 50 % – Pflege bringt weniger XP. Jede Pflege per NFC bringt +25 % Laune!
         </div>
       )}
 
-      {housed && scanKey && cdLeft > 0 && (
+      {housed && scanKey && !view.dead && cdLeft > 0 && (
         <div className="xs" style={{ color: "var(--accent)" }}>
           ⏳ Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
           {careInfo && careInfo.products > 0n ? " (Pflegeprodukt verkürzt auf ¼)" : ""}
@@ -245,7 +279,7 @@ function PocketPetCard({
       )}
 
       {/* Pflege-Buttons nur anzeigen, wenn das Haus per NFC entsperrt ist -> viel uebersichtlicher! */}
-      {housed && scanKey && !view.egg && (
+      {housed && scanKey && !view.egg && !view.dead && (
         <div className="action-grid">
           {ACTIONS.map((a, i) => {
             const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;
@@ -273,7 +307,7 @@ function PocketPetCard({
         </div>
       )}
 
-      {!housed && (
+      {!housed && !view.dead && (
         <div className="stack-sm">
           {targets.length > 0 ? (
             targets.map((t) => (
@@ -308,7 +342,7 @@ function PocketPetCard({
         </StatusBanner>
       )}
 
-      {housed && (
+      {housed && !view.dead && (
         <div style={{ marginTop: 2 }}>
           {!confirmOut ? (
             <button
@@ -356,6 +390,7 @@ function HouseGroupCard({
   const t = tierInfo(house.tier);
   const minsLeft = scan ? Math.max(0, Math.ceil((scan.expiresAt - Date.now()) / 60000)) : 0;
   const pct = scan ? Math.max(4, Math.min(100, Math.round(((scan.expiresAt - Date.now()) / (SCAN_TTL_MIN * 60000)) * 100))) : 0;
+  const hasCareable = pets.some((b) => !b.view.dead && !b.view.egg);
 
   return (
     <section className={`house-group ${scan ? "unlocked" : ""}`}>
@@ -388,14 +423,14 @@ function HouseGroupCard({
               <div style={{ width: `${pct}%`, backgroundColor: "var(--ok)" }} />
             </div>
           </div>
-        ) : (
+        ) : hasCareable ? (
           <div className="card subtle mb-0" style={{ borderColor: "var(--accent)" }}>
             <div className="small">
               <strong>📡 Haus entsperren:</strong> Halte die Rückseite deines Handys an den NFC-Chip von{" "}
               <strong>Haus #{house.id.toString()}</strong>. Danach kannst du 15 Minuten lang pflegen.
             </div>
           </div>
-        )}
+        ) : null}
 
         {pets.map((b) => (
           <PocketPetCard

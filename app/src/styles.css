@@ -3004,6 +3004,10 @@ img.pixel {
   border-radius: 6px;
   padding: 12px;
 }
+.pocket-pet.dead {
+  border-color: var(--danger);
+  border-style: dashed;
+}
 .pocket-pet-head {
   display: flex;
   gap: 12px;
