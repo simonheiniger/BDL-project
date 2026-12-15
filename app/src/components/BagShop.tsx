@@ -3,14 +3,95 @@ import type React from "react";
 import { Link } from "react-router-dom";
 import { usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
-import { RARITY, SLOTS, accountAbi, slotItem, zoneString, type Contracts } from "../contracts";
-import { certificateWithName, itemContract, type Inventory, type Item, type PetView, type useTx } from "../hooks";
+import { RARITY, SLOTS, SPRITE_COLORS, accountAbi, slotItem, zoneString, type Contracts } from "../contracts";
+import {
+  certificateWithName,
+  itemContract,
+  useItemSpriteData,
+  type Inventory,
+  type Item,
+  type PetView,
+  type useTx,
+} from "../hooks";
 import { ImageViewer } from "./common";
 import { ItemSprite } from "./Loot";
 import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
 
-// RAM-Cache fuer kostenlose PetRenderer.svg()-Vorschauen (sofortiges Hin- und Herschalten)
+// RAM-Caches fuer blitzschnelle 0ms-Umkleide-Vorschauen (Basis-Pet + fertige SVGs)
+const basePetSvgCache = new Map<string, string>();
 const previewSvgCache = new Map<string, string>();
+const spriteRectsCache = new Map<number, string>();
+
+/** 512-Byte 4-Bit-Sprite (32x32) -> kompakte SVG-Rechtecke fuer 0ms-Overlay */
+function spriteToSvgRects(spriteId: number, d: Uint8Array | undefined): string {
+  if (!d || d.length < 512) return "";
+  const hit = spriteRectsCache.get(spriteId);
+  if (hit !== undefined) return hit;
+  const px = (i: number) => (i & 1 ? d[i >> 1] & 15 : d[i >> 1] >> 4);
+  const parts: string[] = [];
+  for (let y = 0; y < 32; y++) {
+    let x = 0;
+    while (x < 32) {
+      const v = px(y * 32 + x);
+      if (!v) {
+        x++;
+        continue;
+      }
+      let w = 1;
+      while (x + w < 32 && px(y * 32 + x + w) === v) w++;
+      parts.push(`<rect x="${x}" y="${y}" width="${w}" height="1" fill="${SPRITE_COLORS[v]}"/>`);
+      x += w;
+    }
+  }
+  const out = parts.join("");
+  spriteRectsCache.set(spriteId, out);
+  return out;
+}
+
+/** Entfernt Wackel-Animation aus dem Pet-SVG, damit das Pet beim Anprobieren ruhig steht */
+function freezePetSvg(svg: string): string {
+  return svg.replace(/<animateTransform[^>]*\/>/g, "");
+}
+
+/** Baut das komplette Vorschau-SVG in 0ms lokal im Browser (Back-Slots hinter, Front-Slots vor dem Pet) */
+function composeInstantPreviewSvg(
+  baseSvg: string,
+  slots: { index: number; shownItem: Item | null }[],
+  sprites: Record<number, Uint8Array>,
+  level: number,
+): string {
+  const dy = level < 2 ? 7 : 0;
+  const wrap = (inner: string) => (inner ? (dy ? `<g transform="translate(0 ${dy})">${inner}</g>` : inner) : "");
+  // Z-Reihenfolge identisch zu PetRenderer.svg():
+  // Hinter dem Koerper: Ausruestung (6), dann Ruecken (3)
+  const backOrder = [6, 3];
+  // Vor dem Koerper: Kleidung (4), Anstecker (5), Hals (2), Gesicht (1), Kopf (0)
+  const frontOrder = [4, 5, 2, 1, 0];
+
+  const backSvg = wrap(
+    backOrder
+      .map((idx) => {
+        const it = slots[idx]?.shownItem;
+        return it ? spriteToSvgRects(it.sprite, sprites[it.sprite]) : "";
+      })
+      .join(""),
+  );
+  const frontSvg = wrap(
+    frontOrder
+      .map((idx) => {
+        const it = slots[idx]?.shownItem;
+        return it ? spriteToSvgRects(it.sprite, sprites[it.sprite]) : "";
+      })
+      .join(""),
+  );
+
+  let out = baseSvg.replace(/<animateTransform[^>]*\/>/, backSvg);
+  const closeIdx = out.indexOf("</g></g></g>");
+  if (closeIdx >= 0 && frontSvg) {
+    out = out.slice(0, closeIdx) + frontSvg + out.slice(closeIdx);
+  }
+  return out;
+}
 
 // ================================================================ Pixel-Art Icons fuer Rucksack, Sparschwein & Shop
 
@@ -183,10 +264,12 @@ export function PetBagAndShop({
   onUnequip: (slot: number) => Promise<unknown> | void;
 }) {
   const pc = usePublicClient();
+  const { data: sprites } = useItemSpriteData();
   const [slotFilter, setSlotFilter] = useState<number | "all">("all");
   const [activeSlot, setActiveSlot] = useState<number | "all" | null>(null);
   const [draft, setDraft] = useState<Record<number, Item | null>>({});
-  const [previewImg, setPreviewImg] = useState<string | null>(null);
+  const [baseSvg, setBaseSvg] = useState<string | null>(null);
+  const [exactPreviewImg, setExactPreviewImg] = useState<string | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [applying, setApplying] = useState(false);
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
@@ -242,17 +325,71 @@ export function PetBagAndShop({
     return packed;
   }, [slotData]);
 
-  // Kostenlose Live-Vorschau direkt ueber PetRenderer.svg() (0 Gas, kein MetaMask!)
+  // Basis-Pet (ohne Accessoires) einmalig im Hintergrund vorladen -> danach 0ms-Anprobe fuer alle Slots!
+  useEffect(() => {
+    if (view.egg || view.dead || !pc) return;
+    const baseKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:0`;
+    const cached = basePetSvgCache.get(baseKey);
+    if (cached) {
+      setBaseSvg(cached);
+      return;
+    }
+    let cancelled = false;
+    pc.readContract({
+      ...c.PetRenderer,
+      functionName: "svg",
+      args: [view.pet, 0n],
+    })
+      .then((svgStr) => {
+        if (cancelled) return;
+        const s = String(svgStr);
+        basePetSvgCache.set(baseKey, s);
+        setBaseSvg(s);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pc, c.PetRenderer, view.pet, view.egg, view.dead]);
+
+  // Sofortige 0ms-Vorschau im Browser (ruhiges Pet ohne Wackel-Animation!)
+  const instantImg = useMemo(() => {
+    if (view.egg || view.dead) return view.image;
+    if (baseSvg && sprites) {
+      const composed = composeInstantPreviewSvg(baseSvg, slotData, sprites, Number(view.pet.level));
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(composed)}`;
+    }
+    // Fallback solange baseSvg noch laedt: bestehendes Pet-Bild ebenfalls ruhigstellen
+    if (view.image.startsWith("data:image/svg+xml;base64,")) {
+      try {
+        const raw = atob(view.image.slice("data:image/svg+xml;base64,".length));
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(freezePetSvg(raw))}`;
+      } catch {
+        return view.image;
+      }
+    }
+    return view.image;
+  }, [baseSvg, sprites, slotData, view.pet.level, view.egg, view.dead, view.image]);
+
+  // Nur wenn Kleidung (Slot 4, PetWear faerbt Fell um) geaendert wurde ODER baseSvg noch nicht da ist,
+  // holen wir im Hintergrund zusaetzlich das exakte On-Chain-SVG nach (0ms-Vorschau ist sofort sichtbar!).
+  const clothingChanged = slotData[4]?.changed;
   useEffect(() => {
     if (draftChanges.length === 0 || view.egg || view.dead || !pc) {
-      setPreviewImg(null);
+      setExactPreviewImg(null);
+      setPreviewBusy(false);
+      return;
+    }
+    // Fuer alle Slots ausser Kleidung (Slot 4) reicht die 0ms-Browser-Komposition komplett!
+    if (baseSvg && sprites && !clothingChanged) {
+      setExactPreviewImg(null);
       setPreviewBusy(false);
       return;
     }
     const cacheKey = `${c.PetRenderer.address}:${view.pet.dna}:${view.pet.level}:${packedPreview}`;
     const cached = previewSvgCache.get(cacheKey);
     if (cached) {
-      setPreviewImg(cached);
+      setExactPreviewImg(cached);
       setPreviewBusy(false);
       return;
     }
@@ -265,20 +402,20 @@ export function PetBagAndShop({
     })
       .then((svgStr) => {
         if (cancelled) return;
-        const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(String(svgStr))}`;
+        const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(freezePetSvg(String(svgStr)))}`;
         previewSvgCache.set(cacheKey, uri);
-        setPreviewImg(uri);
+        setExactPreviewImg(uri);
       })
-      .catch(() => {
-        /* Fallback auf aktuelles Bild */
-      })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) setPreviewBusy(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [draftChanges.length, packedPreview, pc, c.PetRenderer, view.pet, view.egg, view.dead]);
+  }, [draftChanges.length, clothingChanged, baseSvg, sprites, packedPreview, pc, c.PetRenderer, view.pet, view.egg, view.dead]);
+
+  const displayedPetImg = exactPreviewImg ?? instantImg;
 
   function toggleTryOn(item: Item) {
     setDraft((prev) => {
@@ -515,7 +652,7 @@ export function PetBagAndShop({
                   {/* Mitte: Klickbares Pet mit Körper-Hotspots + Live-Anprobe */}
                   <div className="paperdoll-center">
                     <div className={`paperdoll-pet-frame ${draftChanges.length > 0 ? "previewing" : ""}`}>
-                      <img src={previewImg ?? view.image} alt={view.name} className="paperdoll-pet-img" />
+                      <img src={displayedPetImg} alt={view.name} className="paperdoll-pet-img" />
                       {draftChanges.length > 0 && (
                         <span className="pd-preview-badge">{previewBusy ? "LÄDT…" : "VORSCHAU"}</span>
                       )}
