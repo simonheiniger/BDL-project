@@ -57,7 +57,12 @@ export type PixelIconName =
   | "pin"
   | "bell"
   | "fuel"
-  | "fox";
+  | "fox"
+  | "chestWood"
+  | "chestPurple"
+  | "chestGold"
+  | "chestBlue"
+  | "chestDark";
 
 const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readonly string[] }> = {
   sword: {
@@ -915,6 +920,91 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "....##....",
       "..........",
       "..........",
+    ],
+  },
+  chestWood: {
+    pal: { "#": "#141020", L: "#f59e0b", B: "#b45309", D: "#78350f", S: "#cbd5e1", G: "#fde047" },
+    rows: [
+      "............",
+      "..########..",
+      ".#SLLLLLLS#.",
+      "#SBLLLLLLBS#",
+      "#SBBBBBBBBS#",
+      "####SGGS####",
+      "#SD#SGGS#DS#",
+      "#SDD####DDS#",
+      "#SDDDDDDDDS#",
+      ".##########.",
+      "............",
+      "............",
+    ],
+  },
+  chestPurple: {
+    pal: { "#": "#141020", L: "#d8b4fe", B: "#a855f7", D: "#6b21a8", S: "#f472b6", G: "#fef08a" },
+    rows: [
+      "............",
+      "..########..",
+      ".#SLLLLLLS#.",
+      "#SBLLLLLLBS#",
+      "#SBBBBBBBBS#",
+      "####SGGS####",
+      "#SD#SGGS#DS#",
+      "#SDD####DDS#",
+      "#SDDDDDDDDS#",
+      ".##########.",
+      "............",
+      "............",
+    ],
+  },
+  chestGold: {
+    pal: { "#": "#141020", L: "#fef08a", B: "#fbbf24", D: "#b45309", S: "#fffbeb", G: "#ff5c77" },
+    rows: [
+      "....####....",
+      "..##SLLS##..",
+      ".#SLLLLLLS#.",
+      "#SBLLLLLLBS#",
+      "#SBBBBBBBBS#",
+      "####SGGS####",
+      "#SD#SGGS#DS#",
+      "#SDD####DDS#",
+      "#SDDDDDDDDS#",
+      ".##########.",
+      "............",
+      "............",
+    ],
+  },
+  chestBlue: {
+    pal: { "#": "#141020", L: "#bae6fd", B: "#38bdf8", D: "#0369a1", S: "#e2e8f0", G: "#ffc83d" },
+    rows: [
+      "............",
+      "..########..",
+      ".#SLLLLLLS#.",
+      "#SBLLLLLLBS#",
+      "#SBBBBBBBBS#",
+      "####SGGS####",
+      "#SD#SGGS#DS#",
+      "#SDD####DDS#",
+      "#SDDDDDDDDS#",
+      ".##########.",
+      "............",
+      "............",
+    ],
+  },
+  chestDark: {
+    pal: { "#": "#141020", L: "#94a3b8", B: "#475569", D: "#1e293b", S: "#cbd5e1", G: "#4ade80" },
+    rows: [
+      "............",
+      "..########..",
+      ".#SLLLLLLS#.",
+      "#SBLLLLLLBS#",
+      "#SBBBBBBBBS#",
+      "####SGGS####",
+      "#SD#SGGS#DS#",
+      "#SDD####DDS#",
+      "#SDDDDDDDDS#",
+      ".##########.",
+      "............",
+      "............",
     ],
   },
 };

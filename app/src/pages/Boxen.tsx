@@ -39,13 +39,13 @@ const boxStyle = (b: GiftBox) =>
 const boxIcon = (b: GiftBox): PixelIconName =>
   b.source === 2
     ? b.id === 2
-      ? "sword"
-      : "bag"
+      ? "chestDark"
+      : "chestBlue"
     : b.id === 3
-      ? "crown"
+      ? "chestGold"
       : b.id === 2
-        ? "star"
-        : "gift";
+        ? "chestPurple"
+        : "chestWood";
 
 export default function Boxen() {
   const c = useContracts();
