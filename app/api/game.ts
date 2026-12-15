@@ -56,6 +56,8 @@ import {
   codeFeedback,
   codeResult,
   isCodeGuess,
+  NEW_ARCADE_CFG,
+  newArcadeResult,
   type GameKind,
 } from "./_games.js";
 
@@ -171,6 +173,13 @@ async function handle(request: Request): Promise<Response> {
       space: () => ({ seed: r.seed }),
       mines: () => ({ seed: r.seed }),
       code: () => ({ len: CODE.len, maxGuesses: CODE.maxGuesses, unique: r.unique === true }),
+      timber: () => ({ seed: r.seed }),
+      punch: () => ({ seed: r.seed }),
+      cook: () => ({ seed: r.seed }),
+      fish: () => ({ seed: r.seed }),
+      jump: () => ({ seed: r.seed }),
+      crossy: () => ({ seed: r.seed }),
+      wario: () => ({ seed: r.seed }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
   }
@@ -246,6 +255,13 @@ async function handle(request: Request): Promise<Response> {
       },
       // gewertet werden die im Token versiegelten Versuche, nicht die Antwort des Browsers
       code: () => ({ res: codeResult(r.seed, r.guesses ?? [], r.unique), minMs: CODE.minMs }),
+      timber: () => ({ res: newArcadeResult("timber", answer), minMs: NEW_ARCADE_CFG.timber.minMs }),
+      punch: () => ({ res: newArcadeResult("punch", answer), minMs: NEW_ARCADE_CFG.punch.minMs }),
+      cook: () => ({ res: newArcadeResult("cook", answer), minMs: NEW_ARCADE_CFG.cook.minMs }),
+      fish: () => ({ res: newArcadeResult("fish", answer), minMs: NEW_ARCADE_CFG.fish.minMs }),
+      jump: () => ({ res: newArcadeResult("jump", answer), minMs: NEW_ARCADE_CFG.jump.minMs }),
+      crossy: () => ({ res: newArcadeResult("crossy", answer), minMs: NEW_ARCADE_CFG.crossy.minMs }),
+      wario: () => ({ res: newArcadeResult("wario", answer), minMs: NEW_ARCADE_CFG.wario.minMs }),
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);

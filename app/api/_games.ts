@@ -24,10 +24,30 @@ export const GAME_KINDS = [
   "space",
   "mines",
   "code",
+  "timber",
+  "punch",
+  "cook",
+  "fish",
+  "jump",
+  "crossy",
+  "wario",
 ] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 // Spiele, die im Smart Contract ueber kind=2 den AGI-Wert trainieren (alle anderen trainieren INT)
-export const AGI_GAMES: ReadonlySet<GameKind> = new Set(["race", "flappy", "catch", "snake", "whack", "tower", "breakout", "space"]);
+export const AGI_GAMES: ReadonlySet<GameKind> = new Set([
+  "race",
+  "flappy",
+  "catch",
+  "snake",
+  "whack",
+  "tower",
+  "breakout",
+  "space",
+  "timber",
+  "punch",
+  "jump",
+  "crossy",
+]);
 export const MAX_XP = 40; // = PetGames.MAX_XP_PER_VOUCHER
 
 /** Deterministischer Zufall aus einem Seed-String (mulberry32 ueber FNV-Hash) */
@@ -1531,4 +1551,31 @@ export function codeResult(seed: string, guesses: number[][], unique = false) {
   const secret = codeSecret(seed, unique);
   const hit = guesses.findIndex((g) => g.every((d, i) => d === secret[i]));
   return hit < 0 ? { ok: false, xp: 0, tries: guesses.length } : { ok: true, xp: CODE_XP[hit], tries: hit + 1 };
+}
+
+// ------------------------------------------------------------------ 7 neue Trainings- & 1v1-Spiele
+// Deterministische Seed-Runden (Timber-Pet, Sandsack-Kombo, Snack-Koch, Pet-Angeln, Wolken-Huepfer, Crossy-Pet, Wario-Blitz)
+
+export const NEW_ARCADE_CFG = {
+  timber: { target: 45, maxScore: 400, minMs: 5000 },
+  punch: { target: 35, maxScore: 300, minMs: 5000 },
+  cook: { target: 28, maxScore: 250, minMs: 6000 },
+  fish: { target: 24, maxScore: 220, minMs: 6000 },
+  jump: { target: 40, maxScore: 400, minMs: 5000 },
+  crossy: { target: 24, maxScore: 250, minMs: 5000 },
+  wario: { target: 70, maxScore: 150, minMs: 8000 },
+} as const;
+
+export type NewArcadeKind = keyof typeof NEW_ARCADE_CFG;
+
+export function newArcadeResult(kind: NewArcadeKind, answer: unknown) {
+  const cfg = NEW_ARCADE_CFG[kind];
+  const raw = typeof answer === "object" && answer !== null ? (answer as { score?: unknown }).score : answer;
+  const score = Number(raw);
+  if (!Number.isFinite(score) || score < 0 || score > cfg.maxScore * 4) {
+    return { ok: false, score: 0, xp: 0 };
+  }
+  const clean = Math.floor(score);
+  const xp = clean <= 0 ? 0 : Math.min(MAX_XP, Math.max(4, Math.round((clean / cfg.target) * MAX_XP)));
+  return { ok: xp > 0, score: clean, xp };
 }

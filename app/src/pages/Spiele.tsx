@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Address } from "viem";
 import { useContracts } from "../contracts";
@@ -6,6 +7,15 @@ import { MAX_LEVEL, xpToNext } from "../gamemath";
 import { friendlyError, loadPet, useChainQuery, useMyPets, useTx } from "../hooks";
 import { PetSelect, StatusBanner, TxStatus, XpBar } from "../components/common";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
+import {
+  TimberGame,
+  PunchGame,
+  CookGame,
+  FishGame,
+  JumpGame,
+  CrossyGame,
+  WarioGame,
+} from "../components/NewMiniGames";
 import {
   MEMORY_SYMBOLS,
   FLAPPY,
@@ -61,6 +71,13 @@ import {
 } from "../../api/_games";
 
 type Kind =
+  | "timber"
+  | "punch"
+  | "cook"
+  | "fish"
+  | "jump"
+  | "crossy"
+  | "wario"
   | "tower"
   | "tetris"
   | "breakout"
@@ -81,6 +98,13 @@ type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
 const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp: number; focus: string; focusIcon: PixelIconName; color: string }[] = [
+  { id: "timber", icon: "sword", title: "Timber-Pet", desc: "Hacke links/rechts & weiche Ästen aus – mit Gold-Stämmen, Eis-Zeitbonus & Fieber-Modus!", maxXp: 40, focus: "+STR", focusIcon: "sword", color: "#fbbf24" },
+  { id: "punch", icon: "flame", title: "Sandsack-Kombo", desc: "Feuere Schlag-Kombos ab & ducke dich bei roten Kontern – je länger die Serie, desto mehr XP!", maxXp: 40, focus: "+STR", focusIcon: "sword", color: "#ff7597" },
+  { id: "cook", icon: "apple", title: "Snack-Koch", desc: "Baue Bestellungen aus 6 Pixel-Zutaten nach – VIP-Gold-Menüs geben 2× Punkte & +3s!", maxXp: 40, focus: "+VIT", focusIcon: "heart", color: "#78e08f" },
+  { id: "fish", icon: "star", title: "Pet-Angeln", desc: "Halte den Fang-Balken auf 5 verschiedenen Fisch-Arten – vom Karpfen bis zur Schatz-Krabbe!", maxXp: 40, focus: "+VIT", focusIcon: "heart", color: "#38bdf8" },
+  { id: "jump", icon: "wing", title: "Wolken-Hüpfer", desc: "Hüpfe über feste, bewegliche, bröselnde & Sprungfeder-Wolken und sammle Sterne!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#6ee7b7" },
+  { id: "crossy", icon: "bolt", title: "Crossy-Pet", desc: "Weiche Autos aus, spring auf Baumstämme im Fluss & sammle Gold-Münzen!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#f6c177" },
+  { id: "wario", icon: "brain", title: "Wario-Blitz", desc: "10 blitzschnelle 3s-Mikrospiele aus 8 Variationen (Rechnen, Stroop, Ausreißer, Speed-Tap)!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#c084fc" },
   { id: "tetris", icon: "brick", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 10 Reihen = volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#7fd4e6" },
   { id: "tower", icon: "tower", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#fbbf24" },
   { id: "breakout", icon: "paddle", title: "Pet-Breakout", desc: "Steuere das Paddle & räume alle 40 Retro-Steine ab für volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#ff7597" },
@@ -175,7 +199,8 @@ export default function Spiele() {
     async (pc, c) => (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((v) => v !== null),
     !!ids,
   );
-  const [petId, setPetId] = useState<string>("");
+  const [search] = useSearchParams();
+  const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
   const [activeGame, setActiveGame] = useState<Kind | null>(null);
   const [store, setStore] = useState<Stored[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -184,7 +209,10 @@ export default function Spiele() {
 
   useEffect(() => setStore(loadStore(key)), [key]);
   useEffect(() => {
-    if (!petId && views?.length) setPetId(views[0].id.toString());
+    if (!views?.length) return;
+    if (!petId || !views.some((v) => v.id.toString() === petId)) {
+      setPetId(views[0].id.toString());
+    }
   }, [views, petId]);
 
   const pet = views?.find((v) => v.id.toString() === petId);
@@ -573,6 +601,13 @@ function GameRound(p: RoundProps) {
         <SpaceGame seed={round.data.seed as string} petImage={p.petImage} onDone={finish} />
       )}
       {round && p.game.id === "mines" && <MinesGame seed={round.data.seed as string} onDone={finish} />}
+      {round && p.game.id === "timber" && <TimberGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "punch" && <PunchGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "cook" && <CookGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "fish" && <FishGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "jump" && <JumpGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "crossy" && <CrossyGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "wario" && <WarioGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
       {round && p.game.id === "code" && (
         <CodeGame
           key={round.token}

@@ -9,6 +9,15 @@ import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
+import {
+  TimberGame,
+  PunchGame,
+  CookGame,
+  FishGame,
+  JumpGame,
+  CrossyGame,
+  WarioGame,
+} from "./NewMiniGames";
 
 type DuelRow = {
   id: bigint;
@@ -25,9 +34,16 @@ type DuelRow = {
 };
 
 const STAKE_PRESETS = ["0", "0.001", "0.005", "0.01"] as const;
-const DUEL_GAMES: { id: 0 | 1; icon: PixelIconName; title: string; desc: string }[] = [
-  { id: 0, icon: "bolt", title: "Reflex-Matrix", desc: "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
-  { id: 1, icon: "lock", title: "Zahlen-Code Blitz", desc: "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
+const DUEL_GAMES: { id: number; icon: PixelIconName; title: string; stat: string; desc: string }[] = [
+  { id: 0, icon: "bolt", title: "Reflex-Matrix", stat: "AGI", desc: "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
+  { id: 1, icon: "lock", title: "Zahlen-Code Blitz", stat: "INT", desc: "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
+  { id: 2, icon: "sword", title: "Timber-Pet", stat: "STR", desc: "25s Holzhacken auf demselben Baum – mit Gold-Stämmen, Eis-Bonus & Fieber!" },
+  { id: 3, icon: "flame", title: "Sandsack-Kombo", stat: "STR", desc: "25s Schlag-Kombos & roter Konter-Block auf identischer Sequenz!" },
+  { id: 4, icon: "apple", title: "Snack-Koch", stat: "VIT", desc: "32s Bestellungen & VIP-Gold-Menüs schneller nachbauen!" },
+  { id: 5, icon: "star", title: "Pet-Angeln", stat: "VIT", desc: "32s Fang-Duell mit 5 Fisch-Arten – wer zieht mehr Punkte an Land?" },
+  { id: 6, icon: "wing", title: "Wolken-Hüpfer", stat: "AGI", desc: "30s Doodle-Jump auf denselben Wolken & Sprungfedern!" },
+  { id: 7, icon: "bolt", title: "Crossy-Pet", stat: "AGI", desc: "35s über dieselben Straßen, Flüsse & Gold-Münzen hüpfen!" },
+  { id: 8, icon: "brain", title: "Wario-Blitz", stat: "INT", desc: "10 blitzschnelle Mikrospiele aus 8 Variationen auf demselben Seed!" },
 ];
 
 function hashStr(s: string): number {
@@ -199,7 +215,7 @@ export function DuelPanel({
 
   const [targetAddress, setTargetAddress] = useState(initialTarget);
   const [targetName, setTargetName] = useState(initialTargetName);
-  const [gameKind, setGameKind] = useState<0 | 1>(0);
+  const [gameKind, setGameKind] = useState<number>(0);
   const [stakeStr, setStakeStr] = useState("0.001");
   const [listFilter, setListFilter] = useState<"open" | "all">("open");
   const [busy, setBusy] = useState<string | null>(null);
@@ -665,10 +681,28 @@ export function DuelPanel({
         </button>
       </div>
 
-      <Modal open={!!playModal} title="1v1-Skill-Duell – Dein Lauf!" onClose={() => setPlayModal(null)}>
+      <Modal
+        open={!!playModal}
+        title={`1v1-Duell: ${playModal ? (DUEL_GAMES[playModal.gameKind]?.title ?? "Dein Lauf") : ""}`}
+        onClose={() => setPlayModal(null)}
+      >
         {playModal &&
           (playModal.gameKind === 1 ? (
             <CodeDuelGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 2 ? (
+            <TimberGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 3 ? (
+            <PunchGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 4 ? (
+            <CookGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 5 ? (
+            <FishGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 6 ? (
+            <JumpGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 7 ? (
+            <CrossyGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 8 ? (
+            <WarioGame seed={playModal.seed} onDone={onPlayDone} />
           ) : (
             <ReflexDuelGame seed={playModal.seed} onDone={onPlayDone} />
           ))}

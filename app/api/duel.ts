@@ -12,6 +12,18 @@ const RAW = (process.env.GAME_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)
 const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 const TTL_S = 7 * 24 * 3600;
 
+const DUEL_GAME_META: Record<number, { label: string; focusStat: number }> = {
+  0: { label: "Reflex-Matrix", focusStat: 1 }, // AGI
+  1: { label: "Zahlen-Code Blitz", focusStat: 2 }, // INT
+  2: { label: "Timber-Pet", focusStat: 0 }, // STR
+  3: { label: "Sandsack-Kombo", focusStat: 0 }, // STR
+  4: { label: "Snack-Koch", focusStat: 3 }, // VIT
+  5: { label: "Pet-Angeln", focusStat: 3 }, // VIT
+  6: { label: "Wolken-Hüpfer", focusStat: 1 }, // AGI
+  7: { label: "Crossy-Pet", focusStat: 1 }, // AGI
+  8: { label: "Wario-Blitz", focusStat: 2 }, // INT
+};
+
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 
 type DuelRecord = {
@@ -214,11 +226,11 @@ export async function POST(request: Request): Promise<Response> {
     await kvSet(`bdl:duel:${chainId}:${duelId}`, JSON.stringify(rec));
 
     if (targetAddress) {
-      const gameLabel = gameKind === 1 ? "Zahlen-Code Blitz" : "Reflex-Matrix";
+      const gameLabel = DUEL_GAME_META[gameKind]?.label ?? "1v1-Duell";
       const stakeLabel = Number(stakeEth) > 0 ? `${stakeEth} ETH Einsatz` : "Gratis";
       await sendPlayerPush(
         targetAddress,
-        "🥊 Duell-Herausforderung!",
+        "Duell-Herausforderung!",
         `${creatorName} fordert dich im ${gameLabel} heraus (${stakeLabel}) – Duell #${duelId}!`,
         `duel-invite-${duelId}`,
       );
@@ -255,7 +267,7 @@ export async function POST(request: Request): Promise<Response> {
     const winnerPet = challengerScore > creatorScore ? challengerPet : rec.creatorPet;
     const winnerXp = 80;
     const loserXp = 25;
-    const focusStat = rec.gameKind === 1 ? 2 : 1;
+    const focusStat = DUEL_GAME_META[rec.gameKind]?.focusStat ?? 1;
     const expiry = BigInt(Math.floor(Date.now() / 1000) + 24 * 3600);
 
     const dep = deployments[String(chainId)];
