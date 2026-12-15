@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAccount, useChainId } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { useContracts } from "../contracts";
@@ -51,15 +51,20 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
   const [hits, setHits] = useState(0);
   const [misses, setMisses] = useState(0);
   const [left, setLeft] = useState(15);
+  const scoreRef = useRef(0);
+  const doneRef = useRef(false);
+  scoreRef.current = Math.max(0, hits * 10 - misses * 5);
 
   useEffect(() => {
-    if (left <= 0) {
-      onDone(Math.max(0, hits * 10 - misses * 5));
-      return;
-    }
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left, hits, misses, onDone]);
+    const t = setInterval(() => setLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (left > 0 || doneRef.current) return;
+    doneRef.current = true;
+    onDone(scoreRef.current);
+  }, [left, onDone]);
 
   const target = sequence[step % sequence.length];
 
