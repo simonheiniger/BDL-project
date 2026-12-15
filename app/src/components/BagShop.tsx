@@ -308,7 +308,7 @@ export function PetBagAndShop({
                   <a href="#pet-shop" className="btn primary small">
                     ▼ Im Kleider-Shop stöbern
                   </a>
-                  <Link to="/boxen" className="btn dossier-img-btn small">
+                  <Link to={`/boxen?pet=${view.id.toString()}`} className="btn dossier-img-btn small">
                     Zu den Geschenkboxen
                   </Link>
                 </div>
@@ -448,7 +448,7 @@ export function PetBagAndShop({
             </div>
           </div>
 
-          <Link to="/boxen" className="shop-lootbox-banner">
+          <Link to={`/boxen?pet=${view.id.toString()}`} className="shop-lootbox-banner">
             <BagPixelIcon kind="giftbox" size={28} />
             <div>
               <strong className="pixel-font xs" style={{ color: "#ffc83d", display: "block" }}>

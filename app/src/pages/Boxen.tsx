@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useChainId } from "wagmi";
 import { formatEther, parseEventLogs } from "viem";
 import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
@@ -61,7 +61,8 @@ export default function Boxen() {
       (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((v): v is PetView => v !== null && !v.egg),
     !!ids,
   );
-  const [petSel, setPetSel] = useState("");
+  const [search] = useSearchParams();
+  const [petSel, setPetSel] = useState(() => search.get("pet") ?? "");
   const [open, setOpen] = useState<Opening | null>(null);
 
   const pets = views ?? [];

@@ -319,9 +319,14 @@ export function ProgressionWidgets({
             <strong className="small">KI-Boss oder Minispiel</strong>
             <span className="xs muted">Sammle Bonus-XP durch Taktik-Kämpfe oder Minispiele.</span>
             {!playedToday && (
-              <Link className="btn ghost small" to="/duelle">
-                Zu den Kämpfen →
-              </Link>
+              <div className="row wrap" style={{ gap: 6, marginTop: "auto" }}>
+                <Link className="btn ghost small" to={`/spiele?pet=${view.id.toString()}`}>
+                  Spiele →
+                </Link>
+                <Link className="btn ghost small" to={`/duelle?pet=${view.id.toString()}`}>
+                  Kämpfe →
+                </Link>
+              </div>
             )}
           </div>
 
@@ -333,7 +338,7 @@ export function ProgressionWidgets({
             <strong className="small">Playdate oder 1v1-Duell</strong>
             <span className="xs muted">Besuche ein fremdes NFC-Haus oder fordere einen Spieler heraus.</span>
             {!socialDone && (
-              <Link className="btn ghost small" to="/duelle">
+              <Link className="btn ghost small" to={`/duelle?pet=${view.id.toString()}`}>
                 1v1-Duell starten →
               </Link>
             )}

@@ -20,7 +20,7 @@ export default function Duelle() {
       (await Promise.all(myIds!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
     !!myIds,
   );
-  const [petId, setPetId] = useState<string>("");
+  const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
   const activePet = useMemo(
     () => myPets?.find((p) => p.id.toString() === petId) ?? myPets?.[0] ?? null,
     [myPets, petId],

@@ -29,6 +29,7 @@ import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
 import { HatchModal, useEggMask } from "../components/Hatch";
 import { PetBagAndShop } from "../components/BagShop";
+import { PixelIcon } from "../components/PixelIcons";
 import {
   Modal,
   MoodBar,
@@ -312,6 +313,19 @@ export default function PetPage() {
             <>
               <XpBar pet={pet} />
               <StatBars stats={pet.stats} />
+              {isOwner && (
+                <div className="row wrap" style={{ gap: 8 }}>
+                  <Link to={`/spiele?pet=${view.id.toString()}`} className="btn primary small">
+                    <PixelIcon name="gamepad" size={14} /> Spiele &amp; Training
+                  </Link>
+                  <Link to={`/duelle?pet=${view.id.toString()}`} className="btn secondary small">
+                    <PixelIcon name="sword" size={14} /> Kämpfe &amp; 1v1
+                  </Link>
+                  <Link to={`/boxen?pet=${view.id.toString()}`} className="btn ghost small">
+                    <PixelIcon name="gift" size={14} /> Geschenkboxen
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </div>
