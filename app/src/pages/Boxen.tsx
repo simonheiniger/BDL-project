@@ -19,6 +19,7 @@ import {
 } from "../hooks";
 import { Modal, PetSelect, StatusBanner, TxStatus } from "../components/common";
 import { Confetti, ItemReel, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import { revealViaBot } from "../reveal";
 
 type Phase = "opening" | "rolling" | "won";
@@ -34,6 +35,17 @@ type Opening = {
 /** Optik je Box: erste Reihe BOX_STYLE, Kleiderschrank-Reihe BOX2_STYLE */
 const boxStyle = (b: GiftBox) =>
   (b.source === 2 ? BOX2_STYLE[b.id - 1] : BOX_STYLE[b.id - 1]) ?? BOX_STYLE[0];
+
+const boxIcon = (b: GiftBox): PixelIconName =>
+  b.source === 2
+    ? b.id === 2
+      ? "sword"
+      : "bag"
+    : b.id === 3
+      ? "crown"
+      : b.id === 2
+        ? "star"
+        : "gift";
 
 export default function Boxen() {
   const c = useContracts();
@@ -170,7 +182,7 @@ export default function Boxen() {
             return (
               <section key={b.uid} className={`card giftbox giftbox-${b.id}`}>
                 <div className="giftbox-art" aria-hidden>
-                  {style.emoji}
+                  <PixelIcon name={boxIcon(b)} size={44} />
                 </div>
                 <h2 className="mb-0">{b.name}</h2>
                 <p className="xs muted">{style.blurb}</p>
