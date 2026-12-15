@@ -6,6 +6,7 @@ import { wardrobeItemsTransfer, loadPet, useChainQuery, useInventory, useMyPets,
 import { Modal, NftCard, StatBars, StatusBanner, TxStatus } from "../components/common";
 
 const MIN_LEVEL = 5;
+const TIER_RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
 
 export default function Fusion() {
   const { isConnected } = useAccount();
@@ -301,9 +302,10 @@ export default function Fusion() {
 
           <div className="card subtle mb-0 stack-sm small">
             <div>
-              🧬 <strong>Mischlings-Chance:</strong> Aussehen, Ohren, Schwanz, Farbe & Muster werden neu aus beiden Eltern
-              gemischt (inkl. Chance auf seltene Mutation!). Die Fellzeichnung (Flecken, Streifen, Abzeichen) behält das
-              Pet, das bleibt.
+              🧬 <strong>Gen-Mischung &amp; Seltenheit:</strong> Aussehen, Ohren, Schwanz, Farbe &amp; Muster werden
+              50/50 aus beiden Eltern neu gemischt (inkl. kleiner Mutations-Chance). Die Seltenheit wird danach aus den
+              neuen Traits berechnet – sie kann steigen oder auch sinken. Die Fellzeichnung (Flecken, Streifen,
+              Abzeichen) behält das Pet, das bleibt.
             </div>
             {burnInv && (
               <div>
@@ -314,6 +316,15 @@ export default function Fusion() {
               </div>
             )}
           </div>
+
+          {(TIER_RANK[String(keep.attrs.Seltenheit ?? "Common")] ?? 0) >
+            (TIER_RANK[String(burn.attrs.Seltenheit ?? "Common")] ?? 0) && (
+            <StatusBanner kind="warn">
+              <strong>⚠️ Seltenheits-Risiko:</strong> <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) ist
+              seltener als <strong>{burn.name}</strong> ({String(burn.attrs.Seltenheit)}). Durch die 50/50-Gen-Mischung
+              kann die Seltenheit von {keep.name} nach der Fusion sinken – Stats &amp; XP steigen aber trotzdem.
+            </StatusBanner>
+          )}
 
           <button className="btn danger full" disabled={!!tx.pending || !c} onClick={() => setConfirmOpen(true)}>
             🔥 Jetzt unwiderruflich verschmelzen
@@ -328,6 +339,14 @@ export default function Fusion() {
               <strong>Achtung – nicht rückgängig machbar:</strong> <strong>{burn.name}</strong> verschmilzt dauerhaft in{" "}
               <strong>{keep.name}</strong> und existiert danach nicht mehr einzeln.
             </StatusBanner>
+            {(TIER_RANK[String(keep.attrs.Seltenheit ?? "Common")] ?? 0) >
+              (TIER_RANK[String(burn.attrs.Seltenheit ?? "Common")] ?? 0) && (
+              <p className="small warn-text mb-0">
+                ⚠️ Hinweis: Da <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) seltener ist als{" "}
+                <strong>{burn.name}</strong> ({String(burn.attrs.Seltenheit)}), kann die Seltenheit durch die
+                Gen-Mischung sinken.
+              </p>
+            )}
             <p className="small mb-0">
               Alle Accessoires, Trophäen und Preisgelder aus {burn.name} ziehen automatisch in {keep.name} um.
             </p>
