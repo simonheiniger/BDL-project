@@ -10,6 +10,7 @@ export type PixelIconName =
   | "flame"
   | "crown"
   | "target"
+  | "duel"
   | "scroll"
   | "lock"
   | "slime"
@@ -153,6 +154,23 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       ".#RRRRRR#.",
       "..######..",
       "..........",
+    ],
+  },
+  duel: {
+    pal: { "#": "#141020", C: "#4cc9f0", R: "#ff5c77", W: "#ffffff", Y: "#ffe066" },
+    rows: [
+      "............",
+      "............",
+      ".##......##.",
+      "#CC#.Y..#RR#",
+      "#CW#YYY.#WR#",
+      "#CC#.Y..#RR#",
+      "#CC#....#RR#",
+      ".#.#....#.#.",
+      ".#.#....#.#.",
+      "............",
+      "............",
+      "............",
     ],
   },
   scroll: {

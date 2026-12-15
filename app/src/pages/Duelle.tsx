@@ -438,7 +438,7 @@ export default function Duelle() {
             <PixelIcon name="sword" size={14} /> KI-Boss-Kämpfe (PvE)
           </button>
           <button type="button" className={`chip ${tab === "duel" ? "active" : ""}`} onClick={() => setTab("duel")}>
-            <PixelIcon name="target" size={14} /> 1v1-Skill-Duelle (PvP)
+            <PixelIcon name="duel" size={18} /> 1v1-Skill-Duelle (PvP)
           </button>
         </div>
       </section>
@@ -509,7 +509,7 @@ export default function Duelle() {
 
                   <section className="card stack-sm">
                     <h3 style={{ margin: 0 }} className="row">
-                      <PixelIcon name="target" size={18} /> Neues 1v1-Duell erstellen
+                      <PixelIcon name="duel" size={20} /> Neues 1v1-Duell erstellen
                     </h3>
                     <div className="row wrap" style={{ gap: 8 }}>
                       {DUEL_GAMES.map((g) => (
