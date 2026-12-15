@@ -1442,6 +1442,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
     let visX = px;
     let py = 0;
     let visY = 0;
+    let camRow = 0;
     let hopArc = 0;
     let maxRow = 0;
     let coins = 0;
@@ -1522,9 +1523,11 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         }
       }
 
-      // Weiche Huepf-Interpolation + Sprungbogen
-      visX += (px - visX) * Math.min(1, 0.36 * step);
-      visY += (py - visY) * Math.min(1, 0.36 * step);
+      // Weiche Huepf-Interpolation + sanft mitgleitende Kamera (kein Wackeln/Springen!)
+      visX += (px - visX) * Math.min(1, 0.34 * step);
+      visY += (py - visY) * Math.min(1, 0.34 * step);
+      const targetCam = Math.max(0, visY - 2);
+      camRow += (targetCam - camRow) * Math.min(1, 0.18 * step);
       if (hopArc > 0) hopArc = Math.max(0, hopArc - 0.14 * step);
 
       const curScore = maxRow + coins * 3;
@@ -1536,10 +1539,10 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
-        const baseRow = Math.max(0, py - 2);
-        for (let rIdx = 0; rIdx < ROWS_VIS; rIdx++) {
-          const laneIdx = baseRow + rIdx;
-          const sy = H - (rIdx + 1) * CELL;
+        const firstLane = Math.max(0, Math.floor(camRow) - 1);
+        const lastLane = Math.min(lanes.length - 1, Math.floor(camRow) + ROWS_VIS + 1);
+        for (let laneIdx = firstLane; laneIdx <= lastLane; laneIdx++) {
+          const sy = H - (laneIdx - camRow + 1) * CELL;
           const l = lanes[laneIdx];
           if (!l) continue;
           ctx.fillStyle = l.kind === "grass" ? (laneIdx % 2 ? "#166534" : "#15803d") : l.kind === "road" ? "#1e1b2e" : "#0369a1";
@@ -1595,7 +1598,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
             ctx.fillRect(cx + 2, sy + 12, 8, 8);
           }
         }
-        const petSy = H - (visY - baseRow + 1) * CELL + CELL / 2 - Math.sin(hopArc * Math.PI) * 9;
+        const petSy = H - (visY - camRow + 1) * CELL + CELL / 2 - Math.sin(hopArc * Math.PI) * 6;
         drawPixelPet(ctx, visX, petSy, 0.88, { dir: facing });
       }
       raf = requestAnimationFrame(tick);
