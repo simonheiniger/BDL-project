@@ -25,6 +25,7 @@ import { revealViaBot } from "../reveal";
 
 type Phase = "opening" | "rolling" | "won";
 type Opening = {
+  ticketKey: string;
   box: GiftBox;
   petName: string;
   phase: Phase;
@@ -94,7 +95,8 @@ export default function Boxen() {
   /** Oeffnen schickt der Reveal-Bot (api/reveal.ts) -> kein zweites MetaMask-Popup nach dem Kauf */
   async function openTicket(ticketId: bigint, box: GiftBox, petName: string) {
     if (!c || !items) return;
-    setOpen({ box, petName, phase: "opening", winner: null, refunded: false });
+    const ticketKey = `${box.source}:${ticketId}`;
+    setOpen({ ticketKey, box, petName, phase: "opening", winner: null, refunded: false });
     let itemId: number | null;
     try {
       itemId = (await revealViaBot(box.source === 2 ? "box2" : "box", ticketId, chainId)).itemId ?? null;
@@ -103,17 +105,23 @@ export default function Boxen() {
     }
     if (itemId === null) itemId = await openViaWallet(ticketId, box);
     if (itemId === null) return setOpen(null);
-    const ticketKey = `${box.source}:${ticketId}`;
-    setOpenedKeys((prev) => (prev.includes(ticketKey) ? prev : [...prev, ticketKey]));
-    qc.invalidateQueries();
     const winner = items.find((i) => i.source === box.source && i.id === itemId) ?? null;
     setOpen({
+      ticketKey,
       box,
       petName,
       phase: winner ? "rolling" : "won",
       winner,
       refunded: !winner,
     });
+  }
+
+  function closeReveal() {
+    if (!open || open.phase !== "won") return;
+    const key = open.ticketKey;
+    setOpen(null);
+    setOpenedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    qc.invalidateQueries();
   }
 
   /** Kaufen = nur Commit. Die Box landet bei "Noch ungeoeffnet" und wird geoeffnet, wann man will. */
@@ -244,10 +252,8 @@ export default function Boxen() {
 
       <Modal
         open={!!open}
-        title={open ? `${boxStyle(open.box).emoji} ${open.box.name}` : ""}
-        onClose={() => {
-          if (open?.phase === "won") setOpen(null);
-        }}
+        title={open ? open.box.name : ""}
+        onClose={closeReveal}
       >
         {open && items && (
           <div className="stack box-open">
@@ -265,7 +271,7 @@ export default function Boxen() {
                 />
                 <div className="box-wait">
                   <div className={`giftbox-art small ${open.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
-                    {BOX_STYLE[open.box.id - 1]?.emoji ?? ""}
+                    <PixelIcon name={boxIcon(open.box)} size={48} />
                   </div>
                   <p className="small muted mb-0">
                     {open.phase === "opening" ? "Die Box wird geöffnet …" : "Die Walze rollt …"}
@@ -300,7 +306,7 @@ export default function Boxen() {
                 ) : (
                   <p className="small">Alles ausverkauft – du hast den Kaufpreis zurückbekommen.</p>
                 )}
-                <button className="btn primary full" onClick={() => setOpen(null)}>
+                <button className="btn primary full" onClick={closeReveal}>
                   Weiter
                 </button>
               </div>
