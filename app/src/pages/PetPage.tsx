@@ -150,6 +150,12 @@ export default function PetPage() {
       functionName: "unequip",
       args: [id, slot >= 4 ? slot - 4 : slot],
     });
+  const setOutfit = (items4: [number, number, number, number], items3: [number, number, number]) =>
+    tx.send("Outfit angezogen", {
+      ...c.PetNFT,
+      functionName: "setOutfit",
+      args: [id, items4, items3],
+    });
 
   const claimablePass = view ? countClaimablePassRewards(Number(view.pet.level), progData) : 0;
 
@@ -523,6 +529,7 @@ export default function PetPage() {
           tx={tx}
           onEquip={equip}
           onUnequip={unequip}
+          onSetOutfit={setOutfit}
         />
       )}
 

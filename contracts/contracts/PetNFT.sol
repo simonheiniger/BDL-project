@@ -13,6 +13,10 @@ interface ITrophyMigrate {
     function migrate(address from, address to) external;
 }
 
+interface IWardrobe {
+    function setWornFor(uint256 petId, uint8[3] calldata items3) external;
+}
+
 interface ICosmeticsView {
     function balanceOf(address account, uint256 id) external view returns (uint256);
     function items(uint256 id)
@@ -80,6 +84,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     IPetHouse public houses;
     /// @notice Minispiele (PetGames): darf XP aus eingeloesten Spiel-Gutscheinen gutschreiben.
     address public games;
+    address public wardrobe;
 
     /// @notice Laengste Laufzeit einer Caretaker-Berechtigung
     uint256 public constant MAX_CARETAKER_TTL = 90 days;
@@ -170,6 +175,11 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function setHouses(address houses_) external onlyOwner {
         if (address(houses) != address(0)) revert AlreadyConfigured();
         houses = IPetHouse(houses_);
+    }
+
+    function setWardrobe(address wardrobe_) external onlyOwner {
+        if (wardrobe != address(0)) revert AlreadyConfigured();
+        wardrobe = wardrobe_;
     }
 
     /// @dev Trust-Trade-off: Owner kann das Aussehen aendern, aber nie Stats, Level oder Besitz.
@@ -512,6 +522,26 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function unequip(uint256 petId, uint8 slot) external {
         if (ownerOf(petId) != msg.sender) revert NotPetOwner();
         _setSlot(petId, slot & 3, 0);
+    }
+
+    /// @notice Alle 7 Outfit-Slots (4x PetNFT + 3x Wardrobe) in einer einzigen Transaktion setzen
+    function setOutfit(uint256 petId, uint8[4] calldata items4, uint8[3] calldata items3) external {
+        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (eggBlock[petId] != 0) revert NotHatched();
+        _requireAlive(petId);
+        address acc = accountOf(petId);
+        for (uint256 s = 0; s < 4; ++s) {
+            uint8 itemId = items4[s];
+            if (itemId != 0) {
+                if (ICosmeticsView(cosmetics).balanceOf(acc, itemId) == 0) revert ItemNotOwned();
+                (,,,,,, uint8 slot) = ICosmeticsView(cosmetics).items(itemId);
+                if (slot != s) revert ItemNotOwned();
+            }
+            _setSlot(petId, uint8(s), itemId);
+        }
+        if (wardrobe != address(0)) {
+            IWardrobe(wardrobe).setWornFor(petId, items3);
+        }
     }
 
     function _setSlot(uint256 petId, uint8 slot, uint8 itemId) internal {

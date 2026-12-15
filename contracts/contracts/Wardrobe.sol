@@ -71,6 +71,21 @@ contract Wardrobe is Ownable {
         _set(petId, slot, 0);
     }
 
+    /// @notice Alle 3 Kleiderschrank-Slots in einem Aufruf setzen (auch ueber PetNFT.setOutfit fuer 1-Tx-Outfitwechsel)
+    function setWornFor(uint256 petId, uint8[3] calldata items3) external {
+        if (msg.sender != address(pets) && pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address acc = pets.accountOf(petId);
+        for (uint256 s = 0; s < 3; ++s) {
+            uint8 itemId = items3[s];
+            if (itemId != 0) {
+                if (cosmetics.balanceOf(acc, itemId) == 0) revert ItemNotOwned();
+                (,,,,,, uint8 slot) = cosmetics.items(itemId);
+                if (slot != s) revert BadSlot();
+            }
+            _set(petId, uint8(s), itemId);
+        }
+    }
+
     /// @notice Getragene Items, die noch im Rucksack liegen (3 Slots a 8 Bit)
     function visibleOf(uint256 petId) external view returns (uint24 out) {
         uint24 e = equipped[petId];

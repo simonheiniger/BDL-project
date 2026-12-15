@@ -262,6 +262,7 @@ export function PetBagAndShop({
   tx,
   onEquip,
   onUnequip,
+  onSetOutfit,
 }: {
   view: PetView;
   inv: Inventory | undefined;
@@ -272,6 +273,7 @@ export function PetBagAndShop({
   tx: ReturnType<typeof useTx>;
   onEquip: (item: Item) => Promise<unknown> | void;
   onUnequip: (slot: number) => Promise<unknown> | void;
+  onSetOutfit?: (items4: [number, number, number, number], items3: [number, number, number]) => Promise<unknown> | void;
 }) {
   const pc = usePublicClient();
   const { data: sprites } = useItemSpriteData();
@@ -444,9 +446,33 @@ export function PetBagAndShop({
     if (ownedChanges.length === 0 || applying) return;
     setApplying(true);
     try {
+      if (onSetOutfit) {
+        // Alle 7 Slots in EINER einzigen MetaMask-Transaktion uebernehmen!
+        const items4: [number, number, number, number] = [0, 1, 2, 3].map((si) => {
+          const s = slotData[si];
+          const useShown = s.shownItem === null || (ownedMap.get(s.shownItem.uid) ?? 0n) > 0n;
+          const it = useShown ? s.shownItem : s.equippedItem;
+          return it ? it.id : 0;
+        }) as [number, number, number, number];
+        const items3: [number, number, number] = [4, 5, 6].map((si) => {
+          const s = slotData[si];
+          const useShown = s.shownItem === null || (ownedMap.get(s.shownItem.uid) ?? 0n) > 0n;
+          const it = useShown ? s.shownItem : s.equippedItem;
+          return it ? it.id : 0;
+        }) as [number, number, number];
+        const res = await onSetOutfit(items4, items3);
+        if (res) {
+          setDraft((prev) => {
+            const next = { ...prev };
+            for (const ch of ownedChanges) delete next[ch.index];
+            return next;
+          });
+        }
+        return;
+      }
       for (const ch of ownedChanges) {
         const res = ch.shownItem ? await onEquip(ch.shownItem) : await onUnequip(ch.index);
-        if (res === null || res === false) break; // Nutzer hat in MetaMask abgebrochen
+        if (res === null || res === false) break;
         setDraft((prev) => {
           const next = { ...prev };
           delete next[ch.index];
@@ -795,9 +821,7 @@ export function PetBagAndShop({
                           disabled={!!tx.pending || applying}
                           onClick={applyDraft}
                         >
-                          {applying
-                            ? "Wird angezogen…"
-                            : `Outfit anziehen (${ownedChanges.length} ${ownedChanges.length === 1 ? "Tx" : "Tx"})`}
+                          {applying ? "Wird angezogen…" : "Outfit anziehen (1 Tx)"}
                         </button>
                       )}
                       <button

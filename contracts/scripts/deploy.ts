@@ -82,6 +82,7 @@ export async function deploySuite() {
   // Minispiele: Gutscheine signiert der Spiele-Server (GAME_ADDRESS = eigener Key, nie der Deploy-Key)
   const games = await deploy("PetGames", [await pets.getAddress(), gameSigner]);
   await (await (pets as any).setGames(await games.getAddress())).wait();
+  await (await (pets as any).setWardrobe(await wardrobe.getAddress())).wait();
   await (await (pets as any).setRenderer(await renderer.getAddress())).wait();
   await (await (trophy as any).setRoles(await arena.getAddress(), await pets.getAddress())).wait();
 

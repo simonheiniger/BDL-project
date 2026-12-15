@@ -2291,6 +2291,29 @@
     {
       "inputs": [
         {
+          "internalType": "uint256",
+          "name": "petId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint8[4]",
+          "name": "items4",
+          "type": "uint8[4]"
+        },
+        {
+          "internalType": "uint8[3]",
+          "name": "items3",
+          "type": "uint8[3]"
+        }
+      ],
+      "name": "setOutfit",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
           "internalType": "contract IPetRenderer",
           "name": "renderer_",
           "type": "address"
@@ -2310,6 +2333,19 @@
         }
       ],
       "name": "setRevivePrice",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "wardrobe_",
+          "type": "address"
+        }
+      ],
+      "name": "setWardrobe",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -2472,6 +2508,19 @@
       "name": "unequip",
       "outputs": [],
       "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "wardrobe",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
       "type": "function"
     },
     {
@@ -9262,6 +9311,24 @@
     {
       "inputs": [],
       "name": "renounceOwnership",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "petId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint8[3]",
+          "name": "items3",
+          "type": "uint8[3]"
+        }
+      ],
+      "name": "setWornFor",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
