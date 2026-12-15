@@ -39,7 +39,7 @@ import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, u
 import { isNative, isWebCompanion, onOpenUrl } from "../native";
 import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
-import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, type AlertMode } from "./turnierPush";
+import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, subscribePlayerTopics, type AlertMode } from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
 const inSafariTab = () =>
@@ -847,6 +847,11 @@ export default function Companion() {
     error: grantsError,
     refetch,
   } = useChainQuery<Grant[]>(["grants", me], (pc, c) => loadGrants(pc, c, me));
+
+  // Persoenliche Duell-Push-Topics fuer verbundene Konten abonnieren
+  useEffect(() => {
+    if (grants && grants.length > 0) subscribePlayerTopics(grants.map((g) => g.owner));
+  }, [grants]);
 
   async function pairFromInput() {
     const cleaned = manual.replace(/\s+/g, "").trim();

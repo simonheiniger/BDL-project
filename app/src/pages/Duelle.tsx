@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAccount, useChainId } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { useContracts } from "../contracts";
@@ -171,11 +172,14 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
 }
 
 export default function Duelle() {
+  const [search] = useSearchParams();
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
   const c = useContracts();
   const tx = useTx();
-  const [tab, setTab] = useState<"battle" | "duel">("battle");
+  const [tab, setTab] = useState<"battle" | "duel">(() => (search.get("tab") === "duel" || search.has("target") ? "duel" : "battle"));
+  const [targetAddress, setTargetAddress] = useState<string>(() => search.get("target") ?? "");
+  const [targetName, setTargetName] = useState<string>(() => search.get("targetName") ?? "");
 
   const { data: myIds } = useMyPets();
   const { data: myPets } = useChainQuery<PetView[]>(
@@ -190,11 +194,36 @@ export default function Duelle() {
     [myPets, petId],
   );
 
+  // Alle verfuegbaren Gegner-Pets/Spieler von der Chain laden (fuer einfache Auswahl ohne Adresse tippen zu muessen)
+  const { data: opponents } = useChainQuery<{ owner: Address; petName: string; level: number; petId: bigint }[]>(
+    ["duelOpponents", address],
+    async (pc, ct) => {
+      const total = Number((await pc.readContract({ ...ct.PetNFT, functionName: "totalMinted" })) as bigint);
+      const ids = Array.from({ length: total }, (_, i) => BigInt(i + 1));
+      const out: { owner: Address; petName: string; level: number; petId: bigint }[] = [];
+      for (let i = 0; i < ids.length; i += 20) {
+        const chunk = await Promise.all(ids.slice(i, i + 20).map((id) => loadPet(pc, ct, id)));
+        for (const p of chunk) {
+          if (!p || p.egg || p.dead) continue;
+          if (address && p.owner.toLowerCase() === address.toLowerCase()) continue;
+          out.push({ owner: p.owner, petName: p.name, level: Number(p.pet.level), petId: p.id });
+        }
+      }
+      return out.sort((a, b) => b.level - a.level);
+    },
+    !!c && tab === "duel",
+  );
+
   // Offene & abgeschlossene Duelle laden (falls PetProgression deployed)
   const { data: duelData, refetch: refetchDuels } = useChainQuery(
     ["duelsList", address],
     async (pc, ct) => {
-      if (!ct.PetProgression) return { list: [] as DuelRow[], pending: 0n };
+      if (!ct.PetProgression)
+        return {
+          list: [] as DuelRow[],
+          pending: 0n,
+          meta: {} as Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }>,
+        };
       const count = Number((await pc.readContract({ ...ct.PetProgression, functionName: "duelCount" })) as bigint);
       const list: DuelRow[] = [];
       for (let i = count; i >= Math.max(1, count - 29); i--) {
@@ -220,7 +249,18 @@ export default function Duelle() {
       const pend = address
         ? ((await pc.readContract({ ...ct.PetProgression, functionName: "pending", args: [address] })) as bigint)
         : 0n;
-      return { list, pending: pend };
+      let meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> = {};
+      if (list.length > 0) {
+        const mr = await fetch("/api/duel", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ op: "meta", chainId, duelIds: list.map((x) => x.id.toString()) }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (mr?.meta) meta = mr.meta;
+      }
+      return { list, pending: pend, meta };
     },
     !!c,
   );
@@ -322,13 +362,20 @@ export default function Duelle() {
             seedHash: pm.seedHash,
             gameKind: pm.gameKind,
             creatorPet: pm.petId.toString(),
+            creatorAddress: address,
+            creatorName: activePet?.name ?? `Pet #${pm.petId}`,
+            targetAddress: targetAddress.trim() || null,
+            targetName: targetName.trim() || null,
+            stakeEth: stakeStr || "0",
             score,
           }),
         });
         if (!res.ok) throw new Error((await res.json()).error);
         setInfo({
           kind: "ok",
-          text: `✅ Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert! Jetzt kann ein Gegner antreten.`,
+          text: targetAddress.trim()
+            ? `✅ Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert & ${targetName || short(targetAddress)} wurde per Push benachrichtigt!`
+            : `✅ Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert! Jetzt kann ein Gegner antreten.`,
         });
       } else {
         const res = await fetch("/api/duel", {
@@ -490,6 +537,51 @@ export default function Duelle() {
                         aria-label="Eigener Einsatz in ETH"
                       />
                     </div>
+                    <div className="row wrap" style={{ gap: 8 }}>
+                      <span className="xs muted">Gegner:</span>
+                      <select
+                        value={
+                          opponents?.some((o) => o.owner.toLowerCase() === targetAddress.toLowerCase())
+                            ? `${targetAddress.toLowerCase()}|${targetName}`
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (!v) {
+                            setTargetAddress("");
+                            setTargetName("");
+                          } else {
+                            const [addr, nm] = v.split("|");
+                            setTargetAddress(addr);
+                            setTargetName(nm ?? "");
+                          }
+                        }}
+                        style={{ minWidth: 220 }}
+                      >
+                        <option value="">🌍 Offen für alle Spieler</option>
+                        {opponents?.map((o) => (
+                          <option key={`${o.petId}`} value={`${o.owner.toLowerCase()}|${o.petName}`}>
+                            🎯 {o.petName} (Lv {o.level} · {short(o.owner)})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        value={targetAddress}
+                        onChange={(e) => {
+                          setTargetAddress(e.target.value);
+                          setTargetName("");
+                        }}
+                        placeholder="oder 0x… Wallet-Adresse"
+                        style={{ flex: "1 1 200px" }}
+                      />
+                    </div>
+                    {targetAddress.trim() && (
+                      <div className="xs" style={{ color: "var(--accent)" }}>
+                        🔔 Gezielte Herausforderung an <strong>{targetName || short(targetAddress)}</strong> – erhält eine
+                        Push-Benachrichtigung auf dem Handy!
+                      </div>
+                    )}
+
                     <button type="button" className="btn primary" disabled={!!tx.pending} onClick={createNewDuel}>
                       🥊 Herausforderung erstellen &amp; meinen Lauf spielen ({stakeStr || "0"} ETH)
                     </button>
@@ -503,15 +595,27 @@ export default function Duelle() {
                       duelData.list.map((d) => {
                         const mine = address?.toLowerCase() === d.creator.toLowerCase();
                         const g = DUEL_GAMES[d.gameKind] ?? DUEL_GAMES[0];
+                        const m = duelData.meta[d.id.toString()];
+                        const targetedToMe = !!m?.targetAddress && !!address && m.targetAddress.toLowerCase() === address.toLowerCase();
+                        const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
                         return (
-                          <div key={d.id.toString()} className="card subtle mb-0 row between wrap">
+                          <div
+                            key={d.id.toString()}
+                            className={`card ${targetedToMe && d.status === 1 ? "highlight" : "subtle"} mb-0 row between wrap`}
+                          >
                             <div>
-                              <strong className="small">
-                                #{d.id.toString()} · {g.emoji} {g.title}
-                              </strong>
+                              <div className="row wrap" style={{ gap: 6 }}>
+                                <strong className="small">
+                                  #{d.id.toString()} · {g.emoji} {g.title}
+                                </strong>
+                                {targetedToMe && d.status === 1 && <span className="badge ok">🎯 An dich!</span>}
+                                {m?.targetAddress && mine && d.status === 1 && (
+                                  <span className="badge cyan">🎯 An {m.targetName || short(m.targetAddress)}</span>
+                                )}
+                              </div>
                               <div className="xs muted">
-                                Einsatz: <strong>{d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}</strong> ·
-                                Pet #{d.creatorPet.toString()} ({short(d.creator)})
+                                Einsatz: <strong>{d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}</strong> ·{" "}
+                                {m?.creatorName ?? `Pet #${d.creatorPet.toString()}`} ({short(d.creator)})
                               </div>
                             </div>
                             {d.status === 1 ? (
@@ -532,6 +636,8 @@ export default function Duelle() {
                                 >
                                   Abbrechen
                                 </button>
+                              ) : targetedToOther ? (
+                                <span className="badge">🎯 Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
                               ) : (
                                 <button
                                   type="button"

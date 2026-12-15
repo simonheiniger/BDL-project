@@ -298,6 +298,17 @@ export default function Ranking() {
                         {r.score}
                       </strong>
                       <div className="xs muted">Punkte</div>
+                      {address && !mine && (
+                        <Link
+                          to={`/duelle?tab=duel&target=${r.view.owner}&targetName=${encodeURIComponent(r.view.name)}`}
+                          className="btn ghost small"
+                          style={{ marginTop: 4, padding: "2px 8px", fontSize: "0.72rem" }}
+                          onClick={(e) => e.stopPropagation()}
+                          title={`${r.view.name} direkt zum 1v1-Duell herausfordern`}
+                        >
+                          🥊 Duell
+                        </Link>
+                      )}
                     </div>
                   </Link>
                 );

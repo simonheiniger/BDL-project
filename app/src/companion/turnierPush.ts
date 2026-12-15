@@ -97,3 +97,20 @@ export function refreshAlerts(): void {
   if (!isNative) return;
   applyAlertMode(getAlertMode()).catch(() => {});
 }
+
+/** Abonniert persoenliche Push-Topics fuer verbundene Wallets (z.B. gezielte 1v1-Duell-Herausforderungen) */
+export async function subscribePlayerTopics(owners: string[]): Promise<void> {
+  if (!isNative || owners.length === 0) return;
+  try {
+    const perm = await FirebaseMessaging.checkPermissions();
+    if (perm.receive !== "granted") return;
+    for (const o of owners) {
+      const clean = o.toLowerCase();
+      if (/^0x[0-9a-f]{40}$/.test(clean)) {
+        await FirebaseMessaging.subscribeToTopic({ topic: `player-${clean}` }).catch(() => {});
+      }
+    }
+  } catch {
+    /* still ignorieren */
+  }
+}

@@ -1,6 +1,6 @@
-// Async-1v1-Skill-Duell-Server: verwaltet gemeinsame Seeds & geheime Scores in Redis (wie api/relay.ts)
-// und signiert nach beiden Laeufen das EIP-712 DuelSettlement fuer PetProgression.settleDuel.
-import { randomBytes } from "node:crypto";
+// Async-1v1-Skill-Duell-Server: verwaltet gemeinsame Seeds, gezielte Gegner & geheime Scores in Redis
+// und sendet Push-Benachrichtigungen (FCM) an herausgeforderte Spieler + signiert EIP-712 DuelSettlement.
+import { createSign, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { keccak256, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -21,10 +21,59 @@ type DuelRecord = {
   seedHash: `0x${string}`;
   gameKind: number; // 0 Reflex-Matrix, 1 Zahlen-Code
   creatorPet: string;
+  creatorAddress?: string | null;
+  creatorName?: string | null;
+  targetAddress?: string | null;
+  targetName?: string | null;
+  stakeEth?: string | null;
   creatorScore: number | null;
   challengerPet: string | null;
   challengerScore: number | null;
 };
+
+type ServiceAccount = { project_id: string; client_email: string; private_key: string };
+const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");
+
+async function sendPlayerPush(wallet: string | null | undefined, title: string, body: string, tag: string) {
+  if (!wallet || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) return;
+  const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!rawSa) return;
+  try {
+    const sa = JSON.parse(rawSa) as ServiceAccount;
+    const now = Math.floor(Date.now() / 1000);
+    const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+    const claim = b64url(
+      JSON.stringify({
+        iss: sa.client_email,
+        scope: "https://www.googleapis.com/auth/firebase.messaging",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600,
+      }),
+    );
+    const sig = createSign("RSA-SHA256").update(`${head}.${claim}`).sign(sa.private_key, "base64url");
+    const tr = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${head}.${claim}.${sig}` }),
+    });
+    const tb = (await tr.json()) as { access_token?: string };
+    if (!tb.access_token) return;
+    await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${tb.access_token}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        message: {
+          topic: `player-${wallet.toLowerCase()}`,
+          notification: { title, body },
+          android: { priority: "high", notification: { tag, channel_id: "turniere" } },
+        },
+      }),
+    });
+  } catch {
+    /* Push-Fehler blockieren das Duell nicht */
+  }
+}
 
 const mem = new Map<string, { v: string; exp: number }>();
 
@@ -41,6 +90,23 @@ async function kvGet(key: string): Promise<string | null> {
   });
   const out = (await r.json()) as { result?: string | null }[];
   return out[0]?.result ?? null;
+}
+
+async function kvMGet(keys: string[]): Promise<(string | null)[]> {
+  if (keys.length === 0) return [];
+  if (!URL_ || !TOKEN) {
+    return keys.map((k) => {
+      const e = mem.get(k);
+      return e && e.exp >= Date.now() ? e.v : null;
+    });
+  }
+  const r = await fetch(`${URL_}/pipeline`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(keys.map((k) => ["GET", k])),
+  });
+  const out = (await r.json()) as { result?: string | null }[];
+  return out.map((o) => o?.result ?? null);
 }
 
 async function kvSet(key: string, val: string): Promise<void> {
@@ -67,7 +133,29 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "invalid json" }, 400);
   }
 
-  // 1) Neuen Seed fuer createDuel vorbereiten (noch ohne duelId -> temporaerer Key ueber seedHash)
+  // 0) Metadaten (Ziel-Gegner, Namen) fuer Lobby-Anzeige abrufen (ohne Seed & ohne Score!)
+  if (body.op === "meta") {
+    const chainId = Number(body.chainId);
+    const ids = Array.isArray(body.duelIds) ? body.duelIds.slice(0, 40).map((x) => String(x)) : [];
+    const rawList = await kvMGet(ids.map((id) => `bdl:duel:${chainId}:${id}`));
+    const meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> = {};
+    ids.forEach((id, i) => {
+      if (!rawList[i]) return;
+      try {
+        const rec = JSON.parse(rawList[i]!) as DuelRecord;
+        meta[id] = {
+          targetAddress: rec.targetAddress ?? null,
+          targetName: rec.targetName ?? null,
+          creatorName: rec.creatorName ?? null,
+        };
+      } catch {
+        /* egal */
+      }
+    });
+    return json({ meta });
+  }
+
+  // 1) Neuen Seed fuer createDuel vorbereiten
   if (body.op === "prepare") {
     const seed = randomBytes(16).toString("hex");
     const seedHash = keccak256(toBytes(`duel-seed:${seed}`));
@@ -75,7 +163,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ seed, seedHash });
   }
 
-  // 2) Creator meldet seinen geprüften Lauf fuer eine on-chain duelId
+  // 2) Creator meldet seinen Lauf fuer eine on-chain duelId (+ optional gezielter Gegner -> Push!)
   if (body.op === "submitCreator") {
     const chainId = Number(body.chainId);
     const duelId = String(BigInt(String(body.duelId)));
@@ -83,18 +171,46 @@ export async function POST(request: Request): Promise<Response> {
     const seed = await kvGet(`bdl:duel:seed:${seedHash}`);
     if (!seed) return json({ error: "Duell-Seed nicht gefunden" }, 404);
     const score = Math.max(0, Math.min(10000, Math.floor(Number(body.score) || 0)));
+    const rawTarget = typeof body.targetAddress === "string" ? body.targetAddress.trim() : "";
+    const targetAddress = /^0x[0-9a-fA-F]{40}$/.test(rawTarget) ? rawTarget.toLowerCase() : null;
+    const targetName = typeof body.targetName === "string" && body.targetName.trim() ? body.targetName.trim().slice(0, 40) : null;
+    const creatorName = typeof body.creatorName === "string" && body.creatorName.trim() ? body.creatorName.trim().slice(0, 40) : `Pet #${body.creatorPet}`;
+    const creatorAddress =
+      typeof body.creatorAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.creatorAddress)
+        ? body.creatorAddress.toLowerCase()
+        : null;
+    const stakeEth = typeof body.stakeEth === "string" ? body.stakeEth : "0";
+    const gameKind = Number(body.gameKind) || 0;
+
     const rec: DuelRecord = {
       duelId,
       chainId,
       seed,
       seedHash,
-      gameKind: Number(body.gameKind) || 0,
+      gameKind,
       creatorPet: String(BigInt(String(body.creatorPet))),
+      creatorAddress,
+      creatorName,
+      targetAddress,
+      targetName,
+      stakeEth,
       creatorScore: score,
       challengerPet: null,
       challengerScore: null,
     };
     await kvSet(`bdl:duel:${chainId}:${duelId}`, JSON.stringify(rec));
+
+    if (targetAddress) {
+      const gameLabel = gameKind === 1 ? "Zahlen-Code Blitz" : "Reflex-Matrix";
+      const stakeLabel = Number(stakeEth) > 0 ? `${stakeEth} ETH Einsatz` : "Gratis";
+      await sendPlayerPush(
+        targetAddress,
+        "🥊 Duell-Herausforderung!",
+        `${creatorName} fordert dich im ${gameLabel} heraus (${stakeLabel}) – Duell #${duelId}!`,
+        `duel-invite-${duelId}`,
+      );
+    }
+
     return json({ ok: true });
   }
 
@@ -108,7 +224,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ seed: rec.seed, gameKind: rec.gameKind });
   }
 
-  // 4) Challenger reicht seinen Score ein -> Vergleich + EIP-712 Settlement-Signatur
+  // 4) Challenger reicht seinen Score ein -> Vergleich + EIP-712 Settlement-Signatur + Push an Ersteller
   if (body.op === "finishChallenger") {
     const chainId = Number(body.chainId);
     const duelId = String(BigInt(String(body.duelId)));
@@ -126,7 +242,7 @@ export async function POST(request: Request): Promise<Response> {
     const winnerPet = challengerScore > creatorScore ? challengerPet : rec.creatorPet;
     const winnerXp = 80;
     const loserXp = 25;
-    const focusStat = rec.gameKind === 1 ? 2 : 1; // Code -> INT, Reflex -> AGI
+    const focusStat = rec.gameKind === 1 ? 2 : 1;
     const expiry = BigInt(Math.floor(Date.now() / 1000) + 24 * 3600);
 
     const dep = deployments[String(chainId)];
@@ -167,6 +283,18 @@ export async function POST(request: Request): Promise<Response> {
         },
         sig,
       };
+    }
+
+    if (rec.creatorAddress) {
+      const creatorWon = winnerPet === rec.creatorPet;
+      await sendPlayerPush(
+        rec.creatorAddress,
+        creatorWon ? `🏆 Duell #${duelId} gewonnen!` : `🥊 Duell #${duelId} beendet`,
+        creatorWon
+          ? `Dein Pet hat mit ${creatorScore} vs. ${challengerScore} gewonnen – hol dir deinen Gewinn ab!`
+          : `Dein Gegner hat mit ${challengerScore} vs. ${creatorScore} gewonnen.`,
+        `duel-done-${duelId}`,
+      );
     }
 
     return json({
