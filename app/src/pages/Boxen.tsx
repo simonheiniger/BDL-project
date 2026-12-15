@@ -182,7 +182,7 @@ export default function Boxen() {
             return (
               <section key={b.uid} className={`card giftbox giftbox-${b.id}`}>
                 <div className="giftbox-art" aria-hidden>
-                  <PixelIcon name={boxIcon(b)} size={44} />
+                  <PixelIcon name={boxIcon(b)} size={76} />
                 </div>
                 <h2 className="mb-0">{b.name}</h2>
                 <p className="xs muted">{style.blurb}</p>
