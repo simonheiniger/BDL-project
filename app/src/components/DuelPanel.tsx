@@ -84,8 +84,8 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
 
   return (
     <div className="stack-sm">
-      <div className="row between small">
-        <strong>{left}s</strong>
+      <div className="reflex-hud">
+        <span className="reflex-timer">{left}s</span>
         <span>
           Treffer: <strong>{hits}</strong> · Fehler: <strong>{misses}</strong>
         </span>
@@ -98,7 +98,7 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
             className={`reflex-cell ${i === target ? "target" : ""}`}
             onClick={() => tap(i)}
           >
-            {i === target ? <PixelIcon name="bolt" size={26} /> : "·"}
+            {i === target ? <PixelIcon name="bolt" size={44} /> : "·"}
           </button>
         ))}
       </div>
@@ -153,18 +153,18 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
         <input
           value={input}
           onChange={(e) => setInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          placeholder="z.B. 1234"
+          placeholder="1234"
           inputMode="numeric"
-          className="grow"
+          className="grow code-duel-input"
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
-        <button type="button" className="btn primary small" onClick={submit} disabled={input.length !== 4}>
+        <button type="button" className="btn primary" style={{ minHeight: 48 }} onClick={submit} disabled={input.length !== 4}>
           Prüfen
         </button>
       </div>
       {guesses.map((x, i) => (
-        <div key={i} className="row between xs">
-          <code>{x.g}</code>
+        <div key={i} className="row between small" style={{ padding: "4px 2px" }}>
+          <code style={{ fontSize: "1.05rem", letterSpacing: "0.18em" }}>{x.g}</code>
           <span>
             <strong style={{ color: "var(--ok)" }}>{x.exact} richtig</strong> ·{" "}
             <strong style={{ color: "var(--accent)" }}>{x.near} falsche Stelle</strong>
