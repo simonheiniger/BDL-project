@@ -694,6 +694,7 @@ export function CookGame({ seed, onDone }: NewGameProps) {
 
   const [oIdx, setOIdx] = useState(0);
   const [tray, setTray] = useState<number[]>([]);
+  const [serving, setServing] = useState(false);
   const [score, setScore] = useState(0);
   const [served, setServed] = useState(0);
   const [left, setLeft] = useState(32);
@@ -717,57 +718,81 @@ export function CookGame({ seed, onDone }: NewGameProps) {
   const order = orders[oIdx % orders.length];
 
   function pick(ingId: number) {
-    if (left <= 0 || doneRef.current) return;
+    if (left <= 0 || doneRef.current || serving) return;
     const expected = order.items[tray.length];
     if (ingId !== expected) {
       sfx.miss();
       setTray([]);
       setScore((s) => Math.max(0, s - 1));
-      setPop({ text: "FALSCHE ZUTAT! (-1)", ok: false });
+      setPop({ text: "FALSCHE ZUTAT – TABLETT GELEERT! (-1)", ok: false });
       return;
     }
     const next = [...tray, ingId];
+    setTray(next);
     if (next.length >= order.items.length) {
+      setServing(true);
       const pts = order.vip ? order.items.length * 2 : order.items.length;
       setScore((s) => s + pts);
       setServed((n) => n + 1);
       if (order.vip) {
         sfx.catch();
         setLeft((t) => Math.min(40, t + 3));
-        setPop({ text: `VIP SERVIERT! +${pts} & +3s`, ok: true });
+        setPop({ text: `VIP-MENÜ SERVIERT! +${pts} PKT & +3s`, ok: true });
       } else {
         sfx.coin();
-        setPop({ text: `SERVIERT! +${pts} PKT`, ok: true });
+        setPop({ text: `MENÜ SERVIERT! +${pts} PKT`, ok: true });
       }
-      setOIdx((i) => i + 1);
-      setTray([]);
+      setTimeout(() => {
+        setOIdx((i) => i + 1);
+        setTray([]);
+        setServing(false);
+      }, 280);
     } else {
       sfx.hop();
-      setTray(next);
+      setPop(null);
     }
   }
 
+  const goalPct = Math.min(100, Math.round((score / 28) * 100));
+
   return (
     <div className="arc-cabinet">
-      <ArcadeHud title="PET-DINER" timer={`${left}s`} score={score} extra={`${served} MENÜS`} />
+      <ArcadeHud
+        title="PET-DINER"
+        timer={`${left}s`}
+        score={score}
+        extra={`${served} ${served === 1 ? "MENÜ" : "MENÜS"}`}
+      />
 
       <div className="diner-awning" aria-hidden="true" />
 
+      {/* Ziel-Fortschritt fuer volle 40 XP */}
+      <div className="diner-goal-row">
+        <span className="xs muted">Ziel: 28 Pkt (= 40 XP) · Reihenfolge 1 → {order.items.length} nachbauen</span>
+        <div className="diner-goal-bar">
+          <div className="diner-goal-fill" style={{ width: `${goalPct}%` }} />
+        </div>
+      </div>
+
+      {/* Kunden-Bestellung */}
       <div className={`cook-order ${order.vip ? "vip" : ""}`}>
         <div className="row between">
           <strong className="pixel-font xs" style={{ color: order.vip ? "#fbbf24" : "var(--accent2)" }}>
-            {order.vip ? "★ VIP-GOLD-BESTELLUNG (2× PKT + 3s)" : `BESTELLUNG #${oIdx + 1}`}
+            {order.vip ? "★ VIP-BESTELLUNG (2× PKT + 3s)" : `BESTELLUNG #${oIdx + 1}`}
           </strong>
-          <span className="pixel-font xs muted">{tray.length}/{order.items.length}</span>
+          <span className="pixel-font xs muted">
+            {tray.length}/{order.items.length}
+          </span>
         </div>
         <div className="cook-seq">
           {order.items.map((id, i) => {
             const ing = INGREDIENTS[id];
             const done = i < tray.length;
-            const current = i === tray.length;
+            const current = i === tray.length && !serving;
             return (
               <div key={i} className={`cook-slot ${done ? "done" : ""} ${current ? "current" : ""}`}>
-                <PixelIcon name={ing.icon} size={26} />
+                <span className="cook-step-num">{done ? "✓" : i + 1}</span>
+                <PixelIcon name={ing.icon} size={24} />
                 <span className="xs">{ing.name}</span>
               </div>
             );
@@ -775,11 +800,37 @@ export function CookGame({ seed, onDone }: NewGameProps) {
         </div>
       </div>
 
-      {pop && (
-        <div className="pixel-font xs" style={{ textAlign: "center", color: pop.ok ? "var(--ok)" : "var(--danger)" }}>
-          {pop.text}
+      {/* Sichtbares Serviertablett mit den bisher ausgewaehlten Zutaten */}
+      <div className={`diner-tray ${serving ? "served" : ""}`}>
+        <div className="row between">
+          <span className="pixel-font xs" style={{ color: serving ? "var(--ok)" : "#f6c177" }}>
+            {serving ? "✓ SERVIERT!" : "DEIN TABLETT"}
+          </span>
+          {pop && (
+            <span className="pixel-font xs" style={{ color: pop.ok ? "var(--ok)" : "var(--danger)" }}>
+              {pop.text}
+            </span>
+          )}
         </div>
-      )}
+        <div className="diner-tray-slots">
+          {order.items.map((_, i) => {
+            const pickedId = tray[i];
+            const ing = pickedId !== undefined ? INGREDIENTS[pickedId] : null;
+            return (
+              <div key={i} className={`diner-plate-slot ${ing ? "filled" : ""}`}>
+                {ing ? (
+                  <>
+                    <PixelIcon name={ing.icon} size={26} />
+                    <span className="xs">{ing.name}</span>
+                  </>
+                ) : (
+                  <span className="xs muted">#{i + 1}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="cook-pad">
         {INGREDIENTS.map((ing) => (

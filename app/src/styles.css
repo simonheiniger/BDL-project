@@ -6348,7 +6348,7 @@ tr.mine {
   box-shadow: 0 2px 0 #090714;
 }
 
-/* Pet-Diner Markise */
+/* Pet-Diner Markise & Serviertablett */
 .diner-awning {
   height: 14px;
   border-radius: 4px;
@@ -6358,6 +6358,71 @@ tr.mine {
     #fff8ee 18px 36px
   );
   border: 2px solid #090714;
+}
+.diner-goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diner-goal-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: #131026;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.diner-goal-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7fd4e6, #78e08f);
+  transition: width 0.2s ease;
+}
+.cook-step-num {
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  color: var(--accent);
+}
+.diner-tray {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid #92400e;
+  background: linear-gradient(180deg, #3b2214 0%, #24140d 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.diner-tray.served {
+  border-color: var(--ok);
+  box-shadow: 0 0 14px rgba(114, 241, 148, 0.35);
+}
+.diner-tray-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+@keyframes platePop {
+  0% { transform: scale(0.75); }
+  100% { transform: scale(1); }
+}
+.diner-plate-slot {
+  min-width: 58px;
+  min-height: 54px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 2px dashed rgba(246, 193, 119, 0.35);
+  background: rgba(15, 10, 20, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.diner-plate-slot.filled {
+  border-style: solid;
+  border-color: #78e08f;
+  background: rgba(120, 224, 143, 0.14);
+  animation: platePop 0.14s ease-out;
 }
 .cook-ing-btn:hover {
   border-color: var(--ing-col, var(--accent));
