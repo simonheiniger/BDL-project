@@ -8,7 +8,11 @@ import { useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
+import { PixelIcon, type PixelIconName } from "./PixelIcons";
 import { BATTLE_MOVES, BOSSES, type BattleMove, type BattleSummary } from "../../api/_battle";
+
+const MOVE_ICON: readonly PixelIconName[] = ["sword", "bolt", "brain", "shield"];
+const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon"];
 
 type BattleClaim = {
   result: {
@@ -224,9 +228,9 @@ export function BattleArena({
       {!token && !summary && (
         <div className="stack-sm">
           <p className="xs muted mb-0">
-            Lies den Hinweis des Gegners und kontere taktisch: <strong>⚔️ schlägt 🧠</strong> ·{" "}
-            <strong>⚡ kontert ⚔️</strong> · <strong>🧠 bricht 🛡️</strong> · <strong>🛡️ blockt ⚡</strong>. Deine
-            Stats verstärken jeden Zug!
+            Lies den Hinweis des Gegners und kontere taktisch: <strong>Angriff schlägt Trick</strong> ·{" "}
+            <strong>Konter schlägt Angriff</strong> · <strong>Trick bricht Schild</strong> ·{" "}
+            <strong>Schild blockt Konter</strong>. Deine Stats verstärken jeden Zug!
           </p>
           <div className="boss-grid">
             {BOSSES.map((b) => (
@@ -238,7 +242,7 @@ export function BattleArena({
                 onClick={() => startBattle(b.difficulty)}
               >
                 <div className="row between">
-                  <span style={{ fontSize: "1.6rem" }}>{b.emoji}</span>
+                  <PixelIcon name={BOSS_ICON[b.difficulty]} size={28} />
                   <span className="badge gold">{b.feeEth} ETH</span>
                 </div>
                 <strong className="small">{b.name}</strong>
@@ -255,8 +259,8 @@ export function BattleArena({
       {token && (
         <div className="card highlight stack-sm mb-0">
           <div className="row between">
-            <strong className="pixel-font small">
-              {boss.emoji} {boss.name}
+            <strong className="pixel-font small row">
+              <PixelIcon name={BOSS_ICON[boss.difficulty]} size={18} /> {boss.name}
             </strong>
             <span className="badge cyan">
               Runde {moves.length + 1} / {cues.length}
@@ -274,7 +278,7 @@ export function BattleArena({
               VS
             </span>
             <div className="battle-side">
-              <div style={{ fontSize: "2.4rem", lineHeight: 1 }}>{boss.emoji}</div>
+              <PixelIcon name={BOSS_ICON[boss.difficulty]} size={48} />
               <div className="xs">
                 <strong>{boss.name}</strong>
               </div>
@@ -282,7 +286,7 @@ export function BattleArena({
           </div>
 
           <div className="card subtle mb-0" style={{ borderColor: "var(--accent)" }}>
-            <div className="xs muted">👀 Gegner-Hinweis:</div>
+            <div className="xs muted">Gegner-Hinweis:</div>
             <strong className="small">
               {boss.name} {cues[moves.length]}
             </strong>
@@ -298,8 +302,8 @@ export function BattleArena({
                 onClick={() => pickMove(m.id)}
               >
                 <div className="action-btn-top">
-                  <span className="action-btn-title">
-                    {m.emoji} {m.label}
+                  <span className="action-btn-title row">
+                    <PixelIcon name={MOVE_ICON[m.id]} size={14} /> {m.label}
                   </span>
                   <span className="xs muted">{m.stat}</span>
                 </div>
@@ -313,8 +317,9 @@ export function BattleArena({
       {summary && (
         <div className={`card ${summary.won ? "highlight" : "warn"} stack-sm mb-0`}>
           <div className="row between">
-            <strong className="pixel-font small">
-              {summary.won ? `🏆 Sieg gegen ${boss.name}!` : `💥 Niederlage gegen ${boss.name}`}
+            <strong className="pixel-font small row">
+              <PixelIcon name={summary.won ? "trophy" : "sword"} size={16} />{" "}
+              {summary.won ? `Sieg gegen ${boss.name}!` : `Niederlage gegen ${boss.name}`}
             </strong>
             <span className="badge ok">+{summary.xp} XP</span>
           </div>
@@ -326,8 +331,9 @@ export function BattleArena({
           <div className="stack-sm">
             {summary.rounds.map((r) => (
               <div key={r.round} className="xs row between" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 3 }}>
-                <span>
-                  R{r.round}: {BATTLE_MOVES[r.playerMove].emoji} vs {BATTLE_MOVES[r.bossMove].emoji}
+                <span className="row">
+                  R{r.round}: <PixelIcon name={MOVE_ICON[r.playerMove]} size={13} /> vs{" "}
+                  <PixelIcon name={MOVE_ICON[r.bossMove]} size={13} />
                 </span>
                 <span style={{ color: r.outcome === "win" ? "var(--ok)" : r.outcome === "lose" ? "var(--danger)" : "var(--muted)" }}>
                   {r.outcome === "win" ? "Konter!" : r.outcome === "lose" ? "Getroffen" : "Ausgeglichen"} (−{r.dmgToBoss} Boss / −
@@ -345,11 +351,11 @@ export function BattleArena({
                 disabled={!!busy || !!tx.pending}
                 onClick={submitReward}
               >
-                ✨ +{summary.xp} XP abholen ({c?.PetProgression ? `${boss.feeEth} ETH` : "Gas"})
+                +{summary.xp} XP abholen ({c?.PetProgression ? `${boss.feeEth} ETH` : "Gas"})
               </button>
             )}
             <button type="button" className="btn ghost small" onClick={() => setSummary(null)}>
-              🔄 Nochmal kämpfen
+              Nochmal kämpfen
             </button>
           </div>
         </div>

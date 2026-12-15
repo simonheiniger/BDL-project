@@ -402,21 +402,21 @@ export default function Arena() {
             className={`chip ${filter === "open" ? "active" : ""}`}
             onClick={() => setFilter("open")}
           >
-            🟢 Offene ({openList.length})
+            Offene ({openList.length})
           </button>
           <button
             type="button"
             className={`chip ${filter === "past" ? "active" : ""}`}
             onClick={() => setFilter("past")}
           >
-            📜 Vergangene ({pastList.length})
+            Vergangene ({pastList.length})
           </button>
           <button
             type="button"
             className={`chip ${filter === "all" ? "active" : ""}`}
             onClick={() => setFilter("all")}
           >
-            📋 Alle ({data.list.length})
+            Alle ({data.list.length})
           </button>
         </div>
       )}

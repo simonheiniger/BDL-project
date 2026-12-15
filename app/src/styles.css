@@ -5223,3 +5223,11 @@ tr.mine {
   box-shadow: 0 0 26px rgba(251, 191, 36, 0.6);
   border-color: #fbbf24;
 }
+
+.px-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  flex-shrink: 0;
+}

@@ -27,6 +27,7 @@ import { AppGate } from "./components/AppGate";
 import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal } from "./components/common";
+import { PixelIcon } from "./components/PixelIcons";
 
 /** Zaehlt lokal gespeicherte, noch gueltige Spiel-Gutscheine fuer die Nav-Badge */
 function useVoucherCount(): number {
@@ -239,8 +240,12 @@ function Shell() {
         <NavLink to="/boxen">🎁 Boxen</NavLink>
         <NavLink to="/market">🏪 Markt</NavLink>
         <NavLink to="/arena">⚔️ Arena</NavLink>
-        <NavLink to="/duelle">🥊 Kämpfe</NavLink>
-        <NavLink to="/ranking">🏆 Rangliste</NavLink>
+        <NavLink to="/duelle">
+          <PixelIcon name="sword" size={14} /> Kämpfe
+        </NavLink>
+        <NavLink to="/ranking">
+          <PixelIcon name="trophy" size={14} /> Rangliste
+        </NavLink>
         <NavLink to="/galerie">🖼️ Galerie</NavLink>
         {isAdmin && <NavLink to="/admin">🛠️ Admin</NavLink>}
       </nav>

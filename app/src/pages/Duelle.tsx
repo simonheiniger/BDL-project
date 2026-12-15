@@ -6,6 +6,7 @@ import { useContracts } from "../contracts";
 import { loadPet, useChainQuery, useMyPets, useTx, type PetView } from "../hooks";
 import { Modal, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
 import { BattleArena } from "../components/BattleArena";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 
 type DuelRow = {
   id: bigint;
@@ -22,10 +23,10 @@ type DuelRow = {
 };
 
 const STAKE_PRESETS = ["0", "0.001", "0.005", "0.01"] as const;
-const DUEL_GAMES = [
-  { id: 0, emoji: "⚡", title: "Reflex-Matrix", desc: "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
-  { id: 1, emoji: "🔐", title: "Zahlen-Code Blitz", desc: "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
-] as const;
+const DUEL_GAMES: { id: 0 | 1; icon: PixelIconName; title: string; desc: string }[] = [
+  { id: 0, icon: "bolt", title: "Reflex-Matrix", desc: "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
+  { id: 1, icon: "lock", title: "Zahlen-Code Blitz", desc: "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
+];
 
 function hashStr(s: string): number {
   let h = 2166136261;
@@ -82,7 +83,7 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
   return (
     <div className="stack-sm">
       <div className="row between small">
-        <strong>⏱️ {left}s</strong>
+        <strong>{left}s</strong>
         <span>
           Treffer: <strong>{hits}</strong> · Fehler: <strong>{misses}</strong>
         </span>
@@ -95,7 +96,7 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
             className={`reflex-cell ${i === target ? "target" : ""}`}
             onClick={() => tap(i)}
           >
-            {i === target ? "⚡" : "·"}
+            {i === target ? <PixelIcon name="bolt" size={26} /> : "·"}
           </button>
         ))}
       </div>
@@ -163,7 +164,8 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
         <div key={i} className="row between xs">
           <code>{x.g}</code>
           <span>
-            🟩 {x.exact} richtig · 🟨 {x.near} falsche Stelle
+            <strong style={{ color: "var(--ok)" }}>{x.exact} richtig</strong> ·{" "}
+            <strong style={{ color: "var(--accent)" }}>{x.near} falsche Stelle</strong>
           </span>
         </div>
       ))}
@@ -424,17 +426,19 @@ export default function Duelle() {
   return (
     <div className="stack">
       <section className="card hero">
-        <h2 style={{ margin: 0 }}>⚔️ Taktik-Kämpfe &amp; 1v1-Skill-Duelle</h2>
+        <h2 style={{ margin: 0 }} className="row" >
+          <PixelIcon name="sword" size={22} /> Taktik-Kämpfe &amp; 1v1-Skill-Duelle
+        </h2>
         <p className="small muted mb-0">
           Level dein Pet mit echtem Können: Besiege KI-Bosse (PC &amp; Handy) oder fordere andere Spieler mit
           wählbarem Einsatz auf demselben Seed heraus!
         </p>
         <div className="row wrap mt-2" style={{ gap: 8 }}>
           <button type="button" className={`chip ${tab === "battle" ? "active" : ""}`} onClick={() => setTab("battle")}>
-            ⚔️ KI-Boss-Kämpfe (PvE)
+            <PixelIcon name="sword" size={14} /> KI-Boss-Kämpfe (PvE)
           </button>
           <button type="button" className={`chip ${tab === "duel" ? "active" : ""}`} onClick={() => setTab("duel")}>
-            🥊 1v1-Skill-Duelle (PvP)
+            <PixelIcon name="target" size={14} /> 1v1-Skill-Duelle (PvP)
           </button>
         </div>
       </section>
@@ -467,7 +471,9 @@ export default function Duelle() {
 
           {tab === "battle" && address && (
             <section className="card">
-              <h3 style={{ marginTop: 0 }}>⚔️ Taktik-Kampf gegen KI-Bosse</h3>
+              <h3 style={{ marginTop: 0 }} className="row">
+                <PixelIcon name="sword" size={18} /> Taktik-Kampf gegen KI-Bosse
+              </h3>
               <BattleArena pet={activePet} owner={address} mode="wallet" />
             </section>
           )}
@@ -502,7 +508,9 @@ export default function Duelle() {
                   )}
 
                   <section className="card stack-sm">
-                    <h3 style={{ margin: 0 }}>🥊 Neues 1v1-Duell erstellen</h3>
+                    <h3 style={{ margin: 0 }} className="row">
+                      <PixelIcon name="target" size={18} /> Neues 1v1-Duell erstellen
+                    </h3>
                     <div className="row wrap" style={{ gap: 8 }}>
                       {DUEL_GAMES.map((g) => (
                         <button
@@ -511,7 +519,7 @@ export default function Duelle() {
                           className={`chip ${gameKind === g.id ? "active" : ""}`}
                           onClick={() => setGameKind(g.id)}
                         >
-                          {g.emoji} {g.title}
+                          <PixelIcon name={g.icon} size={14} /> {g.title}
                         </button>
                       ))}
                     </div>
@@ -558,10 +566,10 @@ export default function Duelle() {
                         }}
                         style={{ minWidth: 220 }}
                       >
-                        <option value="">🌍 Offen für alle Spieler</option>
+                        <option value="">Offen für alle Spieler</option>
                         {opponents?.map((o) => (
                           <option key={`${o.petId}`} value={`${o.owner.toLowerCase()}|${o.petName}`}>
-                            🎯 {o.petName} (Lv {o.level} · {short(o.owner)})
+                            {o.petName} (Lv {o.level} · {short(o.owner)})
                           </option>
                         ))}
                       </select>
@@ -577,18 +585,20 @@ export default function Duelle() {
                     </div>
                     {targetAddress.trim() && (
                       <div className="xs" style={{ color: "var(--accent)" }}>
-                        🔔 Gezielte Herausforderung an <strong>{targetName || short(targetAddress)}</strong> – erhält eine
+                        Gezielte Herausforderung an <strong>{targetName || short(targetAddress)}</strong> – erhält eine
                         Push-Benachrichtigung auf dem Handy!
                       </div>
                     )}
 
                     <button type="button" className="btn primary" disabled={!!tx.pending} onClick={createNewDuel}>
-                      🥊 Herausforderung erstellen &amp; meinen Lauf spielen ({stakeStr || "0"} ETH)
+                      Herausforderung erstellen &amp; meinen Lauf spielen ({stakeStr || "0"} ETH)
                     </button>
                   </section>
 
                   <section className="card stack-sm">
-                    <h3 style={{ margin: 0 }}>📋 Offene &amp; letzte Duelle</h3>
+                    <h3 style={{ margin: 0 }} className="row">
+                      <PixelIcon name="scroll" size={18} /> Offene &amp; letzte Duelle
+                    </h3>
                     {!duelData || duelData.list.length === 0 ? (
                       <p className="xs muted mb-0">Noch keine 1v1-Duelle – erstelle das erste oben!</p>
                     ) : (
@@ -605,12 +615,12 @@ export default function Duelle() {
                           >
                             <div>
                               <div className="row wrap" style={{ gap: 6 }}>
-                                <strong className="small">
-                                  #{d.id.toString()} · {g.emoji} {g.title}
+                                <strong className="small row">
+                                  #{d.id.toString()} · <PixelIcon name={g.icon} size={14} /> {g.title}
                                 </strong>
-                                {targetedToMe && d.status === 1 && <span className="badge ok">🎯 An dich!</span>}
+                                {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
                                 {m?.targetAddress && mine && d.status === 1 && (
-                                  <span className="badge cyan">🎯 An {m.targetName || short(m.targetAddress)}</span>
+                                  <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
                                 )}
                               </div>
                               <div className="xs muted">
@@ -637,7 +647,7 @@ export default function Duelle() {
                                   Abbrechen
                                 </button>
                               ) : targetedToOther ? (
-                                <span className="badge">🎯 Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
+                                <span className="badge">Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
                               ) : (
                                 <button
                                   type="button"
@@ -645,11 +655,11 @@ export default function Duelle() {
                                   disabled={!!tx.pending}
                                   onClick={() => joinExistingDuel(d)}
                                 >
-                                  ⚔️ Annehmen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})
+                                  Annehmen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})
                                 </button>
                               )
                             ) : d.status === 3 ? (
-                              <span className="badge ok">🏆 Sieger: Pet #{d.winnerPet.toString()}</span>
+                              <span className="badge ok">Sieger: Pet #{d.winnerPet.toString()}</span>
                             ) : d.status === 4 ? (
                               <span className="badge">Abgebrochen</span>
                             ) : (

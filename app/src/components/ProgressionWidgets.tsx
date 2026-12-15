@@ -1,14 +1,15 @@
 import { useContracts } from "../contracts";
 import { useChainQuery, useTx, type PetView } from "../hooks";
 import { TxStatus } from "./common";
+import { PixelIcon, type PixelIconName } from "./PixelIcons";
 
-export const MILESTONES = [
-  { idx: 0, level: 5, emoji: "🛡️", title: "Abenteurer", reward: "Fusion freigeschaltet + Abzeichen" },
-  { idx: 1, level: 15, emoji: "✨", title: "Champion", reward: "Champion-Glow auf der Pet-Karte + Abzeichen" },
-  { idx: null, level: 20, emoji: "🏟️", title: "Pro-Liga", reward: "Zugang zur Arena Pro-Liga" },
-  { idx: 2, level: 30, emoji: "🌟", title: "Meister", reward: "Meister-Aura + Abzeichen" },
-  { idx: 3, level: 50, emoji: "👑", title: "Legende", reward: "Goldener Legenden-Rahmen im Ranking + Abzeichen" },
-] as const;
+export const MILESTONES: readonly { idx: number | null; level: number; icon: PixelIconName; title: string; reward: string }[] = [
+  { idx: 0, level: 5, icon: "shield", title: "Abenteurer", reward: "Fusion freigeschaltet + Abzeichen" },
+  { idx: 1, level: 15, icon: "bolt", title: "Champion", reward: "Champion-Glow auf der Pet-Karte + Abzeichen" },
+  { idx: null, level: 20, icon: "sword", title: "Pro-Liga", reward: "Zugang zur Arena Pro-Liga" },
+  { idx: 2, level: 30, icon: "star", title: "Meister", reward: "Meister-Aura + Abzeichen" },
+  { idx: 3, level: 50, icon: "crown", title: "Legende", reward: "Goldener Legenden-Rahmen im Ranking + Abzeichen" },
+];
 
 export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: boolean }) {
   const c = useContracts();
@@ -65,8 +66,12 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
       {/* 7-Tage-Streak & taegliche Quests */}
       <section className="card stack-sm">
         <div className="row between wrap">
-          <h3 style={{ margin: 0 }}>🔥 Pflege-Streak &amp; Tages-Quests</h3>
-          <span className="badge gold">🔥 {streakDays} {streakDays === 1 ? "Tag" : "Tage"}</span>
+          <h3 style={{ margin: 0 }} className="row">
+            <PixelIcon name="flame" size={18} /> Pflege-Streak &amp; Tages-Quests
+          </h3>
+          <span className="badge gold">
+            {streakDays} {streakDays === 1 ? "Tag" : "Tage"}
+          </span>
         </div>
 
         <div className="streak-bar" aria-label={`Streak ${cyclePos} von 7 Tagen`}>
@@ -74,7 +79,7 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
             const done = i < cyclePos;
             return (
               <div key={i} className={`streak-day ${done ? "done" : ""}`}>
-                <span>{done ? "🔥" : "○"}</span>
+                <span>{done ? <PixelIcon name="flame" size={14} /> : "·"}</span>
                 <span className="xs">T{i + 1}</span>
               </div>
             );
@@ -99,21 +104,21 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
                 .then(() => refetch())
             }
           >
-            🎁 7-Tage-Belohnung abholen (+50 XP &amp; Anstecker)
+            7-Tage-Belohnung abholen (+50 XP &amp; Anstecker)
           </button>
         )}
 
         <div className="stack-sm mt-1">
           <div className="quest-row">
-            <span>{caredToday ? "✅" : "⬜"} 1× per NFC pflegen</span>
+            <span>[{caredToday ? "✓" : " "}] 1× per NFC pflegen</span>
             <span className="xs muted">{caredToday ? "Erledigt" : "Offen"}</span>
           </div>
           <div className="quest-row">
-            <span>{playedToday ? "✅" : "⬜"} 1× KI-Taktikkampf oder Minispiel</span>
+            <span>[{playedToday ? "✓" : " "}] 1× KI-Taktikkampf oder Minispiel</span>
             <span className="xs muted">{playedToday ? "Erledigt" : "Offen"}</span>
           </div>
           <div className="quest-row">
-            <span>{socialDone ? "✅" : "⬜"} Soziales NFC-Playdate oder 1v1-Duell</span>
+            <span>[{socialDone ? "✓" : " "}] Soziales NFC-Playdate oder 1v1-Duell</span>
             <span className="xs muted">{socialDone ? "Erledigt" : "Offen"}</span>
           </div>
         </div>
@@ -122,7 +127,9 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
       {/* Level-Meilensteine & Freischaltungen */}
       <section className="card stack-sm">
         <div className="row between wrap">
-          <h3 style={{ margin: 0 }}>🌟 Meilensteine &amp; Freischaltungen</h3>
+          <h3 style={{ margin: 0 }} className="row">
+            <PixelIcon name="star" size={18} /> Meilensteine &amp; Freischaltungen
+          </h3>
           <span className="badge cyan">Level {level}</span>
         </div>
         <div className="stack-sm">
@@ -132,9 +139,10 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
             return (
               <div key={m.level} className={`milestone-row ${reached ? "reached" : ""}`}>
                 <div>
-                  <div className="small">
+                  <div className="small row">
+                    <PixelIcon name={m.icon} size={14} />
                     <strong>
-                      {m.emoji} Lv {m.level} – {m.title}
+                      Lv {m.level} – {m.title}
                     </strong>
                   </div>
                   <div className="xs muted">{m.reward}</div>
@@ -160,7 +168,7 @@ export function ProgressionWidgets({ view, isOwner }: { view: PetView; isOwner: 
                         .then(() => refetch())
                     }
                   >
-                    🎁 Abholen
+                    Abholen
                   </button>
                 ) : (
                   <span className="badge ok">✓ Erreicht</span>

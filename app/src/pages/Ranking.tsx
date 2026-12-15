@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAccount } from "wagmi";
 import { loadPet, useChainQuery, type PetView } from "../hooks";
 import { short } from "../components/common";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 
 type SortKey = "overall" | "level" | "stats" | "tournaments" | "battles";
 
@@ -18,14 +19,14 @@ type RankedPet = {
   score: number;
 };
 
-const MEDALS = ["🥇", "🥈", "🥉"] as const;
+const MEDAL_ICONS: readonly PixelIconName[] = ["medal1", "medal2", "medal3"];
 
 /** Sichtbarer Meilenstein-Titel anhand des Levels */
-export function milestoneFor(level: number): { title: string; emoji: string; cls: string } | null {
-  if (level >= 50) return { title: "Legende", emoji: "👑", cls: "milestone-lv50" };
-  if (level >= 30) return { title: "Meister", emoji: "🌟", cls: "milestone-lv30" };
-  if (level >= 15) return { title: "Champion", emoji: "✨", cls: "milestone-lv15" };
-  if (level >= 5) return { title: "Abenteurer", emoji: "🛡️", cls: "milestone-lv5" };
+export function milestoneFor(level: number): { title: string; icon: PixelIconName; cls: string } | null {
+  if (level >= 50) return { title: "Legende", icon: "crown", cls: "milestone-lv50" };
+  if (level >= 30) return { title: "Meister", icon: "star", cls: "milestone-lv30" };
+  if (level >= 15) return { title: "Champion", icon: "bolt", cls: "milestone-lv15" };
+  if (level >= 5) return { title: "Abenteurer", icon: "shield", cls: "milestone-lv5" };
   return null;
 }
 
@@ -151,7 +152,9 @@ export default function Ranking() {
       <section className="card hero">
         <div className="row between wrap">
           <div>
-            <h2 style={{ margin: 0 }}>🏆 Globales Pet-Ranking</h2>
+            <h2 style={{ margin: 0 }} className="row">
+              <PixelIcon name="trophy" size={22} /> Globales Pet-Ranking
+            </h2>
             <p className="small muted mb-0">
               Die stärksten Pets auf der Blockchain – bewertet nach Level, Attributen, Turniersiegen (inkl. Gegnerzahl),
               1v1-Duellen und Boss-Kämpfen.
@@ -163,7 +166,7 @@ export default function Ranking() {
               className={`btn small ${onlyMine ? "primary" : "ghost"}`}
               onClick={() => setOnlyMine((v) => !v)}
             >
-              {onlyMine ? "✓ Nur meine Pets" : "🐾 Nur meine Pets"}
+              {onlyMine ? "✓ Nur meine Pets" : "Nur meine Pets"}
             </button>
           )}
         </div>
@@ -171,26 +174,26 @@ export default function Ranking() {
         <div className="row wrap mt-2" style={{ gap: 8 }}>
           {(
             [
-              ["overall", "🏆 Gesamt"],
-              ["level", "⭐ Level"],
-              ["stats", "💪 Attribute"],
-              ["tournaments", "🏟️ Turniere"],
-              ["battles", "⚔️ Duelle & Bosse"],
-            ] as const
-          ).map(([id, label]) => (
+              ["overall", "trophy", "Gesamt"],
+              ["level", "star", "Level"],
+              ["stats", "bolt", "Attribute"],
+              ["tournaments", "crown", "Turniere"],
+              ["battles", "sword", "Duelle & Bosse"],
+            ] as readonly [SortKey, PixelIconName, string][]
+          ).map(([id, icon, label]) => (
             <button
               key={id}
               type="button"
               className={`chip ${sort === id ? "active" : ""}`}
               onClick={() => setSort(id)}
             >
-              {label}
+              <PixelIcon name={icon} size={14} /> {label}
             </button>
           ))}
         </div>
 
         <details className="tech-box">
-          <summary>📐 Wie werden die Ranking-Punkte berechnet?</summary>
+          <summary>Wie werden die Ranking-Punkte berechnet?</summary>
           <ul className="xs muted" style={{ paddingLeft: 18, margin: "6px 0 0" }}>
             <li>
               <strong>Level:</strong> <code>Level × 100</code> Punkte
@@ -234,7 +237,7 @@ export default function Ranking() {
                     className={`card ranking-podium-card rank-${idx + 1} ${mine ? "mine" : ""} ${ms?.cls ?? ""}`}
                   >
                     <div className="row between">
-                      <span className="ranking-medal">{MEDALS[idx]}</span>
+                      <PixelIcon name={MEDAL_ICONS[idx]} size={24} />
                       <span className="badge gold">{r.score} Pkt.</span>
                     </div>
                     <div className="ranking-podium-art">
@@ -245,13 +248,13 @@ export default function Ranking() {
                       Lv {r.level} · {r.statSum} Stats · {String(r.view.attrs.Seltenheit)}
                     </div>
                     {ms && (
-                      <span className="badge cyan">
-                        {ms.emoji} {ms.title}
+                      <span className="badge cyan row">
+                        <PixelIcon name={ms.icon} size={12} /> {ms.title}
                       </span>
                     )}
                     <div className="xs muted">
-                      🏟️ {r.trophyCount} {r.trophyCount === 1 ? "Sieg" : "Siege"}
-                      {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · ⚔️ {r.pvpWins + r.pveWins}
+                      Turniere: {r.trophyCount}
+                      {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · Siege: {r.pvpWins + r.pveWins}
                     </div>
                   </Link>
                 );
@@ -271,7 +274,7 @@ export default function Ranking() {
                     className={`ranking-row ${mine ? "mine" : ""}`}
                   >
                     <span className="ranking-pos pixel-font">
-                      {r.rank <= 3 ? MEDALS[r.rank - 1] : `#${r.rank}`}
+                      {r.rank <= 3 ? <PixelIcon name={MEDAL_ICONS[r.rank - 1]} size={20} /> : `#${r.rank}`}
                     </span>
                     <img src={r.view.image} alt={r.view.name} className="ranking-avatar pixel" />
                     <div className="grow" style={{ minWidth: 0 }}>
@@ -281,15 +284,15 @@ export default function Ranking() {
                           Lv {r.level}
                         </span>
                         {ms && (
-                          <span className="xs" title={`Meilenstein: ${ms.title}`}>
-                            {ms.emoji}
+                          <span title={`Meilenstein: ${ms.title}`}>
+                            <PixelIcon name={ms.icon} size={14} />
                           </span>
                         )}
                         {mine && <span className="badge ok">Deins</span>}
                       </div>
                       <div className="xs muted">
-                        {String(r.view.attrs.Spezies)} · Stats {r.statSum} · 🏟️ {r.trophyCount}
-                        {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · 🥊 {r.pvpWins} · ⚔️{" "}
+                        {String(r.view.attrs.Spezies)} · Stats {r.statSum} · Turniere {r.trophyCount}
+                        {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · PvP {r.pvpWins} · Bosse{" "}
                         {r.pveWins} · {short(r.view.owner)}
                       </div>
                     </div>
@@ -306,7 +309,7 @@ export default function Ranking() {
                           onClick={(e) => e.stopPropagation()}
                           title={`${r.view.name} direkt zum 1v1-Duell herausfordern`}
                         >
-                          🥊 Duell
+                          Duell
                         </Link>
                       )}
                     </div>
