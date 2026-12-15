@@ -118,6 +118,7 @@ export default function Arena() {
   const [seeds, setSeeds] = useState<Record<string, Hex>>(loadSeeds);
   const [manualSeed, setManualSeed] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"open" | "past" | "all">("open");
 
   // Modal: Neues Turnier eroeffnen
   const [createOpen, setCreateOpen] = useState(false);
@@ -341,6 +342,12 @@ export default function Arena() {
     }
   }
 
+  const nowSecAll = data ? Math.max(data.now, Math.floor(nowMs / 1000)) : Math.floor(nowMs / 1000);
+  const isOpenOrActive = (t: T) => (t.status === 1 && nowSecAll <= t.end) || t.status === 2;
+  const openList = data ? data.list.filter(isOpenOrActive) : [];
+  const pastList = data ? data.list.filter((t) => !isOpenOrActive(t)) : [];
+  const shownList = filter === "open" ? openList : filter === "past" ? pastList : (data?.list ?? []);
+
   return (
     <>
       <div className="row between wrap" style={{ marginBottom: 8 }}>
@@ -388,28 +395,63 @@ export default function Arena() {
           starten!
         </StatusBanner>
       )}
-      {!isLoading &&
-        data &&
-        data.list.length > 0 &&
-        !data.list.some((t) => {
-          const nowSec = Math.max(data.now, Math.floor(nowMs / 1000));
-          return t.status === 1 && nowSec >= t.start && nowSec <= t.end;
-        }) && (
-          <StatusBanner kind="info">
-            <div className="row between wrap">
-              <span>
-                <strong>⏰ Aktuell ist kein Turnier zur Anmeldung offen.</strong> Starte einfach selbst ein neues Turnier!
-              </span>
+      {!isLoading && data && data.list.length > 0 && (
+        <div className="row wrap mb-2" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className={`chip ${filter === "open" ? "active" : ""}`}
+            onClick={() => setFilter("open")}
+          >
+            🟢 Offene ({openList.length})
+          </button>
+          <button
+            type="button"
+            className={`chip ${filter === "past" ? "active" : ""}`}
+            onClick={() => setFilter("past")}
+          >
+            📜 Vergangene ({pastList.length})
+          </button>
+          <button
+            type="button"
+            className={`chip ${filter === "all" ? "active" : ""}`}
+            onClick={() => setFilter("all")}
+          >
+            📋 Alle ({data.list.length})
+          </button>
+        </div>
+      )}
+
+      {!isLoading && data && filter === "open" && openList.length === 0 && (
+        <StatusBanner kind="info">
+          <div className="row between wrap">
+            <span>
+              <strong>⏰ Aktuell ist kein Turnier zur Anmeldung offen.</strong> Starte selbst ein neues oder schau dir
+              vergangene Turniere an!
+            </span>
+            <div className="row wrap" style={{ gap: 8 }}>
+              {pastList.length > 0 && (
+                <button type="button" className="btn ghost small" onClick={() => setFilter("past")}>
+                  📜 Vergangene ({pastList.length})
+                </button>
+              )}
               {address && c && (
                 <button className="btn primary small" onClick={() => setCreateOpen(true)}>
                   ➕ Jetzt Turnier eröffnen
                 </button>
               )}
             </div>
-          </StatusBanner>
-        )}
+          </div>
+        </StatusBanner>
+      )}
 
-      {data?.list.map((t) => {
+      {!isLoading && data && filter === "past" && pastList.length === 0 && (
+        <section className="card">
+          <p className="muted small mb-0">Noch keine vergangenen Turniere vorhanden.</p>
+        </section>
+      )}
+
+      {data &&
+        shownList.map((t) => {
         const nowSec = Math.max(data.now, Math.floor(nowMs / 1000));
         const upcoming = t.status === 1 && nowSec < t.start;
         const expired = t.status === 1 && nowSec > t.end;

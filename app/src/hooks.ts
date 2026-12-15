@@ -17,7 +17,7 @@ export function useChainQuery<T>(
   key: unknown[],
   fn: (pc: PublicClient, c: Contracts) => Promise<T>,
   enabled = true,
-  { perBlock = true }: { perBlock?: boolean } = {},
+  { perBlock = false }: { perBlock?: boolean } = {},
 ) {
   const pc = usePublicClient();
   const c = useContracts();
@@ -28,7 +28,8 @@ export function useChainQuery<T>(
     queryFn: () => fn(pc!, c!),
     enabled: enabled && !!pc && !!c,
     placeholderData: (prev) => prev,
-    staleTime: perBlock ? 0 : 30_000,
+    staleTime: perBlock ? 0 : 25_000,
+    refetchOnWindowFocus: false,
   });
 }
 

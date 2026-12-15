@@ -38,19 +38,19 @@ export default function Ranking() {
     const total = Number((await pc.readContract({ ...c.PetNFT, functionName: "totalMinted" })) as bigint);
     const ids = Array.from({ length: total }, (_, i) => BigInt(i + 1));
 
-    // In 12er-Bloecken laden, damit der RPC-Proxy nicht ueberlastet wird
+    // In 20er-Bloecken laden (viem buendelt automatisch per JSON-RPC-Batch)
     const pets: PetView[] = [];
-    for (let i = 0; i < ids.length; i += 12) {
-      const chunk = await Promise.all(ids.slice(i, i + 12).map((id) => loadPet(pc, c, id)));
+    for (let i = 0; i < ids.length; i += 20) {
+      const chunk = await Promise.all(ids.slice(i, i + 20).map((id) => loadPet(pc, c, id)));
       for (const p of chunk) {
         if (p && !p.egg && !p.dead) pets.push(p);
       }
     }
 
     const out: RankedPet[] = [];
-    for (let i = 0; i < pets.length; i += 8) {
+    for (let i = 0; i < pets.length; i += 16) {
       const batch = await Promise.all(
-        pets.slice(i, i + 8).map(async (view) => {
+        pets.slice(i, i + 16).map(async (view) => {
           const bal = Number(
             ((await pc
               .readContract({ ...c.Trophy, functionName: "balanceOf", args: [view.account] })
