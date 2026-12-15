@@ -5978,3 +5978,221 @@ tr.mine {
   font-family: var(--font-pixel);
   font-size: 1rem;
 }
+
+/* ================================================================ RPG Paper-Doll Pet-Ankleide */
+.bag-item-name {
+  font-size: 0.64rem;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  line-height: 1.3;
+}
+.bag-item-cta.free {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: #fbbf24;
+  color: #fbbf24;
+}
+
+.paperdoll-wrap {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(200px, 240px) minmax(190px, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 10px;
+  border: 2px solid var(--line-bright);
+  background: radial-gradient(circle at 50% 42%, rgba(78, 205, 196, 0.08), rgba(14, 11, 28, 0.96) 70%);
+}
+.paperdoll-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.paperdoll-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.paperdoll-pet-frame {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  border-radius: 10px;
+  border: 3px solid var(--accent);
+  background: #131026;
+  overflow: hidden;
+  box-shadow: 0 0 22px rgba(246, 193, 119, 0.22);
+}
+.paperdoll-pet-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  display: block;
+}
+
+/* Klickbare Koerper-Hotspots direkt auf dem Pet */
+.pd-hotspot {
+  position: absolute;
+  border: 2px dashed transparent;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.pd-hs-tag {
+  opacity: 0;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(13, 10, 26, 0.92);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--font-pixel);
+  font-size: 0.5rem;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+.pd-hotspot:hover,
+.pd-hotspot:focus-visible,
+.pd-hotspot.active {
+  border-color: var(--accent);
+  background: rgba(246, 193, 119, 0.22);
+}
+.pd-hotspot:hover .pd-hs-tag,
+.pd-hotspot:focus-visible .pd-hs-tag,
+.pd-hotspot.active .pd-hs-tag {
+  opacity: 1;
+}
+.pd-hotspot.avail:not(.active) {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.pd-hotspot.hs-head { top: 4%; left: 24%; width: 52%; height: 24%; }
+.pd-hotspot.hs-face { top: 28%; left: 26%; width: 48%; height: 20%; }
+.pd-hotspot.hs-neck { top: 48%; left: 28%; width: 44%; height: 14%; }
+.pd-hotspot.hs-body { top: 62%; left: 28%; width: 44%; height: 26%; }
+.pd-hotspot.hs-back { top: 26%; right: 4%; width: 22%; height: 42%; }
+.pd-hotspot.hs-pin  { top: 56%; left: 6%; width: 22%; height: 24%; }
+.pd-hotspot.hs-gear { bottom: 6%; right: 6%; width: 24%; height: 26%; }
+
+/* 7 Slot-Kacheln rund ums Pet */
+.pd-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: rgba(18, 14, 34, 0.94);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.pd-slot:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.pd-slot.filled {
+  border-color: var(--ok);
+  background: linear-gradient(90deg, rgba(114, 241, 148, 0.1), rgba(18, 14, 34, 0.96));
+}
+.pd-slot.empty {
+  border-style: dashed;
+  border-color: var(--line-bright);
+}
+.pd-slot.avail {
+  border-style: dashed;
+  border-color: #fbbf24;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.12), rgba(18, 14, 34, 0.96));
+}
+.pd-slot.active {
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(246, 193, 119, 0.42);
+}
+.pd-slot-bottom {
+  max-width: 220px;
+}
+.pd-slot-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  border: 1px solid var(--line-bright);
+  background: #120e24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pd-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.pd-slot-label {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.pd-slot.filled .pd-slot-label { color: var(--ok); }
+.pd-slot.avail .pd-slot-label { color: #fbbf24; }
+.pd-slot-val {
+  font-size: 0.78rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pd-slot.empty .pd-slot-val {
+  color: var(--muted);
+  font-weight: 500;
+}
+.pd-slot.avail .pd-slot-val {
+  color: #fbbf24;
+}
+.pd-slot-count {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pd-drawer {
+  padding: 14px;
+  border-radius: 8px;
+  border: 2px solid var(--accent);
+  background: rgba(18, 14, 34, 0.96);
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+@media (max-width: 760px) {
+  .paperdoll-wrap {
+    grid-template-columns: 1fr;
+  }
+  .paperdoll-center {
+    order: -1;
+  }
+  .paperdoll-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .pd-slot-bottom {
+    max-width: 100%;
+  }
+}

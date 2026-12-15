@@ -179,6 +179,7 @@ export function PetBagAndShop({
   onUnequip: (slot: number) => void;
 }) {
   const [slotFilter, setSlotFilter] = useState<number | "all">("all");
+  const [activeSlot, setActiveSlot] = useState<number | "all" | null>(null);
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
 
   const cosmetics = inv?.cosmetics ?? [];
@@ -186,6 +187,24 @@ export function PetBagAndShop({
   const totalPieces = cosmetics.reduce((acc, x) => acc + Number(x.amount), 0);
   const equippedCount = SLOTS.filter((_, si) => slotItem(view.pet.equipped, view.worn, si) > 0).length;
   const hasEth = !!inv && inv.eth > 0n;
+
+  // Pro Slot: aktuell angezogenes Item + alle besessenen Items fuer diesen Slot
+  const slotData = SLOTS.map((meta, si) => {
+    const equippedId = slotItem(view.pet.equipped, view.worn, si);
+    const owned = cosmetics
+      .filter((x) => x.item.slot === si)
+      .sort((a, b) => {
+        const aOn = a.item.id === equippedId ? 1 : 0;
+        const bOn = b.item.id === equippedId ? 1 : 0;
+        if (aOn !== bOn) return bOn - aOn;
+        return b.item.rarity - a.item.rarity;
+      });
+    const equippedItem =
+      owned.find((x) => x.item.id === equippedId)?.item ??
+      (items ?? []).find((it) => it.slot === si && it.id === equippedId) ??
+      null;
+    return { index: si, name: meta.name, equippedId, equippedItem, owned };
+  });
 
   // Im Rucksack nach angezogen -> Seltenheit -> Slot sortieren
   const sortedBag = [...cosmetics].sort((a, b) => {
@@ -267,7 +286,7 @@ export function PetBagAndShop({
             </div>
           </div>
 
-          {/* Kleidung & Accessoires */}
+          {/* Kleidung & Accessoires — Interaktive RPG Pet-Ankleide */}
           <div className="dossier-group">
             <div className="dossier-group-head">
               <span className="dossier-group-title">
@@ -275,7 +294,8 @@ export function PetBagAndShop({
               </span>
               <span className="dossier-group-rule" aria-hidden="true" />
               <span className={`dossier-equip-count ${totalPieces > 0 ? "has-gear" : ""}`}>
-                {totalPieces} <span className="dossier-equip-word">IM RUCKSACK</span>
+                {equippedCount}/7 <span className="dossier-equip-word">BESETZT</span> · {totalPieces}{" "}
+                <span className="dossier-equip-word">TEILE</span>
               </span>
             </div>
 
@@ -314,47 +334,305 @@ export function PetBagAndShop({
                 </div>
               </div>
             ) : (
-              <>
-                {isOwner && !view.egg && !view.dead && (
-                  <p className="xs muted" style={{ margin: "0 0 10px" }}>
-                    Tippe auf eine Kachel zum An- oder Ausziehen – erscheint direkt im Pet-Bild (1 Teil pro Slot, alle 7
-                    Slots kombinierbar).
+              <div className="stack">
+                <div className="row between wrap" style={{ gap: 8 }}>
+                  <p className="xs muted mb-0">
+                    Tippe direkt auf ein Körperteil deines Pets oder auf einen der 7 Slots, um passende Accessoires zu
+                    öffnen!
                   </p>
-                )}
-                <div className="bag-inv-grid">
-                  {sortedBag.map(({ item, amount }) => {
-                    const on = slotItem(view.pet.equipped, view.worn, item.slot) === item.id;
-                    const rar = RARITY[item.rarity] ?? RARITY[0];
-                    const slotMeta = SLOTS[item.slot];
-                    const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
-                    return (
-                      <button
-                        key={item.uid}
-                        type="button"
-                        className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
-                        style={{ "--item-rar": rar.color } as React.CSSProperties}
-                        disabled={!canToggle}
-                        onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
-                      >
-                        <div className="bag-item-top">
-                          <span className="bag-slot-tag">{slotMeta?.name ?? "Item"}</span>
-                          <span className="bag-qty-tag">×{amount.toString()}</span>
-                        </div>
-                        <div className="bag-item-stage">
-                          <ItemSprite item={item} size={44} />
-                        </div>
-                        <strong className="bag-item-name">{item.name}</strong>
-                        <span className="bag-item-rar" style={{ color: rar.color }}>
-                          {rar.name}
-                        </span>
-                        <span className={`bag-item-cta ${on ? "on" : ""}`}>
-                          {on ? "✓ ANGEZOGEN" : canToggle ? "▶ ANZIEHEN" : "IM RUCKSACK"}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <button
+                    type="button"
+                    className={`chip small ${activeSlot === "all" ? "active" : ""}`}
+                    onClick={() => setActiveSlot((s) => (s === "all" ? null : "all"))}
+                  >
+                    {activeSlot === "all" ? "Alle Teile zuklappen" : `Alle ${cosmetics.length} Teile anzeigen`}
+                  </button>
                 </div>
-              </>
+
+                {/* Interaktive Paper-Doll Ankleide */}
+                <div className="paperdoll-wrap">
+                  <div className="paperdoll-col left">
+                    {[0, 1, 2].map((si) => {
+                      const sd = slotData[si];
+                      const sel = activeSlot === si;
+                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      return (
+                        <button
+                          key={si}
+                          type="button"
+                          className={`pd-slot ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
+                        >
+                          <div className="pd-slot-ico">
+                            {sd.equippedItem ? (
+                              <ItemSprite item={sd.equippedItem} size={34} />
+                            ) : (
+                              <AsciiPixelSvg
+                                rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
+                                palette={{ "#": "#1b1630", X: avail ? "#fbbf24" : "#4b4278", Y: "#2f2950" }}
+                                size={24}
+                              />
+                            )}
+                          </div>
+                          <div className="pd-slot-info">
+                            <span className="pd-slot-label">{sd.name}</span>
+                            <strong className="pd-slot-val">
+                              {sd.equippedItem
+                                ? sd.equippedItem.name
+                                : avail
+                                  ? `Frei · ${sd.owned.length} verfügbar`
+                                  : "Frei"}
+                            </strong>
+                          </div>
+                          {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Mitte: Klickbares Pet mit Körper-Hotspots */}
+                  <div className="paperdoll-center">
+                    <div className="paperdoll-pet-frame">
+                      <img src={view.image} alt={view.name} className="paperdoll-pet-img" />
+                      {[
+                        { si: 0, cls: "hs-head" },
+                        { si: 1, cls: "hs-face" },
+                        { si: 2, cls: "hs-neck" },
+                        { si: 3, cls: "hs-back" },
+                        { si: 4, cls: "hs-body" },
+                        { si: 5, cls: "hs-pin" },
+                        { si: 6, cls: "hs-gear" },
+                      ].map(({ si, cls }) => {
+                        const sd = slotData[si];
+                        const sel = activeSlot === si;
+                        const avail = !sd.equippedItem && sd.owned.length > 0;
+                        return (
+                          <button
+                            key={si}
+                            type="button"
+                            className={`pd-hotspot ${cls} ${sel ? "active" : ""} ${avail ? "avail" : ""}`}
+                            title={`${sd.name}: ${sd.equippedItem ? sd.equippedItem.name : avail ? `Frei (${sd.owned.length} verfügbar)` : "Frei"}`}
+                            aria-label={`Slot ${sd.name} öffnen`}
+                            onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
+                          >
+                            <span className="pd-hs-tag">{sd.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {/* Slot 6: Ausrüstung direkt unter dem Pet */}
+                    {(() => {
+                      const sd = slotData[6];
+                      const sel = activeSlot === 6;
+                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      return (
+                        <button
+                          type="button"
+                          className={`pd-slot pd-slot-bottom ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          onClick={() => setActiveSlot((cur) => (cur === 6 ? null : 6))}
+                        >
+                          <div className="pd-slot-ico">
+                            {sd.equippedItem ? (
+                              <ItemSprite item={sd.equippedItem} size={34} />
+                            ) : (
+                              <AsciiPixelSvg
+                                rows={EMPTY_SLOT_SPRITES[6]}
+                                palette={{ "#": "#1b1630", X: avail ? "#fbbf24" : "#4b4278", Y: "#2f2950" }}
+                                size={24}
+                              />
+                            )}
+                          </div>
+                          <div className="pd-slot-info">
+                            <span className="pd-slot-label">{sd.name}</span>
+                            <strong className="pd-slot-val">
+                              {sd.equippedItem
+                                ? sd.equippedItem.name
+                                : avail
+                                  ? `Frei · ${sd.owned.length} verfügbar`
+                                  : "Frei"}
+                            </strong>
+                          </div>
+                          {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
+                        </button>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="paperdoll-col right">
+                    {[3, 4, 5].map((si) => {
+                      const sd = slotData[si];
+                      const sel = activeSlot === si;
+                      const avail = !sd.equippedItem && sd.owned.length > 0;
+                      return (
+                        <button
+                          key={si}
+                          type="button"
+                          className={`pd-slot ${sd.equippedItem ? "filled" : "empty"} ${avail ? "avail" : ""} ${sel ? "active" : ""}`}
+                          onClick={() => setActiveSlot((cur) => (cur === si ? null : si))}
+                        >
+                          <div className="pd-slot-ico">
+                            {sd.equippedItem ? (
+                              <ItemSprite item={sd.equippedItem} size={34} />
+                            ) : (
+                              <AsciiPixelSvg
+                                rows={EMPTY_SLOT_SPRITES[si] ?? EMPTY_SLOT_SPRITES[0]}
+                                palette={{ "#": "#1b1630", X: avail ? "#fbbf24" : "#4b4278", Y: "#2f2950" }}
+                                size={24}
+                              />
+                            )}
+                          </div>
+                          <div className="pd-slot-info">
+                            <span className="pd-slot-label">{sd.name}</span>
+                            <strong className="pd-slot-val">
+                              {sd.equippedItem
+                                ? sd.equippedItem.name
+                                : avail
+                                  ? `Frei · ${sd.owned.length} verfügbar`
+                                  : "Frei"}
+                            </strong>
+                          </div>
+                          {sd.owned.length > 0 && <span className="pd-slot-count">{sd.owned.length}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Geöffnete Slot-Schublade ODER Alle-Teile-Ansicht */}
+                {typeof activeSlot === "number" && (() => {
+                  const sd = slotData[activeSlot];
+                  const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
+                  return (
+                    <div className="pd-drawer stack-sm">
+                      <div className="row between wrap" style={{ gap: 8 }}>
+                        <div className="row wrap" style={{ gap: 8 }}>
+                          <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
+                            SLOT: {sd.name.toUpperCase()}
+                          </strong>
+                          <span className={`badge ${sd.equippedItem ? "ok" : ""}`}>
+                            {sd.equippedItem ? `Aktiv: ${sd.equippedItem.name}` : "Aktuell frei"}
+                          </span>
+                        </div>
+                        <div className="row" style={{ gap: 6 }}>
+                          {sd.equippedItem && canToggle && (
+                            <button
+                              type="button"
+                              className="btn ghost small"
+                              onClick={() => onUnequip(sd.index)}
+                            >
+                              Ausziehen
+                            </button>
+                          )}
+                          <button type="button" className="btn ghost small" onClick={() => setActiveSlot(null)}>
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+
+                      {sd.owned.length === 0 ? (
+                        <div className="row between wrap" style={{ gap: 10 }}>
+                          <span className="xs muted">
+                            Du besitzt noch kein Accessoire für <strong>{sd.name}</strong>.
+                          </span>
+                          <div className="row wrap" style={{ gap: 8 }}>
+                            <a
+                              href="#pet-shop"
+                              className="btn primary small"
+                              onClick={() => setSlotFilter(sd.index)}
+                            >
+                              Im Shop für {sd.name} stöbern ▼
+                            </a>
+                            <Link to={`/boxen?pet=${view.id.toString()}`} className="btn ghost small">
+                              Geschenkboxen
+                            </Link>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bag-inv-grid">
+                          {sd.owned.map(({ item, amount }) => {
+                            const on = sd.equippedId === item.id;
+                            const rar = RARITY[item.rarity] ?? RARITY[0];
+                            return (
+                              <button
+                                key={item.uid}
+                                type="button"
+                                className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
+                                style={{ "--item-rar": rar.color } as React.CSSProperties}
+                                disabled={!canToggle}
+                                onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
+                              >
+                                <div className="bag-item-top">
+                                  <span className="bag-slot-tag">{sd.name}</span>
+                                  <span className="bag-qty-tag">×{amount.toString()}</span>
+                                </div>
+                                <div className="bag-item-stage">
+                                  <ItemSprite item={item} size={44} />
+                                </div>
+                                <strong className="bag-item-name">{item.name}</strong>
+                                <span className="bag-item-rar" style={{ color: rar.color }}>
+                                  {rar.name}
+                                </span>
+                                <span className={`bag-item-cta ${on ? "on" : !sd.equippedItem ? "free" : ""}`}>
+                                  {on
+                                    ? "✓ ANGEZOGEN"
+                                    : !canToggle
+                                      ? "IM RUCKSACK"
+                                      : sd.equippedItem
+                                        ? "⇄ TAUSCHEN"
+                                        : "▶ ANZIEHEN"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {activeSlot === "all" && (
+                  <div className="bag-inv-grid">
+                    {sortedBag.map(({ item, amount }) => {
+                      const equippedInSlot = slotData[item.slot]?.equippedItem;
+                      const on = slotItem(view.pet.equipped, view.worn, item.slot) === item.id;
+                      const rar = RARITY[item.rarity] ?? RARITY[0];
+                      const slotMeta = SLOTS[item.slot];
+                      const canToggle = isOwner && !tx.pending && !view.egg && !view.dead;
+                      return (
+                        <button
+                          key={item.uid}
+                          type="button"
+                          className={`bag-item-card ${on ? "equipped" : ""} rarity-${item.rarity}`}
+                          style={{ "--item-rar": rar.color } as React.CSSProperties}
+                          disabled={!canToggle}
+                          onClick={() => (on ? onUnequip(item.slot) : onEquip(item))}
+                        >
+                          <div className="bag-item-top">
+                            <span className="bag-slot-tag">{slotMeta?.name ?? "Item"}</span>
+                            <span className="bag-qty-tag">×{amount.toString()}</span>
+                          </div>
+                          <div className="bag-item-stage">
+                            <ItemSprite item={item} size={44} />
+                          </div>
+                          <strong className="bag-item-name">{item.name}</strong>
+                          <span className="bag-item-rar" style={{ color: rar.color }}>
+                            {rar.name}
+                          </span>
+                          <span className={`bag-item-cta ${on ? "on" : !equippedInSlot ? "free" : ""}`}>
+                            {on
+                              ? "✓ ANGEZOGEN"
+                              : !canToggle
+                                ? "IM RUCKSACK"
+                                : equippedInSlot
+                                  ? "⇄ TAUSCHEN"
+                                  : "▶ SLOT FREI"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
