@@ -115,7 +115,7 @@ export default function Boxen() {
     <div className="stack">
       <TxStatus {...tx} />
       <section className="card hero">
-        <h1>🎁 Geschenkboxen</h1>
+        <h1>Geschenkboxen</h1>
         <p className="small muted mb-0" style={{ maxWidth: 720 }}>
           Wähle eine Box, und die Walze rollt auf ein zufälliges Accessoire. Je teurer die Box, desto besser die Chancen
           auf <strong style={{ color: RARITY[2].color }}>Epic</strong> und{" "}
@@ -139,7 +139,7 @@ export default function Boxen() {
 
       {unopened.length > 0 && boxes && (
         <section className="card highlight">
-          <h3>📦 Noch ungeöffnet ({unopened.length})</h3>
+          <h3>Noch ungeöffnet ({unopened.length})</h3>
           <div className="unopened-grid">
             {unopened.map((t: Ticket) => {
               const box = boxes.find((b) => b.source === t.source && b.id === t.boxId);
@@ -193,7 +193,7 @@ export default function Boxen() {
 
       {items && (
         <section className="card">
-          <h3>🎒 Mögliche Accessoires</h3>
+          <h3>Mögliche Accessoires</h3>
           <p className="xs muted">Innerhalb einer Seltenheit ist jedes noch verfügbare Item gleich wahrscheinlich.</p>
           {[3, 2, 1, 0].map((r) => (
             <div key={r} className="stack-sm" style={{ marginBottom: 10 }}>
@@ -238,7 +238,7 @@ export default function Boxen() {
                 />
                 <div className="box-wait">
                   <div className={`giftbox-art small ${open.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
-                    {BOX_STYLE[open.box.id - 1]?.emoji ?? "🎁"}
+                    {BOX_STYLE[open.box.id - 1]?.emoji ?? ""}
                   </div>
                   <p className="small muted mb-0">
                     {open.phase === "opening" ? "Die Box wird geöffnet …" : "Die Walze rollt …"}

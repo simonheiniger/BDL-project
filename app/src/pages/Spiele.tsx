@@ -5,6 +5,7 @@ import { useContracts } from "../contracts";
 import { MAX_LEVEL, xpToNext } from "../gamemath";
 import { friendlyError, loadPet, useChainQuery, useMyPets, useTx } from "../hooks";
 import { PetSelect, StatusBanner, TxStatus, XpBar } from "../components/common";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import {
   MEMORY_SYMBOLS,
   FLAPPY,
@@ -79,22 +80,22 @@ type Voucher = { player: Address; petId: string; kind: number; xp: number; nonce
 type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
-const GAMES: { id: Kind; icon: string; title: string; desc: string; maxXp: number; focus: string; color: string }[] = [
-  { id: "tetris", icon: "🧱", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 10 Reihen = volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#7fd4e6" },
-  { id: "tower", icon: "🗼", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#fbbf24" },
-  { id: "breakout", icon: "🏓", title: "Pet-Breakout", desc: "Steuere das Paddle & räume alle 40 Retro-Steine ab für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff7597" },
-  { id: "space", icon: "🚀", title: "Space-Pet", desc: "Wehre Wellen von Pixel-Aliens & UFOs ab – 40 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#a5b4fc" },
-  { id: "code", icon: "🔐", title: "Zahlen-Code", desc: "Knacke den 4-stelligen Code in 6 Versuchen – Grün = richtige Stelle, Gelb = andere Stelle. Je schneller, desto mehr XP (bis 40)!", maxXp: 40, focus: "🧠 +INT", color: "#78e08f" },
-  { id: "mines", icon: "💣", title: "Minen-Suche", desc: "Decke alle 54 sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "🧠 +INT", color: "#94a3b8" },
-  { id: "g2048", icon: "🔢", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 512+ für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f6c177" },
-  { id: "snake", icon: "🐍", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#78e08f" },
-  { id: "catch", icon: "🍎", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne – 27 Punkte in 35s für volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#ff9f7f" },
-  { id: "whack", icon: "🔨", title: "Ziel-Jagd", desc: "Triff Bugs & Gold-Coins auf Tempo – 20 Punkte = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#f472b6" },
-  { id: "flappy", icon: "🪽", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 16 Röhren = volle 40 XP!", maxXp: 40, focus: "⚡ +AGI", color: "#6ee7b7" },
-  { id: "memory", icon: "🧠", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Fehlversuchen.", maxXp: 40, focus: "🧠 +INT", color: "#c77dff" },
-  { id: "simon", icon: "🎵", title: "Simon Says", desc: "Merke dir bis zu 14 Farbschritte in Folge für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#fde047" },
-  { id: "puzzle", icon: "🧩", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 28 Zügen für volle 40 XP!", maxXp: 40, focus: "🧠 +INT", color: "#f9a8d4" },
-  { id: "quiz", icon: "❓", title: "Quiz", desc: "8 kurze Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "🧠 +INT", color: "#38bdf8" },
+const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp: number; focus: string; focusIcon: PixelIconName; color: string }[] = [
+  { id: "tetris", icon: "brick", title: "Pet-Tetris", desc: "Staple fallende Blöcke & räume Reihen ab – 10 Reihen = volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#7fd4e6" },
+  { id: "tower", icon: "tower", title: "Pet-Turm", desc: "Tippe im perfekten Moment – 20 Blöcke hoch für volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#fbbf24" },
+  { id: "breakout", icon: "paddle", title: "Pet-Breakout", desc: "Steuere das Paddle & räume alle 40 Retro-Steine ab für volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#ff7597" },
+  { id: "space", icon: "rocket", title: "Space-Pet", desc: "Wehre Wellen von Pixel-Aliens & UFOs ab – 40 Punkte = volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#a5b4fc" },
+  { id: "code", icon: "lock", title: "Zahlen-Code", desc: "Knacke den 4-stelligen Code in 6 Versuchen – Grün = richtige Stelle, Gelb = andere Stelle. Je schneller, desto mehr XP (bis 40)!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#78e08f" },
+  { id: "mines", icon: "bomb", title: "Minen-Suche", desc: "Decke alle 54 sicheren Felder auf – ohne eine der 10 Bomben zu treffen!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#94a3b8" },
+  { id: "g2048", icon: "grid", title: "2048 Retro", desc: "Schiebe gleiche Zahlen zusammen bis 512+ für volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#f6c177" },
+  { id: "snake", icon: "snake", title: "Pet-Snake", desc: "Der Retro-Klassiker mit deinem Pet – 20 Äpfel = volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#78e08f" },
+  { id: "catch", icon: "apple", title: "Snack-Fänger", desc: "Fange fallende Äpfel & Sterne – 27 Punkte in 35s für volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#ff9f7f" },
+  { id: "whack", icon: "hammer", title: "Ziel-Jagd", desc: "Triff Bugs & Gold-Coins auf Tempo – 20 Punkte = volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#f472b6" },
+  { id: "flappy", icon: "wing", title: "Flappy-Pet", desc: "Fliege mit deinem Pet durch die Lücken – 16 Röhren = volle 40 XP!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#6ee7b7" },
+  { id: "memory", icon: "brain", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Fehlversuchen.", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#c77dff" },
+  { id: "simon", icon: "music", title: "Simon Says", desc: "Merke dir bis zu 14 Farbschritte in Folge für volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#fde047" },
+  { id: "puzzle", icon: "puzzle", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 28 Zügen für volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#f9a8d4" },
+  { id: "quiz", icon: "question", title: "Quiz", desc: "8 kurze Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#38bdf8" },
 ];
 
 /** Berechnet, welches Level & welche Evolution ein Pet nach +gain XP erreicht */
@@ -107,13 +108,13 @@ function simulateXp(level: number, xp: number, gain: number) {
   }
   const evo =
     level < 2 && lv >= 2
-      ? "🐣 Schlüpft zum Baby!"
+      ? "Schlüpft zum Baby!"
       : level < 5 && lv >= 5
-        ? "✨ Wird erwachsen (Fusion frei!)"
+        ? "Wird erwachsen (Fusion frei!)"
         : level < 15 && lv >= 15
-          ? "👑 Wird zum Held!"
+          ? "Wird zum Held!"
           : level < 50 && lv >= 50
-            ? "🌟 Wird Mythisch!"
+            ? "Wird Mythisch!"
             : null;
   return { lv, cur, levelUps: lv - level, evo };
 }
@@ -237,7 +238,7 @@ export default function Spiele() {
       setStore(cleaned);
     }
     if (valid.length === 0) {
-      setMsg("ℹ️ Alle Gutscheine waren bereits eingelöst – Liste wurde aufgeräumt.");
+      setMsg("Alle Gutscheine waren bereits eingelöst – Liste wurde aufgeräumt.");
       return;
     }
 
@@ -268,13 +269,13 @@ export default function Spiele() {
       const rest = loadStore(key).filter((s) => !done.has(s.v.nonce));
       saveStore(key, rest);
       setStore(rest);
-      setMsg(`🎉 ${xpSum} XP wurden gutgeschrieben! (Tageslimit: max. 200 XP pro Pet)`);
+      setMsg(`${xpSum} XP wurden gutgeschrieben! (Tageslimit: max. 200 XP pro Pet)`);
     }
   }
 
-  if (!address) return <StatusBanner kind="info">🦊 Verbinde zuerst deine Wallet, um Minispiele zu spielen.</StatusBanner>;
+  if (!address) return <StatusBanner kind="info">Verbinde zuerst deine Wallet, um Minispiele zu spielen.</StatusBanner>;
   if (!c?.PetGames.address) return <StatusBanner kind="warn">Auf diesem Netzwerk sind noch keine Spiele verfügbar.</StatusBanner>;
-  if (views && views.length === 0) return <StatusBanner kind="info">🥚 Du brauchst zuerst ein Pet auf der Startseite.</StatusBanner>;
+  if (views && views.length === 0) return <StatusBanner kind="info">Du brauchst zuerst ein Pet auf der Startseite.</StatusBanner>;
 
   const todayVal = today ?? 0;
   const pct = Math.min(100, Math.round((todayVal / 200) * 100));
@@ -288,7 +289,9 @@ export default function Spiele() {
   return (
     <>
       <div className="row between wrap" style={{ marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>🕹️ Spielhalle</h2>
+        <h2 style={{ margin: 0 }} className="row">
+          <PixelIcon name="gamepad" size={22} /> Spielhalle
+        </h2>
         {activeGame && (
           <button className="btn ghost small" onClick={() => setActiveGame(null)}>
             ← Alle Spiele
@@ -299,14 +302,14 @@ export default function Spiele() {
       {/* Knappe 1-Zeilen-Erklaerung statt 3 riesiger Boxen */}
       {!activeGame && (
         <div className="arcade-perks">
-          <span>
-            🚀 <strong>Bis +200 Gratis-XP/Tag</strong> (schneller schlüpfen & entwickeln)
+          <span className="row">
+            <PixelIcon name="rocket" size={14} /> <strong>Bis +200 Gratis-XP/Tag</strong> (schneller schlüpfen &amp; entwickeln)
           </span>
-          <span>
-            💪 <strong>Trainiert Werte</strong> für die Arena (⚡ AGI / 🧠 INT)
+          <span className="row">
+            <PixelIcon name="bolt" size={14} /> <strong>Trainiert Werte</strong> für die Arena (AGI / INT)
           </span>
-          <span>
-            🆓 <strong>Ohne NFC-Haus</strong> – Gutscheine gesammelt einlösen
+          <span className="row">
+            <PixelIcon name="star" size={14} /> <strong>Ohne NFC-Haus</strong> – Gutscheine gesammelt einlösen
           </span>
         </div>
       )}
@@ -320,7 +323,7 @@ export default function Spiele() {
               einfach verwerfen und neu spielen:
             </span>
             <button className="btn danger small" onClick={clearClaimable}>
-              🗑️ Ungültige Gutscheine leeren
+              Ungültige Gutscheine leeren
             </button>
           </div>
         </StatusBanner>
@@ -346,7 +349,7 @@ export default function Spiele() {
                 const xp = claimable
                   .filter((s) => s.v.petId === v.id.toString())
                   .reduce((a, s) => a + s.v.xp, 0);
-                return xp > 0 ? `🎟️ +${xp} XP` : null;
+                return xp > 0 ? `+${xp} XP` : null;
               }}
             />
           )}
@@ -360,7 +363,7 @@ export default function Spiele() {
                 </span>
                 {sim && (
                   <span className="ok-text">
-                    ✨ Nach Einlösen:{" "}
+                    Nach Einlösen:{" "}
                     {sim.levelUps > 0 ? (
                       <strong>
                         Level {sim.lv}! {sim.evo ?? ""}
@@ -379,10 +382,10 @@ export default function Spiele() {
           <div className="row wrap">
             {claimable.length > 0 ? (
               <button className="btn primary" disabled={!!tx.pending} onClick={claim}>
-                🎟️ +{pendingXp} XP einlösen ({claimable.length})
+                +{pendingXp} XP einlösen ({claimable.length})
               </button>
             ) : (
-              <span className="xs muted">🎟️ Noch keine Gutscheine</span>
+              <span className="xs muted">Noch keine Gutscheine</span>
             )}
           </div>
         </div>
@@ -415,7 +418,9 @@ export default function Spiele() {
               <div className="stack-sm">
                 <div className="row between">
                   <div className="row">
-                    <span className="arcade-card-icon">{g.icon}</span>
+                    <span className="arcade-card-icon">
+                      <PixelIcon name={g.icon} size={28} />
+                    </span>
                     <div>
                       <div className="arcade-card-title">{g.title}</div>
                       <div className="xs" style={{ color: "var(--accent)" }}>
@@ -423,11 +428,15 @@ export default function Spiele() {
                       </div>
                     </div>
                   </div>
-                  <span className="badge">{g.focus}</span>
+                  <span className="badge row">
+                    <PixelIcon name={g.focusIcon} size={12} /> {g.focus}
+                  </span>
                 </div>
                 <span className="arcade-card-desc">{g.desc}</span>
               </div>
-              <span className="arcade-play-cta">▶️ Jetzt spielen</span>
+              <span className="arcade-play-cta row" style={{ justifyContent: "center" }}>
+                <PixelIcon name="play" size={12} /> Jetzt spielen
+              </span>
             </button>
           ))}
         </div>
@@ -499,7 +508,7 @@ function GameRound(p: RoundProps) {
       <div className="row between wrap" style={{ marginBottom: 12 }}>
         <div className="row">
           <span className="arcade-card-icon" style={{ ["--gcol" as string]: p.game.color }}>
-            {p.game.icon}
+            <PixelIcon name={p.game.icon} size={26} />
           </span>
           <div>
             <h3 style={{ margin: 0 }}>{p.game.title}</h3>
@@ -511,7 +520,7 @@ function GameRound(p: RoundProps) {
         <div className="row wrap">
           {!round && !loading && (
             <button className="btn primary" onClick={() => start()}>
-              🔁 Nochmal spielen
+              Nochmal spielen
             </button>
           )}
           <button className="btn ghost small" onClick={p.onBack}>
@@ -520,7 +529,7 @@ function GameRound(p: RoundProps) {
         </div>
       </div>
 
-      {loading && <p className="muted small">⏳ Runde wird vorbereitet…</p>}
+      {loading && <p className="muted small">Runde wird vorbereitet…</p>}
       {err && (
         <StatusBanner kind="err" onClose={() => setErr(null)}>
           {err}
@@ -674,7 +683,7 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
               disabled={picked !== null}
               onClick={() => (known ? setPicked(k) : next(k))}
             >
-              {state === "quiz-right" ? "✅ " : state === "quiz-wrong" ? "❌ " : ""}
+              {state === "quiz-right" ? "" : state === "quiz-wrong" ? "" : ""}
               {o}
             </button>
           );
@@ -682,7 +691,7 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
       </div>
       {picked !== null && (
         <div className={`quiz-feedback ${picked === q.answer ? "ok" : "bad"}`} role="status">
-          <strong>{picked === q.answer ? "🎉 Richtig! +5 XP" : "😕 Leider falsch"}</strong>
+          <strong>{picked === q.answer ? "Richtig! +5 XP" : "Leider falsch"}</strong>
           {q.why && <p className="small mb-0">{q.why}</p>}
           <button className="btn primary small" autoFocus onClick={() => next(picked)}>
             {i + 1 < questions.length ? "Nächste Frage →" : "Auswerten"}
@@ -783,11 +792,11 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
           style={{ left: PET_X - 22, top: view.y * k - 22, transform: `rotate(${Math.max(-25, Math.min(45, view.vy))}deg)` }}
         />
         <div className="race-hud">
-          🪽 {passed} · {((view.t * FLAPPY.tickMs) / 1000).toFixed(1)}s
+          {passed} · {((view.t * FLAPPY.tickMs) / 1000).toFixed(1)}s
         </div>
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>🪽 Tippen oder Leertaste zum Losfliegen!</div>
+            <div>Tippen oder Leertaste zum Losfliegen!</div>
           </div>
         )}
       </div>
@@ -837,7 +846,7 @@ function Simon({ sequence, onDone }: { sequence: number[]; onDone: (attempts: nu
       <p className="small">
         Runde <strong>{round} / {SIMON.maxLen}</strong> ·{" "}
         <span style={{ color: showing ? "var(--accent)" : "var(--ok)", fontWeight: 700 }}>
-          {showing ? "👀 Gut zuschauen …" : `👆 Jetzt du! (${input.length}/${round})`}
+          {showing ? "Gut zuschauen …" : `Jetzt du! (${input.length}/${round})`}
         </span>
       </p>
       <div className="simon">
@@ -1013,7 +1022,7 @@ function CatchGame({
   return (
     <>
       <p className="muted small">
-        ← / → (oder Spur antippen) bewegt dein Pet. 🍎 = +1 · ⭐ = +2 · 💣 = −1 Leben!
+        ← / → (oder Spur antippen) bewegt dein Pet. = +1 · = +2 · = −1 Leben!
       </p>
       <div
         className="catch-board"
@@ -1032,26 +1041,26 @@ function CatchGame({
           const top = Math.max(-10, Math.min(248, progress * 244));
           return (
             <div key={`${d.t}-${d.lane}-${idx}`} className="catch-drop" style={{ left: `${lanePct(d.lane)}%`, top }}>
-              {d.kind === 0 ? "🍎" : d.kind === 1 ? "⭐" : "💣"}
+              {d.kind === 0 ? "" : d.kind === 1 ? "" : ""}
             </div>
           );
         })}
         <img className="catch-pet pixel" src={sprite} alt="" style={{ left: `${lanePct(view.lane)}%` }} />
         <div className="race-hud">
-          🍎 {view.score} · {"❤️".repeat(Math.max(0, view.lives))} · {secsLeft.toFixed(1)}s
+          {view.score} · {"".repeat(Math.max(0, view.lives))} · {secsLeft.toFixed(1)}s
         </div>
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>🍎 Tippen oder ← / → drücken zum Starten!</div>
+            <div>Tippen oder ← / → drücken zum Starten!</div>
           </div>
         )}
       </div>
       <div className="row">
         <button type="button" className="btn secondary" onClick={() => stepDir(-1)}>
-          ⬅️ Links
+          Links
         </button>
         <button type="button" className="btn secondary" onClick={() => stepDir(1)}>
-          Rechts ➡️
+          Rechts 
         </button>
       </div>
     </>
@@ -1166,7 +1175,7 @@ function SnakeGame({
       <p className="muted small">
         Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. Wird mit jedem Apfel schneller! Aktuell:{" "}
         <strong>
-          🍎 {view.eaten} ({Math.min(40, view.eaten * 2)} XP) · ⚡ Tempo {speedMult}×
+          {view.eaten} ({Math.min(40, view.eaten * 2)} XP) · Tempo {speedMult}×
         </strong>
       </p>
       <div className="snake-grid" onPointerDown={() => !running && !done.current && setRunning(true)}>
@@ -1176,30 +1185,30 @@ function SnakeGame({
           const isApple = idx === view.apple;
           return (
             <div key={idx} className={`snake-cell ${isHead ? "head" : isBody ? "body" : ""}`}>
-              {isHead ? <img src={sprite} alt="" /> : isApple ? "🍎" : ""}
+              {isHead ? <img src={sprite} alt="" /> : isApple ? "" : ""}
             </div>
           );
         })}
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>🐍 Tippen oder Pfeiltaste zum Starten!</div>
+            <div>Tippen oder Pfeiltaste zum Starten!</div>
           </div>
         )}
       </div>
       <div className="dpad">
         <span />
         <button type="button" className="btn secondary" onClick={() => queueDir(0)} aria-label="Hoch">
-          ⬆️
+          
         </button>
         <span />
         <button type="button" className="btn secondary" onClick={() => queueDir(3)} aria-label="Links">
-          ⬅️
+          
         </button>
         <button type="button" className="btn secondary" onClick={() => queueDir(2)} aria-label="Runter">
-          ⬇️
+          
         </button>
         <button type="button" className="btn secondary" onClick={() => queueDir(1)} aria-label="Rechts">
-          ➡️
+          
         </button>
       </div>
     </>
@@ -1260,14 +1269,14 @@ function WhackGame({
   return (
     <>
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">👾 Bug = +1 · 🪙 Coin = +2 · 💣 Bombe = −2</span>
+        <span className="muted">Bug = +1 · Coin = +2 · Bombe = −2</span>
         <strong>
-          🎯 {score} Punkte · ⏳ {secsLeft.toFixed(1)}s
+          {score} Punkte · {secsLeft.toFixed(1)}s
         </strong>
       </div>
       {!running && !done.current ? (
         <button className="btn primary" onClick={start}>
-          🔨 Los geht’s! ({Math.round((WHACK.maxTicks * WHACK.tickMs) / 1000)} Sekunden)
+          Los geht’s! ({Math.round((WHACK.maxTicks * WHACK.tickMs) / 1000)} Sekunden)
         </button>
       ) : (
         <div className="whack-grid">
@@ -1287,7 +1296,7 @@ function WhackGame({
                 className={`whack-hole ${cls}`}
                 onPointerDown={() => bonk(hole)}
               >
-                {active ? (active.kind === 0 ? "👾" : active.kind === 1 ? "🪙" : "💣") : ""}
+                {active ? (active.kind === 0 ? "" : active.kind === 1 ? "" : "") : ""}
               </button>
             );
           })}
@@ -1476,25 +1485,25 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
         <div className="dpad" style={{ marginTop: 0 }}>
           <span />
           <button type="button" className="btn secondary" onClick={() => move(0)} aria-label="Hoch">
-            ⬆️
+            
           </button>
           <span />
           <button type="button" className="btn secondary" onClick={() => move(3)} aria-label="Links">
-            ⬅️
+            
           </button>
           <button type="button" className="btn secondary" onClick={() => move(2)} aria-label="Runter">
-            ⬇️
+            
           </button>
           <button type="button" className="btn secondary" onClick={() => move(1)} aria-label="Rechts">
-            ➡️
+            
           </button>
         </div>
         <button className="btn primary" disabled={xpNow === 0 || readyWait > 0} onClick={finish}>
           {xpNow === 0
             ? "Erreiche mind. 32 für XP…"
             : readyWait > 0
-              ? `⏳ Noch ${readyWait}s… (+${xpNow} XP)`
-              : `🏁 Mit +${xpNow} XP abgeben`}
+              ? `Noch ${readyWait}s… (+${xpNow} XP)`
+              : `Mit +${xpNow} XP abgeben`}
         </button>
       </div>
     </>
@@ -1592,7 +1601,7 @@ function TowerGame({
     } else {
       s.perfects++;
       s.popups.push({
-        text: res.combo >= 2 ? `✨ PERFEKT x${res.combo}!` : "✨ PERFEKT!",
+        text: res.combo >= 2 ? `PERFEKT x${res.combo}!` : "PERFEKT!",
         x: res.x + res.w / 2,
         y: blockY - 8,
         life: 40,
@@ -1744,20 +1753,20 @@ function TowerGame({
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
         <span className="muted">Tippen oder Leertaste zum Absetzen · 20 Blöcke = volle 40 XP!</span>
         <strong>
-          Blöcke: {hud.stacked} · ✨ Perfekt: {hud.perfects} · +{hud.xp} XP
+          Blöcke: {hud.stacked} · Perfekt: {hud.perfects} · +{hud.xp} XP
         </strong>
       </div>
       <div className="canvas-stage" style={{ maxWidth: 320 }} onPointerDown={drop}>
         <canvas ref={canvasRef} width={TOWER.width} height={360} className="retro-canvas" />
         {!running && !stateRef.current.done && (
           <div className="game-overlay">
-            <div>🗼 Tippen oder Leertaste zum Starten!</div>
+            <div>Tippen oder Leertaste zum Starten!</div>
           </div>
         )}
       </div>
       <div className="row wrap" style={{ marginTop: 10 }}>
         <button type="button" className="btn secondary" onClick={drop} disabled={stateRef.current.done}>
-          🧱 Block absetzen
+          Block absetzen
         </button>
         {hud.xp > 0 && running && (
           <button
@@ -1766,7 +1775,7 @@ function TowerGame({
             disabled={readyWait > 0}
             onClick={() => submitNow([...stateRef.current.dropTicks])}
           >
-            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+            {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
           </button>
         )}
       </div>
@@ -2095,7 +2104,7 @@ function TetrisGame({
           <canvas ref={canvasRef} width={240} height={432} className="retro-canvas" />
           {!running && !g.current.done && (
             <div className="game-overlay">
-              <div>🧱 Tippen oder Pfeiltaste zum Starten!</div>
+              <div>Tippen oder Pfeiltaste zum Starten!</div>
             </div>
           )}
         </div>
@@ -2107,7 +2116,7 @@ function TetrisGame({
           <div className="tetris-panel">
             <img src={sprite} className="pixel" alt="" style={{ width: 54, height: 54, objectFit: "contain" }} />
             <div className="xs muted">
-              Level {liveLevel} · ⚡ {tempoMult}×
+              Level {liveLevel} · {tempoMult}×
             </div>
             <strong>+{hud.xp} XP</strong>
           </div>
@@ -2128,26 +2137,26 @@ function TetrisGame({
             {hud.xp === 0
               ? "Reihen räumen…"
               : readyWait > 0
-                ? `⏳ ${readyWait}s…`
-                : `🏁 +${hud.xp} XP abgeben`}
+                ? `${readyWait}s…`
+                : `+${hud.xp} XP abgeben`}
           </button>
         </div>
       </div>
       <div className="tetris-controls">
         <button type="button" className="btn secondary" onClick={() => tryMove(-1, 0)}>
-          ⬅️
+          
         </button>
         <button type="button" className="btn secondary" onClick={() => tryRotate(1)}>
-          🔄 Drehen
+          Drehen
         </button>
         <button type="button" className="btn secondary" onClick={() => tryMove(1, 0)}>
-          ➡️
+          
         </button>
         <button type="button" className="btn secondary" onClick={() => tryMove(0, 1)}>
-          ⬇️
+          
         </button>
         <button type="button" className="btn primary" onClick={hardDrop}>
-          ⏬ Fall
+          Fall
         </button>
       </div>
     </>
@@ -2376,7 +2385,7 @@ function BreakoutGame({
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
         <span className="muted">Maus / Finger ziehen oder ←/→ · ★-Steine bringen doppelte Punkte!</span>
         <strong>
-          {"❤️".repeat(Math.max(0, hud.lives))} · Steine: {hud.broken}/40 (+{hud.xp} XP)
+          {"".repeat(Math.max(0, hud.lives))} · Steine: {hud.broken}/40 (+{hud.xp} XP)
         </strong>
       </div>
       <div
@@ -2393,14 +2402,14 @@ function BreakoutGame({
         <canvas ref={canvasRef} width={BREAKOUT.w} height={BREAKOUT.h} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
-            <div>🏓 Tippen oder Pfeiltaste zum Starten!</div>
+            <div>Tippen oder Pfeiltaste zum Starten!</div>
           </div>
         )}
       </div>
       {hud.xp > 0 && running && (
         <div className="row" style={{ marginTop: 10 }}>
           <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
-            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+            {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
           </button>
         </div>
       )}
@@ -2651,7 +2660,7 @@ function SpaceGame({
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
         <span className="muted">Maus / Finger ziehen oder ←/→ · Auto-Laser · 1 XP pro Alien · +3 XP pro UFO!</span>
         <strong>
-          {"❤️".repeat(Math.max(0, hud.lives))} · Welle {hud.wave} · Treffer: {hud.kills} (+{hud.xp} XP)
+          {"".repeat(Math.max(0, hud.lives))} · Welle {hud.wave} · Treffer: {hud.kills} (+{hud.xp} XP)
         </strong>
       </div>
       <div
@@ -2668,14 +2677,14 @@ function SpaceGame({
         <canvas ref={canvasRef} width={SPACE.w} height={SPACE.h} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
-            <div>🚀 Tippen oder Pfeiltaste zum Abheben!</div>
+            <div>Tippen oder Pfeiltaste zum Abheben!</div>
           </div>
         )}
       </div>
       {hud.xp > 0 && running && (
         <div className="row" style={{ marginTop: 10 }}>
           <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
-            {readyWait > 0 ? `⏳ Noch ${readyWait}s…` : `🏁 Mit +${hud.xp} XP abgeben`}
+            {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
           </button>
         </div>
       )}
@@ -2763,7 +2772,7 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
       <div className="row between wrap small" style={{ marginBottom: 8 }}>
         <span className="muted">Erster Klick ist immer sicher! Rechtsklick oder Flaggen-Modus markiert Bomben.</span>
         <strong>
-          💣 {Math.max(0, MINES.count - flagCount)} · ✅ {safeRevealed}/{MINES.safe} (+{xpNow} XP)
+          {Math.max(0, MINES.count - flagCount)} · {safeRevealed}/{MINES.safe} (+{xpNow} XP)
         </strong>
       </div>
       <div className="row wrap" style={{ marginBottom: 10 }}>
@@ -2772,14 +2781,14 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
           className={`btn small ${!flagMode ? "primary" : "ghost"}`}
           onClick={() => setFlagMode(false)}
         >
-          ⛏️ Aufdecken
+          Aufdecken
         </button>
         <button
           type="button"
           className={`btn small ${flagMode ? "primary" : "ghost"}`}
           onClick={() => setFlagMode(true)}
         >
-          🚩 Flagge setzen
+          Flagge setzen
         </button>
         {status === "play" && xpNow > 0 && (
           <button
@@ -2788,7 +2797,7 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
             disabled={readyWait > 0}
             onClick={() => submitClicks(clicks)}
           >
-            {readyWait > 0 ? `⏳ ${readyWait}s…` : `🏁 Mit +${xpNow} XP abgeben`}
+            {readyWait > 0 ? `${readyWait}s…` : `Mit +${xpNow} XP abgeben`}
           </button>
         )}
       </div>
@@ -2810,7 +2819,7 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
                 toggleFlag(i);
               }}
             >
-              {isOpen ? (isMine ? "💣" : num > 0 ? num : "") : isFlag ? "🚩" : ""}
+              {isOpen ? (isMine ? "" : num > 0 ? num : "") : isFlag ? "" : ""}
             </button>
           );
         })}
@@ -2915,7 +2924,7 @@ function CodeGame({
           </span>
           <span>
             Doppelte Ziffern {!unique ? "erlaubt" : "aus"}
-            {guesses.length > 0 && " 🔒"}
+            {guesses.length > 0 && " "}
           </span>
         </label>
         <div className="code-legend-row">
@@ -2951,11 +2960,11 @@ function CodeGame({
         <p className="small" style={{ textAlign: "center", margin: "10px 0" }}>
           {solved ? (
             <>
-              🎉 Geknackt im {guesses.length}. Versuch – <strong>+{CODE_XP[guesses.length - 1]} XP</strong>
+              Geknackt im {guesses.length}. Versuch – <strong>+{CODE_XP[guesses.length - 1]} XP</strong>
             </>
           ) : (
             <>
-              🔒 Der Code war <strong className="pixel-font">{secret!.join(" ")}</strong>
+              Der Code war <strong className="pixel-font">{secret!.join(" ")}</strong>
             </>
           )}
           {waitS > 0 && <span className="muted xs"> · wird geprüft… {waitS}s</span>}

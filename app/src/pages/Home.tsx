@@ -59,7 +59,7 @@ function WelcomeScreen() {
   return (
     <div className="stack">
       <section className="card hero">
-        <h1>🥚 Willkommen bei BDL Pets!</h1>
+        <h1>Willkommen bei BDL Pets!</h1>
         <p style={{ maxWidth: 680 }}>
           Ziehe dein eigenes <strong>Pixel-Art-Tamagotchi</strong> auf, pflege es über ein echtes{" "}
           <strong>3D-Haus mit NFC-Chip</strong>, spiele Minispiele, kreuze seltene Mischlinge und tritt in Turnieren an.
@@ -76,22 +76,22 @@ function WelcomeScreen() {
 
         <div className="guide-grid">
           <div className="guide-card">
-            <div className="guide-icon">🏠</div>
+            <div className="guide-icon"></div>
             <strong>1. Physisches 3D-Haus</strong>
             <p>Dein Pet lebt in einem 3D-gedruckten Haus mit NFC-Chip. Grössere Häuser bieten mehr Plätze.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">📱</div>
+            <div className="guide-icon"></div>
             <strong>2. Mit Handy pflegen</strong>
             <p>Handy ans Haus halten, füttern & trainieren – schon sammelt dein Pet XP und wächst!</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">🎮</div>
+            <div className="guide-icon"></div>
             <strong>3. Spiele & Fusion</strong>
             <p>Kostenlose Minispiele bringen Extra-XP. Ab Level 5 kannst du zwei Pets zu einem Mischling kreuzen.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">🎒</div>
+            <div className="guide-icon"></div>
             <strong>4. Eigener Rucksack</strong>
             <p>Hüte, Trophäen und Preisgelder gehören direkt dem Pet und ziehen beim Verkauf automatisch mit.</p>
           </div>
@@ -133,7 +133,7 @@ function WelcomeScreen() {
                   <div className="muted">Ein Klick richtet das kostenlose Testnetz in MetaMask ein. Test-ETH gibt es im Kurs.</div>
                 </div>
                 <button className="btn secondary small" disabled={!eth} onClick={addNetwork}>
-                  ➕ BDL-Test hinzufügen
+                  BDL-Test hinzufügen
                 </button>
               </div>
             </div>
@@ -153,7 +153,7 @@ function WelcomeScreen() {
                     disabled={isPending || !eth}
                     onClick={() => connect({ connector: connectors[0] })}
                   >
-                    🦊 Mit MetaMask starten
+                    Mit MetaMask starten
                   </button>
                   {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && (
                     <button
@@ -201,13 +201,13 @@ function PetEntry({
           <div className="nft-footer">
             <span className="xs muted">Seltenheit noch geheim – dreh am Glücksrad!</span>
             <button type="button" className="btn primary small full egg-btn" disabled={busy} onClick={() => onHatch(view)}>
-              🐣 Ausbrüten
+              Ausbrüten
             </button>
           </div>
         )}
         {view.dead && (
           <div className="nft-footer">
-            <span className="badge danger">🪦 Verhungert</span>
+            <span className="badge danger">Verhungert</span>
             <Link className="btn ghost small full" to={`/pet/${view.id}`}>
               Freilassen…
             </Link>
@@ -219,10 +219,10 @@ function PetEntry({
               <>
                 <div className="row between xs">
                   <Link to={`/house/${housing.houseId}`} style={{ textDecoration: "none", fontWeight: 600 }}>
-                    🏠 Haus #{housing.houseId.toString()}
+                    Haus #{housing.houseId.toString()}
                   </Link>
                   <span className={housing.mood < 50 ? "warn-text" : "muted"}>
-                    {housing.mood === 0 ? "🍽️ Hungert!" : housing.mood < 50 ? "Braucht Pflege!" : "Zuhause"}
+                    {housing.mood === 0 ? "Hungert!" : housing.mood < 50 ? "Braucht Pflege!" : "Zuhause"}
                   </span>
                 </div>
                 <MoodBar mood={housing.mood} compact />
@@ -230,7 +230,7 @@ function PetEntry({
             ) : (
               <div className="stack-sm">
                 <span className="badge danger">
-                  ⛺ Kein Haus – nicht pflegbar{housing.mood === 0 ? " · 🍽️ hungert!" : ""}
+                  Kein Haus – nicht pflegbar{housing.mood === 0 ? " · hungert!" : ""}
                 </span>
                 {freeHouses.length > 0 ? (
                   <button
@@ -239,7 +239,7 @@ function PetEntry({
                     disabled={busy}
                     onClick={() => onMoveIn(view)}
                   >
-                    🏠 Jetzt einziehen
+                    Jetzt einziehen
                   </button>
                 ) : (
                   <span className="xs muted">Kein freier Hausplatz verfügbar</span>
@@ -331,7 +331,7 @@ export default function Home() {
         {!phone.caretaker && !phone.online && !onChainPhone && (views?.length ?? 0) > 0 && (
           <div className="attention-item cyan">
             <div className="small">
-              <strong>📱 Noch kein Handy verbunden?</strong> Verbinde einmalig die Android-App, damit du deine Pets per NFC
+              <strong>Noch kein Handy verbunden?</strong> Verbinde einmalig die Android-App, damit du deine Pets per NFC
               am 3D-Haus pflegen kannst.
             </div>
             <button className="btn secondary small" onClick={openPhone}>
@@ -342,7 +342,7 @@ export default function Home() {
         {pendingVoucherCount > 0 && (
           <div className="attention-item">
             <div className="small">
-              <strong>🎟️ {pendingVoucherCount} Spiel-Gutscheine bereit!</strong> Du kannst jetzt{" "}
+              <strong>{pendingVoucherCount} Spiel-Gutscheine bereit!</strong> Du kannst jetzt{" "}
               <strong>+{pendingVoucherXp} XP</strong> abholen.
             </div>
             <Link className="btn primary small" to="/spiele">
@@ -353,7 +353,7 @@ export default function Home() {
         {marketPending !== undefined && marketPending > 0n && (
           <div className="attention-item ok">
             <div className="small">
-              <strong>💰 Verkaufserlös bereit:</strong> {formatEther(marketPending)} ETH warten im Marktplatz auf dich.
+              <strong>Verkaufserlös bereit:</strong> {formatEther(marketPending)} ETH warten im Marktplatz auf dich.
             </div>
             <Link className="btn primary small" to="/market">
               Auszahlen →
@@ -363,7 +363,7 @@ export default function Home() {
         {arenaPending !== undefined && arenaPending > 0n && (
           <div className="attention-item ok">
             <div className="small">
-              <strong>🏆 Arena-Guthaben bereit:</strong> {formatEther(arenaPending)} ETH warten in der Arena auf dich.
+              <strong>Arena-Guthaben bereit:</strong> {formatEther(arenaPending)} ETH warten in der Arena auf dich.
             </div>
             <Link className="btn primary small" to="/arena">
               Auszahlen →
@@ -375,7 +375,7 @@ export default function Home() {
       {/* Sektion: Meine Pets */}
       <div className="row between wrap" style={{ marginBottom: 12 }}>
         <div>
-          <h2 style={{ marginBottom: 2 }}>🐾 Meine Pets {views ? `(${views.length})` : ""}</h2>
+          <h2 style={{ marginBottom: 2 }}>Meine Pets {views ? `(${views.length})` : ""}</h2>
           <p className="xs muted mb-0">Klicke auf ein Pet für Details, Pflege, Kleidung und Verkauf.</p>
         </div>
         {c && price !== undefined && (
@@ -411,7 +411,7 @@ export default function Home() {
                 if (minted) setHatchId(minted.args.petId);
               }}
             >
-              🥚 Ei kaufen ({formatEther(price)} ETH)
+              Ei kaufen ({formatEther(price)} ETH)
             </button>
           </div>
         )}
@@ -420,7 +420,7 @@ export default function Home() {
       {houses && freeHouses.length === 0 && hatchId === null && (
         <StatusBanner kind="warn">
           <strong>
-            🏚️ {houses.length === 0 ? "Du hast noch kein 3D-Haus." : "Alle deine Häuser sind voll."}
+            {houses.length === 0 ? "Du hast noch kein 3D-Haus." : "Alle deine Häuser sind voll."}
           </strong>{" "}
           Neue Pets brauchen einen freien Platz in einem physischen 3D-Haus mit NFC-Chip.
           {houses.length === 0 && " Frag deinen Kurs-Host oder Admin nach deinem ersten Haus!"}
@@ -429,7 +429,7 @@ export default function Home() {
 
       {views?.length === 0 && freeHouses.length > 0 && (
         <div className="card highlight" style={{ textAlign: "center", padding: "24px 18px" }}>
-          <div style={{ fontSize: "2.4rem", marginBottom: 6 }}>🥚</div>
+          <div style={{ fontSize: "2.4rem", marginBottom: 6 }}></div>
           <h3>Du hast noch kein Pet!</h3>
           <p className="small muted">
             In deinem Haus <strong>{tierInfo(freeHouses[0].tier).name} #{freeHouses[0].id.toString()}</strong> ist Platz
@@ -457,7 +457,7 @@ export default function Home() {
       {/* Sektion: Meine Haeuser */}
       <div className="row between wrap" style={{ marginTop: 8, marginBottom: 12 }}>
         <div>
-          <h2 style={{ marginBottom: 2 }}>🏠 Meine Häuser {houses ? `(${houses.length})` : ""}</h2>
+          <h2 style={{ marginBottom: 2 }}>Meine Häuser {houses ? `(${houses.length})` : ""}</h2>
           <p className="xs muted mb-0">Öffne ein Haus, um alle Bewohner zusammen zu sehen und zu pflegen.</p>
         </div>
       </div>
@@ -504,13 +504,13 @@ export default function Home() {
 
       {/* Dezenter Technik-Bereich fuer Fortgeschrittene */}
       <details className="tech-box" style={{ marginTop: 24 }}>
-        <summary>🔧 Erweiterte Werkzeuge (NFC-Chip & Handy)</summary>
+        <summary>Erweiterte Werkzeuge (NFC-Chip & Handy)</summary>
         <div className="row wrap">
           <button className="btn small" onClick={openPhone}>
-            📱 Handy-Kopplung verwalten
+            Handy-Kopplung verwalten
           </button>
           <Link className="btn ghost small" to="/nfc">
-            📡 NFC-Chip neu programmieren
+            NFC-Chip neu programmieren
           </Link>
         </div>
       </details>
@@ -518,7 +518,7 @@ export default function Home() {
       {/* Modal: Haus auswaehlen fuer direkten Einzug */}
       <Modal
         open={!!movePet}
-        title={movePet ? `🏠 Wo soll ${movePet.name} einziehen?` : ""}
+        title={movePet ? `Wo soll ${movePet.name} einziehen?` : ""}
         onClose={() => setMovePet(null)}
       >
         {movePet && c && (

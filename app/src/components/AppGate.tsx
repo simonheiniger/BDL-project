@@ -39,7 +39,7 @@ export function AppGate({ children }: { children: React.ReactNode }) {
                 Tiere mit einem Tipp!
               </p>
               <a className="btn primary full" href={APK_URL} download="bdl-pets.apk">
-                ⬇️ Android-App herunterladen (APK)
+                Android-App herunterladen (APK)
               </a>
 
               <div className="stack-sm mt-1">
@@ -59,14 +59,14 @@ export function AppGate({ children }: { children: React.ReactNode }) {
                 <div className="onboarding-step">
                   <span className="step-num">3</span>
                   <div className="small">
-                    <strong>Mit PC verbinden:</strong> Öffne BDL Pets am PC → „📱 Handy koppeln“ → QR-Code scannen oder
+                    <strong>Mit PC verbinden:</strong> Öffne BDL Pets am PC → „Handy koppeln“ → QR-Code scannen oder
                     8-stelligen Code eintippen.
                   </div>
                 </div>
               </div>
 
               <p className="muted xs mb-0">
-                💡 <strong>Schon installiert?</strong> Halte einfach dein Handy an den NFC-Chip deines 3D-Hauses oder scanne
+                <strong>Schon installiert?</strong> Halte einfach dein Handy an den NFC-Chip deines 3D-Hauses oder scanne
                 den Kopplungs-QR am PC – die App öffnet sich dann automatisch.
               </p>
             </div>

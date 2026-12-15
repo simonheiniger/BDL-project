@@ -19,16 +19,16 @@ import { encodeGeohash } from "../../api/_geohash";
 import { API_BASE } from "../native";
 
 const CHECKIN_URL = import.meta.env.VITE_CHECKIN_URL ?? `http://${location.hostname}:8787`;
-const STATUS_LABEL = ["–", "🟢 Offen", "🎲 Auslosung", "🏆 Entschieden", "↩️ Erstattet"];
+const STATUS_LABEL = ["–", "Offen", "Auslosung", "Entschieden", "Erstattet"];
 const ZHAW = { lat: 47.4973, lon: 8.7293 };
 const ALLOW_FALLBACK = import.meta.env.DEV;
 const REVEAL_WINDOW = 200;
 const SEED_STORAGE_KEY = "bdl.arena.seeds";
 
 const ZONE_PRESETS = [
-  { code: "u0qnnw", icon: "🏫", title: "ZHAW Winterthur", sub: "Campus · ~1 km" },
-  { code: "u0qn", icon: "🏙️", title: "Winterthur", sub: "Grossraum · ~40 km" },
-  { code: "u0q", icon: "🇨🇭", title: "Region Zürich", sub: "Ostschweiz · ~150 km" },
+  { code: "u0qnnw", icon: "", title: "ZHAW Winterthur", sub: "Campus · ~1 km" },
+  { code: "u0qn", icon: "", title: "Winterthur", sub: "Grossraum · ~40 km" },
+  { code: "u0q", icon: "", title: "Region Zürich", sub: "Ostschweiz · ~150 km" },
 ] as const;
 
 const DURATION_PRESETS = [
@@ -213,7 +213,7 @@ export default function Arena() {
     if (!pos) {
       setInfo({
         kind: "err",
-        text: "📍 Standort konnte nicht ermittelt werden. Bitte erlaube den Standort im Browser oder wähle eine fertige Region.",
+        text: "Standort konnte nicht ermittelt werden. Bitte erlaube den Standort im Browser oder wähle eine fertige Region.",
       });
       setZoneMode("preset");
       return;
@@ -266,7 +266,7 @@ export default function Arena() {
       setSeeds(loadSeeds());
       setInfo({
         kind: "ok",
-        text: `🏟️ Turnier #${tid} in Zone ${cleanZone} ist jetzt offen! Der geheime Auslosungs-Seed wurde in diesem Browser gespeichert.`,
+        text: `Turnier #${tid} in Zone ${cleanZone} ist jetzt offen! Der geheime Auslosungs-Seed wurde in diesem Browser gespeichert.`,
       });
     }
     setCreateOpen(false);
@@ -298,16 +298,16 @@ export default function Arena() {
       if (already) {
         setInfo({
           kind: "ok",
-          text: "✅ Du bist bei diesem Turnier bereits angemeldet! (Max. 1 Pet pro Wallet.)",
+          text: "Du bist bei diesem Turnier bereits angemeldet! (Max. 1 Pet pro Wallet.)",
         });
         return;
       }
-      setInfo({ kind: "info", text: "📍 Dein Standort wird geprüft – bitte im Browser erlauben, falls gefragt…" });
+      setInfo({ kind: "info", text: "Dein Standort wird geprüft – bitte im Browser erlauben, falls gefragt…" });
       const pos = await getPosition();
       if (!pos) {
         setInfo({
           kind: "err",
-          text: "📍 Standort-Freigabe nötig: Turniere finden in einer bestimmten Region statt. Bitte erlaube den Standort im Browser und versuche es erneut.",
+          text: "Standort-Freigabe nötig: Turniere finden in einer bestimmten Region statt. Bitte erlaube den Standort im Browser und versuche es erneut.",
         });
         return;
       }
@@ -329,7 +329,7 @@ export default function Arena() {
       }
       setInfo({
         kind: "ok",
-        text: `✅ Standort bestätigt (Zone ${body.zone}${pos.real ? "" : " · Demo-Standort"}) – bestätige jetzt die Anmeldung in MetaMask!`,
+        text: `Standort bestätigt (Zone ${body.zone}${pos.real ? "" : " · Demo-Standort"}) – bestätige jetzt die Anmeldung in MetaMask!`,
       });
       await tx.send(`Für Turnier #${t.id} angemeldet`, {
         ...c.Arena,
@@ -352,7 +352,7 @@ export default function Arena() {
     <>
       <div className="row between wrap" style={{ marginBottom: 8 }}>
         <div>
-          <h2 style={{ marginBottom: 2 }}>⚔️ Arena – Regionale Turniere</h2>
+          <h2 style={{ marginBottom: 2 }}>Arena – Regionale Turniere</h2>
           <p className="muted small mb-0">
             Tritt mit deinem Pet gegen andere Spieler aus deiner Umgebung an – oder eröffne selbst ein Turnier als
             Veranstalter!
@@ -360,7 +360,7 @@ export default function Arena() {
         </div>
         {address && c && (
           <button className="btn primary" onClick={() => setCreateOpen(true)}>
-            ➕ Turnier eröffnen
+            Turnier eröffnen
           </button>
         )}
       </div>
@@ -375,7 +375,7 @@ export default function Arena() {
       {c && pending !== undefined && pending > 0n && (
         <div className="card ok-card row between wrap">
           <div>
-            <strong>💰 Arena-Guthaben bereit: {formatEther(pending)} ETH</strong>
+            <strong>Arena-Guthaben bereit: {formatEther(pending)} ETH</strong>
             <div className="xs muted">Erstattungen oder Veranstalter-Anteil (20 %) abholen</div>
           </div>
           <button
@@ -383,7 +383,7 @@ export default function Arena() {
             disabled={!!tx.pending}
             onClick={() => tx.send("Arena-Guthaben ausgezahlt", { ...c.Arena, functionName: "withdraw" })}
           >
-            💸 Auszahlen
+            Auszahlen
           </button>
         </div>
       )}
@@ -391,7 +391,7 @@ export default function Arena() {
       {isLoading && <p className="muted small">Lade Turniere…</p>}
       {!isLoading && data?.list.length === 0 && (
         <StatusBanner kind="info">
-          Noch keine Turniere vorhanden. Klicke oben rechts auf <strong>„➕ Turnier eröffnen“</strong>, um das erste zu
+          Noch keine Turniere vorhanden. Klicke oben rechts auf <strong>„Turnier eröffnen“</strong>, um das erste zu
           starten!
         </StatusBanner>
       )}
@@ -425,18 +425,18 @@ export default function Arena() {
         <StatusBanner kind="info">
           <div className="row between wrap">
             <span>
-              <strong>⏰ Aktuell ist kein Turnier zur Anmeldung offen.</strong> Starte selbst ein neues oder schau dir
+              <strong>Aktuell ist kein Turnier zur Anmeldung offen.</strong> Starte selbst ein neues oder schau dir
               vergangene Turniere an!
             </span>
             <div className="row wrap" style={{ gap: 8 }}>
               {pastList.length > 0 && (
                 <button type="button" className="btn ghost small" onClick={() => setFilter("past")}>
-                  📜 Vergangene ({pastList.length})
+                  Vergangene ({pastList.length})
                 </button>
               )}
               {address && c && (
                 <button className="btn primary small" onClick={() => setCreateOpen(true)}>
-                  ➕ Jetzt Turnier eröffnen
+                  Jetzt Turnier eröffnen
                 </button>
               )}
             </div>
@@ -465,9 +465,9 @@ export default function Arena() {
         const selId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString() ?? "";
 
         const badge = upcoming
-          ? { cls: "cyan", text: "🕒 Startet bald" }
+          ? { cls: "cyan", text: "Startet bald" }
           : expired
-            ? { cls: "", text: "⏰ Abgelaufen" }
+            ? { cls: "", text: "Abgelaufen" }
             : { cls: `s${t.status}`, text: STATUS_LABEL[t.status] ?? "–" };
 
         return (
@@ -475,13 +475,13 @@ export default function Arena() {
             <div className="row between wrap">
               <div>
                 <h3 style={{ margin: 0 }}>
-                  🏟️ Turnier #{t.id.toString()} · Standort-Zone <code>{t.zone}</code>
+                  Turnier #{t.id.toString()} · Standort-Zone <code>{t.zone}</code>
                 </h3>
                 <div className="xs muted mt-1">
                   {new Date(t.start * 1000).toLocaleString("de-CH")} – {new Date(t.end * 1000).toLocaleString("de-CH")}
                   {open && leftSec > 0 && (
                     <strong style={{ color: "var(--accent)", marginLeft: 8 }}>
-                      · ⏳ noch {formatDuration(leftSec)}
+                      · noch {formatDuration(leftSec)}
                     </strong>
                   )}
                 </div>
@@ -493,9 +493,9 @@ export default function Arena() {
             </div>
 
             <div className="row wrap mt-2">
-              <span className="badge">🎟️ Startgeld: {formatEther(t.entryFee)} ETH</span>
-              <span className="badge gold">🏆 Preispool: {formatEther(pool)} ETH</span>
-              <span className="badge">👥 {t.entries.length} Teilnehmer</span>
+              <span className="badge">Startgeld: {formatEther(t.entryFee)} ETH</span>
+              <span className="badge gold">Preispool: {formatEther(pool)} ETH</span>
+              <span className="badge">{t.entries.length} Teilnehmer</span>
               <span className="xs muted">70 % Sieger-Pet · 20 % Host ({short(t.host)}) · 10 % Kasse</span>
             </div>
 
@@ -503,7 +503,7 @@ export default function Arena() {
             {expired && address && c && (
               <div className="card subtle mt-2 mb-0 row between wrap">
                 <div className="small">
-                  <strong>⏰ Anmeldefrist abgelaufen</strong>
+                  <strong>Anmeldefrist abgelaufen</strong>
                   <div className="xs muted">
                     {t.entries.length === 0
                       ? "Es hat sich niemand angemeldet."
@@ -518,7 +518,7 @@ export default function Arena() {
                     disabled={!!tx.pending}
                     onClick={() => tx.send(`Anmeldung für Turnier #${t.id} geschlossen`, { ...c.Arena, functionName: "close", args: [t.id] })}
                   >
-                    🔒 1/2 Anmeldung schliessen
+                    1/2 Anmeldung schliessen
                   </button>
                 )}
               </div>
@@ -526,7 +526,7 @@ export default function Arena() {
 
             {t.status === 2 && address && c && (
               <div className="card highlight mt-2 mb-0 stack-sm">
-                <strong className="small">🎲 Schritt 2/2: Sieger auslosen</strong>
+                <strong className="small">Schritt 2/2: Sieger auslosen</strong>
                 {savedSeed ? (
                   <div className="row between wrap">
                     <span className="xs muted">
@@ -537,7 +537,7 @@ export default function Arena() {
                       disabled={!!tx.pending}
                       onClick={() => revealTournament(t, savedSeed)}
                     >
-                      🎲 Sieger jetzt auslosen
+                      Sieger jetzt auslosen
                     </button>
                   </div>
                 ) : (
@@ -558,7 +558,7 @@ export default function Arena() {
                         disabled={!!tx.pending || !(manualSeed[t.id.toString()] ?? "").trim()}
                         onClick={() => revealTournament(t, manualSeed[t.id.toString()] ?? "")}
                       >
-                        🎲 Auslosen
+                        Auslosen
                       </button>
                     </div>
                   </div>
@@ -571,7 +571,7 @@ export default function Arena() {
                       disabled={!!tx.pending}
                       onClick={() => tx.send("Rückerstattung ausgelöst", { ...c.Arena, functionName: "refund", args: [t.id] })}
                     >
-                      ↩️ Startgelder erstatten
+                      Startgelder erstatten
                     </button>
                   </div>
                 )}
@@ -589,21 +589,21 @@ export default function Arena() {
                     setTimeout(() => setCopiedId(null), 2000);
                   }}
                 >
-                  {copiedId === t.id.toString() ? "✔ Auslosungs-Seed kopiert!" : "📋 Auslosungs-Seed als Backup kopieren"}
+                  {copiedId === t.id.toString() ? "Auslosungs-Seed kopiert!" : "Auslosungs-Seed als Backup kopieren"}
                 </button>
               </div>
             )}
 
             {upcoming && (
               <p className="xs muted mt-2 mb-0">
-                🕒 Anmeldung öffnet am {new Date(t.start * 1000).toLocaleString("de-CH")}.
+                Anmeldung öffnet am {new Date(t.start * 1000).toLocaleString("de-CH")}.
               </p>
             )}
 
             {t.status === 3 && myPetIds?.some((p) => p === t.winnerPet) && (
               <div className="mt-2 arena-mywin">
                 <span className="arena-mywin-cup" aria-hidden>
-                  🏆
+                  
                 </span>
                 <div>
                   <div className="pixel-font small">Dein Pet hat gewonnen!</div>
@@ -619,7 +619,7 @@ export default function Arena() {
             {t.status === 3 && !myPetIds?.some((p) => p === t.winnerPet) && (
               <div className="mt-2">
                 <StatusBanner kind="ok">
-                  👑 <strong>Sieger:</strong>{" "}
+                  <strong>Sieger:</strong>{" "}
                   <Link to={`/pet/${t.winnerPet}`}>
                     {data.petNames[t.winnerPet.toString()] ?? `Pet #${t.winnerPet.toString()}`}
                   </Link>{" "}
@@ -650,7 +650,7 @@ export default function Arena() {
                       return (
                         <tr key={e.petId.toString()} className={isWinner ? "winner" : isMine ? "mine" : ""}>
                           <td>
-                            {isWinner && "👑 "}
+                            {isWinner && ""}
                             <Link to={`/pet/${e.petId}`}>{label}</Link>
                             {isMine && (
                               <span className="badge cyan" style={{ marginLeft: 6 }}>
@@ -672,7 +672,7 @@ export default function Arena() {
 
             {open && address && !joined && (myPetViews?.length ?? 0) > 0 && (
               <div className="card subtle mt-2 mb-0 stack-sm">
-                <strong className="small">🐾 Welches Pet soll antreten?</strong>
+                <strong className="small">Welches Pet soll antreten?</strong>
                 <div className="pet-picker">
                   {myPetViews!.map((v) => {
                     const idStr = v.id.toString();
@@ -697,8 +697,8 @@ export default function Arena() {
                   onClick={() => join(t)}
                 >
                   {joiningId === t.id.toString()
-                    ? "⏳ Standort wird geprüft…"
-                    : `📍 Standort prüfen & anmelden (${formatEther(t.entryFee)} ETH)`}
+                    ? "Standort wird geprüft…"
+                    : `Standort prüfen & anmelden (${formatEther(t.entryFee)} ETH)`}
                 </button>
               </div>
             )}
@@ -706,7 +706,7 @@ export default function Arena() {
             {joined && t.status === 1 && (
               <div className="mt-2">
                 <StatusBanner kind="ok">
-                  ✅ Du bist für dieses Turnier angemeldet! Sobald die Zeit abläuft, wird der Sieger ausgelost.
+                  Du bist für dieses Turnier angemeldet! Sobald die Zeit abläuft, wird der Sieger ausgelost.
                 </StatusBanner>
               </div>
             )}
@@ -715,7 +715,7 @@ export default function Arena() {
       })}
 
       {/* Modal: Neues Turnier eroeffnen */}
-      <Modal open={createOpen} title="🏟️ Neues Turnier eröffnen" onClose={() => setCreateOpen(false)}>
+      <Modal open={createOpen} title="Neues Turnier eröffnen" onClose={() => setCreateOpen(false)}>
         {(() => {
           const matchedPreset = ZONE_PRESETS.find((z) => z.code === zoneCode);
           const durLabel =
@@ -762,7 +762,7 @@ export default function Arena() {
                     disabled={locBusy}
                     onClick={() => pickMyLocation()}
                   >
-                    <span className="zone-ico">📍</span>
+                    <span className="zone-ico"></span>
                     <div>
                       <strong>{locBusy ? "Suche Ort…" : "Mein Standort"}</strong>
                       <span className="xs muted">
@@ -800,7 +800,7 @@ export default function Arena() {
                 )}
 
                 <details className="tech-box" style={{ marginTop: 2 }}>
-                  <summary>🔧 Eigenen Zonen-Code (Geohash) eingeben</summary>
+                  <summary>Eigenen Zonen-Code (Geohash) eingeben</summary>
                   <div className="row wrap">
                     <input
                       value={zoneCode}
@@ -829,7 +829,7 @@ export default function Arena() {
                     className="btn ghost small"
                     onClick={() => setCustomDuration((v) => !v)}
                   >
-                    {customDuration ? "Schnellwahl" : "✏️ Eigene Zeit"}
+                    {customDuration ? "Schnellwahl" : "Eigene Zeit"}
                   </button>
                 </div>
 
@@ -873,7 +873,7 @@ export default function Arena() {
                     className="btn ghost small"
                     onClick={() => setCustomFee((v) => !v)}
                   >
-                    {customFee ? "Schnellwahl" : "✏️ Eigener Betrag"}
+                    {customFee ? "Schnellwahl" : "Eigener Betrag"}
                   </button>
                 </div>
 
@@ -928,20 +928,20 @@ export default function Arena() {
               {/* Ticket-Vorschau + CTA */}
               <div className="ticket-preview">
                 <span>
-                  <strong>{matchedPreset ? `${matchedPreset.icon} ${matchedPreset.title}` : `📍 Zone ${zoneCode}`}</strong>
+                  <strong>{matchedPreset ? `${matchedPreset.icon} ${matchedPreset.title}` : `Zone ${zoneCode}`}</strong>
                 </span>
                 <span className="row" style={{ gap: 12 }}>
-                  <span>⏱️ {durLabel}</span>
-                  <span>🎟️ {feeLabel}</span>
+                  <span>{durLabel}</span>
+                  <span>{feeLabel}</span>
                 </span>
               </div>
 
               <button className="btn primary full" disabled={!!tx.pending || !c} onClick={createTournament}>
-                🏟️ Turnier jetzt eröffnen
+                Turnier jetzt eröffnen
               </button>
 
               <p className="xs muted mb-0" style={{ textAlign: "center" }}>
-                🔒 Fairer Zufalls-Seed wird automatisch in diesem Browser für die spätere Auslosung gespeichert.
+                Fairer Zufalls-Seed wird automatisch in diesem Browser für die spätere Auslosung gespeichert.
               </p>
             </div>
           );

@@ -98,7 +98,7 @@ function Resident({
 
           {isOwner && cdLeft > 0 && (
             <div className="xs" style={{ color: "var(--accent)" }}>
-              ⏳ Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
+              Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
             </div>
           )}
 
@@ -123,7 +123,7 @@ function Resident({
                         <span className="action-btn-title">
                           {a.emoji} {a.label}
                         </span>
-                        <span className="xs muted">{doneToday ? "✔" : a.stat}</span>
+                        <span className="xs muted">{doneToday ? "" : a.stat}</span>
                       </div>
                       <span className="xs muted">
                         {doneToday ? "Heute erledigt" : !canCare ? "NFC scannen" : `Fokus ${Number(view.pet.focus[i])}`}
@@ -140,7 +140,7 @@ function Resident({
                     disabled={!!tx.pending || !c}
                     onClick={() => setConfirmOut(true)}
                   >
-                    🚪 Aus Haus ausziehen
+                    Aus Haus ausziehen
                   </button>
                 ) : (
                   <PixelConfirm
@@ -216,7 +216,7 @@ export default function HousePage() {
     if (!key || !house || id === undefined) return;
     if (keyAddress(key).toLowerCase() === house.tag.toLowerCase()) {
       saveScan(chainId, id, key);
-      setScanMsg({ kind: "ok", text: "📡 NFC-Chip erkannt – Pflege für 15 Minuten freigeschaltet!" });
+      setScanMsg({ kind: "ok", text: "NFC-Chip erkannt – Pflege für 15 Minuten freigeschaltet!" });
     } else {
       setScanMsg({
         kind: "err",
@@ -252,7 +252,7 @@ export default function HousePage() {
       {/* Falls ein neuer Chip per ?settag= uebergeben wurde, prominent ganz oben anzeigen */}
       {isOwner && newTag && newTag.toLowerCase() !== house.tag.toLowerCase() && (
         <section className="card highlight stack-sm">
-          <h3 style={{ margin: 0 }}>📡 Neuen NFC-Chip übernehmen?</h3>
+          <h3 style={{ margin: 0 }}>Neuen NFC-Chip übernehmen?</h3>
           <p className="small mb-0">
             Ein neuer Chip (<code>{short(newTag)}</code>) wurde erkannt. Wenn du ihn übernimmst, funktioniert ab sofort nur
             noch dieser neue Chip für Haus #{id.toString()}.
@@ -262,7 +262,7 @@ export default function HousePage() {
             disabled={!!tx.pending}
             onClick={() => tx.send("Neuer NFC-Chip übernommen", { ...c.PetHouse, functionName: "setTag", args: [id, newTag] })}
           >
-            ✅ Neuen Chip übernehmen
+            Neuen Chip übernehmen
           </button>
         </section>
       )}
@@ -293,8 +293,8 @@ export default function HousePage() {
             <StatusBanner kind={scan ? "ok" : "info"}>
               <div className="row between wrap">
                 <span>
-                  📱 Handy-Scanner aktiv:{" "}
-                  {scan ? "Chip gescannt ✅ – du kannst jetzt am PC pflegen." : "Chip scannen, dann am PC pflegen."}
+                  Handy-Scanner aktiv:{" "}
+                  {scan ? "Chip gescannt – du kannst jetzt am PC pflegen." : "Chip scannen, dann am PC pflegen."}
                 </span>
                 <button className="btn ghost small" onClick={clearPhonePair}>
                   Trennen
@@ -303,18 +303,18 @@ export default function HousePage() {
             </StatusBanner>
           ) : canCare ? (
             <StatusBanner kind="ok">
-              ✅ <strong>Haus entsperrt!</strong>{" "}
+              <strong>Haus entsperrt!</strong>{" "}
               {scan ? `Pflege noch ca. ${minsLeft} Minuten aktiv.` : "Gekoppeltes Handy hat dieses Haus gescannt."}
             </StatusBanner>
           ) : (
             <StatusBanner kind="info">
               <div className="row between wrap">
                 <div className="grow">
-                  <strong>📡 Zum Pflegen dein Handy an das 3D-Haus halten.</strong> Am bequemsten pflegst du direkt in der
+                  <strong>Zum Pflegen dein Handy an das 3D-Haus halten.</strong> Am bequemsten pflegst du direkt in der
                   Android-App!
                 </div>
                 <button className="btn secondary small" onClick={openPhone}>
-                  📱 Handy einrichten
+                  Handy einrichten
                 </button>
               </div>
             </StatusBanner>
@@ -323,7 +323,7 @@ export default function HousePage() {
       </section>
 
       {/* Bewohner */}
-      <h3 style={{ marginBottom: 10 }}>🐾 Bewohner ({residents?.length ?? 0})</h3>
+      <h3 style={{ marginBottom: 10 }}>Bewohner ({residents?.length ?? 0})</h3>
       {residents?.length === 0 ? (
         <div className="card subtle">
           <p className="small muted mb-0">
@@ -343,7 +343,7 @@ export default function HousePage() {
       {isOwner && free > 0 && (
         <section className="card">
           <h3>
-            ✨ {free} {free === 1 ? "freier Platz" : "freie Plätze"}
+            {free} {free === 1 ? "freier Platz" : "freie Plätze"}
           </h3>
           {!homelessPets || homelessPets.length === 0 ? (
             <div className="row between wrap">
@@ -351,7 +351,7 @@ export default function HousePage() {
                 Alle deine Pets haben schon ein Zuhause. Du kannst ein neues Pet in dieses Haus schlüpfen lassen!
               </p>
               <Link className="btn primary small" to="/">
-                🥚 Neues Pet schlüpfen
+                Neues Pet schlüpfen
               </Link>
             </div>
           ) : (
@@ -382,12 +382,12 @@ export default function HousePage() {
       {/* Einklappbare NFC-Technik-Box */}
       {isOwner && (
         <details className="tech-box">
-          <summary>🔧 NFC-Chip-Einstellungen (nur bei defektem/neuem Chip)</summary>
+          <summary>NFC-Chip-Einstellungen (nur bei defektem/neuem Chip)</summary>
           <p className="xs muted">
             Aktiver Chip: <code>{short(house.tag)}</code>
           </p>
           <Link className="btn small" to={`/nfc?house=${id}`}>
-            📡 Neuen Chip programmieren
+            Neuen Chip programmieren
           </Link>
         </details>
       )}
@@ -395,7 +395,7 @@ export default function HousePage() {
       {/* Haus entsorgen: es gibt keine Burn-Funktion, darum an die Burn-Adresse uebertragen (nur leer moeglich) */}
       {isOwner && (
         <section className="card danger-zone">
-          <h3>🗑️ Haus entsorgen</h3>
+          <h3>Haus entsorgen</h3>
           <p className="xs muted">
             Für Test- oder Demo-Häuser ohne echtes 3D-Haus: Das Haus geht an die Burn-Adresse und gehört danach niemandem
             mehr. Nur leere Häuser – erst alle Bewohner ausziehen lassen.
@@ -406,12 +406,12 @@ export default function HousePage() {
             title={house.occupants > 0 ? "Erst alle Bewohner ausziehen lassen" : undefined}
             onClick={() => setDisposeOpen(true)}
           >
-            🗑️ {t.name} #{id.toString()} entsorgen
+            {t.name} #{id.toString()} entsorgen
           </button>
         </section>
       )}
 
-      <Modal open={disposeOpen} title="🗑️ Haus wirklich entsorgen?" onClose={() => setDisposeOpen(false)}>
+      <Modal open={disposeOpen} title="Haus wirklich entsorgen?" onClose={() => setDisposeOpen(false)}>
         <div className="stack">
           <p className="small mb-0">
             <strong>

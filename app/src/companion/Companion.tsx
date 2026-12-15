@@ -39,6 +39,7 @@ import { claimPairCode, clearPhonePair, isPairId, phoneRegister, setPhonePair, u
 import { isNative, isWebCompanion, onOpenUrl } from "../native";
 import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
+import { PixelIcon } from "../components/PixelIcons";
 import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, subscribePlayerTopics, type AlertMode } from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
@@ -57,10 +58,10 @@ function IosHints() {
   if (!isWebCompanion() || hidden) return null;
   return (
     <section className="card subtle stack-sm">
-      <strong className="small">🍎 BDL Pets auf dem iPhone</strong>
+      <strong className="small">BDL Pets auf dem iPhone</strong>
       {inSafariTab() && (
         <p className="xs mb-0">
-          <strong>Wie eine App:</strong> Tippe unten in Safari auf <strong>Teilen ⬆️</strong> →{" "}
+          <strong>Wie eine App:</strong> Tippe unten in Safari auf <strong>Teilen </strong> →{" "}
           <strong>„Zum Home-Bildschirm“</strong>.
         </p>
       )}
@@ -107,7 +108,7 @@ function friendlyCaretakerError(e: unknown): string {
   if (/Cooldown/.test(raw)) return "Dein Pet ruht sich noch kurz aus – bitte ein paar Sekunden warten.";
   if (/DailyLimit/.test(raw)) return "Diese Pflege-Aktion hast du heute schon gemacht. Probier eine andere!";
   if (/insufficient funds|exceeds the balance/i.test(raw)) {
-    return "Pflege-Guthaben auf dem Handy ist leer. Am PC auf „📱 Handy“ klicken und etwas Test-ETH aufladen.";
+    return "Pflege-Guthaben auf dem Handy ist leer. Am PC auf „Handy“ klicken und etwas Test-ETH aufladen.";
   }
   return friendlyError(e);
 }
@@ -208,7 +209,7 @@ function PocketPetCard({
       await sendCare({ pc, chain, pets: c.PetNFT, petId: view.id, action, expiry, signature });
       await qc.invalidateQueries();
       setAwake(true);
-      setOk(`${label} geschafft! +XP 🎉`);
+      setOk(`${label} geschafft! +XP `);
     } catch (e) {
       setErr(friendlyCaretakerError(e));
     } finally {
@@ -226,7 +227,9 @@ function PocketPetCard({
           <div className="row between">
             <strong className="nft-name">{view.name}</strong>
             {view.dead ? (
-              <span className="badge danger">🪦 R.I.P.</span>
+              <span className="badge danger row">
+                <PixelIcon name="grave" size={12} /> R.I.P.
+              </span>
             ) : (
               <span className={`lv tier-${view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
                 Lv {Number(view.pet.level)}
@@ -247,14 +250,16 @@ function PocketPetCard({
       </div>
 
       {view.egg && (
-        <div className="xs" style={{ color: "var(--accent)" }}>
-          🥚 Noch ein Mystery-Ei – erst am PC unter „Pets“ ausbrüten, dann kannst du es hier pflegen.
+        <div className="xs row" style={{ color: "var(--accent)" }}>
+          <PixelIcon name="egg" size={13} /> Noch ein Mystery-Ei – erst am PC unter „Pets“ ausbrüten, dann kannst du es hier pflegen.
         </div>
       )}
 
       {view.dead && (
         <div className="card danger-zone mb-0 stack-sm">
-          <strong className="small">🕯️ {view.name} ist für immer eingeschlafen</strong>
+          <strong className="small row">
+            <PixelIcon name="candle" size={14} /> {view.name} ist für immer eingeschlafen
+          </strong>
           <p className="xs muted mb-0">
             {graveText(view.attrs.Spezies, view.name)} Jetzt wacht sein kleiner Geist über dem Grabstein – und erinnert
             sich an jedes Spiel und jedes Abenteuer mit dir.
@@ -269,13 +274,13 @@ function PocketPetCard({
 
       {housed && !view.egg && !view.dead && mood < 50 && (
         <div className="xs warn-text">
-          ⚠️ Laune unter 50 % – Pflege bringt weniger XP. Jede Pflege per NFC bringt +25 % Laune!
+          Laune unter 50 % – Pflege bringt weniger XP. Jede Pflege per NFC bringt +25 % Laune!
         </div>
       )}
 
       {housed && scanKey && !view.dead && cdLeft > 0 && (
         <div className="xs" style={{ color: "var(--accent)" }}>
-          ⏳ Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
+          Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
           {careInfo && careInfo.products > 0n ? " (Pflegeprodukt verkürzt auf ¼)" : ""}
         </div>
       )}
@@ -295,10 +300,10 @@ function PocketPetCard({
                 onClick={() => care(i, a.label)}
               >
                 <div className="action-btn-top">
-                  <span className="action-btn-title">
-                    {a.emoji} {a.label}
+                  <span className="action-btn-title row">
+                    <PixelIcon name={a.icon} size={14} /> {a.label}
                   </span>
-                  <span className="xs muted">{doneToday ? "✔" : a.stat}</span>
+                  <span className="xs muted">{doneToday ? "✓" : a.stat}</span>
                 </div>
                 <span className="xs muted">
                   {doneToday ? "Heute erledigt" : `Fokus ${Number(view.pet.focus[i])}`}
@@ -320,12 +325,12 @@ function PocketPetCard({
                 disabled={!!busy}
                 onClick={() => move(`Einziehen in Haus #${t.id}`, "moveIn", [view.id, t.id])}
               >
-                🏠 Einziehen in {tierInfo(t.tier).name} #{t.id.toString()}
+                Einziehen in {tierInfo(t.tier).name} #{t.id.toString()}
               </button>
             ))
           ) : (
             <div className="xs muted">
-              📡 Halte dein Handy an den NFC-Chip eines eigenen Hauses mit freiem Platz, dann erscheint hier der
+              Halte dein Handy an den NFC-Chip eines eigenen Hauses mit freiem Platz, dann erscheint hier der
               Einziehen-Button.
             </div>
           )}
@@ -353,7 +358,7 @@ function PocketPetCard({
               disabled={!!busy}
               onClick={() => setConfirmOut(true)}
             >
-              🚪 Aus Haus ausziehen
+              Aus Haus ausziehen
             </button>
           ) : (
             <div className="row wrap">
@@ -398,7 +403,7 @@ function HouseGroupCard({
     <section className={`house-group ${scan ? "unlocked" : ""}`}>
       <div className="house-group-head">
         <div className="row">
-          <span style={{ fontSize: "1.6rem", lineHeight: 1 }}>{t.emoji}</span>
+          <PixelIcon name="house" size={24} />
           <div>
             <strong className="pixel-font small">
               {t.name} #{house.id.toString()}
@@ -412,9 +417,13 @@ function HouseGroupCard({
           </div>
         </div>
         {scan ? (
-          <span className="badge ok">📡 Entsperrt · {minsLeft}m</span>
+          <span className="badge ok row">
+            <PixelIcon name="unlock" size={12} /> Entsperrt · {minsLeft}m
+          </span>
         ) : (
-          <span className="badge danger">🔒 Gesperrt</span>
+          <span className="badge danger row">
+            <PixelIcon name="lock" size={12} /> Gesperrt
+          </span>
         )}
       </div>
 
@@ -428,7 +437,7 @@ function HouseGroupCard({
         ) : hasCareable ? (
           <div className="card subtle mb-0" style={{ borderColor: "var(--accent)" }}>
             <div className="small">
-              <strong>📡 Haus entsperren:</strong> Halte die Rückseite deines Handys an den NFC-Chip von{" "}
+              <strong>Haus entsperren:</strong> Halte die Rückseite deines Handys an den NFC-Chip von{" "}
               <strong>Haus #{house.id.toString()}</strong>. Danach kannst du 15 Minuten lang pflegen.
             </div>
           </div>
@@ -451,9 +460,9 @@ function HouseGroupCard({
 
 /** Alle Pets eines freigegebenen Kontos, sauber nach Haeusern gruppiert */
 const ALERT_OPTIONS: { mode: AlertMode; label: string }[] = [
-  { mode: "all", label: "🔔 Alle" },
-  { mode: "near", label: "📍 Nur in der Nähe" },
-  { mode: "off", label: "🔕 Aus" },
+  { mode: "all", label: "Alle" },
+  { mode: "near", label: "Nur in der Nähe" },
+  { mode: "off", label: "Aus" },
 ];
 
 /** Turnier-Benachrichtigungen (Push ueber Firebase, nur Android-App) */
@@ -482,7 +491,7 @@ function TurnierAlarmCard() {
 
   return (
     <section className="card">
-      <h3>🏟️ Turnier-Benachrichtigungen</h3>
+      <h3>Turnier-Benachrichtigungen</h3>
       <div className="row wrap">
         {ALERT_OPTIONS.map((o) => (
           <button
@@ -584,7 +593,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   if (grouped.bundles.length === 0) {
     return (
       <section className="card highlight" style={{ textAlign: "center" }}>
-        <div style={{ fontSize: "2.2rem" }}>🥚</div>
+        <div style={{ fontSize: "2.2rem" }}></div>
         <h3>Noch keine Pets</h3>
         <p className="small muted mb-0">
           Schlüpfe dein erstes Pet am PC auf der Startseite – danach erscheint es automatisch hier!
@@ -637,7 +646,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       await qc.invalidateQueries();
       setPdMsg({
         kind: "ok",
-        text: `🤝 Playdate erfolgreich! ${visitorPet.name} & ${host.hostPet.name} erhalten je +30 XP + Freundschafts-Souvenir!`,
+        text: `Playdate erfolgreich! ${visitorPet.name} & ${host.hostPet.name} erhalten je +30 XP + Freundschafts-Souvenir!`,
       });
     } catch (e) {
       setPdMsg({ kind: "err", text: friendlyCaretakerError(e) });
@@ -651,7 +660,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       {grouped.playdateHosts.length > 0 && living.length > 0 && (
         <section className="card highlight stack-sm">
           <div className="row between">
-            <strong className="pixel-font small">🤝 Soziales NFC-Playdate!</strong>
+            <strong className="pixel-font small">Soziales NFC-Playdate!</strong>
             <span className="badge ok">+30 XP &amp; Souvenir</span>
           </div>
           {pdBusy && <TxStatus pending={pdBusy} error={null} />}
@@ -677,7 +686,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
                 disabled={!!pdBusy}
                 onClick={() => doPlaydate(living[0].view, host)}
               >
-                🤝 Playdate mit {living[0].view.name} starten
+                Playdate mit {living[0].view.name} starten
               </button>
             </div>
           ))}
@@ -696,7 +705,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       {grouped.homeless.length > 0 && (
         <section className="house-group">
           <div className="house-group-head">
-            <strong className="pixel-font small">⛺ Pets ohne Haus ({grouped.homeless.length})</strong>
+            <strong className="pixel-font small">Pets ohne Haus ({grouped.homeless.length})</strong>
             <span className="badge danger">Nicht pflegbar</span>
           </div>
           <div className="house-group-body">
@@ -735,7 +744,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
   return (
     <section className="card stack-sm">
       <div className="row between wrap">
-        <h3 style={{ margin: 0 }}>⚔️ KI-Taktikkampf</h3>
+        <h3 style={{ margin: 0 }}>KI-Taktikkampf</h3>
         {pets.length > 1 && (
           <select value={active.id.toString()} onChange={(e) => setSelectedId(e.target.value)} style={{ maxWidth: 160 }}>
             {pets.map((p) => (
@@ -813,7 +822,7 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
             </div>
             <div>
               {s ? (
-                <span className="badge ok">📡 Entsperrt · {mins}m</span>
+                <span className="badge ok">Entsperrt · {mins}m</span>
               ) : (
                 <span className="badge">Bereit zum Scannen</span>
               )}
@@ -918,7 +927,7 @@ export default function Companion() {
         saveScan(chainId, houseId, key);
         setScanTick((n) => n + 1);
         setTab("care");
-        setBanner({ kind: "ok", text: `📡 Haus #${houseId} entsperrt! Du kannst jetzt 15 Minuten lang pflegen.` });
+        setBanner({ kind: "ok", text: `Haus #${houseId} entsperrt! Du kannst jetzt 15 Minuten lang pflegen.` });
       } else {
         setBanner({
           kind: "err",
@@ -950,11 +959,17 @@ export default function Companion() {
     <div className="app companion-shell">
       <header className="topbar">
         <span className="logo">
-          <span>🥚</span>
+          <PixelIcon name="egg" size={20} />
           <span>BDL Pets</span>
         </span>
-        <span className={`badge ${connected ? "ok" : "gold"}`}>
-          {connected ? `📱 Code ${fingerprint(me)}` : "Nicht verbunden"}
+        <span className={`badge ${connected ? "ok" : "gold"} row`}>
+          {connected ? (
+            <>
+              <PixelIcon name="phone" size={12} /> Code {fingerprint(me)}
+            </>
+          ) : (
+            "Nicht verbunden"
+          )}
         </span>
       </header>
 
@@ -971,7 +986,7 @@ export default function Companion() {
 
         {lowGas && (
           <StatusBanner kind="warn">
-            <strong>⛽ Pflege-Guthaben fast leer!</strong> Öffne am PC „📱 Handy bereit“ und lade etwas Test-ETH nach.
+            <strong>Pflege-Guthaben fast leer!</strong> Öffne am PC „Handy bereit“ und lade etwas Test-ETH nach.
           </StatusBanner>
         )}
 
@@ -979,14 +994,14 @@ export default function Companion() {
           <StatusBanner kind="err">Auf diesem Netzwerk (Chain {chainId}) ist BDL Pets nicht verfügbar.</StatusBanner>
         ) : grantsError && !grants ? (
           <section className="card warn">
-            <p className="small">⚠️ Keine Verbindung zum Server. Prüfe dein Internet / WLAN.</p>
+            <p className="small">Keine Verbindung zum Server. Prüfe dein Internet / WLAN.</p>
             <button className="btn primary small" onClick={() => refetch()}>
-              🔄 Nochmal versuchen
+              Nochmal versuchen
             </button>
           </section>
         ) : !grants ? (
           <section className="card" style={{ textAlign: "center", padding: 28 }}>
-            <div style={{ fontSize: "2rem" }}>⏳</div>
+            <div style={{ fontSize: "2rem" }}></div>
             <p className="muted small mb-0">Verbinde mit BDL Pets…</p>
           </section>
         ) : !connected ? (
@@ -1009,13 +1024,13 @@ export default function Companion() {
 
             {pair && (
               <StatusBanner kind="info">
-                <strong>⏳ Warte auf Bestätigung am PC…</strong>
+                <strong>Warte auf Bestätigung am PC…</strong>
                 <div className="xs mt-1">
                   Prüfe am PC, ob dort der Code <strong>{fingerprint(me)}</strong> steht, und klicke auf{" "}
                   <strong>„Handy jetzt freigeben“</strong>.
                 </div>
                 <button className="btn secondary small mt-1" onClick={() => refetch()}>
-                  🔄 Status jetzt prüfen
+                  Status jetzt prüfen
                 </button>
               </StatusBanner>
             )}
@@ -1032,7 +1047,7 @@ export default function Companion() {
               <div className="onboarding-step">
                 <span className="step-num">1</span>
                 <div className="small">
-                  Öffne BDL Pets am <strong>PC</strong> und klicke oben auf <strong>„📱 Handy koppeln“</strong>.
+                  Öffne BDL Pets am <strong>PC</strong> und klicke oben auf <strong>„Handy koppeln“</strong>.
                 </div>
               </div>
               <div className="onboarding-step">
@@ -1053,7 +1068,7 @@ export default function Companion() {
                 style={{ fontSize: "1.1rem", textAlign: "center", letterSpacing: "0.1em" }}
               />
               <button className="btn primary full" disabled={!manual.trim()} onClick={pairFromInput}>
-                🔗 Mit PC verbinden
+                Mit PC verbinden
               </button>
             </div>
           </section>
@@ -1079,7 +1094,7 @@ export default function Companion() {
             {tab === "nfc" && (
               <div className="stack">
                 <section className="card highlight">
-                  <h3>📡 NFC-Chip scannen</h3>
+                  <h3>NFC-Chip scannen</h3>
                   <p className="small mb-0">
                     Halte einfach {isWebCompanion() ? <>den <strong>oberen Rand deines iPhones</strong></> : <>die <strong>Rückseite deines Handys</strong></>} an den NFC-Sticker unter deinem 3D-Haus.
                     {isWebCompanion() && " Tippe dann auf die Mitteilung, die erscheint."}
@@ -1102,7 +1117,7 @@ export default function Companion() {
                         return (
                           <div key={s.houseId.toString()} className="card subtle mb-0">
                             <div className="row between small">
-                              <strong>🏠 Haus #{s.houseId.toString()}</strong>
+                              <strong>Haus #{s.houseId.toString()}</strong>
                               <span className="badge ok">noch {mins} min</span>
                             </div>
                             <div className="bar mt-1">
@@ -1115,7 +1130,7 @@ export default function Companion() {
                   )}
                 </section>
                 <section className="card">
-                  <h3>🏠 Deine Häuser</h3>
+                  <h3>Deine Häuser</h3>
                   <NfcHousesList owners={grants.map((g) => g.owner)} scanTick={scanTick} />
                 </section>
               </div>
@@ -1124,7 +1139,7 @@ export default function Companion() {
             {tab === "settings" && (
               <div className="stack">
                 <section className="card">
-                  <h3>✅ Verbundene Konten</h3>
+                  <h3>Verbundene Konten</h3>
                   {grants.map((g) => {
                     const days = Math.max(0, Math.ceil((g.until * 1000 - Date.now()) / 86_400_000));
                     return (
@@ -1144,7 +1159,7 @@ export default function Companion() {
                 </section>
 
                 <section className="card">
-                  <h3>⛽ Pflege-Guthaben</h3>
+                  <h3>Pflege-Guthaben</h3>
                   <div className="row between">
                     <span className="small">Aktuelles Guthaben:</span>
                     <strong className={`pixel-font ${lowGas ? "warn-text" : "ok-text"}`}>
@@ -1152,7 +1167,7 @@ export default function Companion() {
                     </strong>
                   </div>
                   <p className="xs muted mt-1 mb-0">
-                    Damit zahlt die App automatisch die kleinen Pflege-Gebühren. Zum Aufladen am PC oben auf „📱 Handy“
+                    Damit zahlt die App automatisch die kleinen Pflege-Gebühren. Zum Aufladen am PC oben auf „Handy“
                     klicken.
                   </p>
                 </section>
@@ -1160,7 +1175,7 @@ export default function Companion() {
                 {isNative && <TurnierAlarmCard />}
 
                 <section className="card">
-                  <h3>📱 Dieses Gerät</h3>
+                  <h3>Dieses Gerät</h3>
                   <p className="xs muted">
                     Dieses Handy darf <strong>nur deine Pets pflegen & ein-/ausziehen</strong> – es kann nichts verkaufen
                     oder übertragen.
@@ -1180,12 +1195,12 @@ export default function Companion() {
                         setTimeout(() => setCopied(false), 2000);
                       }}
                     >
-                      {copied ? "✔ Kopiert" : "Adresse kopieren"}
+                      {copied ? "Kopiert" : "Adresse kopieren"}
                     </button>
                   </div>
 
                   <details className="tech-box">
-                    <summary>🔗 Weiteres Konto koppeln / Abmelden</summary>
+                    <summary>Weiteres Konto koppeln / Abmelden</summary>
                     <div className="stack-sm">
                       <div className="row">
                         <input
@@ -1201,7 +1216,7 @@ export default function Companion() {
 
                       {!confirmLogout ? (
                         <button className="btn danger small" onClick={() => setConfirmLogout(true)}>
-                          🚪 Handy abmelden
+                          Handy abmelden
                         </button>
                       ) : (
                         <div className="card warn mb-0 stack-sm">
@@ -1235,7 +1250,7 @@ export default function Companion() {
             className={`bottom-nav-btn ${tab === "care" ? "active" : ""}`}
             onClick={() => setTab("care")}
           >
-            <span className="ico">🐾</span>
+            <PixelIcon name="paw" size={20} />
             <span>Pflege</span>
           </button>
           <button
@@ -1243,7 +1258,7 @@ export default function Companion() {
             className={`bottom-nav-btn ${tab === "battle" ? "active" : ""}`}
             onClick={() => setTab("battle")}
           >
-            <span className="ico">⚔️</span>
+            <PixelIcon name="sword" size={20} />
             <span>Kampf</span>
           </button>
           <button
@@ -1251,7 +1266,7 @@ export default function Companion() {
             className={`bottom-nav-btn ${tab === "nfc" ? "active" : ""}`}
             onClick={() => setTab("nfc")}
           >
-            <span className="ico">📡</span>
+            <PixelIcon name="nfc" size={20} />
             <span>NFC {scans.length > 0 ? `(${scans.length})` : ""}</span>
           </button>
           <button
@@ -1259,7 +1274,7 @@ export default function Companion() {
             className={`bottom-nav-btn ${tab === "settings" ? "active" : ""}`}
             onClick={() => setTab("settings")}
           >
-            <span className="ico">⚙️</span>
+            <PixelIcon name="gear" size={20} />
             <span>Handy</span>
           </button>
         </nav>

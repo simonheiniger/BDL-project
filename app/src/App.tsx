@@ -70,21 +70,21 @@ function Wallet() {
     if (isMobile() && !hasWallet() && !getPhonePair()) {
       return (
         <a className="btn primary small" href={metamaskLink()}>
-          🦊 In MetaMask öffnen
+          <PixelIcon name="fox" size={14} /> In MetaMask öffnen
         </a>
       );
     }
     if (isMobile() && !hasWallet()) {
       return (
         <NavLink className="btn secondary small" to="/phone">
-          📱 Handy-Modus
+          <PixelIcon name="phone" size={14} /> Handy-Modus
         </NavLink>
       );
     }
     return (
       <div className="row">
         <button className="btn primary small" disabled={isPending} onClick={() => connect({ connector: connectors[0] })}>
-          🦊 Verbinden
+          <PixelIcon name="fox" size={14} /> Verbinden
         </button>
         {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && (
           <button
@@ -111,7 +111,7 @@ function Wallet() {
       }}
       title="Klicken zum Abmelden"
     >
-      🦊 {address!.slice(0, 6)}…{address!.slice(-4)}
+      <PixelIcon name="fox" size={14} /> {address!.slice(0, 6)}…{address!.slice(-4)}
       {bal && <span className="muted"> · {Number(formatEther(bal.value)).toFixed(3)} ETH</span>}
     </button>
   );
@@ -127,7 +127,7 @@ function ChainGuard() {
     return (
       <div className="card warn row between wrap">
         <div className="grow">
-          <strong>⚠️ Falsches Netzwerk in MetaMask</strong>
+          <strong>Falsches Netzwerk in MetaMask</strong>
           <div className="small">
             Bitte wechsle zu <strong>{appChain?.name ?? `Chain ${chainId}`}</strong>, damit deine Aktionen ankommen.
           </div>
@@ -141,7 +141,7 @@ function ChainGuard() {
   if (contracts) return null;
   return (
     <div className="card warn row between wrap">
-      <span>⚠️ Auf diesem Netzwerk läuft BDL Pets nicht. Bitte wechseln:</span>
+      <span>Auf diesem Netzwerk läuft BDL Pets nicht. Bitte wechseln:</span>
       <div className="row wrap">
         {config.chains.map((c) => (
           <button key={c.id} className="btn primary small" onClick={() => switchChain({ chainId: c.id })}>
@@ -155,32 +155,32 @@ function ChainGuard() {
 
 function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Modal open={open} title="❓ So funktioniert BDL Pets" onClose={onClose}>
+    <Modal open={open} title="So funktioniert BDL Pets" onClose={onClose}>
       <div className="stack">
         <div className="guide-grid" style={{ margin: 0 }}>
           <div className="guide-card">
-            <div className="guide-icon">🏠</div>
+            <div className="guide-icon"></div>
             <strong>1. Haus & Pet</strong>
             <p>Jedes Pet braucht ein 3D-gedrucktes Haus mit NFC-Chip. Grössere Häuser haben mehr Plätze und halten dein Pet länger gut gelaunt.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">📱</div>
+            <div className="guide-icon"></div>
             <strong>2. Mit Handy pflegen</strong>
             <p>Verbinde einmalig die Android-App mit deinem PC. Halte danach dein Handy ans 3D-Haus und füttere oder trainiere deine Pets!</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">🎮</div>
+            <div className="guide-icon"></div>
             <strong>3. Minispiele & XP</strong>
             <p>Spiele kostenlos Minispiele für XP-Gutscheine. Sammle mehrere Gutscheine und löse sie zusammen mit einem Klick ein.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon">🧬</div>
+            <div className="guide-icon"></div>
             <strong>4. Fusion & Arena</strong>
             <p>Ab Level 5 kannst du 2 Pets zu einem stärkeren (oder seltenen Mischling!) verschmelzen und in regionalen Turnieren antreten.</p>
           </div>
         </div>
         <div className="card subtle mb-0">
-          <strong className="small">💡 Gut zu wissen</strong>
+          <strong className="small">Gut zu wissen</strong>
           <ul className="xs muted" style={{ paddingLeft: 18, margin: "6px 0 0" }}>
             <li>Hier wird nur mit kostenlosem <strong>Test-ETH</strong> gespielt – niemals echtes Geld benutzen!</li>
             <li>Jedes Pet hat seinen eigenen Rucksack: Hüte, Trophäen und Preisgeld gehören dem Pet und ziehen beim Verkauf automatisch mit.</li>
@@ -212,7 +212,7 @@ function Shell() {
     <div className="app">
       <header className="topbar">
         <NavLink to="/" className="logo">
-          <span>🥚</span>
+          <PixelIcon name="egg" size={20} />
           <span>BDL Pets</span>
         </NavLink>
         <div className="header-actions">
@@ -222,7 +222,7 @@ function Shell() {
             onClick={() => setHelpOpen(true)}
             title="Kurzanleitung öffnen"
           >
-            ❓ Hilfe
+            <PixelIcon name="question" size={14} /> Hilfe
           </button>
           {isConnected && !isMobile() && <PhoneStatusChip onClick={openPhone} />}
           <Wallet />
@@ -231,23 +231,37 @@ function Shell() {
 
       <nav className="mainnav" aria-label="Hauptnavigation">
         <NavLink to="/" end>
-          🐾 Pets
+          <PixelIcon name="paw" size={14} /> Pets
         </NavLink>
         <NavLink to="/spiele">
-          🎮 Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
+          <PixelIcon name="gamepad" size={14} /> Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
         </NavLink>
-        <NavLink to="/fusion">🧬 Fusion</NavLink>
-        <NavLink to="/boxen">🎁 Boxen</NavLink>
-        <NavLink to="/market">🏪 Markt</NavLink>
-        <NavLink to="/arena">⚔️ Arena</NavLink>
+        <NavLink to="/fusion">
+          <PixelIcon name="dna" size={14} /> Fusion
+        </NavLink>
+        <NavLink to="/boxen">
+          <PixelIcon name="gift" size={14} /> Boxen
+        </NavLink>
+        <NavLink to="/market">
+          <PixelIcon name="shop" size={14} /> Markt
+        </NavLink>
+        <NavLink to="/arena">
+          <PixelIcon name="crown" size={14} /> Arena
+        </NavLink>
         <NavLink to="/duelle">
           <PixelIcon name="sword" size={14} /> Kämpfe
         </NavLink>
         <NavLink to="/ranking">
           <PixelIcon name="trophy" size={14} /> Rangliste
         </NavLink>
-        <NavLink to="/galerie">🖼️ Galerie</NavLink>
-        {isAdmin && <NavLink to="/admin">🛠️ Admin</NavLink>}
+        <NavLink to="/galerie">
+          <PixelIcon name="gallery" size={14} /> Galerie
+        </NavLink>
+        {isAdmin && (
+          <NavLink to="/admin">
+            <PixelIcon name="wrench" size={14} /> Admin
+          </NavLink>
+        )}
       </nav>
 
       <PhoneSigner />

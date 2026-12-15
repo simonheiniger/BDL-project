@@ -15,7 +15,7 @@ export default function Galerie() {
 
   return (
     <>
-      <h2>🖼️ Pet-Galerie</h2>
+      <h2>Pet-Galerie</h2>
       <p className="muted small">
         Entdecke alle möglichen Tierarten, seltenen Fusions-Mischlinge, Entwicklungsstufen und Accessoires!
       </p>
@@ -23,7 +23,7 @@ export default function Galerie() {
       {data && (
         <div className="row wrap" style={{ marginBottom: 16 }}>
           <button className={`chip small ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>
-            ✨ Alle
+            Alle
           </button>
           {data.map((s) => (
             <button

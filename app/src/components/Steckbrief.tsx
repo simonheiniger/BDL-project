@@ -1308,7 +1308,7 @@ export function Traits({ view }: { view: PetView }) {
     return (
       <div className="dossier-mystery">
         <div className="dossier-mystery-art" aria-hidden="true">
-          🥚
+          
         </div>
         <div className="stack-sm">
           <div className="pixel-font small" style={{ color: "var(--accent)" }}>
@@ -1333,7 +1333,7 @@ export function Traits({ view }: { view: PetView }) {
     return (
       <div className="dossier-mystery dead">
         <div className="dossier-mystery-art" aria-hidden="true">
-          🪦
+          
         </div>
         <div className="stack-sm">
           <div className="pixel-font small" style={{ color: "var(--danger)" }}>

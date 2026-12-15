@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import { HOUSE_TIERS, STAT_NAMES, type Pet } from "../contracts";
 import { xpToNext, MAX_LEVEL } from "../gamemath";
 import type { PetView } from "../hooks";
+import { PixelIcon, type PixelIconName } from "./PixelIcons";
 
 const tierClass = (v: PetView) => (v.egg ? "tier-egg" : `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`);
 /** Seltenheit fuer Anzeige; Eier sind noch geheim, verhungerte Pets haben keine Traits mehr */
 const tierText = (v: PetView) => (v.egg ? "???" : v.dead ? "R.I.P." : String(v.attrs.Seltenheit));
 const stageText = (v: PetView) => (v.dead ? "Geist" : String(v.attrs.Stufe));
-const STAT_ICONS = ["⚔️", "⚡", "🧠", "❤️"] as const;
+const STAT_ICONS: readonly PixelIconName[] = ["sword", "bolt", "brain", "heart"];
 
 /**
  * Sammelkarte: on-chain Pixel-Art (tokenURI) + Seltenheits-Rahmen + Holo-Glanz.
@@ -101,8 +102,8 @@ export function StatBars({ stats, compare }: { stats: readonly number[]; compare
     <div className="stats">
       {STAT_NAMES.map((n, i) => (
         <div key={n} className="stat">
-          <span className="label">
-            {STAT_ICONS[i]} {n}
+          <span className="label row">
+            <PixelIcon name={STAT_ICONS[i]} size={13} /> {n}
           </span>
           <div className={`bar stat-${i}`}>
             <div style={{ width: `${Math.min(100, (Number(stats[i]) / max) * 100)}%` }} />
@@ -126,7 +127,7 @@ export function XpBar({ pet }: { pet: Pet }) {
       <div className="xp">
         <div className="xp-head small">
           <span className="pixel-font xs" style={{ color: "var(--accent)" }}>
-            ⭐ MAX LEVEL ({MAX_LEVEL})
+            MAX LEVEL ({MAX_LEVEL})
           </span>
         </div>
         <div className="bar">
@@ -153,7 +154,7 @@ export function XpBar({ pet }: { pet: Pet }) {
         <span className="muted">
           XP {Number(pet.xp)} / {need} bis Lv {level + 1}
         </span>
-        {next && <span className="evo">✨ {next}</span>}
+        {next && <span className="evo">{next}</span>}
       </div>
       <div className="bar">
         <div style={{ width: `${pct}%` }} />
@@ -168,7 +169,7 @@ export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 /** Zufriedenheit 0..100 (unter 50 gibt es weniger XP) */
 export function MoodBar({ mood, compact = false }: { mood: number; compact?: boolean }) {
-  const face = mood >= 75 ? "😄" : mood >= 50 ? "🙂" : mood >= 25 ? "😕" : "😢";
+  const face = mood >= 75 ? "" : mood >= 50 ? "" : mood >= 25 ? "" : "";
   const cls = mood < 50 ? "low" : mood < 75 ? "mid" : "";
   return (
     <div>
@@ -184,12 +185,12 @@ export function MoodBar({ mood, compact = false }: { mood: number; compact?: boo
       </div>
       {!compact && mood === 0 && (
         <div className="xs warn-text" style={{ marginTop: 2 }}>
-          🚨 Laune bei 0 % – dein Pet verliert jeden Tag ein Level und verhungert nach Level 1. Jetzt per NFC pflegen!
+          Laune bei 0 % – dein Pet verliert jeden Tag ein Level und verhungert nach Level 1. Jetzt per NFC pflegen!
         </div>
       )}
       {!compact && mood > 0 && mood < 50 && (
         <div className="xs warn-text" style={{ marginTop: 2 }}>
-          ⚠️ Laune unter 50 % – Pflege bringt gerade weniger XP. Jede Pflege per NFC hebt die Laune wieder um +25 %!
+          Laune unter 50 % – Pflege bringt gerade weniger XP. Jede Pflege per NFC hebt die Laune wieder um +25 %!
         </div>
       )}
     </div>
@@ -299,7 +300,7 @@ export function PetMiniCard({
         </div>
         {subtitle && <div className="xs" style={{ color: "var(--accent2)" }}>{subtitle}</div>}
       </div>
-      {selected && <span>{danger ? "🔥" : "✅"}</span>}
+      {selected && <span>{danger ? "" : ""}</span>}
     </button>
   );
 }

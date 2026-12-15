@@ -70,11 +70,11 @@ function ChipJob({ p, onDone }: { p: Pending; onDone: () => void }) {
                 setTimeout(() => setCopied(false), 2000);
               }}
             >
-              {copied ? "✔ URL kopiert!" : "📋 URL kopieren"}
+              {copied ? "URL kopiert!" : "URL kopieren"}
             </button>
             {!confirmDone ? (
               <button className="btn primary small" onClick={() => setConfirmDone(true)}>
-                ✔ Chip ist beschrieben
+                Chip ist beschrieben
               </button>
             ) : (
               <div className="row wrap">
@@ -192,7 +192,7 @@ export default function Admin() {
   if (!c) return <StatusBanner kind="err">Auf dieser Chain ist nichts deployt.</StatusBanner>;
   return (
     <>
-      <h2>🛠️ Admin-Werkzeug: Häuser & Chips</h2>
+      <h2>Admin-Werkzeug: Häuser & Chips</h2>
       <TxStatus {...tx} />
       {!address && <StatusBanner kind="warn">Bitte verbinde deinen Admin-Account in MetaMask.</StatusBanner>}
       {address && !isDev && (
@@ -204,7 +204,7 @@ export default function Admin() {
 
       {isDev && (
         <section className="card stack">
-          <h3 style={{ margin: 0 }}>🏠 Schritt 1: Neues Haus prägen</h3>
+          <h3 style={{ margin: 0 }}>Schritt 1: Neues Haus prägen</h3>
           <div className="stack-sm">
             <span className="small">Haus-Stufe wählen</span>
             <div className="row wrap">
@@ -244,7 +244,7 @@ export default function Admin() {
           </label>
           {!recipientOk && <p className="xs warn-text mb-0">Ungültige Wallet-Adresse.</p>}
           <button className="btn primary" disabled={busy || !!tx.pending || !recipientOk} onClick={mint}>
-            🏠 {count === 1 ? "Haus prägen" : `${count} Häuser prägen`}
+            {count === 1 ? "Haus prägen" : `${count} Häuser prägen`}
           </button>
         </section>
       )}
@@ -252,13 +252,13 @@ export default function Admin() {
       {mine.length > 0 && (
         <section style={{ marginBottom: 18 }}>
           <div className="row between wrap" style={{ marginBottom: 8 }}>
-            <h3 style={{ margin: 0 }}>📡 Offene NFC-Chips ({mine.length})</h3>
+            <h3 style={{ margin: 0 }}>Offene NFC-Chips ({mine.length})</h3>
             <button className="btn secondary small" onClick={csv}>
-              ⬇️ Backup als CSV
+              Backup als CSV
             </button>
           </div>
           <p className="muted xs">
-            Die geheimen Chip-Schlüssel liegen nur lokal in diesem Browser. Nach dem Beschreiben jedes Stickers auf „✔
+            Die geheimen Chip-Schlüssel liegen nur lokal in diesem Browser. Nach dem Beschreiben jedes Stickers auf „
             Chip ist beschrieben“ klicken.
           </p>
           {mine.map((p) => (
@@ -277,7 +277,7 @@ export default function Admin() {
 
       {isOwner && (
         <section className="card stack-sm">
-          <h3 style={{ margin: 0 }}>👥 Weitere Admins verwalten</h3>
+          <h3 style={{ margin: 0 }}>Weitere Admins verwalten</h3>
           <p className="muted xs mb-0">Admins dürfen Häuser prägen, aber keine weiteren Admins ernennen.</p>
           {minters?.length === 0 && <p className="muted small">Keine weiteren Admins eingetragen.</p>}
           {minters?.map((a) => (
@@ -307,14 +307,14 @@ export default function Admin() {
                   setNewAdmin("");
               }}
             >
-              ➕ Admin hinzufügen
+              Admin hinzufügen
             </button>
           </div>
         </section>
       )}
 
       <section className="card">
-        <h3>📋 Alle Häuser ({houses?.length ?? 0})</h3>
+        <h3>Alle Häuser ({houses?.length ?? 0})</h3>
         {houses?.length === 0 ? (
           <p className="muted small mb-0">Noch keine Häuser geprägt.</p>
         ) : (

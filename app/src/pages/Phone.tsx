@@ -56,9 +56,9 @@ export function PhoneSigner() {
           expiry,
         });
         await phoneRespond(pair, item.id, signature, expiry);
-        log(`✅ Haus #${houseId}, Pet #${req.petId} bestätigt`);
+        log(`Haus #${houseId}, Pet #${req.petId} bestätigt`);
       } catch (e) {
-        log(`⚠️ ${(e as Error).message}`);
+        log(`${(e as Error).message}`);
       }
     };
     hello();
@@ -101,7 +101,7 @@ export default function PhonePage() {
   const scans = listScans(chainId);
   return (
     <>
-      <h2>📱 Handy als NFC-Scanner</h2>
+      <h2>Handy als NFC-Scanner</h2>
       {!isMobile() && hasWallet() && (
         <StatusBanner kind="warn">
           Dieser Link ist für das Handy gedacht. Bitte scanne den QR-Code am PC mit deiner Handy-Kamera!
@@ -109,25 +109,25 @@ export default function PhonePage() {
       )}
       {!pair ? (
         <StatusBanner kind="info">
-          Noch nicht verbunden. Klicke am PC oben auf <strong>„📱 Handy koppeln“</strong> und scanne dort den QR-Code
+          Noch nicht verbunden. Klicke am PC oben auf <strong>„Handy koppeln“</strong> und scanne dort den QR-Code
           mit deinem Handy.
         </StatusBanner>
       ) : (
         <section className="card stack">
           <StatusBanner kind="ok">
-            ✅ <strong>Mit dem PC verbunden!</strong> Lass diese Seite offen und halte dein Handy ans 3D-Haus – danach
+            <strong>Mit dem PC verbunden!</strong> Lass diese Seite offen und halte dein Handy ans 3D-Haus – danach
             kannst du am PC pflegen.
           </StatusBanner>
 
           <div>
-            <h3>📡 Gescannte Häuser</h3>
+            <h3>Gescannte Häuser</h3>
             {scans.length === 0 ? (
               <p className="muted small mb-0">Noch kein Haus gescannt (ein Scan gilt 15 Minuten).</p>
             ) : (
               <div className="row wrap">
                 {scans.map((s) => (
                   <Link key={s.houseId.toString()} className="badge ok" to={`/house/${s.houseId}`}>
-                    🏠 Haus #{s.houseId.toString()}
+                    Haus #{s.houseId.toString()}
                   </Link>
                 ))}
               </div>

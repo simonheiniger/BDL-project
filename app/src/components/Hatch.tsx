@@ -116,7 +116,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
   }
 
   return (
-    <Modal open={petId !== null} title={phase === "revealed" ? "🐣 Geschlüpft!" : "🥚 Ei ausbrüten"} onClose={close}>
+    <Modal open={petId !== null} title={phase === "revealed" ? "Geschlüpft!" : "Ei ausbrüten"} onClose={close}>
       <div className="stack hatch">
         <TxStatus {...tx} />
         {phase !== "revealed" && (
@@ -128,7 +128,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
             <LuckyWheel odds={odds} spinning={phase === "spinning"} result={tier} onStop={() => setPhase("revealed")} />
             <OddsLegend odds={odds} />
             <button className="btn primary full" disabled={phase !== "ready" || !c} onClick={hatch}>
-              {phase === "ready" ? "🎡 Rad drehen!" : "Rad dreht…"}
+              {phase === "ready" ? "Rad drehen!" : "Rad dreht…"}
             </button>
           </>
         )}
@@ -145,7 +145,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
                     <div className="loot-rays" aria-hidden />
                     <div className="flip-card">
                       <div className="flip-back" aria-hidden>
-                        🥚
+                        
                       </div>
                       <div className="flip-front">
                         <NftCard view={pet} size="md" />
@@ -166,7 +166,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
                     <span key={i} className={`pack-bit b${i}`} aria-hidden />
                   ))}
                   <span className="pack-body">
-                    <span className="pack-egg">🥚</span>
+                    <span className="pack-egg"></span>
                     <span className="pack-title pixel-font">BDL PETS</span>
                     <span className="pack-tier pixel-font">{rar.name}</span>
                   </span>

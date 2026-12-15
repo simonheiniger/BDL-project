@@ -217,7 +217,7 @@ export default function Ranking() {
 
       {isLoading ? (
         <section className="card">
-          <p className="muted small mb-0">⏳ Lade alle Pets &amp; Trophäen von der Blockchain…</p>
+          <p className="muted small mb-0">Lade alle Pets &amp; Trophäen von der Blockchain…</p>
         </section>
       ) : visible.length === 0 ? (
         <section className="card">
@@ -256,6 +256,7 @@ export default function Ranking() {
                       Turniere: {r.trophyCount}
                       {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · Siege: {r.pvpWins + r.pveWins}
                     </div>
+                    <div className={`podium-step step-${idx + 1} pixel-font`}>#{idx + 1}</div>
                   </Link>
                 );
               })}

@@ -18,7 +18,7 @@ export function ItemSprite({ item, size = 48 }: { item: Item; size?: number }) {
   }, [sprites, item.sprite, size]);
   return (
     <span className="item-sprite" style={{ width: size, height: size }} title={item.name}>
-      {svg ?? <span style={{ fontSize: size * 0.6 }}>{ITEM_EMOJI[item.name] ?? "✨"}</span>}
+      {svg ?? <span style={{ fontSize: size * 0.6 }}>{ITEM_EMOJI[item.name] ?? ""}</span>}
     </span>
   );
 }
@@ -327,7 +327,7 @@ export function LuckyWheel({
       style={{ "--win": winColor } as React.CSSProperties}
     >
       <button className="wheel-sound" onClick={toggleSound} aria-label={sound ? "Ton aus" : "Ton an"} title={sound ? "Ton aus" : "Ton an"}>
-        {sound ? "🔊" : "🔇"}
+        {sound ? "" : ""}
       </button>
       <div className="wheel-disc">
         <svg viewBox="0 0 200 200" className="wheel-svg">
@@ -395,7 +395,7 @@ export function LuckyWheel({
           <circle cx="100" cy="100" r="17" fill="url(#wheel-gold)" stroke="#7a4b2a" strokeWidth="2" />
           <circle cx="100" cy="100" r="12" fill="#211d38" />
           <text x="100" y="101" textAnchor="middle" dominantBaseline="middle" fontSize="13">
-            🥚
+            
           </text>
           {/* Zeiger oben, Drehpunkt an der Spitze der Halterung */}
           <g ref={pointer} className="wheel-pointer">

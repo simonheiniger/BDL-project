@@ -241,7 +241,7 @@ function classifyMessage(kind: NotifKind, rawText: string | null): { sprite: Spr
     return { sprite: "ok", kicker: "★ BESTÄTIGT" };
   }
   if (kind === "warn") {
-    if (/Pause|Cooldown|⏳/i.test(t)) return { sprite: "warn", kicker: "RUHEPAUSE AKTIV" };
+    if (/Pause|Cooldown|/i.test(t)) return { sprite: "warn", kicker: "RUHEPAUSE AKTIV" };
     return { sprite: "warn", kicker: "ACHTUNG" };
   }
   return { sprite: "info", kicker: "HINWEIS" };
@@ -249,7 +249,7 @@ function classifyMessage(kind: NotifKind, rawText: string | null): { sprite: Spr
 
 /** Hebt "+25 XP" / "+XP" in reinen Text-Meldungen als goldene Pixel-Plakette hervor */
 function formatNotifString(raw: string): React.ReactNode {
-  const clean = raw.replace(LEADING_EMOJI_RE, "").replace(/\s*🎉\s*$/, "");
+  const clean = raw.replace(LEADING_EMOJI_RE, "").replace(/\s*\s*$/, "");
   const parts = clean.split(/(\+\d+\s*XP|\+XP)/g);
   if (parts.length === 1) return clean;
   return parts.map((part, idx) =>

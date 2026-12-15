@@ -582,7 +582,7 @@ export function useInventory(account: Address | undefined, opts?: { perBlock?: b
 export function friendlyError(e: unknown): string {
   const raw = e instanceof BaseError ? `${e.shortMessage} ${e.details ?? ""}` : (e as Error).message;
   if (/PetDead|0x00b01eec/i.test(raw))
-    return "Dieses Pet ist für immer eingeschlafen 🕯️ – sein Rucksack ist gesperrt. Du kannst es wiederbeleben oder in Frieden freilassen.";
+    return "Dieses Pet ist für immer eingeschlafen – sein Rucksack ist gesperrt. Du kannst es wiederbeleben oder in Frieden freilassen.";
   if (/NotDead/.test(raw)) return "Dieses Pet lebt – es muss nicht wiederbelebt werden.";
   if (/nonce too high/i.test(raw)) {
     return (

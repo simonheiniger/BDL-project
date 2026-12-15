@@ -108,7 +108,7 @@ function WinDialog({ win, onClose }: { win: Win; onClose: () => void }) {
         <Confetti color="#f6c177" count={80} />
         <div className="win-rays" aria-hidden />
         <div className="win-trophy" aria-hidden>
-          🏆
+          
         </div>
         <h2 className="win-title">Gewonnen!</h2>
         <p className="win-sub">
@@ -135,14 +135,14 @@ function WinDialog({ win, onClose }: { win: Win; onClose: () => void }) {
         </div>
 
         <div className="win-rewards">
-          <span className="badge gold">📜 Siegerurkunde</span>
-          {data && data.prize > 0n && <span className="badge ok">💰 {formatEther(data.prize)} ETH Preisgeld</span>}
+          <span className="badge gold">Siegerurkunde</span>
+          {data && data.prize > 0n && <span className="badge ok">{formatEther(data.prize)} ETH Preisgeld</span>}
         </div>
         <p className="xs muted mb-0">Urkunde und Preisgeld liegen im Rucksack deines Pets.</p>
 
         <div className="row wrap" style={{ justifyContent: "center", marginTop: 12 }}>
           <Link className="btn primary" to={`/pet/${win.petId}`} onClick={onClose}>
-            🎒 Zum Rucksack
+            Zum Rucksack
           </Link>
           <button className="btn ghost" onClick={onClose}>
             Weiter

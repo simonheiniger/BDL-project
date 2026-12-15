@@ -105,20 +105,20 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
         <div className="modal-section ok-section">
           <div className="modal-section-head">
             <span className="modal-section-title" style={{ color: "#c8ffd6" }}>
-              ✅ Handy verbunden
+              Handy verbunden
             </span>
             <span className="badge ok">Startklar</span>
           </div>
           <div className="phone-kpi-grid">
             <div className="phone-kpi">
-              <span className="phone-kpi-label">📅 Gültig bis</span>
+              <span className="phone-kpi-label">Gültig bis</span>
               <span className="phone-kpi-val">{new Date((until ?? 0) * 1000).toLocaleDateString("de-CH")}</span>
               <span className="xs" style={{ color: "#b6f7c6" }}>
                 noch {daysLeft} Tage aktiv
               </span>
             </div>
             <div className="phone-kpi">
-              <span className="phone-kpi-label">⛽ Pflege-Guthaben</span>
+              <span className="phone-kpi-label">Pflege-Guthaben</span>
               <span className="phone-kpi-val">
                 {bal !== undefined ? `${Number(formatEther(bal)).toFixed(4)} ETH` : "…"}
               </span>
@@ -135,7 +135,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
         <div className="modal-section highlight-section">
           <div className="modal-section-head">
             <span className="modal-section-title" style={{ color: "var(--accent)" }}>
-              🔐 Schritt 3: Code vergleichen
+              Schritt 3: Code vergleichen
             </span>
           </div>
           <p className="small muted mb-0">
@@ -154,7 +154,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
       <div className="modal-section">
         <div className="modal-section-head">
           <span className="modal-section-title">
-            {active ? "⛽ Nachladen + 30 Tage verlängern" : "⛽ Pflege-Guthaben mitschicken"}
+            {active ? "Nachladen + 30 Tage verlängern" : "Pflege-Guthaben mitschicken"}
           </span>
           <span className="badge">{gas || "0"} ETH</span>
         </div>
@@ -180,7 +180,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
             className={`seg-btn ${customGas ? "active" : ""}`}
             onClick={() => setCustomGas(true)}
           >
-            ✏️ Eigener
+            Eigener
           </button>
         </div>
         {customGas && (
@@ -196,18 +196,18 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
           </div>
         )}
         <button className="btn primary full" disabled={!c || !!tx.pending || gasWei === null} onClick={authorize}>
-          {active ? "🔄 +30 Tage verlängern + aufladen" : "✅ Code stimmt – Handy freigeben"}
+          {active ? "+30 Tage verlängern + aufladen" : "Code stimmt – Handy freigeben"}
         </button>
       </div>
 
       <details className="tech-box">
-        <summary>⚙️ Weitere Optionen (Handy wechseln / entfernen)</summary>
+        <summary>Weitere Optionen (Handy wechseln / entfernen)</summary>
         <p className="xs muted mt-1">
           Geräte-Code: <strong>{code}</strong> · Handy-Adresse: <code>{short(phone)}</code>
         </p>
         <div className="row wrap">
           <button className="btn small" onClick={onChangePhone}>
-            📱 Anderes Handy koppeln
+            Anderes Handy koppeln
           </button>
           {active && (
             <button
@@ -215,7 +215,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
               disabled={!c || !!tx.pending}
               onClick={() => tx.send("Handy-Freigabe widerrufen", { ...c!.PetNFT, functionName: "revokeCaretaker", args: [phone] })}
             >
-              🚫 Freigabe beenden
+              Freigabe beenden
             </button>
           )}
           <button className="btn ghost small" onClick={clearPcPair}>
@@ -328,15 +328,15 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
     <div className="stack">
       <div className="stepper">
         <div className={`step-item ${activeStep === 1 ? "active" : "done"}`}>
-          <span className="step-num">{activeStep > 1 ? "✔" : "1"}</span>
+          <span className="step-num">{activeStep > 1 ? "" : "1"}</span>
           <span>App holen</span>
         </div>
         <div className={`step-item ${activeStep === 2 ? "active" : activeStep > 2 ? "done" : ""}`}>
-          <span className="step-num">{activeStep > 2 ? "✔" : "2"}</span>
+          <span className="step-num">{activeStep > 2 ? "" : "2"}</span>
           <span>Verbinden</span>
         </div>
         <div className={`step-item ${activeStep === 3 ? (isAuthorized ? "done" : "active") : ""}`}>
-          <span className="step-num">{activeStep === 3 && isAuthorized ? "✔" : "3"}</span>
+          <span className="step-num">{activeStep === 3 && isAuthorized ? "" : "3"}</span>
           <span>Freigeben</span>
         </div>
       </div>
@@ -351,7 +351,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
           </p>
           <div className="modal-section">
             <div className="modal-section-head">
-              <span className="modal-section-title">🍎 iPhone</span>
+              <span className="modal-section-title">iPhone</span>
             </div>
             <p className="xs muted mb-0">
               Kein Download nötig – BDL Pets läuft direkt in Safari. Geh gleich weiter zu Schritt 2 und scanne den
@@ -360,7 +360,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
           </div>
           <div className="modal-section">
             <div className="modal-section-head">
-              <span className="modal-section-title">🤖 Android: App herunterladen</span>
+              <span className="modal-section-title">Android: App herunterladen</span>
             </div>
             <div className="row wrap start">
               {qrApk && (
@@ -378,7 +378,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
                 </p>
                 <div className="row wrap mt-1">
                   <a className="btn secondary small" href={APK_URL} download="bdl-pets.apk">
-                    ⬇️ APK direkt laden
+                    APK direkt laden
                   </a>
                 </div>
               </div>
@@ -392,7 +392,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
         <div className="stack">
           {st.online && (
             <StatusBanner kind="ok">
-              ✅ Handy im Browser verbunden!
+              Handy im Browser verbunden!
               {houseId !== undefined &&
                 (hasHouse ? ` Haus #${houseId} ist gescannt – du kannst jetzt pflegen.` : ` Scanne jetzt den Chip von Haus #${houseId}.`)}
             </StatusBanner>
@@ -403,7 +403,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
           <div className="grid-2">
             <div className="modal-section" style={{ alignItems: "center", textAlign: "center" }}>
               <div className="modal-section-title" style={{ color: "var(--accent)" }}>
-                📷 Option A: QR scannen
+                Option A: QR scannen
               </div>
               {qrPair && (
                 <img
@@ -418,7 +418,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
             </div>
             <div className="modal-section" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
               <div className="modal-section-title" style={{ color: "var(--accent2)" }}>
-                🔢 Option B: 8-stelliger Code
+                Option B: 8-stelliger Code
               </div>
               {validCode ? (
                 <>
@@ -429,10 +429,10 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
                 </>
               ) : (
                 <button className="btn secondary" disabled={codeBusy} onClick={refreshCode}>
-                  {codeBusy ? "⏳ Erzeuge Code…" : "🔢 Neuen Code holen"}
+                  {codeBusy ? "Erzeuge Code…" : "Neuen Code holen"}
                 </button>
               )}
-              {codeErr && <div className="xs warn-text">⚠️ {codeErr}</div>}
+              {codeErr && <div className="xs warn-text">{codeErr}</div>}
               <p className="xs muted mb-0">In der App auf „Handy verbinden“ den Code eintippen.</p>
             </div>
           </div>
@@ -440,7 +440,7 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
             <button className="btn ghost small" onClick={() => setStep(1)}>
               ← App-Download anzeigen
             </button>
-            <span className="xs muted">⏳ Warte automatisch auf dein Handy…</span>
+            <span className="xs muted">Warte automatisch auf dein Handy…</span>
           </div>
         </div>
       )}
@@ -459,7 +459,7 @@ export function PhoneStatusChip({ onClick, houseId }: { onClick: () => void; hou
   if (targetPhone && active) {
     return (
       <button type="button" className="status-pill ok" onClick={onClick} title="Handy-Verbindung verwalten">
-        <span>📱 Handy bereit</span>
+        <span>Handy bereit</span>
         <span className="xs">({daysLeft}d)</span>
       </button>
     );
@@ -467,20 +467,20 @@ export function PhoneStatusChip({ onClick, houseId }: { onClick: () => void; hou
   if (st.caretaker && !active) {
     return (
       <button type="button" className="status-pill warn" onClick={onClick}>
-        📱 Handy freigeben!
+        Handy freigeben!
       </button>
     );
   }
   if (st.online) {
     return (
       <button type="button" className="status-pill ok" onClick={onClick}>
-        📱 {scannedThis ? `Haus #${houseId} gescannt` : "Handy aktiv"}
+        {scannedThis ? `Haus #${houseId} gescannt` : "Handy aktiv"}
       </button>
     );
   }
   return (
     <button type="button" className="status-pill" onClick={onClick}>
-      📱 Handy koppeln
+      Handy koppeln
     </button>
   );
 }
@@ -491,7 +491,7 @@ export function PhoneModalProvider({ children }: { children: React.ReactNode }) 
   return (
     <PhoneModalCtx.Provider value={() => setOpen(true)}>
       {children}
-      <Modal open={open} title="📱 Handy mit PC verbinden" onClose={() => setOpen(false)}>
+      <Modal open={open} title="Handy mit PC verbinden" onClose={() => setOpen(false)}>
         <PhoneWizard />
       </Modal>
     </PhoneModalCtx.Provider>
@@ -504,7 +504,7 @@ export function PhonePanel({ houseId }: { houseId?: bigint }) {
   return (
     <section className="card row between wrap">
       <div className="grow">
-        <strong className="pixel-font small">📱 Handy-App zum Pflegen</strong>
+        <strong className="pixel-font small">Handy-App zum Pflegen</strong>
         <p className="xs muted mb-0">Scanne dein 3D-Haus mit dem Handy, um deine Pets zu füttern und zu trainieren.</p>
       </div>
       <PhoneStatusChip onClick={openModal} houseId={houseId} />

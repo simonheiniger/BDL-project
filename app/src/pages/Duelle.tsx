@@ -376,8 +376,8 @@ export default function Duelle() {
         setInfo({
           kind: "ok",
           text: targetAddress.trim()
-            ? `✅ Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert & ${targetName || short(targetAddress)} wurde per Push benachrichtigt!`
-            : `✅ Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert! Jetzt kann ein Gegner antreten.`,
+            ? `Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert & ${targetName || short(targetAddress)} wurde per Push benachrichtigt!`
+            : `Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert! Jetzt kann ein Gegner antreten.`,
         });
       } else {
         const res = await fetch("/api/duel", {
@@ -413,7 +413,7 @@ export default function Duelle() {
         setInfo({
           kind: iWon ? "ok" : "info",
           text: iWon
-            ? `🏆 Du hast Duell #${pm.duelId} gewonnen! (${j.challengerScore} vs. ${j.creatorScore}) · +${j.winnerXp} XP & Pot!`
+            ? `Du hast Duell #${pm.duelId} gewonnen! (${j.challengerScore} vs. ${j.creatorScore}) · +${j.winnerXp} XP & Pot!`
             : `Duell #${pm.duelId} beendet (${j.challengerScore} vs. ${j.creatorScore}). Du erhältst +${j.loserXp} Trainings-XP!`,
         });
       }
@@ -491,7 +491,7 @@ export default function Duelle() {
                     <StatusBanner kind="ok">
                       <div className="row between wrap">
                         <span>
-                          💰 Du hast <strong>{formatEther(duelData.pending)} ETH</strong> Duell-Gewinne zum Abholen!
+                          Du hast <strong>{formatEther(duelData.pending)} ETH</strong> Duell-Gewinne zum Abholen!
                         </span>
                         <button
                           type="button"
@@ -501,7 +501,7 @@ export default function Duelle() {
                             tx.send("Gewinn auszahlen", { ...c.PetProgression!, functionName: "withdraw" }).then(() => refetchDuels())
                           }
                         >
-                          💸 Auszahlen
+                          Auszahlen
                         </button>
                       </div>
                     </StatusBanner>
@@ -677,7 +677,7 @@ export default function Duelle() {
         </>
       )}
 
-      <Modal open={!!playModal} title="🥊 1v1-Skill-Duell – Dein Lauf!" onClose={() => setPlayModal(null)}>
+      <Modal open={!!playModal} title="1v1-Skill-Duell – Dein Lauf!" onClose={() => setPlayModal(null)}>
         {playModal &&
           (playModal.gameKind === 1 ? (
             <CodeDuelGame seed={playModal.seed} onDone={onPlayDone} />

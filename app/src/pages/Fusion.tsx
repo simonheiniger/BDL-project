@@ -26,7 +26,7 @@ export default function Fusion() {
   const tx = useTx();
 
   if (!isConnected) {
-    return <StatusBanner kind="info">🦊 Verbinde zuerst deine Wallet, um deine Pets zu verschmelzen.</StatusBanner>;
+    return <StatusBanner kind="info">Verbinde zuerst deine Wallet, um deine Pets zu verschmelzen.</StatusBanner>;
   }
 
   const eligible = views?.filter((v) => Number(v.pet.level) >= MIN_LEVEL) ?? [];
@@ -114,7 +114,7 @@ export default function Fusion() {
 
   return (
     <>
-      <h2>🧬 Fusion (2 Pets → 1 stärkeres Pet)</h2>
+      <h2>Fusion (2 Pets → 1 stärkeres Pet)</h2>
       <p className="muted small">
         Ziehe zwei Pets ab <strong>Level {MIN_LEVEL}</strong> oben in die beiden Felder (oder tippe sie an). Chance auf
         seltene <strong>Mischlinge</strong> – Kleidung, Trophäen & Preisgeld werden automatisch übernommen!
@@ -143,7 +143,7 @@ export default function Fusion() {
           onDrop={(e) => onDropSlot(e, "keep")}
         >
           <div className="pixel-font xs" style={{ color: "var(--accent)" }}>
-            1. Bleibt bestehen ⭐
+            1. Bleibt bestehen 
           </div>
           {keep ? (
             <div
@@ -177,7 +177,7 @@ export default function Fusion() {
             </div>
           ) : (
             <div className="small muted">
-              {overSlot === "keep" ? "✨ Hier loslassen!" : "👉 Pet hier hineinziehen oder unten anklicken"}
+              {overSlot === "keep" ? "Hier loslassen!" : "Pet hier hineinziehen oder unten anklicken"}
             </div>
           )}
         </div>
@@ -202,7 +202,7 @@ export default function Fusion() {
           onDrop={(e) => onDropSlot(e, "burn")}
         >
           <div className="pixel-font xs" style={{ color: "var(--danger)" }}>
-            2. Verschmilzt hinein 🔥
+            2. Verschmilzt hinein 
           </div>
           {burn ? (
             <div
@@ -231,7 +231,7 @@ export default function Fusion() {
             </div>
           ) : (
             <div className="small muted">
-              {overSlot === "burn" ? "🔥 Hier loslassen!" : "👉 Zweites Pet hier hineinziehen oder unten anklicken"}
+              {overSlot === "burn" ? "Hier loslassen!" : "Zweites Pet hier hineinziehen oder unten anklicken"}
             </div>
           )}
         </div>
@@ -242,7 +242,7 @@ export default function Fusion() {
         <section className="card">
           <div className="row between wrap" style={{ marginBottom: 10 }}>
             <h3 style={{ margin: 0 }}>Deine bereiten Pets (ab Level {MIN_LEVEL})</h3>
-            <span className="xs muted">✋ Ziehen oder antippen</span>
+            <span className="xs muted">Ziehen oder antippen</span>
           </div>
           <div className="pet-picker">
             {eligible.map((v) => {
@@ -270,7 +270,7 @@ export default function Fusion() {
                       {String(v.attrs.Seltenheit)} · {String(v.attrs.Stufe)}
                     </div>
                     <div className="xs" style={{ color: isBurn ? "var(--danger)" : "var(--accent2)", marginTop: 2 }}>
-                      {isKeep ? "⭐ In Slot 1" : isBurn ? "🔥 In Slot 2" : "✋ Ziehen oder klicken"}
+                      {isKeep ? "In Slot 1" : isBurn ? "In Slot 2" : "Ziehen oder klicken"}
                     </div>
                   </div>
                 </button>
@@ -283,7 +283,7 @@ export default function Fusion() {
       {/* Ergebnis-Vorschau */}
       {preview && keep && burn && (
         <section className="card highlight stack">
-          <h3 style={{ margin: 0 }}>✨ Vorschau des Ergebnisses</h3>
+          <h3 style={{ margin: 0 }}>Vorschau des Ergebnisses</h3>
           <div className="row fusionrow">
             <NftCard view={keep} size="sm" link={false} />
             <span className="big">+</span>
@@ -302,14 +302,14 @@ export default function Fusion() {
 
           <div className="card subtle mb-0 stack-sm small">
             <div>
-              🧬 <strong>Gen-Mischung &amp; Seltenheit:</strong> Aussehen, Ohren, Schwanz, Farbe &amp; Muster werden
+              <strong>Gen-Mischung &amp; Seltenheit:</strong> Aussehen, Ohren, Schwanz, Farbe &amp; Muster werden
               50/50 aus beiden Eltern neu gemischt (inkl. kleiner Mutations-Chance). Die Seltenheit wird danach aus den
               neuen Traits berechnet – sie kann steigen oder auch sinken. Die Fellzeichnung (Flecken, Streifen,
               Abzeichen) behält das Pet, das bleibt.
             </div>
             {burnInv && (
               <div>
-                🎒 <strong>Wird automatisch aus {burn.name} gerettet:</strong>{" "}
+                <strong>Wird automatisch aus {burn.name} gerettet:</strong>{" "}
                 <strong>{burnInv.cosmetics.reduce((a, x) => a + Number(x.amount), 0)}</strong> Kleidungsteile ·{" "}
                 <strong>{burnInv.trophies.length}</strong> Trophäen ·{" "}
                 <strong>{(Number(burnInv.eth) / 1e18).toFixed(4)} ETH</strong>
@@ -320,19 +320,19 @@ export default function Fusion() {
           {(TIER_RANK[String(keep.attrs.Seltenheit ?? "Common")] ?? 0) >
             (TIER_RANK[String(burn.attrs.Seltenheit ?? "Common")] ?? 0) && (
             <StatusBanner kind="warn">
-              <strong>⚠️ Seltenheits-Risiko:</strong> <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) ist
+              <strong>Seltenheits-Risiko:</strong> <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) ist
               seltener als <strong>{burn.name}</strong> ({String(burn.attrs.Seltenheit)}). Durch die 50/50-Gen-Mischung
               kann die Seltenheit von {keep.name} nach der Fusion sinken – Stats &amp; XP steigen aber trotzdem.
             </StatusBanner>
           )}
 
           <button className="btn danger full" disabled={!!tx.pending || !c} onClick={() => setConfirmOpen(true)}>
-            🔥 Jetzt unwiderruflich verschmelzen
+            Jetzt unwiderruflich verschmelzen
           </button>
         </section>
       )}
 
-      <Modal open={confirmOpen} title="🔥 Fusion bestätigen" onClose={() => setConfirmOpen(false)}>
+      <Modal open={confirmOpen} title="Fusion bestätigen" onClose={() => setConfirmOpen(false)}>
         {keep && burn && (
           <div className="stack">
             <StatusBanner kind="warn">
@@ -342,7 +342,7 @@ export default function Fusion() {
             {(TIER_RANK[String(keep.attrs.Seltenheit ?? "Common")] ?? 0) >
               (TIER_RANK[String(burn.attrs.Seltenheit ?? "Common")] ?? 0) && (
               <p className="small warn-text mb-0">
-                ⚠️ Hinweis: Da <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) seltener ist als{" "}
+                Hinweis: Da <strong>{keep.name}</strong> ({String(keep.attrs.Seltenheit)}) seltener ist als{" "}
                 <strong>{burn.name}</strong> ({String(burn.attrs.Seltenheit)}), kann die Seltenheit durch die
                 Gen-Mischung sinken.
               </p>

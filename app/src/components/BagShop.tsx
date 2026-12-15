@@ -257,11 +257,11 @@ export function PetBagAndShop({
                     })
                   }
                 >
-                  💸 Auf mein Konto auszahlen
+                  Auf mein Konto auszahlen
                 </button>
               ) : (
                 <Link to="/arena" className="btn dossier-img-btn small">
-                  ⚔️ In der Arena Preisgeld gewinnen &gt;
+                  In der Arena Preisgeld gewinnen &gt;
                 </Link>
               )}
             </div>
@@ -309,7 +309,7 @@ export function PetBagAndShop({
                     ▼ Im Kleider-Shop stöbern
                   </a>
                   <Link to="/boxen" className="btn dossier-img-btn small">
-                    🎁 Zu den Geschenkboxen
+                    Zu den Geschenkboxen
                   </Link>
                 </div>
               </div>
@@ -384,7 +384,7 @@ export function PetBagAndShop({
                   </span>
                 </div>
                 <Link to="/arena" className="btn dossier-img-btn small">
-                  🏆 Zur Arena &gt;
+                  Zur Arena &gt;
                 </Link>
               </div>
             ) : (

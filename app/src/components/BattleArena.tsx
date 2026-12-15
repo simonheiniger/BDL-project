@@ -163,7 +163,7 @@ export function BattleArena({
             value: fee,
           });
           await qc.invalidateQueries();
-          setOk(`+${r.xp} XP gutgeschrieben${r.won ? " & Boss-Sieg gezählt 🏆" : ""}!`);
+          setOk(`+${r.xp} XP gutgeschrieben${r.won ? " & Boss-Sieg gezählt " : ""}!`);
           setClaimData(null);
         } else {
           const done = await tx.send(`Kampf-Belohnung (+${r.xp} XP)`, {
@@ -173,7 +173,7 @@ export function BattleArena({
             value: fee,
           });
           if (done) {
-            setOk(`+${r.xp} XP gutgeschrieben${r.won ? " & Boss-Sieg gezählt 🏆" : ""}!`);
+            setOk(`+${r.xp} XP gutgeschrieben${r.won ? " & Boss-Sieg gezählt " : ""}!`);
             setClaimData(null);
           }
         }

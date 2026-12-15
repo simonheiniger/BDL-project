@@ -147,13 +147,13 @@ export default function PetPage() {
     });
 
   const tabItems: { id: PetTab; label: string; badge?: number }[] = [
-    ...(isOwner && !view.egg && !view.dead ? [{ id: "care" as const, label: "❤️ Pflegen" }] : []),
+    ...(isOwner && !view.egg && !view.dead ? [{ id: "care" as const, label: "Pflegen" }] : []),
     {
       id: "bag",
-      label: "🎒 Rucksack & Shop",
+      label: "Rucksack & Shop",
       badge: (inv?.cosmetics.length ?? 0) + (inv?.trophies.length ?? 0),
     },
-    { id: "details", label: isOwner ? "🧬 Steckbrief & Verkauf" : "🧬 Steckbrief" },
+    { id: "details", label: isOwner ? "Steckbrief & Verkauf" : "Steckbrief" },
   ];
 
   return (
@@ -163,7 +163,7 @@ export default function PetPage() {
         {housing && housing.houseId > 0n && (
           <>
             <span>/</span>
-            <Link to={`/house/${housing.houseId}`}>🏠 Haus #{housing.houseId.toString()}</Link>
+            <Link to={`/house/${housing.houseId}`}>Haus #{housing.houseId.toString()}</Link>
           </>
         )}
       </div>
@@ -171,7 +171,7 @@ export default function PetPage() {
       <TxStatus {...tx} />
 
       {search.has("nfc") && (
-        <StatusBanner kind="ok">📡 NFC-Haus gescannt – dein Pet ist wach und bereit!</StatusBanner>
+        <StatusBanner kind="ok">NFC-Haus gescannt – dein Pet ist wach und bereit!</StatusBanner>
       )}
 
       {/* Kompakter Hero */}
@@ -192,7 +192,7 @@ export default function PetPage() {
                     setNameOpen(true);
                   }}
                 >
-                  ✏️ Eigenen Namen geben
+                  Eigenen Namen geben
                 </button>
               )}
               <div className="xs muted">
@@ -200,7 +200,7 @@ export default function PetPage() {
                 {isOwner ? (view.dead ? "Gehörte dir" : "Gehört dir") : `${view.dead ? "Gehörte" : "Besitzer"} ${short(view.owner)}`}
               </div>
             </div>
-            {listing && <span className="badge gold">🏷️ {formatEther(listing.price)} ETH</span>}
+            {listing && <span className="badge gold">{formatEther(listing.price)} ETH</span>}
           </div>
 
           {housing && !view.dead && (
@@ -215,7 +215,7 @@ export default function PetPage() {
                       </Link>
                     </>
                   ) : (
-                    <span className="warn-text">⛺ Wohnt in keinem Haus</span>
+                    <span className="warn-text">Wohnt in keinem Haus</span>
                   )}
                 </span>
                 <span className="xs muted">
@@ -225,7 +225,7 @@ export default function PetPage() {
               <MoodBar mood={housing.mood} />
               {starving && starving.nextLossAt > 0 && (
                 <div className="xs warn-text">
-                  🍽️ <strong>{view.name} hungert!</strong> In{" "}
+                  <strong>{view.name} hungert!</strong> In{" "}
                   <strong>{formatDuration(Math.max(0, starving.nextLossAt - Math.floor(now / 1000)))}</strong> verliert
                   es ein Level{Number(pet.level) <= 1 ? " – auf Level 1 heisst das: es verhungert" : ""}. Jede Pflege per
                   NFC stoppt das Hungern.
@@ -237,7 +237,7 @@ export default function PetPage() {
           {/* Direktes Einziehen fuer obdachlose Pets */}
           {isOwner && housing && housing.houseId === 0n && !view.dead && (
             <div className="card highlight mb-0 stack-sm">
-              <strong className="small">🏠 Dieses Pet braucht ein Zuhause!</strong>
+              <strong className="small">Dieses Pet braucht ein Zuhause!</strong>
               <p className="xs muted mb-0">Ohne Haus kann es nicht gepflegt werden. Lass es direkt hier einziehen:</p>
               {freeHouses.length > 0 ? (
                 <div className="row wrap">
@@ -269,19 +269,19 @@ export default function PetPage() {
 
           {view.egg ? (
             <div className="card highlight mb-0 stack-sm">
-              <strong className="small">🥚 Noch ein Mystery-Ei</strong>
+              <strong className="small">Noch ein Mystery-Ei</strong>
               <p className="xs muted mb-0">
                 Art, Seltenheit und Stats entstehen beim Ausbrüten. Erst danach kannst du es pflegen und anziehen.
               </p>
               {isOwner && (
                 <button className="btn primary egg-btn" disabled={!!tx.pending} onClick={() => setHatchOpen(true)}>
-                  🐣 Ausbrüten
+                  Ausbrüten
                 </button>
               )}
             </div>
           ) : view.dead ? (
             <div className="card danger-zone mb-0 stack-sm">
-              <strong className="small">🕯️ {view.name} ist für immer eingeschlafen</strong>
+              <strong className="small">{view.name} ist für immer eingeschlafen</strong>
               <p className="xs muted mb-0">
                 {graveText(view.attrs.Spezies, view.name)} Jetzt wacht sein kleiner Geist über dem Grabstein – und
                 erinnert sich an jedes Spiel und jedes Abenteuer mit dir.
@@ -295,7 +295,7 @@ export default function PetPage() {
               </p>
               {isOwner && revivePrice != null && (
                 <button className="btn primary" disabled={!!tx.pending} onClick={() => setReviveOpen(true)}>
-                  ✨ {view.name} wiederbeleben ({formatEther(revivePrice)} ETH)
+                  {view.name} wiederbeleben ({formatEther(revivePrice)} ETH)
                 </button>
               )}
             </div>
@@ -308,7 +308,7 @@ export default function PetPage() {
         </div>
       </section>
       <HatchModal petId={hatchOpen ? view.id : null} onClose={() => setHatchOpen(false)} />
-      <Modal open={reviveOpen} title={`✨ ${view.name} zurückholen?`} onClose={() => setReviveOpen(false)}>
+      <Modal open={reviveOpen} title={`${view.name} zurückholen?`} onClose={() => setReviveOpen(false)}>
         <div className="stack">
           <p className="small mb-0">
             Für <strong>{revivePrice != null ? formatEther(revivePrice) : "?"} ETH</strong> wacht {view.name} wieder auf:
@@ -319,7 +319,7 @@ export default function PetPage() {
               className="btn primary"
               disabled={!!tx.pending || revivePrice == null}
               onClick={async () => {
-                const ok = await tx.send(`${view.name} ist zurück! 💖`, {
+                const ok = await tx.send(`${view.name} ist zurück! `, {
                   ...c.PetNFT,
                   functionName: "revive",
                   args: [view.id],
@@ -328,7 +328,7 @@ export default function PetPage() {
                 if (ok) setReviveOpen(false);
               }}
             >
-              ✨ Ja, zurückholen
+              Ja, zurückholen
             </button>
             <button className="btn ghost" onClick={() => setReviveOpen(false)}>
               Abbrechen
@@ -336,7 +336,7 @@ export default function PetPage() {
           </div>
         </div>
       </Modal>
-      <Modal open={nameOpen} title="✏️ Namen geben" onClose={() => setNameOpen(false)}>
+      <Modal open={nameOpen} title="Namen geben" onClose={() => setNameOpen(false)}>
         <div className="stack">
           <p className="small mb-0">
             Gib <strong>{view.name}</strong> einen eigenen Namen. Das geht <strong>nur ein einziges Mal</strong> und
@@ -354,7 +354,7 @@ export default function PetPage() {
             Max. 24 Zeichen: Buchstaben (auch ä ö ü), Zahlen, Bindestrich und einzelne Leerzeichen.
           </p>
           <p className="xs warn-text mb-0">
-            🔓 Der Name steht <strong>öffentlich und für immer</strong> auf der Blockchain – bitte keine echten Namen
+            Der Name steht <strong>öffentlich und für immer</strong> auf der Blockchain – bitte keine echten Namen
             oder persönlichen Angaben verwenden.
           </p>
           <button
@@ -369,7 +369,7 @@ export default function PetPage() {
               if (ok) setNameOpen(false);
             }}
           >
-            ✅ „{newName || "…"}“ für immer festlegen
+            „{newName || "…"}“ für immer festlegen
           </button>
         </div>
       </Modal>
@@ -381,7 +381,7 @@ export default function PetPage() {
       {tab === "care" && isOwner && (
         <section className="card stack">
           <div className="row between wrap">
-            <h3 style={{ margin: 0 }}>❤️ Pet pflegen</h3>
+            <h3 style={{ margin: 0 }}>Pet pflegen</h3>
             {careInfo && careInfo.productPrice > 0n && (
               <span className="xs muted">
                 Gebühr: {formatEther(careInfo.fee)} ETH · jede Aktion {careInfo.maxPerDay}× pro Tag
@@ -391,7 +391,7 @@ export default function PetPage() {
 
           {housing && housing.houseId === 0n && (
             <StatusBanner kind="warn">
-              ⛺ Lass dein Pet zuerst oben in eines deiner Häuser einziehen – danach kannst du es pflegen.
+              Lass dein Pet zuerst oben in eines deiner Häuser einziehen – danach kannst du es pflegen.
             </StatusBanner>
           )}
 
@@ -399,11 +399,11 @@ export default function PetPage() {
             <StatusBanner kind="info">
               <div className="row between wrap">
                 <div className="grow">
-                  <strong>📡 NFC-Scan nötig:</strong> Halte dein Handy an den Chip von{" "}
+                  <strong>NFC-Scan nötig:</strong> Halte dein Handy an den Chip von{" "}
                   <strong>Haus #{housing.houseId.toString()}</strong> (am einfachsten direkt in der Android-App!).
                 </div>
                 <button className="btn secondary small" onClick={openPhone}>
-                  📱 Handy verbinden
+                  Handy verbinden
                 </button>
               </div>
             </StatusBanner>
@@ -411,7 +411,7 @@ export default function PetPage() {
 
           {cdLeft > 0 && (
             <StatusBanner kind="warn">
-              ⏳ Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
+              Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
               {careInfo && careInfo.products > 0n
                 ? " (Du hast ein Pflegeprodukt – es verkürzt die Pause automatisch auf ¼!)"
                 : ""}
@@ -442,7 +442,7 @@ export default function PetPage() {
                     <span className="action-btn-title">
                       {a.emoji} {a.label}
                     </span>
-                    <span className="badge">{doneToday ? "✔ Erledigt" : a.stat}</span>
+                    <span className="badge">{doneToday ? "Erledigt" : a.stat}</span>
                   </div>
                   <span className="xs muted">
                     {doneToday
@@ -459,7 +459,7 @@ export default function PetPage() {
           {careInfo && careInfo.productPrice > 0n && (
             <div className="card subtle mb-0 row between wrap">
               <div>
-                <strong className="small">🧴 Pflegeprodukte: {careInfo.products.toString()}</strong>
+                <strong className="small">Pflegeprodukte: {careInfo.products.toString()}</strong>
                 <div className="xs muted">
                   Verkürzt die Wartezeit zwischen Pflegen auf ¼ – wird automatisch nur benutzt, wenn nötig.
                 </div>
@@ -504,7 +504,7 @@ export default function PetPage() {
           <ProgressionWidgets view={view} isOwner={isOwner} />
           {isOwner && !view.egg && !view.dead && address && (
             <section className="card stack-sm">
-              <h3 style={{ margin: 0 }}>⚔️ KI-Taktikkampf</h3>
+              <h3 style={{ margin: 0 }}>KI-Taktikkampf</h3>
               <BattleArena pet={view} owner={address} mode="wallet" />
             </section>
           )}
@@ -512,7 +512,7 @@ export default function PetPage() {
 
           {isOwner && !view.dead && (
             <section className="card stack">
-              <h3 style={{ margin: 0 }}>🏪 Auf dem Marktplatz verkaufen</h3>
+              <h3 style={{ margin: 0 }}>Auf dem Marktplatz verkaufen</h3>
               {listing ? (
                 <div className="row between wrap">
                   <div>
@@ -564,7 +564,7 @@ export default function PetPage() {
                         }
                       }}
                     >
-                      🏷️ Jetzt verkaufen
+                      Jetzt verkaufen
                     </button>
                   </div>
                 </>
@@ -574,7 +574,7 @@ export default function PetPage() {
 
           {isOwner && (
             <section className="card danger-zone">
-              <h3>🕊️ Freilassen</h3>
+              <h3>Freilassen</h3>
               <p className="xs muted">
                 {view.dead ? (
                   <>
@@ -589,12 +589,12 @@ export default function PetPage() {
                 )}
               </p>
               <button className="btn danger small" disabled={!!tx.pending} onClick={() => setReleaseOpen(true)}>
-                🕊️ {view.name} freilassen
+                {view.name} freilassen
               </button>
             </section>
           )}
 
-          <Modal open={releaseOpen} title="🕊️ Wirklich freilassen?" onClose={() => setReleaseOpen(false)}>
+          <Modal open={releaseOpen} title="Wirklich freilassen?" onClose={() => setReleaseOpen(false)}>
             <div className="stack">
               <p className="small mb-0">
                 <strong>{view.name}</strong> wird für immer gelöscht – das lässt sich nicht rückgängig machen.
@@ -631,7 +631,7 @@ export default function PetPage() {
           </Modal>
 
           <details className="tech-box">
-            <summary>🔧 Technische Blockchain-Details (ERC-6551)</summary>
+            <summary>Technische Blockchain-Details (ERC-6551)</summary>
             <div className="stack-sm xs muted">
               <div>
                 Besitzer-Adresse: <code>{view.owner}</code>

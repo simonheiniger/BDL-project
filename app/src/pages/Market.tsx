@@ -81,7 +81,7 @@ export default function Market() {
     <>
       <div className="row between wrap" style={{ marginBottom: 8 }}>
         <div>
-          <h2 style={{ marginBottom: 2 }}>🏪 Marktplatz</h2>
+          <h2 style={{ marginBottom: 2 }}>Marktplatz</h2>
           <p className="muted small mb-0">
             Kaufst du ein Pet, bekommst du seinen gesamten Rucksack (Kleidung, Trophäen & Preisgeld) automatisch dazu!
           </p>
@@ -90,10 +90,10 @@ export default function Market() {
           <div className="row wrap">
             {(
               [
-                ["newest", "✨ Neueste"],
-                ["priceAsc", "💰 Günstigste"],
-                ["priceDesc", "💎 Teuerste"],
-                ["levelDesc", "⭐ Höchstes Level"],
+                ["newest", "Neueste"],
+                ["priceAsc", "Günstigste"],
+                ["priceDesc", "Teuerste"],
+                ["levelDesc", "Höchstes Level"],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -114,7 +114,7 @@ export default function Market() {
       {c && pending !== undefined && pending > 0n && (
         <div className="card ok-card row between wrap">
           <div>
-            <strong>💰 Verkaufserlös abholbereit: {formatEther(pending)} ETH</strong>
+            <strong>Verkaufserlös abholbereit: {formatEther(pending)} ETH</strong>
             <div className="xs muted">Ein Pet von dir wurde verkauft!</div>
           </div>
           <button
@@ -122,7 +122,7 @@ export default function Market() {
             disabled={!!tx.pending}
             onClick={() => tx.send("Verkaufserlös ausgezahlt", { ...c.Marketplace, functionName: "withdraw" })}
           >
-            💸 Jetzt auszahlen
+            Jetzt auszahlen
           </button>
         </div>
       )}
@@ -132,7 +132,7 @@ export default function Market() {
       {!isLoading && sorted.length === 0 && (
         <StatusBanner kind="info">
           Gerade stehen keine Pets zum Verkauf. Du kannst deine eigenen Pets auf ihrer Pet-Seite unter{" "}
-          <strong>„🧬 Steckbrief & Verkauf“</strong> anbieten!
+          <strong>„Steckbrief & Verkauf“</strong> anbieten!
         </StatusBanner>
       )}
 
@@ -177,15 +177,15 @@ function ListingCard({
     <NftCard view={view} link={true}>
       <div className="nft-footer">
         <div className="inv-line xs">
-          <span className="badge">💪 Gesamt {statSum}</span>
+          <span className="badge">Gesamt {statSum}</span>
           {!inv && <span className="muted">Rucksack lädt…</span>}
           {inv?.cosmetics.map((x) => (
             <span key={x.item.uid} className="badge">
-              {ITEM_EMOJI[x.item.name] ?? "✨"}×{x.amount.toString()}
+              {ITEM_EMOJI[x.item.name] ?? ""}×{x.amount.toString()}
             </span>
           ))}
-          {inv && inv.trophies.length > 0 && <span className="badge gold">🏆×{inv.trophies.length}</span>}
-          {inv && inv.eth > 0n && <span className="badge ok">💰 {formatEther(inv.eth)} ETH</span>}
+          {inv && inv.trophies.length > 0 && <span className="badge gold">×{inv.trophies.length}</span>}
+          {inv && inv.eth > 0n && <span className="badge ok">{formatEther(inv.eth)} ETH</span>}
         </div>
 
         <div className="row between">
@@ -197,7 +197,7 @@ function ListingCard({
 
         {stale && (
           <p className="warn-text xs mb-0">
-            ⚠️ Rucksack wurde nach dem Einstellen verändert – Kauf sicherheitshalber gesperrt.
+            Rucksack wurde nach dem Einstellen verändert – Kauf sicherheitshalber gesperrt.
           </p>
         )}
 
@@ -231,7 +231,7 @@ function ListingCard({
                   })
                 }
               >
-                🛒 Kaufen
+                Kaufen
               </button>
             )
           )}

@@ -37,7 +37,7 @@ export default function NfcSetup() {
   async function writeAndConfirm(url: string, ok: string, verify: (back: string) => boolean) {
     abort.current?.abort();
     const ctl = (abort.current = new AbortController());
-    setStatus({ kind: "busy", text: "📡 Halte jetzt den NFC-Sticker an die Rückseite deines Handys…" });
+    setStatus({ kind: "busy", text: "Halte jetzt den NFC-Sticker an die Rückseite deines Handys…" });
     try {
       await writeChip(url, { lock, signal: ctl.signal });
     } catch (e) {
@@ -47,13 +47,13 @@ export default function NfcSetup() {
       return false;
     }
     navigator.vibrate?.(200);
-    setStatus({ kind: "ok", text: `✅ ${ok} Zur Kontrolle kannst du den Sticker noch einmal kurz ans Handy halten.` });
+    setStatus({ kind: "ok", text: `${ok} Zur Kontrolle kannst du den Sticker noch einmal kurz ans Handy halten.` });
     const timer = setTimeout(() => ctl.abort(), 8000);
     readChip(ctl.signal)
       .then((back) => {
         if (verify(back)) {
           navigator.vibrate?.([80, 60, 80]);
-          setStatus({ kind: "ok", text: `✅ ${ok} Kontrolle bestanden – der Sticker ist geprüft.` });
+          setStatus({ kind: "ok", text: `${ok} Kontrolle bestanden – der Sticker ist geprüft.` });
         } else {
           setStatus({ kind: "err", text: "Kontrolle fehlgeschlagen: Der Sticker enthält nicht die erwartete URL. Bitte nochmal beschreiben." });
         }
@@ -72,7 +72,7 @@ export default function NfcSetup() {
     if (!job) return;
     await writeAndConfirm(
       job.url,
-      `Sticker für Haus #${job.houseId} ist beschrieben! Am PC jetzt auf „✔ Chip ist beschrieben“ klicken.`,
+      `Sticker für Haus #${job.houseId} ist beschrieben! Am PC jetzt auf „Chip ist beschrieben“ klicken.`,
       (back) => back === job.url,
     );
   }
@@ -91,7 +91,7 @@ export default function NfcSetup() {
   if (job) {
     return (
       <>
-        <h2>📡 NFC-Chip für Haus #{job.houseId} beschreiben</h2>
+        <h2>NFC-Chip für Haus #{job.houseId} beschreiben</h2>
         <section className="card stack">
           {!supported && (
             <StatusBanner kind="err">
@@ -109,7 +109,7 @@ export default function NfcSetup() {
           </label>
           <div className="row wrap">
             <button className="btn primary" disabled={!supported || status?.kind === "busy"} onClick={writeJob}>
-              📡 Chip beschreiben
+              Chip beschreiben
             </button>
             {status?.kind === "busy" && (
               <button className="btn ghost small" onClick={() => abort.current?.abort()}>
@@ -134,7 +134,7 @@ export default function NfcSetup() {
       <div className="breadcrumb">
         <Link to="/">← Zurück zur Übersicht</Link>
       </div>
-      <h2>📡 NFC-Chip neu programmieren</h2>
+      <h2>NFC-Chip neu programmieren</h2>
       <section className="card stack">
         {!supported && (
           <StatusBanner kind="warn">
@@ -173,7 +173,7 @@ export default function NfcSetup() {
         </label>
         <div className="row wrap">
           <button className="btn primary" disabled={!supported || !idOk || status?.kind === "busy"} onClick={program}>
-            📡 Chip programmieren
+            Chip programmieren
           </button>
           {status?.kind === "busy" && (
             <button className="btn ghost small" onClick={() => abort.current?.abort()}>
@@ -200,11 +200,11 @@ export default function NfcSetup() {
           <div className="row wrap">
             {hasWallet() ? (
               <Link className="btn primary" to={`/house/${houseId}?settag=${chip.address}`}>
-                🏠 Haus #{houseId} öffnen
+                Haus #{houseId} öffnen
               </Link>
             ) : (
               <a className="btn primary" href={metamaskLink(setTagLink)}>
-                🦊 In MetaMask öffnen
+                In MetaMask öffnen
               </a>
             )}
             <button
@@ -215,7 +215,7 @@ export default function NfcSetup() {
                 setTimeout(() => setCopied(false), 2000);
               }}
             >
-              {copied ? "✔ Kopiert!" : "📋 Link kopieren"}
+              {copied ? "Kopiert!" : "Link kopieren"}
             </button>
           </div>
           <p className="xs muted mb-0">Chip-Adresse: <code>{chip.address}</code></p>
