@@ -5319,3 +5319,307 @@ tr.mine {
   vertical-align: middle;
   flex-shrink: 0;
 }
+
+/* ================================================================ Season Pass */
+.season-pass-card {
+  background: linear-gradient(165deg, rgba(44, 34, 78, 0.96) 0%, rgba(22, 18, 42, 0.98) 65%, rgba(42, 31, 56, 0.96) 100%);
+  border-color: var(--accent);
+}
+.season-pass-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.season-pass-kpis {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sp-kpi {
+  min-width: 82px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(13, 10, 26, 0.72);
+  border: 2px solid var(--line-bright);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.sp-kpi-val {
+  font-family: var(--font-pixel);
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+.sp-kpi-lbl {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.sp-overall-bar {
+  position: relative;
+  height: 24px;
+  border-radius: 6px;
+  background: #100c20;
+  border: 2px solid var(--line-bright);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sp-overall-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #4ecdc4 0%, #f6c177 65%, #fbbf24 100%);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+  transition: width 0.35s ease;
+}
+.sp-overall-label {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-pixel);
+  font-size: 0.65rem;
+  color: #fff;
+  text-shadow: 1px 1px 0 #090714, -1px -1px 0 #090714, 1px -1px 0 #090714, -1px 1px 0 #090714;
+  letter-spacing: 0.05em;
+}
+
+.sp-track-wrap {
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin: 0 -4px;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+.sp-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(156px, 1fr));
+  gap: 10px;
+}
+.sp-tier {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 16px 10px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: linear-gradient(180deg, rgba(28, 22, 50, 0.95) 0%, rgba(16, 13, 30, 0.98) 100%);
+  box-shadow: var(--pixel-shadow-sm);
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.sp-tier.locked {
+  opacity: 0.78;
+}
+.sp-tier.reached {
+  opacity: 1;
+}
+.sp-tier-common.reached { border-color: #7fd4e6; }
+.sp-tier-rare.reached { border-color: #38bdf8; }
+.sp-tier-epic.reached { border-color: #c084fc; }
+.sp-tier-legendary.reached {
+  border-color: #fbbf24;
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.32);
+}
+.sp-tier.claimable {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(64, 46, 26, 0.92) 0%, rgba(20, 16, 36, 0.98) 100%);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.35);
+}
+
+.sp-rail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sp-rail-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #4ecdc4, #fbbf24);
+}
+
+.sp-tier-lv {
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(10, 8, 20, 0.85);
+  border: 1px solid var(--line-bright);
+  color: var(--accent);
+}
+.sp-tier.reached .sp-tier-lv {
+  background: var(--accent);
+  color: #131026;
+  border-color: #fff;
+}
+
+.sp-reward-stage {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  border: 2px solid var(--line-bright);
+  background: radial-gradient(circle at 50% 45%, rgba(246, 193, 119, 0.16), rgba(14, 11, 28, 0.95) 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sp-tier.locked .sp-reward-stage {
+  filter: grayscale(0.45);
+}
+.sp-tier-epic.reached .sp-reward-stage {
+  background: radial-gradient(circle at 50% 45%, rgba(192, 132, 252, 0.28), rgba(14, 11, 28, 0.95) 72%);
+  border-color: #c084fc;
+}
+.sp-tier-legendary.reached .sp-reward-stage {
+  background: radial-gradient(circle at 50% 45%, rgba(251, 191, 36, 0.34), rgba(14, 11, 28, 0.95) 72%);
+  border-color: #fbbf24;
+}
+
+.sp-tier-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.sp-tier-title {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--text);
+}
+.sp-tier-desc {
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.sp-tier-foot {
+  width: 100%;
+  margin-top: auto;
+}
+.sp-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+}
+.sp-state.locked {
+  background: rgba(12, 9, 24, 0.75);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.sp-state.done {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok);
+  color: var(--ok);
+}
+@keyframes spPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45); }
+  50% { box-shadow: 0 0 14px 2px rgba(251, 191, 36, 0.65); }
+}
+.sp-claim-btn {
+  animation: spPulse 2s infinite;
+}
+
+/* 7-Tage-Streak Pass */
+.sp-streak-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.sp-streak-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: var(--bg-deep);
+  text-align: center;
+}
+.sp-streak-node.next {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+.sp-streak-node.done {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.18), rgba(20, 15, 34, 0.95));
+}
+.sp-streak-node.grand {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(38, 26, 16, 0.95));
+}
+.sp-streak-day {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: var(--muted);
+}
+.sp-streak-node.done .sp-streak-day,
+.sp-streak-node.grand .sp-streak-day {
+  color: var(--accent);
+}
+.sp-streak-icon {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sp-streak-reward {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.sp-streak-node.done .sp-streak-reward {
+  color: var(--ok);
+}
+.sp-streak-node.grand .sp-streak-reward {
+  color: #fbbf24;
+}
+
+/* Tages-Quests Karten */
+.sp-quest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sp-quest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+  background: var(--bg-deep);
+}
+.sp-quest-card.done {
+  border-color: var(--ok);
+  background: linear-gradient(180deg, rgba(114, 241, 148, 0.08), rgba(16, 13, 30, 0.95));
+}
+.sp-quest-card .btn {
+  margin-top: auto;
+  align-self: flex-start;
+}
+
+@media (max-width: 720px) {
+  .sp-streak-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sp-streak-node.grand {
+    grid-column: span 2;
+  }
+  .sp-quest-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -20,8 +20,11 @@ import {
 } from "../hooks";
 import { usePhoneStatus } from "../relay";
 import { graveText } from "../graveTexts";
-import { ProgressionWidgets } from "../components/ProgressionWidgets";
-import { BattleArena } from "../components/BattleArena";
+import {
+  ProgressionWidgets,
+  countClaimablePassRewards,
+  usePetProgression,
+} from "../components/ProgressionWidgets";
 import { useScan } from "../scan";
 import { useOpenPhoneModal } from "../components/PhonePanel";
 import { HatchModal, useEggMask } from "../components/Hatch";
@@ -41,7 +44,7 @@ import {
   tierInfo,
 } from "../components/common";
 
-type PetTab = "care" | "bag" | "details";
+type PetTab = "care" | "pass" | "bag" | "details";
 
 /** Gleiche Regeln wie PetNames.validName: 1..24 Bytes, Buchstaben/Ziffern/Leerzeichen/-, Umlaute, keine Rand-/Doppel-Leerzeichen */
 const NAME_RE = /^[A-Za-z0-9äöüÄÖÜß-]+( [A-Za-z0-9äöüÄÖÜß-]+)*$/;
@@ -56,6 +59,7 @@ export default function PetPage() {
   const pc = usePublicClient();
   const openPhone = useOpenPhoneModal();
   const { data: liveView, isLoading } = usePet(id);
+  const { data: progData } = usePetProgression(liveView);
   // Waehrend des Ausbruetens bleibt die Seite beim Ei, damit das Pet erst nach dem Rad sichtbar wird
   const [hatchOpen, setHatchOpen] = useState(false);
   const eggMask = useEggMask();
@@ -146,8 +150,13 @@ export default function PetPage() {
       args: [id, slot >= 4 ? slot - 4 : slot],
     });
 
+  const claimablePass = view ? countClaimablePassRewards(Number(view.pet.level), progData) : 0;
+
   const tabItems: { id: PetTab; label: string; badge?: number }[] = [
     ...(isOwner && !view.egg && !view.dead ? [{ id: "care" as const, label: "Pflegen" }] : []),
+    ...(!view.egg && !view.dead
+      ? [{ id: "pass" as const, label: "Season Pass", ...(claimablePass > 0 ? { badge: claimablePass } : {}) }]
+      : []),
     {
       id: "bag",
       label: "Rucksack & Shop",
@@ -483,7 +492,12 @@ export default function PetPage() {
         </section>
       )}
 
-      {/* -------------------- TAB 2: RUCKSACK & SHOP -------------------- */}
+      {/* -------------------- TAB 2: SEASON PASS -------------------- */}
+      {tab === "pass" && !view.egg && !view.dead && (
+        <ProgressionWidgets view={view} isOwner={isOwner} onGoCare={isOwner ? () => setTab("care") : undefined} />
+      )}
+
+      {/* -------------------- TAB 3: RUCKSACK & SHOP -------------------- */}
       {tab === "bag" && (
         <PetBagAndShop
           view={view}
@@ -498,16 +512,9 @@ export default function PetPage() {
         />
       )}
 
-      {/* -------------------- TAB 3: STECKBRIEF & VERKAUF -------------------- */}
+      {/* -------------------- TAB 4: STECKBRIEF & VERKAUF -------------------- */}
       {tab === "details" && (
         <div className="stack">
-          <ProgressionWidgets view={view} isOwner={isOwner} />
-          {isOwner && !view.egg && !view.dead && address && (
-            <section className="card stack-sm">
-              <h3 style={{ margin: 0 }}>KI-Taktikkampf</h3>
-              <BattleArena pet={view} owner={address} mode="wallet" />
-            </section>
-          )}
           <SteckbriefCard view={view} />
 
           {isOwner && !view.dead && (
