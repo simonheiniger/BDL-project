@@ -153,6 +153,8 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
     combo: 0,
     leftMs: 25000,
     swing: 0,
+    dropY: 0,
+    shake: 0,
     chips: [] as ChipPart[],
     floats: [] as FloatTxt[],
   });
@@ -182,6 +184,8 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
     const pts = (cur.kind === "gold" ? 3 : 1) * fever;
     st.score += pts;
     st.idx++;
+    st.dropY = 38;
+    st.shake = 5;
 
     const chipCol = cur.kind === "gold" ? "#fbbf24" : cur.kind === "ice" ? "#7dd3fc" : "#b45309";
     for (let i = 0; i < 7; i++) {
@@ -214,16 +218,21 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
+    let lastHudKey = "";
     const W = 320;
     const H = 310;
 
     const loop = (now: number) => {
       if (doneRef.current) return;
       const dt = Math.min(50, now - last);
+      const step = Math.min(2.2, dt / 16.667);
       last = now;
       const st = stateRef.current;
       st.leftMs = Math.max(0, st.leftMs - dt);
-      if (st.swing > 0) st.swing--;
+      if (st.swing > 0) st.swing = Math.max(0, st.swing - step);
+      if (st.dropY > 0.2) st.dropY *= Math.pow(0.68, step);
+      else st.dropY = 0;
+      if (st.shake > 0) st.shake = Math.max(0, st.shake - step);
       if (st.leftMs <= 0) {
         sfx.win();
         finish(st.score);
@@ -231,22 +240,32 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
       }
 
       for (const c of st.chips) {
-        c.x += c.vx;
-        c.y += c.vy;
-        c.vy += 0.28;
-        c.life--;
+        c.x += c.vx * step;
+        c.y += c.vy * step;
+        c.vy += 0.28 * step;
+        c.life -= step;
       }
       st.chips = st.chips.filter((c) => c.life > 0);
       for (const f of st.floats) {
-        f.y -= 1.1;
-        f.life--;
+        f.y -= 1.1 * step;
+        f.life -= step;
       }
       st.floats = st.floats.filter((f) => f.life > 0);
 
-      setHud({ left: `${(st.leftMs / 1000).toFixed(1)}s`, score: st.score, combo: st.combo });
+      const leftStr = `${(st.leftMs / 1000).toFixed(1)}s`;
+      const hk = `${leftStr}|${st.score}|${st.combo}`;
+      if (hk !== lastHudKey) {
+        lastHudKey = hk;
+        setHud({ left: leftStr, score: st.score, combo: st.combo });
+      }
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
+        ctx.save();
+        if (st.shake > 0) {
+          const mag = st.shake * 0.7;
+          ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag);
+        }
         // Pixel-Abendhimmel
         const sky = ctx.createLinearGradient(0, 0, 0, H);
         sky.addColorStop(0, st.combo >= 10 ? "#2e1065" : "#0f172a");
@@ -283,7 +302,7 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
         const tx = (W - trunkW) / 2;
         for (let k = 0; k < 7; k++) {
           const s = segs[st.idx + k];
-          const sy = 274 - (k + 1) * segH;
+          const sy = 274 - (k + 1) * segH - st.dropY;
           // Stamm-Farbe & Maserung
           ctx.fillStyle = s.kind === "gold" ? "#f59e0b" : s.kind === "ice" ? "#38bdf8" : "#78350f";
           ctx.fillRect(tx, sy, trunkW, segH);
@@ -326,6 +345,7 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
           ctx.fillStyle = f.color;
           ctx.fillText(f.text, f.x, f.y);
         }
+        ctx.restore();
       }
       raf = requestAnimationFrame(loop);
     };
@@ -355,12 +375,36 @@ export function TimberGame({ seed, onDone }: NewGameProps) {
         score={hud.score}
         extra={hud.combo >= 10 ? `FIEBER ${hud.combo}x!` : `SERIE ${hud.combo}`}
       />
-      <canvas ref={canvasRef} width={320} height={310} className="mg-canvas arc-screen" />
+      <canvas
+        ref={canvasRef}
+        width={320}
+        height={310}
+        className="mg-canvas arc-screen"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          chop(e.clientX - rect.left < rect.width / 2 ? -1 : 1);
+        }}
+      />
       <div className="mg-btn-row">
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => chop(-1)}>
+        <button
+          type="button"
+          className="btn secondary mg-big-btn arc-ctrl"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            chop(-1);
+          }}
+        >
           ← LINKS HACKEN
         </button>
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => chop(1)}>
+        <button
+          type="button"
+          className="btn secondary mg-big-btn arc-ctrl"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            chop(1);
+          }}
+        >
           RECHTS HACKEN →
         </button>
       </div>
@@ -435,28 +479,31 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
 
   useEffect(() => {
     let raf = 0;
+    let last = performance.now();
     const W = 320;
     const H = 176;
-    const loop = () => {
+    const loop = (now: number) => {
       if (doneRef.current) return;
+      const step = Math.min(2.2, Math.min(50, now - last) / 16.667);
+      last = now;
       const a = animRef.current;
-      a.bagVel += -a.bagAngle * 0.14;
-      a.bagVel *= 0.84;
-      a.bagAngle += a.bagVel;
-      if (a.petAnim > 0) a.petAnim--;
-      if (a.duckAnim > 0) a.duckAnim--;
-      if (a.hitFlash > 0) a.hitFlash--;
-      if (a.missFlash > 0) a.missFlash--;
+      a.bagVel += -a.bagAngle * 0.14 * step;
+      a.bagVel *= Math.pow(0.84, step);
+      a.bagAngle += a.bagVel * step;
+      if (a.petAnim > 0) a.petAnim = Math.max(0, a.petAnim - step);
+      if (a.duckAnim > 0) a.duckAnim = Math.max(0, a.duckAnim - step);
+      if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - step);
+      if (a.missFlash > 0) a.missFlash = Math.max(0, a.missFlash - step);
       for (const s of a.sparks) {
-        s.x += s.vx;
-        s.y += s.vy;
-        s.vy += 0.2;
-        s.life--;
+        s.x += s.vx * step;
+        s.y += s.vy * step;
+        s.vy += 0.2 * step;
+        s.life -= step;
       }
       a.sparks = a.sparks.filter((s) => s.life > 0);
       for (const f of a.floats) {
-        f.y -= 1;
-        f.life--;
+        f.y -= 1 * step;
+        f.life -= step;
       }
       a.floats = a.floats.filter((f) => f.life > 0);
 
@@ -604,13 +651,13 @@ export function PunchGame({ seed, onDone }: NewGameProps) {
       </div>
 
       <div className="punch-pad">
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(0)}>← LINKS</button>
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(1)}>↑ HAKEN</button>
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => press(2)}>→ RECHTS</button>
-        <button type="button" className="btn primary mg-big-btn arc-ctrl" onClick={() => press(3)}>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); press(0); }}>← LINKS</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); press(1); }}>↑ HAKEN</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); press(2); }}>→ RECHTS</button>
+        <button type="button" className="btn primary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); press(3); }}>
           <PixelIcon name="bolt" size={16} /> POWER
         </button>
-        <button type="button" className="btn danger mg-big-btn punch-duck-btn arc-ctrl" onClick={() => press(4)}>
+        <button type="button" className="btn danger mg-big-btn punch-duck-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); press(4); }}>
           ↓ DUCKEN (BEI ROT!)
         </button>
       </div>
@@ -741,7 +788,10 @@ export function CookGame({ seed, onDone }: NewGameProps) {
             type="button"
             className="cook-ing-btn"
             style={{ "--ing-col": ing.color } as React.CSSProperties}
-            onClick={() => pick(ing.id)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              pick(ing.id);
+            }}
           >
             <PixelIcon name={ing.icon} size={30} />
             <span>{ing.name}</span>
@@ -795,6 +845,7 @@ export function FishGame({ seed, onDone }: NewGameProps) {
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
+    let lastHudKey = "";
     const W = 320;
     const H = 240;
     const BAR_H = 26;
@@ -802,6 +853,7 @@ export function FishGame({ seed, onDone }: NewGameProps) {
     const loop = (now: number) => {
       if (doneRef.current) return;
       const dt = Math.min(50, now - last);
+      const step = Math.min(2.2, dt / 16.667);
       last = now;
       const st = stRef.current;
       st.t += dt * 0.005;
@@ -814,9 +866,9 @@ export function FishGame({ seed, onDone }: NewGameProps) {
       }
 
       const fish = FISH_TYPES[fishQueue[st.fIdx % fishQueue.length]];
-      st.barV += holdingRef.current ? -0.42 : 0.36;
-      st.barV *= 0.9;
-      st.barY += st.barV;
+      st.barV += (holdingRef.current ? -0.4 : 0.34) * step;
+      st.barV *= Math.pow(0.9, step);
+      st.barY += st.barV * step;
       if (st.barY < 0) {
         st.barY = 0;
         st.barV = 0;
@@ -825,14 +877,14 @@ export function FishGame({ seed, onDone }: NewGameProps) {
         st.barV = -st.barV * 0.25;
       }
 
-      if (Math.abs(st.fishY - st.fishTarget) < 3 || st.rng() < fish.dart) {
+      if (Math.abs(st.fishY - st.fishTarget) < 3 || st.rng() < fish.dart * step) {
         st.fishTarget = 10 + st.rng() * 80;
       }
       const diff = st.fishTarget - st.fishY;
-      st.fishY += Math.sign(diff) * Math.min(Math.abs(diff), fish.speed);
+      st.fishY += Math.sign(diff) * Math.min(Math.abs(diff), fish.speed * step);
 
       const onFish = st.fishY >= st.barY - 3 && st.fishY <= st.barY + BAR_H + 3;
-      st.prog = Math.max(0, Math.min(100, st.prog + (onFish ? 0.98 : -0.4)));
+      st.prog = Math.max(0, Math.min(100, st.prog + (onFish ? 0.98 : -0.4) * step));
 
       if (st.prog >= 100) {
         sfx.catch();
@@ -845,11 +897,16 @@ export function FishGame({ seed, onDone }: NewGameProps) {
       }
 
       for (const f of st.floats) {
-        f.y -= 0.9;
-        f.life--;
+        f.y -= 0.9 * step;
+        f.life -= step;
       }
       st.floats = st.floats.filter((f) => f.life > 0);
-      setHud({ left: Math.ceil(st.leftMs / 1000), score: st.score, caught: st.caught, fIdx: st.fIdx });
+      const secLeft = Math.ceil(st.leftMs / 1000);
+      const hk = `${secLeft}|${st.score}|${st.caught}|${st.fIdx}`;
+      if (hk !== lastHudKey) {
+        lastHudKey = hk;
+        setHud({ left: secLeft, score: st.score, caught: st.caught, fIdx: st.fIdx });
+      }
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
@@ -946,6 +1003,7 @@ export function FishGame({ seed, onDone }: NewGameProps) {
           ctx.fillStyle = f.color;
           ctx.fillText(f.text, f.x, f.y);
         }
+        ctx.restore();
       }
       raf = requestAnimationFrame(loop);
     };
@@ -1025,6 +1083,7 @@ type CloudPlat = {
 export function JumpGame({ seed, onDone }: NewGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dirRef = useRef<-1 | 0 | 1>(0);
+  const dragXRef = useRef<number | null>(null);
   const doneRef = useRef(false);
   const [hud, setHud] = useState({ score: 0, left: 30 });
 
@@ -1050,14 +1109,17 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
     }
 
     let px = W / 2;
+    let vx = 0;
     let py = H - 48;
-    let vy = -8.5;
+    let vy = -8.6;
     let facing: -1 | 1 = 1;
     let camY = 0;
     let maxHeight = 0;
     let bonus = 0;
     const puffs: ChipPart[] = [];
     const startMs = Date.now();
+    let last = performance.now();
+    let lastHudKey = "";
     let raf = 0;
 
     const finish = () => {
@@ -1067,33 +1129,43 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       onDone(Math.max(0, Math.floor(maxHeight / 18) + bonus));
     };
 
-    const tick = () => {
+    const tick = (now: number) => {
       if (doneRef.current) return;
+      const step = Math.min(2.2, Math.min(50, now - last) / 16.667);
+      last = now;
       const left = Math.max(0, 30 - Math.floor((Date.now() - startMs) / 1000));
       if (left <= 0) {
         finish();
         return;
       }
 
-      if (dirRef.current !== 0) facing = dirRef.current;
-      px += dirRef.current * 4.6;
+      if (dragXRef.current !== null) {
+        const dx = dragXRef.current - px;
+        vx = Math.max(-7, Math.min(7, dx * 0.25));
+        if (Math.abs(vx) > 0.3) facing = vx > 0 ? 1 : -1;
+      } else {
+        const targetVx = dirRef.current * 5.0;
+        vx += (targetVx - vx) * Math.min(1, 0.26 * step);
+        if (dirRef.current !== 0) facing = dirRef.current;
+      }
+      px += vx * step;
       if (px < -10) px = W + 10;
       if (px > W + 10) px = -10;
 
-      vy += 0.32;
-      py += vy;
+      vy += 0.31 * step;
+      py += vy * step;
 
       for (const p of plats) {
         if (p.kind === "move") {
-          p.x += p.vx;
+          p.x += p.vx * step;
           if (p.x < 4 || p.x + p.w > W - 4) p.vx *= -1;
         }
-        if (p.star && Math.hypot(px - (p.x + p.w / 2), py - (p.y - 16)) < 20) {
+        if (p.star && Math.hypot(px - (p.x + p.w / 2), py - (p.y - 16)) < 22) {
           p.star = false;
           bonus += 4;
           sfx.coin();
         }
-        if (!p.broken && vy > 0 && px > p.x - 10 && px < p.x + p.w + 10 && py + 12 >= p.y && py + 12 <= p.y + 14) {
+        if (!p.broken && vy > 0 && px > p.x - 12 && px < p.x + p.w + 12 && py + 12 >= p.y && py + 12 <= p.y + 16) {
           if (p.kind === "break") {
             p.broken = true;
             vy = -8.0;
@@ -1112,13 +1184,13 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       }
 
       for (const pf of puffs) {
-        pf.x += pf.vx;
-        pf.y += pf.vy;
-        pf.life--;
+        pf.x += pf.vx * step;
+        pf.y += pf.vy * step;
+        pf.life -= step;
       }
       while (puffs.length && puffs[0].life <= 0) puffs.shift();
 
-      if (py - camY < H * 0.42) camY = py - H * 0.42;
+      if (py - camY < H * 0.42) camY += (py - H * 0.42 - camY) * Math.min(1, 0.22 * step);
       maxHeight = Math.max(maxHeight, -camY);
       if (py - camY > H + 30) {
         sfx.miss();
@@ -1126,7 +1198,12 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
         return;
       }
 
-      setHud({ score: Math.floor(maxHeight / 18) + bonus, left });
+      const curScore = Math.floor(maxHeight / 18) + bonus;
+      const hk = `${curScore}|${left}`;
+      if (hk !== lastHudKey) {
+        lastHudKey = hk;
+        setHud({ score: curScore, left });
+      }
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
@@ -1203,7 +1280,25 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
   return (
     <div className="arc-cabinet">
       <ArcadeHud title="WOLKEN-HÜPFER" timer={`${hud.left}s`} score={hud.score} extra="STERNE +4" />
-      <canvas ref={canvasRef} width={320} height={360} className="mg-canvas arc-screen" />
+      <canvas
+        ref={canvasRef}
+        width={320}
+        height={360}
+        className="mg-canvas arc-screen"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          dragXRef.current = ((e.clientX - rect.left) / rect.width) * 320;
+        }}
+        onPointerMove={(e) => {
+          if (dragXRef.current === null) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          dragXRef.current = ((e.clientX - rect.left) / rect.width) * 320;
+        }}
+        onPointerUp={() => (dragXRef.current = null)}
+        onPointerCancel={() => (dragXRef.current = null)}
+        onPointerLeave={() => (dragXRef.current = null)}
+      />
       <div className="mg-btn-row">
         <button
           type="button"
@@ -1293,11 +1388,16 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
     }
 
     let px = Math.floor(COLS / 2) * CELL + CELL / 2;
+    let visX = px;
     let py = 0;
+    let visY = 0;
+    let hopArc = 0;
     let maxRow = 0;
     let coins = 0;
     let facing: -1 | 1 = 1;
     const startMs = Date.now();
+    let last = performance.now();
+    let lastHudKey = "";
     let raf = 0;
 
     const finish = () => {
@@ -1315,6 +1415,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       if (lanes[ny].kind === "grass" && lanes[ny].trees.includes(col)) return;
       px = nx;
       py = ny;
+      hopArc = 1;
       sfx.hop();
       if (py > maxRow) maxRow = py;
       if (lanes[py].coinCol === col) {
@@ -1324,8 +1425,10 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       }
     };
 
-    const tick = () => {
+    const tick = (now: number) => {
       if (doneRef.current) return;
+      const step = Math.min(2.2, Math.min(50, now - last) / 16.667);
+      last = now;
       const left = Math.max(0, 35 - Math.floor((Date.now() - startMs) / 1000));
       if (left <= 0) {
         sfx.win();
@@ -1336,7 +1439,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       for (const l of lanes) {
         if (l.speed === 0) continue;
         for (const it of l.items) {
-          it.x += l.speed;
+          it.x += l.speed * step;
           if (l.speed > 0 && it.x > W + 12) it.x = -it.w - 12;
           if (l.speed < 0 && it.x + it.w < -12) it.x = W + 12;
         }
@@ -1356,7 +1459,8 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         for (const log of cur.items) {
           if (px + 6 > log.x && px - 6 < log.x + log.w) {
             onLog = true;
-            px += cur.speed;
+            px += cur.speed * step;
+            visX += cur.speed * step;
             break;
           }
         }
@@ -1367,7 +1471,17 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
         }
       }
 
-      setHud({ score: maxRow + coins * 3, left });
+      // Weiche Huepf-Interpolation + Sprungbogen
+      visX += (px - visX) * Math.min(1, 0.36 * step);
+      visY += (py - visY) * Math.min(1, 0.36 * step);
+      if (hopArc > 0) hopArc = Math.max(0, hopArc - 0.14 * step);
+
+      const curScore = maxRow + coins * 3;
+      const hk = `${curScore}|${left}`;
+      if (hk !== lastHudKey) {
+        lastHudKey = hk;
+        setHud({ score: curScore, left });
+      }
 
       const ctx = canvasRef.current?.getContext("2d");
       if (ctx) {
@@ -1430,8 +1544,8 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
             ctx.fillRect(cx + 2, sy + 12, 8, 8);
           }
         }
-        const petSy = H - (py - baseRow + 1) * CELL + CELL / 2;
-        drawPixelPet(ctx, px, petSy, 0.88, { dir: facing });
+        const petSy = H - (visY - baseRow + 1) * CELL + CELL / 2 - Math.sin(hopArc * Math.PI) * 9;
+        drawPixelPet(ctx, visX, petSy, 0.88, { dir: facing });
       }
       raf = requestAnimationFrame(tick);
     };
@@ -1462,14 +1576,38 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
   return (
     <div className="arc-cabinet">
       <ArcadeHud title="CROSSY-PET" timer={`${hud.left}s`} score={hud.score} extra="MÜNZE +3" />
-      <canvas ref={canvasRef} width={306} height={340} className="mg-canvas arc-screen" />
+      <canvas
+        ref={canvasRef}
+        width={306}
+        height={340}
+        className="mg-canvas arc-screen"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLCanvasElement & { _sx?: number; _sy?: number })._sx = e.clientX;
+          (e.currentTarget as HTMLCanvasElement & { _sx?: number; _sy?: number })._sy = e.clientY;
+        }}
+        onPointerUp={(e) => {
+          const el = e.currentTarget as HTMLCanvasElement & { _sx?: number; _sy?: number };
+          if (el._sx === undefined || el._sy === undefined) return;
+          const dx = e.clientX - el._sx;
+          const dy = e.clientY - el._sy;
+          el._sx = undefined;
+          if (Math.hypot(dx, dy) < 16) {
+            moveRef.current(0, 1);
+          } else if (Math.abs(dx) > Math.abs(dy)) {
+            moveRef.current(dx > 0 ? 1 : -1, 0);
+          } else {
+            moveRef.current(0, dy < 0 ? 1 : -1);
+          }
+        }}
+      />
       <div className="crossy-dpad">
         <div />
-        <button type="button" className="btn primary mg-big-btn arc-ctrl" onClick={() => moveRef.current(0, 1)}>↑ VOR</button>
+        <button type="button" className="btn primary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); moveRef.current(0, 1); }}>↑ VOR</button>
         <div />
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(-1, 0)}>←</button>
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(0, -1)}>↓</button>
-        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => moveRef.current(1, 0)}>→</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); moveRef.current(-1, 0); }}>←</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); moveRef.current(0, -1); }}>↓</button>
+        <button type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); moveRef.current(1, 0); }}>→</button>
       </div>
     </div>
   );
@@ -1636,7 +1774,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
             {task.kind === "math" && <div className="wario-big-text">{task.expr}</div>}
             <div className="wario-grid-2">
               {task.choices.map((n, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.answer)}>
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); nextRound(i === task.answer); }}>
                   {n}
                 </button>
               ))}
@@ -1652,7 +1790,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
                 type="button"
                 className="mg-big-btn wario-color-btn"
                 style={{ background: col }}
-                onClick={() => nextRound(i === task.answer)}
+                onPointerDown={(e) => { e.preventDefault(); nextRound(i === task.answer); }}
               />
             ))}
           </div>
@@ -1661,7 +1799,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
         {!banner && task.kind === "odd" && (
           <div className="wario-grid-3">
             {task.icons.map((ic, i) => (
-              <button key={i} type="button" className="wario-odd-btn" onClick={() => nextRound(i === task.answer)}>
+              <button key={i} type="button" className="wario-odd-btn" onPointerDown={(e) => { e.preventDefault(); nextRound(i === task.answer); }}>
                 <PixelIcon name={ic} size={28} />
               </button>
             ))}
@@ -1673,7 +1811,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
             <div className="wario-big-text">{["↑", "→", "↓", "←"][task.dir]}</div>
             <div className="wario-grid-2">
               {["↑ HOCH", "→ RECHTS", "↓ RUNTER", "← LINKS"].map((lbl, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.dir)}>
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); nextRound(i === task.dir); }}>
                   {lbl}
                 </button>
               ))}
@@ -1685,7 +1823,8 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
           <button
             type="button"
             className="btn primary wario-mash-btn"
-            onClick={() => {
+            onPointerDown={(e) => {
+              e.preventDefault();
               sfx.hop();
               const nm = mash + 1;
               setMash(nm);
@@ -1706,7 +1845,7 @@ export function WarioGame({ seed, onDone }: NewGameProps) {
             </div>
             <div className="wario-grid-2">
               {task.options.map((opt, i) => (
-                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onClick={() => nextRound(i === task.colorIdx)}>
+                <button key={i} type="button" className="btn secondary mg-big-btn arc-ctrl" onPointerDown={(e) => { e.preventDefault(); nextRound(i === task.colorIdx); }}>
                   {opt.label}
                 </button>
               ))}
