@@ -7,7 +7,10 @@ import { MAX_LEVEL, xpToNext } from "../gamemath";
 import { friendlyError, loadPet, useChainQuery, useMyPets, useTx } from "../hooks";
 import { PetSelect, StatusBanner, TxStatus, XpBar } from "../components/common";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
+import { sfx } from "../sfx";
 import {
+  ArcadeHud,
+  ArcadeDpad,
   TimberGame,
   PunchGame,
   CookGame,
@@ -17,7 +20,6 @@ import {
   WarioGame,
 } from "../components/NewMiniGames";
 import {
-  MEMORY_SYMBOLS,
   FLAPPY,
   flappyStart,
   flappyStep,
@@ -641,6 +643,8 @@ function GameRound(p: RoundProps) {
 
 // ---------------------------------------------------------------- Memory
 
+const MEMORY_ICONS: PixelIconName[] = ["cat", "fox", "rabbit", "bear", "frog", "dragon", "giraffe", "elephant"];
+
 function Memory({ layout, onDone }: { layout: number[]; onDone: (moves: [number, number][]) => void }) {
   const [open, setOpen] = useState<number[]>([]);
   const [matched, setMatched] = useState<Set<number>>(new Set());
@@ -648,6 +652,7 @@ function Memory({ layout, onDone }: { layout: number[]; onDone: (moves: [number,
 
   function flip(i: number) {
     if (open.length === 2 || open.includes(i) || matched.has(i)) return;
+    sfx.tap();
     const next = [...open, i];
     setOpen(next);
     if (next.length === 2) {
@@ -655,31 +660,47 @@ function Memory({ layout, onDone }: { layout: number[]; onDone: (moves: [number,
       const m: [number, number][] = [...moves, [a, b]];
       setMoves(m);
       const hit = layout[a] === layout[b];
+      if (hit) sfx.coin();
       setTimeout(() => {
         const nm = hit ? new Set([...matched, a, b]) : matched;
         setMatched(nm);
         setOpen([]);
-        if (nm.size === 16) onDone(m);
+        if (nm.size === 16) {
+          sfx.win();
+          onDone(m);
+        }
       }, hit ? 250 : 700);
     }
   }
 
   return (
-    <>
-      <p className="muted small">
-        Paare gefunden: <strong>{matched.size / 2} / 8</strong> · Züge: <strong>{moves.length}</strong>
-      </p>
-      <div className="memory">
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="MEMORY"
+        extra={`${moves.length} ZÜGE`}
+        score={`${matched.size / 2}/8`}
+        scoreLabel="PAARE"
+      />
+      <div className="memory arc-screen">
         {layout.map((sym, i) => {
           const shown = open.includes(i) || matched.has(i);
+          const icon = MEMORY_ICONS[sym % MEMORY_ICONS.length];
           return (
-            <button key={i} className={`mcard ${shown ? "up" : ""} ${matched.has(i) ? "done" : ""}`} onClick={() => flip(i)}>
-              {shown ? MEMORY_SYMBOLS[sym] : "?"}
+            <button
+              key={i}
+              type="button"
+              className={`mcard ${shown ? "up" : ""} ${matched.has(i) ? "done" : ""}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                flip(i);
+              }}
+            >
+              {shown ? <PixelIcon name={icon} size={34} /> : <span className="mcard-q">?</span>}
             </button>
           );
         })}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -695,9 +716,12 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
   const score = answers.filter((a, k) => a === questions[k].answer).length;
   if (i >= questions.length) {
     return (
-      <p className="muted">
-        {score} von {questions.length} richtig – Antworten werden geprüft …
-      </p>
+      <div className="arc-cabinet">
+        <ArcadeHud title="PET-QUIZ" score={score * 5} scoreLabel="XP" />
+        <p className="muted small" style={{ textAlign: "center", margin: "12px 0" }}>
+          {score} von {questions.length} richtig – Antworten werden geprüft …
+        </p>
+      </div>
     );
   }
   const q = questions[i];
@@ -706,22 +730,36 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
     const all = [...answers, k];
     setPicked(null);
     setAnswers(all);
-    if (all.length === questions.length) onDone(all);
+    if (all.length === questions.length) {
+      sfx.win();
+      onDone(all);
+    }
   };
+  const choose = (k: number) => {
+    if (known) {
+      if (k === q.answer) sfx.coin();
+      else sfx.miss();
+      setPicked(k);
+    } else {
+      sfx.tap();
+      next(k);
+    }
+  };
+  const pct = Math.round(((i + (picked !== null ? 1 : 0)) / questions.length) * 100);
   return (
-    <>
-      <p className="muted small">
-        Frage <strong>{i + 1}</strong> von {questions.length} · 5 XP pro richtiger Antwort
-        {known && i > 0 && (
-          <>
-            {" "}
-            · bisher <strong>{score}</strong> richtig
-          </>
-        )}
-      </p>
-      <p style={{ fontSize: "1.05rem" }}>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="PET-QUIZ"
+        timer={`${i + 1}/${questions.length}`}
+        score={score * 5}
+        scoreLabel="XP"
+      />
+      <div className="diner-goal-bar">
+        <div className="diner-goal-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="quiz-question-box">
         <strong>{q.q}</strong>
-      </p>
+      </div>
       <div className="quiz">
         {q.options.map((o, k) => {
           const state =
@@ -729,26 +767,33 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
           return (
             <button
               key={k}
-              className={`btn ${state}`}
+              type="button"
+              className={`btn arc-ctrl ${state}`}
               disabled={picked !== null}
-              onClick={() => (known ? setPicked(k) : next(k))}
+              onClick={() => choose(k)}
             >
-              {state === "quiz-right" ? "" : state === "quiz-wrong" ? "" : ""}
-              {o}
+              <span className="row" style={{ gap: 8 }}>
+                {state === "quiz-right" && <PixelIcon name="check" size={16} />}
+                {state === "quiz-wrong" && <PixelIcon name="cross" size={16} />}
+                <span>{o}</span>
+              </span>
             </button>
           );
         })}
       </div>
       {picked !== null && (
         <div className={`quiz-feedback ${picked === q.answer ? "ok" : "bad"}`} role="status">
-          <strong>{picked === q.answer ? "Richtig! +5 XP" : "Leider falsch"}</strong>
+          <strong className="row" style={{ gap: 6 }}>
+            <PixelIcon name={picked === q.answer ? "check" : "cross"} size={16} />
+            {picked === q.answer ? "Richtig! +5 XP" : "Leider falsch"}
+          </strong>
           {q.why && <p className="small mb-0">{q.why}</p>}
-          <button className="btn primary small" autoFocus onClick={() => next(picked)}>
+          <button type="button" className="btn primary small arc-ctrl" autoFocus onClick={() => next(picked)}>
             {i + 1 < questions.length ? "Nächste Frage →" : "Auswerten"}
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -764,9 +809,11 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
   const want = useRef(false);
   const startAt = useRef(0);
   const done = useRef(false);
+  const passedRef = useRef(0);
 
   const startOrFlap = () => {
     if (done.current) return;
+    sfx.jump();
     if (!running) {
       startAt.current = performance.now();
       want.current = true;
@@ -801,10 +848,16 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
         if (f) flaps.current.push(next);
         if (flappyStep(s, f, next, pipes) || next + 1 >= FLAPPY.maxTicks) {
           done.current = true;
+          sfx.miss();
           setRunning(false);
           onDone(flaps.current);
           return;
         }
+      }
+      const pNow = pipes.filter((p) => p.t + FLAPPY.pipeHalf < next).length;
+      if (pNow > passedRef.current) {
+        passedRef.current = pNow;
+        sfx.coin();
       }
       setView({ t: next, y: s.y, vy: s.vy });
       raf = requestAnimationFrame(loop);
@@ -820,9 +873,15 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
   const PET_X = 70;
   const passed = pipes.filter((p) => p.t + FLAPPY.pipeHalf < view.t).length;
   return (
-    <>
-      <p className="muted small">Leertaste, Pfeil hoch oder ins Feld tippen = Flügelschlag. 16 Röhren = volle 40 XP!</p>
-      <div className="flappy" style={{ height: H }} onPointerDown={startOrFlap}>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="FLAPPY-PET"
+        timer={`${((view.t * FLAPPY.tickMs) / 1000).toFixed(1)}s`}
+        score={passed}
+        scoreLabel="RÖHREN"
+      />
+      <div className="flappy arc-screen" style={{ height: H }} onPointerDown={startOrFlap}>
+        <div className="flappy-clouds" aria-hidden="true" />
         {pipes
           .filter((p) => Math.abs(p.t - view.t) < 120)
           .map((p) => {
@@ -830,8 +889,8 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
             const w = (2 * FLAPPY.pipeHalf + 1) * PX;
             return (
               <div key={p.t}>
-                <div className="pipe" style={{ left: x, width: w, top: 0, height: (p.g - FLAPPY.gapHalf) * k }} />
-                <div className="pipe" style={{ left: x, width: w, top: (p.g + FLAPPY.gapHalf) * k, bottom: 0 }} />
+                <div className="pipe pipe-top" style={{ left: x, width: w, top: 0, height: (p.g - FLAPPY.gapHalf) * k }} />
+                <div className="pipe pipe-bot" style={{ left: x, width: w, top: (p.g + FLAPPY.gapHalf) * k, bottom: 0 }} />
               </div>
             );
           })}
@@ -841,16 +900,19 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
           alt=""
           style={{ left: PET_X - 22, top: view.y * k - 22, transform: `rotate(${Math.max(-25, Math.min(45, view.vy))}deg)` }}
         />
-        <div className="race-hud">
-          {passed} · {((view.t * FLAPPY.tickMs) / 1000).toFixed(1)}s
-        </div>
+        <div className="flappy-ground" aria-hidden="true" />
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>Tippen oder Leertaste zum Losfliegen!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="wing" size={20} /> Tippen oder Leertaste zum Losfliegen!
+            </div>
           </div>
         )}
       </div>
-    </>
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Leertaste, Pfeil hoch oder antippen = Flügelschlag · 16 Röhren = 40 XP
+      </div>
+    </div>
   );
 }
 
@@ -870,7 +932,12 @@ function Simon({ sequence, onDone }: { sequence: number[]; onDone: (attempts: nu
     setInput([]);
     const timers: ReturnType<typeof setTimeout>[] = [];
     sequence.slice(0, round).forEach((c, i) => {
-      timers.push(setTimeout(() => setLit(c), 450 + i * SIMON.stepMs));
+      timers.push(
+        setTimeout(() => {
+          setLit(c);
+          sfx.simon(c);
+        }, 450 + i * SIMON.stepMs),
+      );
       timers.push(setTimeout(() => setLit(null), 450 + i * SIMON.stepMs + SIMON.stepMs * 0.7));
     });
     timers.push(setTimeout(() => setShowing(false), 450 + round * SIMON.stepMs));
@@ -884,34 +951,47 @@ function Simon({ sequence, onDone }: { sequence: number[]; onDone: (attempts: nu
     const next = [...input, c];
     setInput(next);
     const wrong = next[next.length - 1] !== sequence[next.length - 1];
+    if (wrong) sfx.miss();
+    else sfx.simon(c);
     if (wrong || next.length === round) {
       attempts.current.push(next);
-      if (wrong || round === SIMON.maxLen) onDone(attempts.current);
-      else setTimeout(() => setRound(round + 1), 500);
+      if (wrong || round === SIMON.maxLen) {
+        if (!wrong) sfx.win();
+        onDone(attempts.current);
+      } else {
+        setTimeout(() => setRound(round + 1), 500);
+      }
     }
   }
 
   return (
-    <>
-      <p className="small">
-        Runde <strong>{round} / {SIMON.maxLen}</strong> ·{" "}
-        <span style={{ color: showing ? "var(--accent)" : "var(--ok)", fontWeight: 700 }}>
-          {showing ? "Gut zuschauen …" : `Jetzt du! (${input.length}/${round})`}
-        </span>
-      </p>
-      <div className="simon">
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="SIMON SAYS"
+        extra={showing ? "ZUSCHAUEN" : `DU (${input.length}/${round})`}
+        score={`${round}/${SIMON.maxLen}`}
+        scoreLabel="RUNDE"
+      />
+      <div className="simon arc-screen">
         {SIMON_COLORS.map((col, i) => (
           <button
             key={i}
+            type="button"
             className={`simon-pad ${lit === i ? "lit" : ""}`}
             style={{ background: col }}
             disabled={showing}
-            onClick={() => press(i)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              press(i);
+            }}
             aria-label={`Farbe ${i + 1}`}
           />
         ))}
       </div>
-    </>
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Merke dir die Leuchtfolge · 14 Schritte = volle 40 XP
+      </div>
+    </div>
   );
 }
 
@@ -928,26 +1008,29 @@ function Puzzle({ board: start, petImage, onDone }: { board: number[]; petImage:
   function click(pos: number) {
     const b = [...board];
     if (!puzzleMove(b, pos)) return;
+    sfx.tap();
     moves.current.push(pos);
     setCount(moves.current.length);
     setBoard(b);
-    if (b.every((v, i) => v === i)) setTimeout(() => onDone(moves.current), 400);
+    if (b.every((v, i) => v === i)) {
+      sfx.win();
+      setTimeout(() => onDone(moves.current), 400);
+    }
   }
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Tippe ein Feld neben dem leeren Platz an. Züge: <strong>{count}</strong></span>
-        <label className="row xs">
-          <input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Hilfs-Nummern anzeigen
-        </label>
-      </div>
-      <div className="puzzle">
+    <div className="arc-cabinet">
+      <ArcadeHud title="BILD-PUZZLE" extra="ZIEL ≤28" score={count} scoreLabel="ZÜGE" />
+      <div className="puzzle arc-screen">
         {board.map((v, pos) => (
           <button
             key={pos}
+            type="button"
             className={`ptile ${v === blank ? "blank" : ""}`}
-            onClick={() => click(pos)}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              click(pos);
+            }}
             style={
               v === blank
                 ? undefined
@@ -962,7 +1045,13 @@ function Puzzle({ board: start, petImage, onDone }: { board: number[]; petImage:
           </button>
         ))}
       </div>
-    </>
+      <div className="row between wrap xs muted">
+        <span>Tippe ein Feld neben dem leeren Platz an.</span>
+        <label className="row xs" style={{ cursor: "pointer" }}>
+          <input type="checkbox" checked={hints} onChange={(e) => setHints(e.target.checked)} /> Nummern
+        </label>
+      </div>
+    </div>
   );
 }
 
@@ -1044,9 +1133,16 @@ function CatchGame({
         if (list) {
           for (const d of list) {
             if (d.lane === laneRef.current) {
-              if (d.kind === 0) score += 1;
-              else if (d.kind === 1) score += 2;
-              else lives -= 1;
+              if (d.kind === 0) {
+                score += 1;
+                sfx.coin();
+              } else if (d.kind === 1) {
+                score += 2;
+                sfx.catch();
+              } else {
+                lives -= 1;
+                sfx.miss();
+              }
             }
           }
         }
@@ -1070,12 +1166,27 @@ function CatchGame({
   const secsLeft = Math.max(0, ((CATCH.maxTicks - view.t) * CATCH.tickMs) / 1000);
 
   return (
-    <>
-      <p className="muted small">
-        ← / → (oder Spur antippen) bewegt dein Pet. = +1 · = +2 · = −1 Leben!
-      </p>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="SNACK-FÄNGER"
+        lives={view.lives}
+        maxLives={CATCH.lives}
+        timer={`${secsLeft.toFixed(1)}s`}
+        score={view.score}
+      />
+      <div className="arc-legend xs muted">
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="apple" size={14} /> +1
+        </span>
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="star" size={14} /> +2
+        </span>
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="bomb" size={14} /> −1 Leben
+        </span>
+      </div>
       <div
-        className="catch-board"
+        className="catch-board arc-screen"
         onPointerDown={(e) => {
           startIfNeeded();
           const r = e.currentTarget.getBoundingClientRect();
@@ -1089,31 +1200,48 @@ function CatchGame({
         {visible.map((d, idx) => {
           const progress = (view.t - (d.t - CATCH.fallTicks)) / CATCH.fallTicks;
           const top = Math.max(-10, Math.min(248, progress * 244));
+          const icon: PixelIconName = d.kind === 0 ? "apple" : d.kind === 1 ? "star" : "bomb";
           return (
-            <div key={`${d.t}-${d.lane}-${idx}`} className="catch-drop" style={{ left: `${lanePct(d.lane)}%`, top }}>
-              {d.kind === 0 ? "" : d.kind === 1 ? "" : ""}
+            <div key={`${d.t}-${d.lane}-${idx}`} className={`catch-drop kind-${d.kind}`} style={{ left: `${lanePct(d.lane)}%`, top }}>
+              <PixelIcon name={icon} size={26} />
             </div>
           );
         })}
         <img className="catch-pet pixel" src={sprite} alt="" style={{ left: `${lanePct(view.lane)}%` }} />
-        <div className="race-hud">
-          {view.score} · {"".repeat(Math.max(0, view.lives))} · {secsLeft.toFixed(1)}s
-        </div>
+        <div className="catch-ground" aria-hidden="true" />
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>Tippen oder ← / → drücken zum Starten!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="apple" size={20} /> Tippen oder ← / → zum Starten!
+            </div>
           </div>
         )}
       </div>
-      <div className="row">
-        <button type="button" className="btn secondary" onClick={() => stepDir(-1)}>
-          Links
+      <div className="row" style={{ gap: 10 }}>
+        <button
+          type="button"
+          className="btn secondary arc-ctrl grow row"
+          style={{ justifyContent: "center", gap: 6 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            stepDir(-1);
+          }}
+        >
+          <PixelIcon name="arrowLeft" size={18} /> LINKS
         </button>
-        <button type="button" className="btn secondary" onClick={() => stepDir(1)}>
-          Rechts 
+        <button
+          type="button"
+          className="btn secondary arc-ctrl grow row"
+          style={{ justifyContent: "center", gap: 6 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            stepDir(1);
+          }}
+        >
+          RECHTS <PixelIcon name="arrowRight" size={18} />
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1135,6 +1263,7 @@ function SnakeGame({
   const stateRef = useRef<{ r: () => number; body: number[]; dir: number; apple: number; step: number; eaten: number } | null>(null);
   const pendingDir = useRef<number | null>(null);
   const turnsRef = useRef<[number, number][]>([]);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const done = useRef(false);
 
   if (!stateRef.current) {
@@ -1190,6 +1319,7 @@ function SnakeGame({
       const checkBody = willEat ? s.body : s.body.slice(0, -1);
       if (hitWall || checkBody.includes(next) || s.step >= SNAKE.maxSteps) {
         done.current = true;
+        sfx.miss();
         setRunning(false);
         onDone(turnsRef.current);
         return;
@@ -1198,9 +1328,11 @@ function SnakeGame({
       s.step++;
       if (willEat) {
         s.eaten++;
+        sfx.coin();
         s.apple = snakeNextApple(s.r, s.body);
         if (s.apple < 0) {
           done.current = true;
+          sfx.win();
           setRunning(false);
           onDone(turnsRef.current);
           return;
@@ -1221,47 +1353,61 @@ function SnakeGame({
   const speedMult = (SNAKE.stepMs / snakeStepMs(view.eaten)).toFixed(1);
 
   return (
-    <>
-      <p className="muted small">
-        Steuere mit Pfeiltasten / WASD oder dem Steuerkreuz. Wird mit jedem Apfel schneller! Aktuell:{" "}
-        <strong>
-          {view.eaten} ({Math.min(40, view.eaten * 2)} XP) · Tempo {speedMult}×
-        </strong>
-      </p>
-      <div className="snake-grid" onPointerDown={() => !running && !done.current && setRunning(true)}>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="PET-SNAKE"
+        extra={`${speedMult}×`}
+        timer={`+${Math.min(40, view.eaten * 2)} XP`}
+        score={view.eaten}
+        scoreLabel="ÄPFEL"
+      />
+      <div
+        className="snake-grid arc-screen"
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          swipeRef.current = { x: e.clientX, y: e.clientY };
+          if (!running && !done.current) setRunning(true);
+        }}
+        onPointerUp={(e) => {
+          const st = swipeRef.current;
+          swipeRef.current = null;
+          if (!st) return;
+          const dx = e.clientX - st.x;
+          const dy = e.clientY - st.y;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+          if (Math.abs(dx) > Math.abs(dy)) queueDir(dx > 0 ? 1 : 3);
+          else queueDir(dy > 0 ? 2 : 0);
+        }}
+      >
         {Array.from({ length: SNAKE.size * SNAKE.size }, (_, idx) => {
           const isHead = idx === head;
           const isBody = bodySet.has(idx);
           const isApple = idx === view.apple;
+          const r = Math.floor(idx / SNAKE.size);
+          const c = idx % SNAKE.size;
+          const checker = (r + c) % 2 === 0 ? "even" : "odd";
           return (
-            <div key={idx} className={`snake-cell ${isHead ? "head" : isBody ? "body" : ""}`}>
-              {isHead ? <img src={sprite} alt="" /> : isApple ? "" : ""}
+            <div key={idx} className={`snake-cell ${checker} ${isHead ? "head" : isBody ? "body" : ""} ${isApple ? "apple" : ""}`}>
+              {isHead ? (
+                <img src={sprite} className="pixel" alt="" />
+              ) : isApple ? (
+                <span className="snake-apple">
+                  <PixelIcon name="apple" size={22} />
+                </span>
+              ) : null}
             </div>
           );
         })}
         {!running && !done.current && (
           <div className="game-overlay">
-            <div>Tippen oder Pfeiltaste zum Starten!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="snake" size={20} /> Tippen, Wischen oder Pfeiltaste!
+            </div>
           </div>
         )}
       </div>
-      <div className="dpad">
-        <span />
-        <button type="button" className="btn secondary" onClick={() => queueDir(0)} aria-label="Hoch">
-          
-        </button>
-        <span />
-        <button type="button" className="btn secondary" onClick={() => queueDir(3)} aria-label="Links">
-          
-        </button>
-        <button type="button" className="btn secondary" onClick={() => queueDir(2)} aria-label="Runter">
-          
-        </button>
-        <button type="button" className="btn secondary" onClick={() => queueDir(1)} aria-label="Rechts">
-          
-        </button>
-      </div>
-    </>
+      <ArcadeDpad onDir={(d) => queueDir(d)} />
+    </div>
   );
 }
 
@@ -1278,6 +1424,7 @@ function WhackGame({
   const [tick, setTick] = useState(0);
   const [score, setScore] = useState(0);
   const [claimed, setClaimed] = useState<Set<number>>(new Set());
+  const [flash, setFlash] = useState<{ hole: number; text: string; bad?: boolean } | null>(null);
   const hitsRef = useRef<[number, number][]>([]);
   const startAt = useRef(0);
   const done = useRef(false);
@@ -1288,6 +1435,7 @@ function WhackGame({
       const now = Math.floor((performance.now() - startAt.current) / WHACK.tickMs);
       if (now >= WHACK.maxTicks && !done.current) {
         done.current = true;
+        sfx.win();
         setRunning(false);
         onDone(hitsRef.current);
         return;
@@ -1300,6 +1448,7 @@ function WhackGame({
 
   function start() {
     if (running || done.current) return;
+    sfx.tap();
     startAt.current = performance.now();
     setRunning(true);
   }
@@ -1309,29 +1458,49 @@ function WhackGame({
     const now = Math.min(WHACK.maxTicks - 1, Math.floor((performance.now() - startAt.current) / WHACK.tickMs));
     hitsRef.current.push([now, hole]);
     const target = spawns.find((s) => !claimed.has(s.id) && s.hole === hole && now >= s.t && now < s.t + s.dur);
-    if (!target) return;
+    if (!target) {
+      sfx.tap();
+      return;
+    }
     setClaimed((prev) => new Set([...prev, target.id]));
-    setScore((sc) => (target.kind === 0 ? sc + 1 : target.kind === 1 ? sc + 2 : Math.max(0, sc - 2)));
+    if (target.kind === 0) {
+      sfx.punch();
+      setScore((sc) => sc + 1);
+      setFlash({ hole, text: "+1" });
+    } else if (target.kind === 1) {
+      sfx.coin();
+      setScore((sc) => sc + 2);
+      setFlash({ hole, text: "+2" });
+    } else {
+      sfx.miss();
+      setScore((sc) => Math.max(0, sc - 2));
+      setFlash({ hole, text: "-2", bad: true });
+    }
+    window.setTimeout(() => setFlash((f) => (f && f.hole === hole ? null : f)), 320);
   }
 
   const secsLeft = Math.max(0, ((WHACK.maxTicks - tick) * WHACK.tickMs) / 1000);
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Bug = +1 · Coin = +2 · Bombe = −2</span>
-        <strong>
-          {score} Punkte · {secsLeft.toFixed(1)}s
-        </strong>
+    <div className="arc-cabinet">
+      <ArcadeHud title="ZIEL-JAGD" timer={`${secsLeft.toFixed(1)}s`} score={score} />
+      <div className="arc-legend xs muted">
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="bug" size={14} /> +1
+        </span>
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="coin" size={14} /> +2
+        </span>
+        <span className="row" style={{ gap: 4 }}>
+          <PixelIcon name="bomb" size={14} /> −2
+        </span>
       </div>
-      {!running && !done.current ? (
-        <button className="btn primary" onClick={start}>
-          Los geht’s! ({Math.round((WHACK.maxTicks * WHACK.tickMs) / 1000)} Sekunden)
-        </button>
-      ) : (
+      <div className="whack-stage arc-screen">
         <div className="whack-grid">
           {Array.from({ length: WHACK.holes }, (_, hole) => {
-            const active = spawns.find((s) => !claimed.has(s.id) && s.hole === hole && tick >= s.t && tick < s.t + s.dur);
+            const active = running
+              ? spawns.find((s) => !claimed.has(s.id) && s.hole === hole && tick >= s.t && tick < s.t + s.dur)
+              : undefined;
             const cls = active
               ? active.kind === 0
                 ? "active-good"
@@ -1339,20 +1508,38 @@ function WhackGame({
                   ? "active-gold"
                   : "active-bomb"
               : "";
+            const icon: PixelIconName | null = active ? (active.kind === 0 ? "bug" : active.kind === 1 ? "coin" : "bomb") : null;
+            const hitPop = flash && flash.hole === hole ? flash : null;
             return (
               <button
                 key={hole}
                 type="button"
                 className={`whack-hole ${cls}`}
-                onPointerDown={() => bonk(hole)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  if (!running && !done.current) start();
+                  else bonk(hole);
+                }}
               >
-                {active ? (active.kind === 0 ? "" : active.kind === 1 ? "" : "") : ""}
+                {icon && (
+                  <span className="whack-pop">
+                    <PixelIcon name={icon} size={38} />
+                  </span>
+                )}
+                {hitPop && <span className={`whack-float ${hitPop.bad ? "bad" : ""}`}>{hitPop.text}</span>}
               </button>
             );
           })}
         </div>
-      )}
-    </>
+        {!running && !done.current && (
+          <div className="game-overlay" onPointerDown={start}>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="hammer" size={20} /> Tippen zum Starten ({Math.round((WHACK.maxTicks * WHACK.tickMs) / 1000)}s)!
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1489,15 +1676,16 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
   const readyWait = Math.max(0, Math.ceil((G2048.minMs - (now - startedAt)) / 1000));
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Pfeiltasten / WASD / Wischen · 32→6 XP · 64→12 · 128→20 · 256→30 · 512+→40 XP</span>
-        <strong>
-          Punkte: {score} · Beste Zahl: {maxTile} ({xpNow} XP)
-        </strong>
-      </div>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="2048 RETRO"
+        extra={`MAX ${maxTile}`}
+        timer={`+${xpNow} XP`}
+        score={score}
+      />
       <div
-        className="g2048-board"
+        className="g2048-board arc-screen"
+        style={{ touchAction: "none" }}
         onPointerDown={(e) => (touchRef.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={(e) => {
           const st = touchRef.current;
@@ -1506,6 +1694,7 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
           const dx = e.clientX - st.x;
           const dy = e.clientY - st.y;
           if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+          sfx.hop();
           if (Math.abs(dx) > Math.abs(dy)) move(dx > 0 ? 1 : 3);
           else move(dy > 0 ? 2 : 0);
         }}
@@ -1531,32 +1720,29 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
           ))}
         </div>
       </div>
-      <div className="row wrap" style={{ alignItems: "center", gap: 16 }}>
-        <div className="dpad" style={{ marginTop: 0 }}>
-          <span />
-          <button type="button" className="btn secondary" onClick={() => move(0)} aria-label="Hoch">
-            
-          </button>
-          <span />
-          <button type="button" className="btn secondary" onClick={() => move(3)} aria-label="Links">
-            
-          </button>
-          <button type="button" className="btn secondary" onClick={() => move(2)} aria-label="Runter">
-            
-          </button>
-          <button type="button" className="btn secondary" onClick={() => move(1)} aria-label="Rechts">
-            
-          </button>
-        </div>
-        <button className="btn primary" disabled={xpNow === 0 || readyWait > 0} onClick={finish}>
+      <div className="row between wrap" style={{ alignItems: "center", gap: 12 }}>
+        <ArcadeDpad
+          onDir={(d) => {
+            sfx.hop();
+            move(d);
+          }}
+        />
+        <button
+          type="button"
+          className="btn primary arc-ctrl row"
+          style={{ gap: 6 }}
+          disabled={xpNow === 0 || readyWait > 0}
+          onClick={finish}
+        >
+          <PixelIcon name="finish" size={16} />
           {xpNow === 0
-            ? "Erreiche mind. 32 für XP…"
+            ? "Mind. 32 für XP…"
             : readyWait > 0
               ? `Noch ${readyWait}s… (+${xpNow} XP)`
-              : `Mit +${xpNow} XP abgeben`}
+              : `+${xpNow} XP abgeben`}
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -1799,37 +1985,60 @@ function TowerGame({
   const readyWait = running ? Math.max(0, Math.ceil((2100 - (now - startedAt)) / 1000)) : 0;
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Tippen oder Leertaste zum Absetzen · 20 Blöcke = volle 40 XP!</span>
-        <strong>
-          Blöcke: {hud.stacked} · Perfekt: {hud.perfects} · +{hud.xp} XP
-        </strong>
-      </div>
-      <div className="canvas-stage" style={{ maxWidth: 320 }} onPointerDown={drop}>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="PET-TURM"
+        extra={hud.perfects > 0 ? `★ ${hud.perfects}` : undefined}
+        timer={`+${hud.xp} XP`}
+        score={hud.stacked}
+        scoreLabel="BLÖCKE"
+      />
+      <div
+        className="canvas-stage arc-screen"
+        style={{ maxWidth: 320 }}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          sfx.tap();
+          drop();
+        }}
+      >
         <canvas ref={canvasRef} width={TOWER.width} height={360} className="retro-canvas" />
         {!running && !stateRef.current.done && (
           <div className="game-overlay">
-            <div>Tippen oder Leertaste zum Starten!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="tower" size={20} /> Tippen oder Leertaste zum Starten!
+            </div>
           </div>
         )}
       </div>
-      <div className="row wrap" style={{ marginTop: 10 }}>
-        <button type="button" className="btn secondary" onClick={drop} disabled={stateRef.current.done}>
-          Block absetzen
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button
+          type="button"
+          className="btn secondary arc-ctrl grow row"
+          style={{ justifyContent: "center", gap: 6 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.tap();
+            drop();
+          }}
+          disabled={stateRef.current.done}
+        >
+          <PixelIcon name="brick" size={16} /> BLOCK ABSETZEN
         </button>
         {hud.xp > 0 && running && (
           <button
             type="button"
-            className="btn primary"
+            className="btn primary arc-ctrl row"
+            style={{ gap: 6 }}
             disabled={readyWait > 0}
             onClick={() => submitNow([...stateRef.current.dropTicks])}
           >
-            {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
+            <PixelIcon name="finish" size={15} />
+            {readyWait > 0 ? `Noch ${readyWait}s…` : `+${hud.xp} XP`}
           </button>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -2142,25 +2351,28 @@ function TetrisGame({
   const tempoMult = (620 / liveFallMs).toFixed(1);
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">←/→ Schieben · ↑ Drehen · ↓ Runter · Leertaste = Sofort fallen · 10 Reihen = 40 XP</span>
-        <strong>
-          Reihen: {hud.lines} · Punkte: {hud.score} (+{hud.xp} XP)
-        </strong>
-      </div>
+    <div className="arc-cabinet arc-cabinet-wide">
+      <ArcadeHud
+        title="PET-TETRIS"
+        extra={`LV.${liveLevel} · ${tempoMult}×`}
+        timer={`+${hud.xp} XP`}
+        score={hud.lines}
+        scoreLabel="REIHEN"
+      />
       <div className="tetris-wrap">
-        <div className="canvas-stage" style={{ width: 244 }} onPointerDown={ensureStarted}>
+        <div className="canvas-stage arc-screen" style={{ width: 244 }} onPointerDown={ensureStarted}>
           <canvas ref={canvasRef} width={240} height={432} className="retro-canvas" />
           {!running && !g.current.done && (
             <div className="game-overlay">
-              <div>Tippen oder Pfeiltaste zum Starten!</div>
+              <div className="row" style={{ gap: 8 }}>
+                <PixelIcon name="brick" size={20} /> Tippen oder Pfeiltaste zum Starten!
+              </div>
             </div>
           )}
         </div>
         <div className="tetris-side">
           <div className="tetris-panel">
-            <div className="xs muted">NÄCHSTER</div>
+            <div className="xs muted pixel-font" style={{ fontSize: "0.55rem" }}>NÄCHSTER</div>
             <canvas ref={nextCanvasRef} width={80} height={64} />
           </div>
           <div className="tetris-panel">
@@ -2180,36 +2392,83 @@ function TetrisGame({
           </div>
           <button
             type="button"
-            className="btn primary small"
+            className="btn primary small arc-ctrl row"
+            style={{ justifyContent: "center", gap: 5 }}
             disabled={hud.xp === 0 || readyWait > 0 || g.current.done}
             onClick={finishGame}
           >
+            {hud.xp > 0 && readyWait === 0 && <PixelIcon name="finish" size={14} />}
             {hud.xp === 0
               ? "Reihen räumen…"
               : readyWait > 0
                 ? `${readyWait}s…`
-                : `+${hud.xp} XP abgeben`}
+                : `+${hud.xp} XP`}
           </button>
         </div>
       </div>
       <div className="tetris-controls">
-        <button type="button" className="btn secondary" onClick={() => tryMove(-1, 0)}>
-          
+        <button
+          type="button"
+          className="btn secondary arc-ctrl"
+          aria-label="Links"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.tap();
+            tryMove(-1, 0);
+          }}
+        >
+          <PixelIcon name="arrowLeft" size={18} />
         </button>
-        <button type="button" className="btn secondary" onClick={() => tryRotate(1)}>
-          Drehen
+        <button
+          type="button"
+          className="btn secondary arc-ctrl row"
+          style={{ justifyContent: "center", gap: 4 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.rotate();
+            tryRotate(1);
+          }}
+        >
+          <PixelIcon name="rotate" size={16} /> DREHEN
         </button>
-        <button type="button" className="btn secondary" onClick={() => tryMove(1, 0)}>
-          
+        <button
+          type="button"
+          className="btn secondary arc-ctrl"
+          aria-label="Rechts"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.tap();
+            tryMove(1, 0);
+          }}
+        >
+          <PixelIcon name="arrowRight" size={18} />
         </button>
-        <button type="button" className="btn secondary" onClick={() => tryMove(0, 1)}>
-          
+        <button
+          type="button"
+          className="btn secondary arc-ctrl"
+          aria-label="Runter"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.tap();
+            tryMove(0, 1);
+          }}
+        >
+          <PixelIcon name="arrowDown" size={18} />
         </button>
-        <button type="button" className="btn primary" onClick={hardDrop}>
-          Fall
+        <button
+          type="button"
+          className="btn primary arc-ctrl row"
+          style={{ justifyContent: "center", gap: 4 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            sfx.chop();
+            hardDrop();
+          }}
+        >
+          <PixelIcon name="dropDown" size={16} /> FALL
         </button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -2431,15 +2690,17 @@ function BreakoutGame({
   const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Maus / Finger ziehen oder ←/→ · ★-Steine bringen doppelte Punkte!</span>
-        <strong>
-          {"".repeat(Math.max(0, hud.lives))} · Steine: {hud.broken}/40 (+{hud.xp} XP)
-        </strong>
-      </div>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="PET-BREAKOUT"
+        lives={hud.lives}
+        maxLives={3}
+        timer={`+${hud.xp} XP`}
+        score={`${hud.broken}/40`}
+        scoreLabel="STEINE"
+      />
       <div
-        className="canvas-stage"
+        className="canvas-stage arc-screen"
         style={{ maxWidth: 340, touchAction: "none" }}
         onPointerDown={(e) => {
           setPointerTarget(e.clientX);
@@ -2452,18 +2713,30 @@ function BreakoutGame({
         <canvas ref={canvasRef} width={BREAKOUT.w} height={BREAKOUT.h} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
-            <div>Tippen oder Pfeiltaste zum Starten!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="paddle" size={20} /> Tippen oder Pfeiltaste zum Starten!
+            </div>
           </div>
         )}
       </div>
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Maus / Finger ziehen oder ←/→ · ★-Steine bringen doppelte Punkte
+      </div>
       {hud.xp > 0 && running && (
-        <div className="row" style={{ marginTop: 10 }}>
-          <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
+        <div className="row" style={{ justifyContent: "center" }}>
+          <button
+            type="button"
+            className="btn primary arc-ctrl row"
+            style={{ gap: 6 }}
+            disabled={readyWait > 0}
+            onClick={finishGame}
+          >
+            <PixelIcon name="finish" size={16} />
             {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -2706,15 +2979,18 @@ function SpaceGame({
   const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Maus / Finger ziehen oder ←/→ · Auto-Laser · 1 XP pro Alien · +3 XP pro UFO!</span>
-        <strong>
-          {"".repeat(Math.max(0, hud.lives))} · Welle {hud.wave} · Treffer: {hud.kills} (+{hud.xp} XP)
-        </strong>
-      </div>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="SPACE-PET"
+        extra={`WELLE ${hud.wave}`}
+        lives={hud.lives}
+        maxLives={3}
+        timer={`+${hud.xp} XP`}
+        score={hud.kills}
+        scoreLabel="HITS"
+      />
       <div
-        className="canvas-stage"
+        className="canvas-stage arc-screen"
         style={{ maxWidth: 340, touchAction: "none" }}
         onPointerDown={(e) => {
           setPointerTarget(e.clientX);
@@ -2727,18 +3003,30 @@ function SpaceGame({
         <canvas ref={canvasRef} width={SPACE.w} height={SPACE.h} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
-            <div>Tippen oder Pfeiltaste zum Abheben!</div>
+            <div className="row" style={{ gap: 8 }}>
+              <PixelIcon name="rocket" size={20} /> Tippen oder Pfeiltaste zum Abheben!
+            </div>
           </div>
         )}
       </div>
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Maus / Finger ziehen oder ←/→ · Auto-Laser · +3 XP pro UFO
+      </div>
       {hud.xp > 0 && running && (
-        <div className="row" style={{ marginTop: 10 }}>
-          <button type="button" className="btn primary" disabled={readyWait > 0} onClick={finishGame}>
+        <div className="row" style={{ justifyContent: "center" }}>
+          <button
+            type="button"
+            className="btn primary arc-ctrl row"
+            style={{ gap: 6 }}
+            disabled={readyWait > 0}
+            onClick={finishGame}
+          >
+            <PixelIcon name="finish" size={16} />
             {readyWait > 0 ? `Noch ${readyWait}s…` : `Mit +${hud.xp} XP abgeben`}
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -2806,52 +3094,66 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
     setClicks(nextClicks);
 
     if (step.hitMine) {
+      sfx.miss();
       setStatus("boom");
       submitClicks(nextClicks, 950);
       return;
     }
+    sfx.tap();
     const totalSafe = nextRev.reduce((acc, r, i) => acc + (r && !m![i] ? 1 : 0), 0);
     if (totalSafe >= MINES.safe) {
+      sfx.win();
       setStatus("won");
       submitClicks(nextClicks, 500);
     }
   };
 
   return (
-    <>
-      <div className="row between wrap small" style={{ marginBottom: 8 }}>
-        <span className="muted">Erster Klick ist immer sicher! Rechtsklick oder Flaggen-Modus markiert Bomben.</span>
-        <strong>
-          {Math.max(0, MINES.count - flagCount)} · {safeRevealed}/{MINES.safe} (+{xpNow} XP)
-        </strong>
-      </div>
-      <div className="row wrap" style={{ marginBottom: 10 }}>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="MINEN-SUCHE"
+        extra={`${Math.max(0, MINES.count - flagCount)} BOMBEN`}
+        timer={`+${xpNow} XP`}
+        score={`${safeRevealed}/${MINES.safe}`}
+        scoreLabel="FREI"
+      />
+      <div className="row wrap" style={{ gap: 8 }}>
         <button
           type="button"
-          className={`btn small ${!flagMode ? "primary" : "ghost"}`}
-          onClick={() => setFlagMode(false)}
+          className={`btn small arc-ctrl row ${!flagMode ? "primary" : "ghost"}`}
+          style={{ gap: 5 }}
+          onClick={() => {
+            sfx.tap();
+            setFlagMode(false);
+          }}
         >
-          Aufdecken
+          <PixelIcon name="pickaxe" size={14} /> AUFDECKEN
         </button>
         <button
           type="button"
-          className={`btn small ${flagMode ? "primary" : "ghost"}`}
-          onClick={() => setFlagMode(true)}
+          className={`btn small arc-ctrl row ${flagMode ? "primary" : "ghost"}`}
+          style={{ gap: 5 }}
+          onClick={() => {
+            sfx.tap();
+            setFlagMode(true);
+          }}
         >
-          Flagge setzen
+          <PixelIcon name="flag" size={14} /> FLAGGE
         </button>
         {status === "play" && xpNow > 0 && (
           <button
             type="button"
-            className="btn secondary small"
+            className="btn secondary small arc-ctrl row"
+            style={{ gap: 5 }}
             disabled={readyWait > 0}
             onClick={() => submitClicks(clicks)}
           >
-            {readyWait > 0 ? `${readyWait}s…` : `Mit +${xpNow} XP abgeben`}
+            <PixelIcon name="finish" size={14} />
+            {readyWait > 0 ? `${readyWait}s…` : `+${xpNow} XP`}
           </button>
         )}
       </div>
-      <div className="mines-grid">
+      <div className="mines-grid arc-screen">
         {Array.from({ length: MINES.n * MINES.n }, (_, i) => {
           const isMine = mines ? mines[i] : false;
           const isOpen = revealed[i] || (status === "boom" && isMine);
@@ -2866,15 +3168,27 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
               onClick={() => openCell(i)}
               onContextMenu={(e) => {
                 e.preventDefault();
+                sfx.tap();
                 toggleFlag(i);
               }}
             >
-              {isOpen ? (isMine ? "" : num > 0 ? num : "") : isFlag ? "" : ""}
+              {isOpen ? (
+                isMine ? (
+                  <PixelIcon name="bomb" size={18} />
+                ) : num > 0 ? (
+                  num
+                ) : null
+              ) : isFlag ? (
+                <PixelIcon name="flag" size={18} />
+              ) : null}
             </button>
           );
         })}
       </div>
-    </>
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Erster Klick ist immer sicher · Rechtsklick oder Flaggen-Modus markiert Bomben
+      </div>
+    </div>
   );
 }
 
@@ -2923,11 +3237,16 @@ function CodeGame({
       setFeedback(r.feedback);
       setInput([]);
       if (r.done) {
+        const didSolve = r.feedback.length > 0 && r.feedback[r.feedback.length - 1].every((f: CodeMark) => f === 2);
+        if (didSolve) sfx.win();
+        else sfx.miss();
         setSecret(r.secret);
         // Server verlangt eine Mindestdauer pro Runde -> bei sehr schnellem Treffer kurz warten
         const wait = Math.max(0, CODE.minMs + 300 - (Date.now() - startedAt));
         setWaitS(Math.ceil(wait / 1000));
         window.setTimeout(() => onDone(r.token), wait);
+      } else {
+        sfx.tap();
       }
     } catch (e) {
       setErr((e as Error).message);
@@ -2936,8 +3255,18 @@ function CodeGame({
     }
   }
 
-  const press = (d: number) => !done && setInput((cur) => (cur.length < CODE.len ? [...cur, d] : cur));
-  const back = () => !done && setInput((cur) => cur.slice(0, -1));
+  const press = (d: number) => {
+    if (!done) {
+      sfx.tap();
+      setInput((cur) => (cur.length < CODE.len ? [...cur, d] : cur));
+    }
+  };
+  const back = () => {
+    if (!done) {
+      sfx.tap();
+      setInput((cur) => cur.slice(0, -1));
+    }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2960,7 +3289,13 @@ function CodeGame({
   );
 
   return (
-    <div className="codegame">
+    <div className="arc-cabinet codegame">
+      <ArcadeHud
+        title="ZAHLEN-CODE"
+        timer={`${Math.min(CODE.maxGuesses, guesses.length + (done ? 0 : 1))}/${CODE.maxGuesses}`}
+        score={done ? (solved ? CODE_XP[guesses.length - 1] : 0) : CODE_XP[guesses.length]}
+        scoreLabel="XP"
+      />
       <div className="code-top">
         <label className={`code-switch ${guesses.length > 0 ? "locked" : ""}`} title={guesses.length > 0 ? "Modus ist für diese Runde fest" : ""}>
           <input
@@ -2972,9 +3307,9 @@ function CodeGame({
           <span className="code-switch-track">
             <span className="code-switch-thumb" />
           </span>
-          <span>
+          <span className="row" style={{ gap: 4 }}>
             Doppelte Ziffern {!unique ? "erlaubt" : "aus"}
-            {guesses.length > 0 && " "}
+            {guesses.length > 0 && <PixelIcon name="lock" size={12} />}
           </span>
         </label>
         <div className="code-legend-row">
@@ -2983,14 +3318,7 @@ function CodeGame({
           <span><i className="code-dot n" /> nicht im Code</span>
         </div>
       </div>
-      <div className="code-status small">
-        {done ? (solved ? "Code geknackt!" : "Keine Versuche mehr") : (
-          <>
-            Versuch <strong>{guesses.length + 1}</strong>/{CODE.maxGuesses} · jetzt <strong>+{CODE_XP[guesses.length]} XP</strong>
-          </>
-        )}
-      </div>
-      <div className="code-board">
+      <div className="code-board arc-screen">
         {rows.map((row, r) => (
           <div key={r} className={`code-row ${r === guesses.length && !done ? "current" : ""}`}>
             {Array.from({ length: CODE.len }, (_, i) => {
@@ -3007,7 +3335,8 @@ function CodeGame({
       </div>
 
       {done && (
-        <p className="small" style={{ textAlign: "center", margin: "10px 0" }}>
+        <p className="small row" style={{ justifyContent: "center", gap: 6, margin: "4px 0" }}>
+          <PixelIcon name={solved ? "trophy" : "lock"} size={16} />
           {solved ? (
             <>
               Geknackt im {guesses.length}. Versuch – <strong>+{CODE_XP[guesses.length - 1]} XP</strong>
@@ -3027,15 +3356,20 @@ function CodeGame({
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => {
             const m = keyMark[d];
             return (
-              <button key={d} className={`code-key ${m === 2 ? "g" : m === 1 ? "y" : m === 0 ? "n" : ""}`} onClick={() => press(d)}>
+              <button
+                key={d}
+                type="button"
+                className={`code-key arc-ctrl ${m === 2 ? "g" : m === 1 ? "y" : m === 0 ? "n" : ""}`}
+                onClick={() => press(d)}
+              >
                 {d}
               </button>
             );
           })}
-          <button className="code-key wide" onClick={back} aria-label="Löschen">
-            ⌫
+          <button type="button" className="code-key wide arc-ctrl" onClick={back} aria-label="Löschen">
+            <PixelIcon name="arrowLeft" size={16} />
           </button>
-          <button className="code-key wide ok" onClick={submit} disabled={busy || input.length !== CODE.len}>
+          <button type="button" className="code-key wide ok arc-ctrl" onClick={submit} disabled={busy || input.length !== CODE.len}>
             {busy ? "…" : "OK"}
           </button>
         </div>

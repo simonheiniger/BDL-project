@@ -62,7 +62,24 @@ export type PixelIconName =
   | "chestPurple"
   | "chestGold"
   | "chestBlue"
-  | "chestDark";
+  | "chestDark"
+  | "arrowUp"
+  | "arrowDown"
+  | "arrowLeft"
+  | "arrowRight"
+  | "rotate"
+  | "dropDown"
+  | "flag"
+  | "pickaxe"
+  | "cross"
+  | "finish"
+  | "bug"
+  | "cat"
+  | "rabbit"
+  | "bear"
+  | "frog"
+  | "giraffe"
+  | "elephant";
 
 const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readonly string[] }> = {
   sword: {
@@ -1100,6 +1117,261 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "..################..",
       "....................",
       "....................",
+    ],
+  },
+  arrowUp: {
+    pal: { "#": "#141020", W: "#f8fafc", C: "#7fd4e6", D: "#38bdf8" },
+    rows: [
+      "....##....",
+      "...#WW#...",
+      "..#WCCW#..",
+      ".#WCCCCW#.",
+      "#WWCCCCWW#",
+      "###CCCC###",
+      "..#CDDC#..",
+      "..#CDDC#..",
+      "..#DDDD#..",
+      "..######..",
+    ],
+  },
+  arrowDown: {
+    pal: { "#": "#141020", W: "#f8fafc", C: "#7fd4e6", D: "#38bdf8" },
+    rows: [
+      "..######..",
+      "..#WWWW#..",
+      "..#WCCW#..",
+      "..#CCCC#..",
+      "###CCCC###",
+      "#WWCCCCWW#",
+      ".#WCDDCW#.",
+      "..#CDDC#..",
+      "...#DD#...",
+      "....##....",
+    ],
+  },
+  arrowLeft: {
+    pal: { "#": "#141020", W: "#f8fafc", C: "#7fd4e6", D: "#38bdf8" },
+    rows: [
+      "....##....",
+      "...#W#....",
+      "..#WC#####",
+      ".#WCCCCCW#",
+      "#WCCCCCCC#",
+      "#DCCCCCCW#",
+      ".#DCDDDDW#",
+      "..#DD#####",
+      "...#D#....",
+      "....##....",
+    ],
+  },
+  arrowRight: {
+    pal: { "#": "#141020", W: "#f8fafc", C: "#7fd4e6", D: "#38bdf8" },
+    rows: [
+      "....##....",
+      "....#W#...",
+      "#####CW#..",
+      "#WCCCCCW#.",
+      "#CCCCCCCW#",
+      "#WCCCCCCD#",
+      "#WDDDDCD#.",
+      "#####DD#..",
+      "....#D#...",
+      "....##....",
+    ],
+  },
+  rotate: {
+    pal: { "#": "#141020", Y: "#ffe066", G: "#fbbf24", W: "#fffbeb" },
+    rows: [
+      "..#####...",
+      ".#WWGG##..",
+      "#W#...#G#.",
+      "#G#..#GG##",
+      "#G#...#GG#",
+      "#G#....##.",
+      "#G#...#G#.",
+      ".#GGGGG#..",
+      "..#####...",
+      "..........",
+    ],
+  },
+  dropDown: {
+    pal: { "#": "#141020", Y: "#fde047", O: "#f59e0b", W: "#ffffff" },
+    rows: [
+      "..######..",
+      "..#WYYW#..",
+      "###YYYY###",
+      "#WYYYYYYW#",
+      ".#OYYYYO#.",
+      "..#OOOO#..",
+      "###YYYY###",
+      "#WYYYYYYW#",
+      ".#OOOOOO#.",
+      "..######..",
+    ],
+  },
+  flag: {
+    pal: { "#": "#141020", R: "#ef4444", L: "#fca5a5", W: "#e2e8f0", B: "#64748b" },
+    rows: [
+      ".##.......",
+      ".#W#####..",
+      ".#W#LLRR#.",
+      ".#W#RRRR#.",
+      ".#W#RRRR#.",
+      ".#W#####..",
+      ".#W#......",
+      ".#B#......",
+      "##B##.....",
+      "#####.....",
+    ],
+  },
+  pickaxe: {
+    pal: { "#": "#141020", S: "#e2e8f0", M: "#94a3b8", B: "#b45309", L: "#f59e0b" },
+    rows: [
+      "..######..",
+      ".#SSMMMS#.",
+      "#S##B##MS#",
+      "##.#L#.##.",
+      "...#B#....",
+      "...#L#....",
+      "...#B#....",
+      "...#L#....",
+      "...#B#....",
+      "...###....",
+    ],
+  },
+  cross: {
+    pal: { "#": "#141020", R: "#ef4444", L: "#fca5a5" },
+    rows: [
+      ".##....##.",
+      "#LR#..#RL#",
+      "#RRR##RRR#",
+      ".#RRRRRR#.",
+      "..#RRRR#..",
+      "..#RRRR#..",
+      ".#RRRRRR#.",
+      "#RRR##RRR#",
+      "#RR#..#RR#",
+      ".##....##.",
+    ],
+  },
+  finish: {
+    pal: { "#": "#141020", W: "#ffffff", K: "#1e1b2e", G: "#cbd5e1" },
+    rows: [
+      ".##.......",
+      ".#G######.",
+      ".#G#WKWW#.",
+      ".#G#KWKK#.",
+      ".#G#WKWW#.",
+      ".#G######.",
+      ".#G#......",
+      ".#G#......",
+      "##G##.....",
+      "#####.....",
+    ],
+  },
+  bug: {
+    pal: { "#": "#141020", P: "#a855f7", L: "#e9d5ff", E: "#bef264", D: "#6b21a8" },
+    rows: [
+      ".#......#.",
+      "..#.##.#..",
+      "..#PPPP#..",
+      ".#PLPPPL#.",
+      "#PPEPPPEP#",
+      "#PPPPPPPP#",
+      "#P#DDDD#P#",
+      "#.#DDDD#.#",
+      "..#.##.#..",
+      ".#......#.",
+    ],
+  },
+  cat: {
+    pal: { "#": "#141020", O: "#fb923c", L: "#fed7aa", P: "#ff7597", W: "#ffffff" },
+    rows: [
+      ".##....##.",
+      "#OO####OO#",
+      "#OLOOOOOL#",
+      "#OOOOOOOO#",
+      "#O#WOO#WO#",
+      "#OOOOOOOO#",
+      "#OOOPOOOO#",
+      ".#OLLLLLO#",
+      "..######..",
+      "..........",
+    ],
+  },
+  rabbit: {
+    pal: { "#": "#141020", W: "#f8fafc", P: "#f9a8d4", G: "#cbd5e1" },
+    rows: [
+      ".##....##.",
+      ".#P#..#P#.",
+      ".#W#..#W#.",
+      ".#W####W#.",
+      "#WWWWWWWW#",
+      "#W#WWWW#W#",
+      "#WWWPWWWW#",
+      "#GWWWWWWG#",
+      ".########.",
+      "..........",
+    ],
+  },
+  bear: {
+    pal: { "#": "#141020", B: "#92400e", L: "#d97706", C: "#fde68a" },
+    rows: [
+      ".##....##.",
+      "#BB####BB#",
+      "#BLBBBBBL#",
+      "#BBBBBBBB#",
+      "#B#BBBB#B#",
+      "#BBCCCCBB#",
+      "#BBC##CBB#",
+      ".#BCCCCB#.",
+      "..######..",
+      "..........",
+    ],
+  },
+  frog: {
+    pal: { "#": "#141020", G: "#4ade80", D: "#16a34a", W: "#ffffff", Y: "#fef08a" },
+    rows: [
+      ".###..###.",
+      "#GWG##GWG#",
+      "#G#G##G#G#",
+      "#GGGGGGGG#",
+      "#GGGGGGGG#",
+      "#G#GGGG#G#",
+      "#GG####GG#",
+      ".#DYYYYD#.",
+      "..######..",
+      "..........",
+    ],
+  },
+  giraffe: {
+    pal: { "#": "#141020", Y: "#fde047", O: "#d97706", B: "#92400e", C: "#fef9c3" },
+    rows: [
+      "..#....#..",
+      ".##.##.##.",
+      "#YY#YY#YY#",
+      ".#YYYYYY#.",
+      ".#Y#YY#Y#.",
+      ".#YOYYOY#.",
+      ".#CCCCCC#.",
+      "..#C##C#..",
+      "...####...",
+      "..........",
+    ],
+  },
+  elephant: {
+    pal: { "#": "#141020", S: "#94a3b8", L: "#cbd5e1", D: "#64748b", W: "#ffffff" },
+    rows: [
+      "..######..",
+      "##SLLLLS##",
+      "#DSLLLLSD#",
+      "#D#SSSS#D#",
+      "#DSSSSSSD#",
+      ".#SWSSWS#.",
+      "..#SSSS#..",
+      "...#SS#...",
+      "...#SS##..",
+      "....###...",
     ],
   },
 };

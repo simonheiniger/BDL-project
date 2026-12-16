@@ -51,6 +51,12 @@ export const sfx = {
   jump: () => tone(280, 0.1, "square", 0.06, 560),
   spring: () => tone(320, 0.18, "square", 0.07, 980),
   hop: () => tone(340, 0.05, "triangle", 0.06, 480),
+  tap: () => tone(420, 0.04, "square", 0.045, 520),
+  rotate: () => tone(360, 0.05, "square", 0.05, 620),
+  simon: (idx: number) => {
+    const freqs = [329.6, 277.2, 220.0, 164.8];
+    tone(freqs[idx % 4] ?? 330, 0.22, "triangle", 0.09);
+  },
   miss: () => tone(160, 0.18, "sawtooth", 0.08, 75),
   catch: () => {
     tone(523, 0.07, "square", 0.06);

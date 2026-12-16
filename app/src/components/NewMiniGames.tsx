@@ -20,16 +20,22 @@ export type NewGameProps = {
 };
 
 /** Gemeinsame Retro-Arcade-Kopfzeile mit Pixel-HUD und 8-Bit-SFX-Schalter */
-function ArcadeHud({
+export function ArcadeHud({
   title,
   timer,
   score,
+  scoreLabel = "PKT",
   extra,
+  lives,
+  maxLives,
 }: {
   title: string;
-  timer: string;
+  timer?: string;
   score: number | string;
+  scoreLabel?: string;
   extra?: string;
+  lives?: number;
+  maxLives?: number;
 }) {
   const [muted, setMuted] = useState(isSfxMuted);
   return (
@@ -39,8 +45,12 @@ function ArcadeHud({
         {extra && <span className="arc-hud-extra">{extra}</span>}
       </div>
       <div className="arc-hud-right">
-        <span className="arc-hud-pill time">{timer}</span>
-        <span className="arc-hud-pill pts">{score} PKT</span>
+        {lives !== undefined && <ArcadeHearts lives={lives} max={maxLives ?? Math.max(3, lives)} />}
+        {timer && <span className="arc-hud-pill time">{timer}</span>}
+        <span className="arc-hud-pill pts">
+          {score}
+          {scoreLabel ? ` ${scoreLabel}` : ""}
+        </span>
         <button
           type="button"
           className="arc-sfx-btn"
@@ -50,6 +60,75 @@ function ArcadeHud({
           {muted ? "MUTE" : "SFX"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 8-Bit Pixel-Herzen für Lebensanzeigen in Retro-Spielen */
+export function ArcadeHearts({ lives, max = 3 }: { lives: number; max?: number }) {
+  const safeLives = Math.max(0, lives);
+  const count = Math.max(max, safeLives);
+  return (
+    <span className="arc-hearts" aria-label={`${safeLives} von ${count} Leben`}>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className={`arc-heart ${i < safeLives ? "on" : "off"}`}>
+          <PixelIcon name="heart" size={14} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Einheitliches Retro-Steuerkreuz mit Pixel-Pfeilen & sofortigem PointerDown */
+export function ArcadeDpad({ onDir }: { onDir: (dir: 0 | 1 | 2 | 3) => void }) {
+  return (
+    <div className="dpad arc-dpad">
+      <span />
+      <button
+        type="button"
+        className="btn secondary arc-ctrl"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onDir(0);
+        }}
+        aria-label="Hoch"
+      >
+        <PixelIcon name="arrowUp" size={20} />
+      </button>
+      <span />
+      <button
+        type="button"
+        className="btn secondary arc-ctrl"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onDir(3);
+        }}
+        aria-label="Links"
+      >
+        <PixelIcon name="arrowLeft" size={20} />
+      </button>
+      <button
+        type="button"
+        className="btn secondary arc-ctrl"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onDir(2);
+        }}
+        aria-label="Runter"
+      >
+        <PixelIcon name="arrowDown" size={20} />
+      </button>
+      <button
+        type="button"
+        className="btn secondary arc-ctrl"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          onDir(1);
+        }}
+        aria-label="Rechts"
+      >
+        <PixelIcon name="arrowRight" size={20} />
+      </button>
     </div>
   );
 }

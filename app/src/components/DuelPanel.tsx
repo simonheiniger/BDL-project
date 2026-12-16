@@ -9,7 +9,9 @@ import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
+import { sfx } from "../sfx";
 import {
+  ArcadeHud,
   TimberGame,
   PunchGame,
   CookGame,
@@ -91,28 +93,33 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
   function tap(idx: number) {
     if (left <= 0) return;
     if (idx === target) {
+      sfx.coin();
       setHits((h) => h + 1);
       setStep((s) => s + 1);
     } else {
+      sfx.miss();
       setMisses((m) => m + 1);
     }
   }
 
   return (
-    <div className="stack-sm">
-      <div className="reflex-hud">
-        <span className="reflex-timer">{left}s</span>
-        <span>
-          Treffer: <strong>{hits}</strong> · Fehler: <strong>{misses}</strong>
-        </span>
-      </div>
-      <div className="reflex-grid">
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="REFLEX-DUELL"
+        extra={misses > 0 ? `${misses} MISS` : undefined}
+        timer={`${left}s`}
+        score={Math.max(0, hits * 10 - misses * 5)}
+      />
+      <div className="reflex-grid arc-screen">
         {Array.from({ length: 9 }, (_, i) => (
           <button
             key={i}
             type="button"
-            className={`reflex-cell ${i === target ? "target" : ""}`}
-            onClick={() => tap(i)}
+            className={`reflex-cell arc-ctrl ${i === target ? "target" : ""}`}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              tap(i);
+            }}
           >
             {i === target ? <PixelIcon name="bolt" size={44} /> : "·"}
           </button>
@@ -154,17 +161,29 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
     setGuesses(next);
     setInput("");
     if (exact === 4) {
+      sfx.win();
       const sec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
       const score = Math.max(50, 1000 - (next.length - 1) * 120 - sec * 3);
       onDone(score);
     } else if (next.length >= 6) {
+      sfx.miss();
       onDone(exact * 40 + near * 15);
+    } else {
+      sfx.tap();
     }
   }
 
   return (
-    <div className="stack-sm">
-      <div className="xs muted">Errate die 4 verschiedenen Ziffern (Versuch {guesses.length + 1}/6):</div>
+    <div className="arc-cabinet">
+      <ArcadeHud
+        title="CODE-DUELL"
+        timer={`${Math.min(6, guesses.length + 1)}/6`}
+        score={guesses.length}
+        scoreLabel="VERSUCHE"
+      />
+      <div className="xs muted" style={{ textAlign: "center" }}>
+        Errate die 4 verschiedenen Ziffern:
+      </div>
       <div className="row">
         <input
           value={input}
@@ -174,13 +193,13 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
           className="grow code-duel-input"
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
-        <button type="button" className="btn primary" style={{ minHeight: 48 }} onClick={submit} disabled={input.length !== 4}>
-          Prüfen
+        <button type="button" className="btn primary arc-ctrl" style={{ minHeight: 48 }} onClick={submit} disabled={input.length !== 4}>
+          PRÜFEN
         </button>
       </div>
       {guesses.map((x, i) => (
-        <div key={i} className="row between small" style={{ padding: "4px 2px" }}>
-          <code style={{ fontSize: "1.05rem", letterSpacing: "0.18em" }}>{x.g}</code>
+        <div key={i} className="row between small code-duel-row">
+          <code className="pixel-font" style={{ fontSize: "0.95rem", letterSpacing: "0.18em" }}>{x.g}</code>
           <span>
             <strong style={{ color: "var(--ok)" }}>{x.exact} richtig</strong> ·{" "}
             <strong style={{ color: "var(--accent)" }}>{x.near} falsche Stelle</strong>
