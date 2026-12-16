@@ -8211,7 +8211,10 @@ tr.mine {
 
 /* ================================================================ Vampire-Survivors Top-Down Boss Arena */
 .va-wrap {
-  gap: 8px;
+  gap: 6px;
+  max-width: 740px;
+  width: 100%;
+  margin: 0 auto;
 }
 .va-hud {
   display: grid;
@@ -8275,8 +8278,10 @@ tr.mine {
 .va-canvas {
   display: block;
   width: 100%;
+  max-height: 52vh;
   height: auto;
   aspect-ratio: 560 / 360;
+  margin: 0 auto;
   image-rendering: pixelated;
   touch-action: none;
   cursor: crosshair;

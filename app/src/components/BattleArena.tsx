@@ -294,7 +294,9 @@ export function BattleArena({
                   <div className="boss-desc">{b.desc}</div>
                   <div className="boss-meta">
                     <span className="badge">{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
-                    <span className="badge ok">+{b.baseWinXp}–{b.baseWinXp + 12 + b.difficulty * 10} XP</span>
+                    <span className="badge ok">
+                      +{b.baseWinXp}–{Math.min(120, b.baseWinXp + 15 + b.difficulty * 6)} XP
+                    </span>
                   </div>
                   <div className="boss-card-foot">
                     <span className="boss-fee">{b.feeEth} ETH</span>
@@ -387,12 +389,13 @@ export function BattleArena({
 
           <div className="battle-result-actions">
             {claimData && (
-              <button type="button" className="btn-primary" disabled={!!busy} onClick={submitReward}>
+              <button type="button" className="btn primary" disabled={!!busy} onClick={submitReward}>
                 {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
               </button>
             )}
             <button
               type="button"
+              className="btn ghost"
               onClick={() => {
                 setSummary(null);
                 setClaimData(null);

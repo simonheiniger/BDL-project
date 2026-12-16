@@ -23,34 +23,34 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Schleim-Sprünge, Gift-Pfützen & Mini-Schleime",
     attacks: "Gift-Pfützen · Schleim-Fächer · Mini-Schleime",
     feeEth: "0.0005",
-    baseHp: 950,
-    baseWinXp: 28,
-    loseXp: 8,
-    minWinMs: 8000,
+    baseHp: 1350,
+    baseWinXp: 40,
+    loseXp: 12,
+    minWinMs: 10000,
   },
   {
     difficulty: 1,
     id: "golem",
     name: "Kristall-Golem",
-    desc: "Rotierende Kristall-Laser, Säulen & Drohnen!",
-    attacks: "Dreh-Laser · Kristall-Säulen · Kristall-Drohnen",
+    desc: "Dreh-Laser, Kristall-Säulen, Drohnen & Magnet-Welle!",
+    attacks: "Dreh-Laser · Kristall-Säulen · Drohnen · Magnet-Welle",
     feeEth: "0.001",
-    baseHp: 1450,
-    baseWinXp: 52,
-    loseXp: 14,
-    minWinMs: 11000,
+    baseHp: 2100,
+    baseWinXp: 68,
+    loseXp: 18,
+    minWinMs: 13000,
   },
   {
     difficulty: 2,
     id: "dragon",
     name: "Eis-Drache",
-    desc: "Frost-Spiralen, Sturzflug, Eis-Zonen & Eis-Wut!",
-    attacks: "Frost-Spirale · Sturzflug · Eis-Sturm · Eis-Geister",
+    desc: "Frost-Spiralen, Sturzflug, Eis-Meteore & Eis-Wut!",
+    attacks: "Frost-Spirale · Sturzflug · Eis-Meteore · Eis-Geister",
     feeEth: "0.002",
-    baseHp: 2150,
-    baseWinXp: 85,
-    loseXp: 20,
-    minWinMs: 14000,
+    baseHp: 3100,
+    baseWinXp: 95,
+    loseXp: 25,
+    minWinMs: 16000,
   },
 ];
 
@@ -193,7 +193,7 @@ export function computeArenaSummary(
   const petHp = won ? Math.max(1, Math.min(petMaxHp, Math.round(payload.petHpLeft))) : 0;
   const bossHp = won ? 0 : Math.max(1, Math.min(bossMaxHp, Math.round(payload.bossHpLeft)));
 
-  const hpBonus = won ? Math.round((petHp / petMaxHp) * (12 + difficulty * 10)) : 0;
+  const hpBonus = won ? Math.round((petHp / petMaxHp) * (15 + difficulty * 6)) : 0;
   const xp = Math.min(120, won ? boss.baseWinXp + hpBonus : boss.loseXp);
 
   // Focus-Stat aus gewaehlten Upgrades ableiten
