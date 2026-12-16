@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEther, type Address } from "viem";
-import { useContracts } from "../contracts";
+import { slotItem, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
@@ -11,15 +11,17 @@ import { StatusBanner, TxStatus } from "./common";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
 import { sfx } from "../sfx";
 import {
-  BATTLE_MOVES,
   BOSSES,
+  CARDS,
+  cardPreviewValue,
   type ArenaModifier,
-  type BattleMove,
   type BattleSummary,
-  type RoundLog,
+  type BossIntent,
+  type CardId,
+  type DodgeWave,
+  type TurnLog,
 } from "../../api/_battle";
 
-const MOVE_ICON: readonly PixelIconName[] = ["sword", "bolt", "brain", "shield", "flame"];
 const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon"];
 
 type BattleClaim = {
@@ -44,22 +46,36 @@ type FallbackVoucher = {
 type LiveState = {
   round: number;
   maxRounds: number;
-  cue: string;
-  isFrostBreath: boolean;
   petHp: number;
   petMaxHp: number;
   bossHp: number;
   bossMaxHp: number;
-  energy: number;
-  combo: number;
+  poison: number;
+  bossBlock: number;
   armorBroken: boolean;
   enraged: boolean;
-  modifier: ArenaModifier | null;
-  lastRound: RoundLog | null;
+  modifier: ArenaModifier;
+  hand: CardId[];
+  intent: BossIntent;
+  dodgeWaves: DodgeWave[];
+  lastRound: TurnLog | null;
+};
+
+type DodgePhaseState = {
+  waveIdx: number;
+  stage: "warn" | "strike" | "done";
+  danger: number[];
+  bonusTile: number | null;
+  bonusClaimed: boolean;
+  warnMs: number;
+  dodged: number;
+  total: number;
+  lastResult: "dodged" | "hit" | null;
 };
 
 /**
- * Wiederverwendbare PvE-Taktikkampf-Arena – funktioniert am PC (MetaMask) und auf dem Handy (Caretaker).
+ * Hybrid PvE-Kampf-Arena: Taktik-Karten (Deckbuilder inkl. goldener Item-Karten) + 3x3 Live-Ausweichen!
+ * Funktioniert am PC (MetaMask, Maus & Tastatur) und auf dem Handy (Caretaker & Touch).
  */
 export function BattleArena({
   pet,
@@ -79,7 +95,10 @@ export function BattleArena({
   const [difficulty, setDifficulty] = useState<0 | 1 | 2>(0);
   const [token, setToken] = useState<string | null>(null);
   const [live, setLive] = useState<LiveState | null>(null);
-  const [fx, setFx] = useState<{ key: number; petHit: boolean; bossHit: boolean; crit: boolean; ult: boolean } | null>(null);
+  const [playedCards, setPlayedCards] = useState<CardId[]>([]);
+  const [dodge, setDodge] = useState<DodgePhaseState | null>(null);
+  const [petTile, setPetTile] = useState<number>(4);
+  const [fx, setFx] = useState<{ key: number; petHit: boolean; bossHit: boolean; crit: boolean; perfect: boolean } | null>(null);
   const [summary, setSummary] = useState<BattleSummary | null>(null);
   const [claimData, setClaimData] = useState<{ battleClaim: BattleClaim | null; fallbackVoucher: FallbackVoucher | null } | null>(
     null,
@@ -87,6 +106,10 @@ export function BattleArena({
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+
+  const petTileRef = useRef(4);
+  const bonusPickedRef = useRef(false);
+  const dodgeCancelRef = useRef(false);
 
   const boss = BOSSES[difficulty];
   const statsTuple: [number, number, number, number] = [
@@ -96,13 +119,134 @@ export function BattleArena({
     Number(pet.pet.stats[3]),
   ];
 
+  // Alle aktuell angezogenen Kleidungs-Slots (0..6) fuer goldene Item-Spezialkarten
+  const equipSlots = useMemo(() => {
+    const out: number[] = [];
+    for (let s = 0; s < 7; s++) {
+      if (slotItem(pet.pet.equipped, pet.worn, s) > 0) out.push(s);
+    }
+    return out;
+  }, [pet.pet.equipped, pet.worn]);
+
+  // Live-Berechnung der aktuell in dieser Runde gespielten Karten (Energie, Block, Vorschau-Schaden, Buffs)
+  const turnPreview = useMemo(() => {
+    if (!live) {
+      return {
+        maxEnergy: 3,
+        energyLeft: 3,
+        petBlock: 0,
+        estDmg: 0,
+        estHeal: 0,
+        estPoison: 0,
+        nextBoost: false,
+        guaranteedCrit: false,
+        roundBoost: false,
+        hasCloak: false,
+      };
+    }
+    const maxEnergy = 3 + (live.modifier.extraEnergy ?? 0);
+    let energyLeft = maxEnergy;
+    let petBlock = 0;
+    let estDmg = 0;
+    let estHeal = 0;
+    let estPoison = 0;
+    let nextBoostMult = 1;
+    let roundBoostMult = 1;
+    let guaranteedCrit = false;
+    let hasCloak = false;
+
+    for (const cid of playedCards) {
+      const def = CARDS[cid];
+      energyLeft -= def.cost;
+      if (cid === "eq_face") {
+        energyLeft += 1;
+        guaranteedCrit = true;
+      }
+      if (cid === "eq_badge") roundBoostMult = 1.45;
+      if (cid === "eq_back") hasCloak = true;
+      const val = cardPreviewValue(cid, statsTuple, live.modifier);
+      if (val.block) petBlock += val.block;
+      if (val.heal) estHeal += val.heal;
+      if (val.poison) estPoison += val.poison;
+      if (val.dmg) {
+        let hit = Math.round(val.dmg * nextBoostMult * roundBoostMult);
+        nextBoostMult = 1;
+        if (guaranteedCrit) {
+          hit = Math.round(hit * 1.45);
+          guaranteedCrit = false;
+        }
+        estDmg += hit;
+      }
+      if (cid === "focus") nextBoostMult = 1.5;
+    }
+
+    return {
+      maxEnergy,
+      energyLeft,
+      petBlock,
+      estDmg,
+      estHeal,
+      estPoison,
+      nextBoost: nextBoostMult > 1,
+      guaranteedCrit,
+      roundBoost: roundBoostMult > 1,
+      hasCloak,
+    };
+  }, [live, playedCards, statsTuple]);
+
+  // Tastatur-Steuerung (Pfeiltasten & WASD) waehrend der 3x3 Ausweich-Phase
+  useEffect(() => {
+    if (!dodge || dodge.stage === "done") return;
+    const onKey = (e: KeyboardEvent) => {
+      const cur = petTileRef.current;
+      const r = Math.floor(cur / 3);
+      const col = cur % 3;
+      let nr = r;
+      let nc = col;
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") nr = Math.max(0, r - 1);
+      else if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") nr = Math.min(2, r + 1);
+      else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") nc = Math.max(0, col - 1);
+      else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") nc = Math.min(2, col + 1);
+      else return;
+      e.preventDefault();
+      movePetToTile(nr * 3 + nc);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dodge]);
+
+  useEffect(() => {
+    return () => {
+      dodgeCancelRef.current = true;
+    };
+  }, []);
+
+  function movePetToTile(idx: number) {
+    if (idx < 0 || idx > 8) return;
+    petTileRef.current = idx;
+    setPetTile(idx);
+    sfx.tap();
+    setDodge((prev) => {
+      if (!prev || prev.stage !== "warn") return prev;
+      if (prev.bonusTile !== null && !prev.bonusClaimed && idx === prev.bonusTile) {
+        bonusPickedRef.current = true;
+        sfx.coin();
+        return { ...prev, bonusClaimed: true };
+      }
+      return prev;
+    });
+  }
+
   async function startBattle(diff: 0 | 1 | 2) {
+    dodgeCancelRef.current = true;
     setDifficulty(diff);
     setErr(null);
     setOk(null);
     setSummary(null);
     setClaimData(null);
     setFx(null);
+    setDodge(null);
+    setPlayedCards([]);
     setBusy("Starte Kampf…");
     try {
       const res = await fetch(`${API_BASE}/api/battle`, {
@@ -115,6 +259,7 @@ export function BattleArena({
           player: owner,
           chainId,
           stats: statsTuple,
+          equipSlots,
         }),
       });
       const j = await res.json();
@@ -124,17 +269,18 @@ export function BattleArena({
       setLive({
         round: 1,
         maxRounds: j.maxRounds ?? BOSSES[diff].maxRounds,
-        cue: j.cue ?? j.cues?.[0] ?? "",
-        isFrostBreath: !!j.isFrostBreath,
         petHp: j.petMaxHp ?? 100,
         petMaxHp: j.petMaxHp ?? 100,
         bossHp: j.bossMaxHp ?? BOSSES[diff].maxHp,
         bossMaxHp: j.bossMaxHp ?? BOSSES[diff].maxHp,
-        energy: 0,
-        combo: 0,
+        poison: 0,
+        bossBlock: 0,
         armorBroken: diff !== 1,
         enraged: false,
-        modifier: j.modifier ?? null,
+        modifier: j.modifier,
+        hand: j.hand ?? [],
+        intent: j.intent,
+        dodgeWaves: j.dodgeWaves ?? [],
         lastRound: null,
       });
     } catch (e) {
@@ -144,36 +290,137 @@ export function BattleArena({
     }
   }
 
-  async function pickMove(m: BattleMove) {
-    if (!token || !live || busy) return;
-    setBusy("Zug…");
+  function playCard(cid: CardId) {
+    if (!live || dodge || busy) return;
+    if (playedCards.includes(cid)) return;
+    const def = CARDS[cid];
+    if (def.cost > turnPreview.energyLeft) {
+      sfx.miss();
+      return;
+    }
+    if (def.kind === "attack") sfx.punch();
+    else if (def.kind === "defense") sfx.tap();
+    else sfx.coin();
+    setPlayedCards((prev) => [...prev, cid]);
+  }
+
+  function resetCards() {
+    if (dodge || busy) return;
+    sfx.tap();
+    setPlayedCards([]);
+  }
+
+  function sleep(ms: number) {
+    return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  async function endCardTurn() {
+    if (!live || !token || dodge || busy) return;
+
+    // Wenn die Karten den Boss sehr wahrscheinlich sofort auf 0 HP bringen, direkt Zug senden (kein Ausweichen noetig!)
+    const likelyKo = live.bossHp - turnPreview.estDmg - (live.poison + turnPreview.estPoison) <= 0 && live.bossBlock === 0;
+    if (likelyKo || live.dodgeWaves.length === 0) {
+      await submitTurn(playedCards, 100, false);
+      return;
+    }
+
+    // Phase 2: 3x3 Live-Ausweich-Arena starten!
+    dodgeCancelRef.current = false;
+    bonusPickedRef.current = false;
+    petTileRef.current = 4;
+    setPetTile(4);
+
+    const waves = live.dodgeWaves;
+    const extraWarn = turnPreview.hasCloak ? 110 : 0;
+    let dodged = 0;
+
+    for (let wi = 0; wi < waves.length; wi++) {
+      if (dodgeCancelRef.current) return;
+      const w = waves[wi];
+      const warnMs = w.warnMs + extraWarn;
+      const alreadyOnBonus = w.bonusTile !== null && petTileRef.current === w.bonusTile;
+      if (alreadyOnBonus) {
+        bonusPickedRef.current = true;
+        sfx.coin();
+      }
+
+      setDodge({
+        waveIdx: wi,
+        stage: "warn",
+        danger: w.danger,
+        bonusTile: w.bonusTile,
+        bonusClaimed: bonusPickedRef.current,
+        warnMs,
+        dodged,
+        total: waves.length,
+        lastResult: null,
+      });
+
+      await sleep(warnMs);
+      if (dodgeCancelRef.current) return;
+
+      const hit = w.danger.includes(petTileRef.current);
+      if (!hit) {
+        dodged++;
+        sfx.coin();
+      } else {
+        sfx.miss();
+      }
+
+      setDodge({
+        waveIdx: wi,
+        stage: "strike",
+        danger: w.danger,
+        bonusTile: null,
+        bonusClaimed: bonusPickedRef.current,
+        warnMs,
+        dodged,
+        total: waves.length,
+        lastResult: hit ? "hit" : "dodged",
+      });
+
+      await sleep(360);
+    }
+
+    if (dodgeCancelRef.current) return;
+
+    const dodgeScore = Math.round((dodged / waves.length) * 100);
+    setDodge((prev) => (prev ? { ...prev, stage: "done", dodged } : null));
+    await sleep(350);
+    if (dodgeCancelRef.current) return;
+
+    await submitTurn(playedCards, dodgeScore, bonusPickedRef.current);
+  }
+
+  async function submitTurn(cards: CardId[], dodgeScore: number, bonusPicked: boolean) {
+    if (!token) return;
+    setBusy("Auswertung…");
     setErr(null);
     try {
       const res = await fetch(`${API_BASE}/api/battle`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op: "turn", token, move: m }),
+        body: JSON.stringify({ op: "turn", token, cards, dodgeScore, bonusPicked }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? `Fehler ${res.status}`);
-      const lr = j.lastRound as RoundLog;
+      const lr = j.lastRound as TurnLog;
       const sum = j.summary as BattleSummary;
 
-      if (lr.outcome === "ult") sfx.win();
-      else if (lr.outcome === "win") {
-        sfx.punch();
-        if (lr.crit) sfx.coin();
-      } else if (lr.outcome === "lose") sfx.miss();
-      else sfx.chop();
+      if (lr.perfectDodge) sfx.win();
+      else if (lr.dmgToBoss > 0) sfx.punch();
+      else if (lr.dmgToPet > 0) sfx.miss();
 
+      setDodge(null);
+      setPlayedCards([]);
       setFx({
         key: Date.now(),
         petHit: lr.dmgToPet > 0,
-        bossHit: lr.dmgToBoss > 0,
-        crit: lr.crit,
-        ult: lr.outcome === "ult",
+        bossHit: lr.dmgToBoss + lr.poisonDmg + lr.counterDmg > 0,
+        crit: lr.critCount > 0,
+        perfect: lr.perfectDodge,
       });
-      window.setTimeout(() => setFx(null), 550);
+      window.setTimeout(() => setFx(null), 600);
 
       if (j.finished) {
         setToken(null);
@@ -188,20 +435,22 @@ export function BattleArena({
             ? {
                 ...prev,
                 round: sum.rounds.length + 1,
-                cue: j.nextCue ?? "",
-                isFrostBreath: !!j.nextIsFrostBreath,
                 petHp: sum.petHp,
                 bossHp: sum.bossHp,
-                energy: sum.energy,
-                combo: sum.combo,
+                poison: sum.poison,
+                bossBlock: sum.bossBlock,
                 armorBroken: sum.armorBroken,
                 enraged: sum.enraged,
+                hand: j.nextHand ?? [],
+                intent: j.nextIntent,
+                dodgeWaves: j.nextDodgeWaves ?? [],
                 lastRound: lr,
               }
             : null,
         );
       }
     } catch (e) {
+      setDodge(null);
       setErr((e as Error).message);
     } finally {
       setBusy(null);
@@ -304,305 +553,361 @@ export function BattleArena({
           {ok}
         </StatusBanner>
       )}
-      {mode === "wallet" && <TxStatus {...tx} />}
-      {mode === "caretaker" && busy && <TxStatus pending={busy} error={null} />}
+      <TxStatus {...tx} />
 
-      {!token && !summary && (
-        <div className="stack-sm">
-          <div className="tactics-bar">
-            <span className="tactic-pill">
-              <PixelIcon name="sword" size={12} /> Angriff &gt; Trick
-            </span>
-            <span className="tactic-pill">
-              <PixelIcon name="bolt" size={12} /> Konter &gt; Angriff
-            </span>
-            <span className="tactic-pill">
-              <PixelIcon name="brain" size={12} /> Trick &gt; Schild
-            </span>
-            <span className="tactic-pill">
-              <PixelIcon name="shield" size={12} /> Schild &gt; Konter/Atem
-            </span>
-            <span className="tactic-pill ult-pill">
-              <PixelIcon name="flame" size={12} /> 100% Energie = Super-Schlag!
-            </span>
-          </div>
-          <div className="boss-grid">
-            {BOSSES.map((b) => {
-              const tierCls = b.difficulty === 0 ? "tier-easy" : b.difficulty === 1 ? "tier-mid" : "tier-hard";
-              const stars = "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
-              return (
-                <button
-                  key={b.difficulty}
-                  type="button"
-                  className={`card subtle boss-card ${tierCls} ${difficulty === b.difficulty ? "selected" : ""}`}
-                  disabled={!!busy}
-                  onClick={() => startBattle(b.difficulty)}
-                >
-                  <div className="row between" style={{ width: "100%" }}>
-                    <span className="boss-stars">{stars}</span>
-                    <span className="badge gold">{b.feeEth} ETH</span>
-                  </div>
-                  <div className="boss-sprite-wrap">
-                    <PixelIcon name={BOSS_ICON[b.difficulty]} size={50} />
-                  </div>
-                  <strong className="pixel-font" style={{ fontSize: "0.78rem" }}>
-                    {b.name}
-                  </strong>
-                  <div className="xs muted">{b.trait}</div>
-                  <div className="boss-card-foot">
-                    <span className="xs" style={{ color: "var(--ok)", fontWeight: 700 }}>
-                      bis +{b.baseWinXp + 12 + b.difficulty * 10} XP
-                    </span>
-                    <span className="boss-cta">Kämpfen →</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {token && live && (
-        <div className={`card highlight stack-sm mb-0 rpg-battle-card ${fx?.ult ? "ult-flash" : ""}`}>
-          <div className="row between wrap" style={{ gap: 8 }}>
-            <strong className="pixel-font small row">
-              <PixelIcon name={BOSS_ICON[boss.difficulty]} size={18} /> {boss.name}
-            </strong>
-            <div className="row wrap" style={{ gap: 6 }}>
-              {live.modifier && (
-                <span className="badge" title={live.modifier.desc}>
-                  {live.modifier.name}
-                </span>
-              )}
-              {live.combo >= 2 && <span className="badge gold">KOMBO ×{live.combo}!</span>}
-              <span className="badge cyan">
-                Runde {live.round} / {live.maxRounds}
-              </span>
-            </div>
+      {/* 1) BOSS-AUSWAHL */}
+      {!live && !summary && (
+        <>
+          <div className="muted" style={{ fontSize: 13 }}>
+            <strong>Karten-Taktik × Live-Ausweichen:</strong> Spiele erst deine Karten (3⚡ Energie) und weiche danach
+            auf dem <strong>3×3-Feld</strong> den Boss-Attacken aus! Perfektes Ausweichen löst einen{" "}
+            <strong>Konter-Schlag</strong> aus!
           </div>
 
-          {live.modifier && (
-            <div className="xs muted" style={{ marginTop: -2 }}>
-              Arena-Effekt: <strong>{live.modifier.desc}</strong>
-            </div>
-          )}
-
-          {/* Live-RPG-Kampfbühne mit HP-Balken, Energie & Treffer-Popups */}
-          <div className="rpg-stage">
-            <div className={`rpg-fighter ${fx?.petHit ? "shake-hit" : ""} ${fx?.bossHit ? "lunge-right" : ""}`}>
-              {fx && live.lastRound && live.lastRound.dmgToPet > 0 && (
-                <span key={`p-${fx.key}`} className="rpg-dmg-pop bad">
-                  −{live.lastRound.dmgToPet}
-                </span>
-              )}
-              {fx && live.lastRound && live.lastRound.healPet > 0 && (
-                <span key={`h-${fx.key}`} className="rpg-dmg-pop heal">
-                  +{live.lastRound.healPet} HP
-                </span>
-              )}
-              <img src={pet.image} alt={pet.name} className="pixel" width={72} height={72} />
-              <strong className="xs">{pet.name}</strong>
-              <div className="rpg-hp-wrap">
-                <div className="rpg-hp-bar">
-                  <div
-                    className={`rpg-hp-fill ${petHpPct < 30 ? "low" : ""}`}
-                    style={{ width: `${petHpPct}%` }}
-                  />
-                </div>
-                <span className="xs muted">
-                  {live.petHp}/{live.petMaxHp} HP
-                </span>
-              </div>
-              <div className="rpg-ult-wrap">
-                <div className="rpg-ult-bar">
-                  <div
-                    className={`rpg-ult-fill ${live.energy >= 100 ? "ready" : ""}`}
-                    style={{ width: `${live.energy}%` }}
-                  />
-                </div>
-                <span className="xs" style={{ color: live.energy >= 100 ? "#fde047" : "var(--muted)" }}>
-                  {live.energy >= 100 ? "SUPER BEREIT!" : `Super ${live.energy}%`}
-                </span>
-              </div>
-            </div>
-
-            <div className="rpg-vs">
-              {live.lastRound ? (
-                <div className="rpg-clash-pill">
-                  <PixelIcon name={MOVE_ICON[live.lastRound.playerMove]} size={18} />
-                  <span className="xs muted">vs</span>
-                  <PixelIcon name={MOVE_ICON[live.lastRound.bossMove]} size={18} />
-                </div>
-              ) : (
-                <span className="pixel-font" style={{ color: "var(--danger)" }}>
-                  VS
-                </span>
-              )}
-            </div>
-
-            <div className={`rpg-fighter ${fx?.bossHit ? "shake-hit" : ""} ${live.enraged ? "enraged" : ""}`}>
-              {fx && live.lastRound && live.lastRound.dmgToBoss > 0 && (
-                <span key={`b-${fx.key}`} className={`rpg-dmg-pop ${fx.crit || fx.ult ? "crit" : "ok"}`}>
-                  {fx.ult ? "SUPER! " : fx.crit ? "KRIT! " : ""}−{live.lastRound.dmgToBoss}
-                </span>
-              )}
-              {fx && live.lastRound && live.lastRound.bossHeal > 0 && (
-                <span key={`bh-${fx.key}`} className="rpg-dmg-pop heal">
-                  +{live.lastRound.bossHeal} HP
-                </span>
-              )}
-              <PixelIcon name={BOSS_ICON[boss.difficulty]} size={58} />
-              <strong className="xs">{boss.name}</strong>
-              <div className="rpg-hp-wrap">
-                <div className="rpg-hp-bar">
-                  <div className="rpg-hp-fill boss" style={{ width: `${bossHpPct}%` }} />
-                </div>
-                <span className="xs muted">
-                  {live.bossHp}/{live.bossMaxHp} HP
-                </span>
-              </div>
-              <div className="row wrap" style={{ gap: 4, justifyContent: "center" }}>
-                {boss.difficulty === 1 && (
-                  <span className={`badge ${live.armorBroken ? "ok" : "cyan"}`} style={{ fontSize: "0.62rem" }}>
-                    {live.armorBroken ? "Rüstung gebrochen (+25%)" : "Kristall-Rüstung"}
-                  </span>
-                )}
-                {live.enraged && (
-                  <span className="badge danger" style={{ fontSize: "0.62rem" }}>
-                    EIS-WUT (+20% ATK)
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Live-Feedback der letzten Runde */}
-          {live.lastRound && (
-            <div className={`rpg-log-line ${live.lastRound.outcome}`}>
+          <div className="hybrid-deck-banner">
+            <PixelIcon name={equipSlots.length > 0 ? "crown" : "bag"} size={16} />
+            {equipSlots.length > 0 ? (
               <span>
-                R{live.lastRound.round}:{" "}
-                <strong>
-                  {live.lastRound.outcome === "ult"
-                    ? "SUPER-SCHLAG!"
-                    : live.lastRound.outcome === "win"
-                      ? "Perfekter Konter!"
-                      : live.lastRound.outcome === "lose"
-                        ? "Gekontert worden!"
-                        : "Schlagabtausch"}
-                </strong>
-                {live.lastRound.crit ? " (KRIT!)" : ""} · −{live.lastRound.dmgToBoss} Boss / −{live.lastRound.dmgToPet} Pet
-                {live.lastRound.healPet > 0 ? ` · +${live.lastRound.healPet} HP` : ""}
+                <strong>{equipSlots.length} goldene Item-Spezialkarte{equipSlots.length > 1 ? "n" : ""}</strong> durch{" "}
+                {pet.name}s Kleidung im Deck freigeschaltet!
               </span>
-              {live.lastRound.note && <div className="xs" style={{ color: "#fde047", marginTop: 2 }}>{live.lastRound.note}</div>}
-            </div>
-          )}
-
-          {/* Gegner-Hinweis für den nächsten Zug */}
-          <div className={`card subtle mb-0 rpg-cue-box ${live.isFrostBreath ? "frost-alert" : ""}`}>
-            <div className="xs muted">{live.isFrostBreath ? "ACHTUNG – SPEZIALANGRIFF!" : "Gegner-Hinweis:"}</div>
-            <strong className="small">
-              {boss.name} {live.cue}
-            </strong>
+            ) : (
+              <span>Tipp: Zieh {pet.name} Kleidung an, um goldene Spezialkarten im Kampf freizuschalten!</span>
+            )}
           </div>
 
-          {/* Super-Schlag Button (wenn 100% Energie) */}
-          {live.energy >= 100 && (
-            <button
-              type="button"
-              className="btn primary full arc-ctrl rpg-ult-btn"
-              disabled={!!busy}
-              onClick={() => pickMove(4)}
-            >
-              <PixelIcon name="flame" size={18} /> SUPER-SCHLAG AUSLÖSEN! (1,95× Schaden · unkonterbar)
-            </button>
-          )}
-
-          {/* 4 Taktik-Züge */}
-          <div className="action-grid">
-            {BATTLE_MOVES.map((m) => (
+          <div className="boss-grid">
+            {BOSSES.map((b) => (
               <button
-                key={m.id}
+                key={b.difficulty}
                 type="button"
-                className={`action-btn ${live.modifier?.boostMove === m.id ? "mod-boosted" : ""}`}
+                className={`boss-card ${difficulty === b.difficulty ? "active" : ""}`}
                 disabled={!!busy}
-                onClick={() => pickMove(m.id)}
+                onClick={() => startBattle(b.difficulty)}
               >
-                <div className="action-btn-top">
-                  <span className="action-btn-title row">
-                    <PixelIcon name={MOVE_ICON[m.id]} size={14} /> {m.label}
-                  </span>
-                  <span className="xs muted">
-                    {m.stat}
-                    {live.modifier?.boostMove === m.id ? " ★" : ""}
-                  </span>
+                <div className="boss-emoji">
+                  <PixelIcon name={BOSS_ICON[b.difficulty]} size={36} />
                 </div>
-                <span className="xs muted">{m.hint}</span>
+                <div className="boss-name">{b.name}</div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {b.desc}
+                </div>
+                <div className="boss-meta">
+                  <span>{b.maxHp} HP</span>
+                  <span>{b.maxRounds} Runden</span>
+                  <span className="pill">+{b.baseWinXp}–{b.baseWinXp + 12 + b.difficulty * 10} XP</span>
+                </div>
+                <div className="boss-fee">Belohnungs-Gebühr: {b.feeEth} ETH</div>
               </button>
             ))}
           </div>
+        </>
+      )}
+
+      {/* 2) AKTIVER HYBRID-KAMPF */}
+      {live && (
+        <div className="battle-play stack">
+          {/* Kopfzeile mit Runde & Arena-Event */}
+          <div className="rpg-topbar">
+            <span className="pill">
+              Runde {live.round} / {live.maxRounds}
+            </span>
+            <span className="rpg-mod-badge" title={live.modifier.desc}>
+              <PixelIcon name="star" size={14} /> {live.modifier.name}: {live.modifier.desc}
+            </span>
+          </div>
+
+          {/* LIVE RPG-BÜHNE (Pet vs Boss) */}
+          <div className={`rpg-stage ${fx?.perfect ? "ult-flash" : ""}`}>
+            {/* PET */}
+            <div className={`rpg-fighter rpg-pet ${fx?.petHit ? "hit-shake" : ""} ${fx?.bossHit ? "attack-lunge" : ""}`}>
+              <div className="rpg-avatar-wrap">
+                {pet.image ? (
+                  <img src={pet.image} alt={pet.name} className="rpg-pet-img" />
+                ) : (
+                  <PixelIcon name="paw" size={44} />
+                )}
+                {fx && live.lastRound && live.lastRound.dmgToPet > 0 && (
+                  <span key={`p-${fx.key}`} className="rpg-dmg-pop dmg-bad">
+                    −{live.lastRound.dmgToPet}
+                  </span>
+                )}
+                {fx && live.lastRound && live.lastRound.healPet > 0 && (
+                  <span key={`h-${fx.key}`} className="rpg-dmg-pop dmg-heal">
+                    +{live.lastRound.healPet} HP
+                  </span>
+                )}
+              </div>
+              <div className="rpg-name">{pet.name}</div>
+              <div className="rpg-hp-bar">
+                <div className="rpg-hp-fill pet-fill" style={{ width: `${petHpPct}%` }} />
+                <span className="rpg-hp-text">
+                  {live.petHp} / {live.petMaxHp} HP
+                </span>
+              </div>
+              <div className="rpg-status-row">
+                {turnPreview.petBlock > 0 && (
+                  <span className="rpg-tag tag-block">
+                    <PixelIcon name="shield" size={11} /> +{turnPreview.petBlock} Block
+                  </span>
+                )}
+                {turnPreview.estHeal > 0 && (
+                  <span className="rpg-tag tag-heal">+{turnPreview.estHeal} HP</span>
+                )}
+                {turnPreview.roundBoost && <span className="rpg-tag tag-combo">+45% DMG</span>}
+                {turnPreview.nextBoost && <span className="rpg-tag tag-combo">+50% NÄCHSTE</span>}
+                {turnPreview.guaranteedCrit && <span className="rpg-tag tag-combo">KRIT!</span>}
+              </div>
+            </div>
+
+            <div className="rpg-vs">VS</div>
+
+            {/* BOSS */}
+            <div className={`rpg-fighter rpg-boss ${fx?.bossHit ? "hit-shake" : ""} ${fx?.petHit ? "boss-lunge" : ""}`}>
+              <div className="rpg-avatar-wrap">
+                <PixelIcon name={BOSS_ICON[difficulty]} size={56} />
+                {fx && live.lastRound && live.lastRound.dmgToBoss + live.lastRound.counterDmg > 0 && (
+                  <span key={`b-${fx.key}`} className={`rpg-dmg-pop ${fx.crit || fx.perfect ? "dmg-crit" : "dmg-good"}`}>
+                    −{live.lastRound.dmgToBoss + live.lastRound.counterDmg}
+                    {fx.perfect ? " KONTER!" : fx.crit ? " KRIT!" : ""}
+                  </span>
+                )}
+              </div>
+              <div className="rpg-name">{boss.name}</div>
+              <div className="rpg-hp-bar">
+                <div className="rpg-hp-fill boss-fill" style={{ width: `${bossHpPct}%` }} />
+                <span className="rpg-hp-text">
+                  {live.bossHp} / {live.bossMaxHp} HP
+                </span>
+              </div>
+              <div className="rpg-status-row">
+                {difficulty === 1 && !live.armorBroken && (
+                  <span className="rpg-tag tag-armor">
+                    <PixelIcon name="shield" size={11} /> Kristall-Rüstung
+                  </span>
+                )}
+                {difficulty === 1 && live.armorBroken && <span className="rpg-tag tag-broken">Rüstung gebrochen!</span>}
+                {live.enraged && (
+                  <span className="rpg-tag tag-rage">
+                    <PixelIcon name="flame" size={11} /> EIS-WUT!
+                  </span>
+                )}
+                {live.bossBlock > 0 && <span className="rpg-tag tag-block">Schild {live.bossBlock}</span>}
+                {live.poison > 0 && <span className="rpg-tag tag-poison">Gift {live.poison}</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* LETZTER RUNDEN-LOG */}
+          {live.lastRound && !dodge && (
+            <div className={`rpg-log-line ${live.lastRound.perfectDodge ? "win" : live.lastRound.dmgToPet > 12 ? "lose" : "draw"}`}>
+              <strong>Runde {live.lastRound.round}:</strong>{" "}
+              {live.lastRound.dmgToBoss > 0 && <>Karten <strong>−{live.lastRound.dmgToBoss}</strong> · </>}
+              {live.lastRound.poisonDmg > 0 && <>Gift <strong>−{live.lastRound.poisonDmg}</strong> · </>}
+              Ausweichen <strong>{live.lastRound.dodgeScore}%</strong>
+              {live.lastRound.blockedDmg > 0 && <> · {live.lastRound.blockedDmg} geblockt</>}
+              {" · "}Schaden erhalten: <strong>−{live.lastRound.dmgToPet}</strong>
+              {live.lastRound.note && <div className="rpg-log-note">{live.lastRound.note}</div>}
+            </div>
+          )}
+
+          {/* SICHTBARE BOSS-ABSICHT */}
+          <div className={`rpg-cue-box ${live.intent.kind === "frost_breath" ? "frost-alert" : ""}`}>
+            <PixelIcon name={live.intent.kind === "frost_breath" ? "flame" : "warn"} size={18} />
+            <div style={{ flex: 1 }}>
+              <strong>{boss.name} plant:</strong> {live.intent.label} ·{" "}
+              <span className="intent-dmg">{live.intent.dmg} DMG</span>
+              {live.intent.bossBlock > 0 && <> · +{live.intent.bossBlock} Boss-Schild</>}
+              {live.intent.bossHeal > 0 && <> · Heilt +{live.intent.bossHeal} HP</>}
+            </div>
+          </div>
+
+          {/* PHASE 1: KARTEN-ZUG */}
+          {!dodge && (
+            <div className="card-phase stack">
+              <div className="energy-row">
+                <div className="energy-pips">
+                  <span className="energy-label">ENERGIE:</span>
+                  {Array.from({ length: Math.max(turnPreview.maxEnergy, turnPreview.energyLeft) }).map((_, i) => (
+                    <span key={i} className={`energy-orb ${i < turnPreview.energyLeft ? "full" : "empty"}`}>
+                      <PixelIcon name="bolt" size={12} />
+                    </span>
+                  ))}
+                  <strong>
+                    {turnPreview.energyLeft} / {turnPreview.maxEnergy}
+                  </strong>
+                </div>
+                {playedCards.length > 0 && (
+                  <button type="button" className="btn-ghost-sm" onClick={resetCards} disabled={!!busy}>
+                    Zurücksetzen
+                  </button>
+                )}
+              </div>
+
+              <div className="card-hand-grid">
+                {live.hand.map((cid) => {
+                  const def = CARDS[cid];
+                  const val = cardPreviewValue(cid, statsTuple, live.modifier);
+                  const isPlayed = playedCards.includes(cid);
+                  const cantAfford = !isPlayed && def.cost > turnPreview.energyLeft;
+                  const isItem = def.equipSlot !== undefined;
+                  return (
+                    <button
+                      key={cid}
+                      type="button"
+                      className={`tactic-card kind-${def.kind} ${isItem ? "is-item" : ""} ${isPlayed ? "played" : ""}`}
+                      disabled={isPlayed || cantAfford || !!busy}
+                      onClick={() => playCard(cid)}
+                    >
+                      <div className="tc-top">
+                        <span className={`tc-cost ${def.cost === 0 ? "free" : ""}`}>
+                          <PixelIcon name="bolt" size={11} /> {def.cost}
+                        </span>
+                        {isItem ? <span className="tc-item-tag">ITEM</span> : <span className="tc-stat">{def.statLabel}</span>}
+                      </div>
+                      <div className="tc-icon">
+                        <PixelIcon name={def.icon} size={26} />
+                      </div>
+                      <div className="tc-name">{def.name}</div>
+                      <div className="tc-nums">
+                        {val.dmg && <span className="tc-num dmg">⚔ {val.dmg}</span>}
+                        {val.block && <span className="tc-num blk">🛡 +{val.block}</span>}
+                        {val.heal && <span className="tc-num heal">♥ +{val.heal}</span>}
+                        {val.poison && <span className="tc-num psn">☠ +{val.poison}</span>}
+                      </div>
+                      <div className="tc-desc">{isPlayed ? "✓ GESPIELT" : def.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button type="button" className="btn-primary dodge-launch-btn" disabled={!!busy} onClick={endCardTurn}>
+                <PixelIcon name="bolt" size={18} />{" "}
+                {live.bossHp - turnPreview.estDmg - (live.poison + turnPreview.estPoison) <= 0 && live.bossBlock === 0
+                  ? "FINISHER AUSLÖSEN!"
+                  : `ZUG BEENDEN → AUSWEICHEN! (${playedCards.length} Karte${playedCards.length === 1 ? "" : "n"})`}
+              </button>
+            </div>
+          )}
+
+          {/* PHASE 2: 3x3 LIVE-AUSWEICH-ARENA */}
+          {dodge && (
+            <div className="dodge-arena stack">
+              <div className="dodge-header">
+                <span className="pill">
+                  Welle {dodge.waveIdx + 1} / {dodge.total}
+                </span>
+                <strong>{live.intent.patternName} — TIPPE AUF EIN SICHERES FELD!</strong>
+                <span className={`dodge-status ${dodge.lastResult ?? ""}`}>
+                  {dodge.stage === "done"
+                    ? `${dodge.dodged}/${dodge.total} ausgewichen!`
+                    : dodge.lastResult === "dodged"
+                      ? "AUSGEWICHEN!"
+                      : dodge.lastResult === "hit"
+                        ? "GETROFFEN!"
+                        : "WEICH AUS!"}
+                </span>
+              </div>
+
+              <div className="dodge-grid-3x3">
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((idx) => {
+                  const isPet = petTile === idx;
+                  const isDanger = dodge.danger.includes(idx);
+                  const isBonus = dodge.bonusTile === idx && !dodge.bonusClaimed && dodge.stage === "warn";
+                  const tileClass =
+                    dodge.stage === "strike" && isDanger
+                      ? "tile-strike"
+                      : dodge.stage === "warn" && isDanger
+                        ? "tile-warn"
+                        : "tile-safe";
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className={`dodge-tile ${tileClass} ${isPet ? "has-pet" : ""}`}
+                      onPointerDown={() => movePetToTile(idx)}
+                      onClick={() => movePetToTile(idx)}
+                    >
+                      {isBonus && !isPet && (
+                        <span className="dodge-bonus">
+                          <PixelIcon name="heart" size={20} />
+                          <small>+5</small>
+                        </span>
+                      )}
+                      {isDanger && !isPet && (
+                        <span className="dodge-warn-mark">
+                          <PixelIcon name={dodge.stage === "strike" ? "flame" : "warn"} size={22} />
+                        </span>
+                      )}
+                      {isPet && (
+                        <div className="dodge-pet-token">
+                          {pet.image ? <img src={pet.image} alt={pet.name} /> : <PixelIcon name="paw" size={28} />}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="muted" style={{ fontSize: 11, textAlign: "center" }}>
+                Steuerung: Feld antippen / klicken oder Pfeiltasten / WASD · Perfekt ausweichen = Konter-Schlag!
+              </div>
+            </div>
+          )}
         </div>
       )}
 
+      {/* 3) KAMPF-ERGEBNIS */}
       {summary && (
-        <div className={`card ${summary.won ? "highlight" : "warn"} stack-sm mb-0`}>
-          <div className="row between">
-            <strong className="pixel-font small row">
-              <PixelIcon name={summary.won ? "trophy" : "sword"} size={16} />{" "}
-              {summary.won ? `Sieg gegen ${boss.name}!` : `Niederlage gegen ${boss.name}`}
-            </strong>
-            <span className="badge ok">+{summary.xp} XP</span>
-          </div>
-          <div className="xs muted">
-            Rest-HP {pet.name}: <strong>{summary.petHp}/{summary.petMaxHp}</strong> · {boss.name}:{" "}
-            <strong>{summary.bossHp}/{summary.bossMaxHp}</strong> · {summary.modifier.name}
+        <div className="battle-result stack">
+          <div className={`battle-banner ${summary.won ? "win" : "lose"}`}>
+            <div style={{ fontSize: 22, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+              <PixelIcon name={summary.won ? "trophy" : "sword"} size={24} />
+              {summary.won ? `Sieg über ${boss.name}!` : `Knapp verloren gegen ${boss.name}`}
+            </div>
+            <div style={{ fontSize: 14, marginTop: 4 }}>
+              Belohnung: <strong>+{summary.xp} XP</strong> · Arena: {summary.modifier.name}
+            </div>
+            <div className="battle-hp-row">
+              <span>
+                {pet.name}: {summary.petHp}/{summary.petMaxHp} HP
+              </span>
+              <span>
+                {boss.name}: {summary.bossHp}/{summary.bossMaxHp} HP
+              </span>
+            </div>
           </div>
 
-          <div className="stack-sm">
+          <div className="round-log">
             {summary.rounds.map((r) => (
-              <div key={r.round} className="xs row between wrap" style={{ borderBottom: "1px solid var(--line)", paddingBottom: 3 }}>
-                <span className="row">
-                  R{r.round}: <PixelIcon name={MOVE_ICON[r.playerMove]} size={13} /> vs{" "}
-                  <PixelIcon name={MOVE_ICON[r.bossMove]} size={13} />
-                  {r.crit && <strong style={{ color: "#fde047", marginLeft: 4 }}>KRIT</strong>}
-                </span>
-                <span
-                  style={{
-                    color:
-                      r.outcome === "ult"
-                        ? "#fde047"
-                        : r.outcome === "win"
-                          ? "var(--ok)"
-                          : r.outcome === "lose"
-                            ? "var(--danger)"
-                            : "var(--muted)",
-                  }}
-                >
-                  {r.outcome === "ult"
-                    ? "SUPER!"
-                    : r.outcome === "win"
-                      ? "Konter!"
-                      : r.outcome === "lose"
-                        ? "Getroffen"
-                        : "Ausgeglichen"}{" "}
-                  (−{r.dmgToBoss} Boss / −{r.dmgToPet} Pet{r.healPet > 0 ? ` / +${r.healPet} HP` : ""})
+              <div key={r.round} className={`round-row ${r.perfectDodge ? "win" : r.dmgToPet > 12 ? "lose" : "draw"}`}>
+                <span>R{r.round}</span>
+                <span>{r.playedCards.length > 0 ? r.playedCards.map((c) => CARDS[c].name).join(" + ") : "Pass"}</span>
+                <span>Ausw. {r.dodgeScore}%</span>
+                <span className="muted">
+                  Boss −{r.dmgToBoss + r.poisonDmg + r.counterDmg} · Du −{r.dmgToPet}
+                  {r.perfectDodge ? " · KONTER!" : ""}
+                  {r.critCount > 0 ? " · KRIT!" : ""}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="row wrap">
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
             {claimData && (
-              <button
-                type="button"
-                className="btn primary grow"
-                disabled={!!busy || !!tx.pending}
-                onClick={submitReward}
-              >
-                +{summary.xp} XP abholen ({c?.PetProgression ? `${boss.feeEth} ETH` : "Gas"})
+              <button type="button" className="btn-primary" disabled={!!busy} onClick={submitReward}>
+                {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
               </button>
             )}
-            <button type="button" className="btn ghost small" onClick={() => setSummary(null)}>
-              Nochmal kämpfen
+            <button
+              type="button"
+              onClick={() => {
+                setSummary(null);
+                setClaimData(null);
+                setOk(null);
+                setErr(null);
+              }}
+            >
+              Neuer Kampf
             </button>
           </div>
         </div>

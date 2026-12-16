@@ -7454,3 +7454,390 @@ tr.mine {
 .action-btn.mod-boosted {
   border-color: rgba(253, 224, 71, 0.55);
 }
+
+
+/* ================================================================ Hybrid KI-Boss: Taktik-Karten + 3x3 Live-Ausweichen */
+.hybrid-deck-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(90deg, rgba(246, 193, 119, 0.14), rgba(20, 16, 40, 0.9));
+  border: 1px solid rgba(246, 193, 119, 0.45);
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+.rpg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rpg-mod-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: #171230;
+  border: 1px solid rgba(246, 193, 119, 0.45);
+  border-radius: 6px;
+  font-size: 0.74rem;
+  color: var(--accent);
+}
+.rpg-avatar-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 62px;
+}
+.rpg-pet-img {
+  width: 60px;
+  height: 60px;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  border: 2px solid var(--line-bright);
+  background: #120e24;
+}
+.rpg-name {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  margin: 4px 0 3px;
+  text-align: center;
+}
+.rpg-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel);
+  font-size: 0.6rem;
+  color: #fff;
+  text-shadow: 1px 1px 0 #090714;
+}
+.rpg-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+  min-height: 20px;
+}
+.rpg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-pixel);
+  font-size: 0.54rem;
+  border: 1px solid transparent;
+}
+.rpg-tag.tag-block { background: rgba(56, 189, 248, 0.18); border-color: #38bdf8; color: #bae6fd; }
+.rpg-tag.tag-heal { background: rgba(74, 222, 128, 0.18); border-color: #4ade80; color: #bbf7d0; }
+.rpg-tag.tag-poison { background: rgba(163, 230, 53, 0.18); border-color: #a3e635; color: #d9f99d; }
+.rpg-tag.tag-combo { background: rgba(253, 224, 71, 0.18); border-color: #fde047; color: #fef08a; }
+.rpg-tag.tag-armor { background: rgba(148, 163, 184, 0.2); border-color: #94a3b8; color: #e2e8f0; }
+.rpg-tag.tag-broken { background: rgba(248, 113, 113, 0.2); border-color: #f87171; color: #fecaca; }
+.rpg-tag.tag-rage { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; color: #fca5a5; }
+.rpg-dmg-pop.dmg-good { color: #86efac; }
+.rpg-dmg-pop.dmg-crit { color: #fde047; font-size: 0.9rem; }
+.rpg-dmg-pop.dmg-bad { color: #f87171; }
+.rpg-dmg-pop.dmg-heal { color: #38bdf8; top: 16px; }
+.rpg-log-note {
+  margin-top: 3px;
+  color: var(--accent);
+  font-weight: 700;
+}
+.rpg-cue-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #171230;
+  border: 2px solid var(--accent);
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+.intent-dmg {
+  color: #f87171;
+  font-weight: 700;
+}
+
+/* Energie-Leiste & Kartenhand */
+.energy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.energy-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: #fde047;
+}
+.energy-label {
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+.energy-orb {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 2px solid #53467e;
+  background: #120e24;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.energy-orb.full {
+  background: linear-gradient(180deg, #f59e0b, #b45309);
+  border-color: #fde047;
+  box-shadow: 0 0 8px rgba(253, 224, 71, 0.45);
+}
+.energy-orb.empty {
+  opacity: 0.35;
+}
+.btn-ghost-sm {
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  background: #181330;
+  border: 1px solid var(--line-bright);
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.btn-ghost-sm:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.card-hand-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 680px) {
+  .card-hand-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tactic-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+  padding: 9px 8px;
+  background: linear-gradient(180deg, #211a40 0%, #15102b 100%);
+  border: 2px solid #493d78;
+  border-bottom-width: 4px;
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #090714;
+  transition: transform 0.1s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.tactic-card.kind-attack { border-color: #c2415c; }
+.tactic-card.kind-defense { border-color: #38bdf8; }
+.tactic-card.kind-skill { border-color: #a78bfa; }
+.tactic-card.is-item {
+  background: linear-gradient(180deg, #332645 0%, #1d152e 100%);
+  border-color: #f6c177;
+  box-shadow: 0 0 12px rgba(246, 193, 119, 0.25), 0 3px 0 #090714;
+}
+.tactic-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 0 #090714;
+}
+.tactic-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tactic-card.played {
+  opacity: 0.65;
+  border-color: var(--ok);
+  background: #121c22;
+}
+.tc-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.tc-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #0e0b1d;
+  border: 1px solid #f59e0b;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  color: #fde047;
+}
+.tc-cost.free {
+  border-color: #4ade80;
+  color: #86efac;
+}
+.tc-stat {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: var(--muted);
+}
+.tc-item-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.54rem;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(246, 193, 119, 0.22);
+  color: #fde047;
+}
+.tc-icon {
+  margin: 2px 0;
+}
+.tc-name {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+.tc-nums {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.tc-num {
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #0f0b1e;
+}
+.tc-num.dmg { color: #fca5a5; }
+.tc-num.blk { color: #7dd3fc; }
+.tc-num.heal { color: #86efac; }
+.tc-num.psn { color: #bef264; }
+.tc-desc {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.dodge-launch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 0.86rem;
+}
+
+/* 3x3 Live-Ausweich-Arena */
+.dodge-arena {
+  padding: 12px;
+  background: linear-gradient(180deg, #16102c 0%, #0e0a1d 100%);
+  border: 2px solid #f59e0b;
+  border-radius: 8px;
+  box-shadow: 0 0 20px rgba(245, 158, 11, 0.2);
+}
+.dodge-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+.dodge-status {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  color: #fde047;
+}
+.dodge-status.dodged { color: #4ade80; }
+.dodge-status.hit { color: #f87171; }
+.dodge-grid-3x3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 300px;
+  width: 100%;
+  margin: 4px auto;
+}
+@keyframes dodgePulseWarn {
+  0%, 100% { background: rgba(245, 158, 11, 0.28); border-color: #f59e0b; }
+  50% { background: rgba(239, 68, 68, 0.45); border-color: #f87171; }
+}
+.dodge-tile {
+  aspect-ratio: 1 / 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 2px solid #3c3368;
+  background: #1a1536;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 0;
+  transition: transform 0.08s ease, border-color 0.1s ease;
+}
+.dodge-tile:active {
+  transform: scale(0.95);
+}
+.dodge-tile.tile-safe {
+  background: #191533;
+}
+.dodge-tile.tile-warn {
+  animation: dodgePulseWarn 0.3s infinite;
+}
+.dodge-tile.tile-strike {
+  background: radial-gradient(circle, #ef4444 0%, #991b1b 80%);
+  border-color: #fecaca;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.8);
+}
+.dodge-tile.has-pet {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.55);
+}
+.dodge-tile.has-pet.tile-strike {
+  border-color: #fde047;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.95);
+}
+.dodge-pet-token {
+  width: 72%;
+  height: 72%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.dodge-pet-token img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+.dodge-bonus {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  color: #fde047;
+  font-family: var(--font-pixel);
+  font-size: 0.55rem;
+}
+.dodge-warn-mark {
+  opacity: 0.9;
+}

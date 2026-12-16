@@ -1,4 +1,4 @@
-// Server-Verifikation & EIP-712 Signatur fuer PvE-Taktikkampfe (PC & Handy-Caretaker).
+// Server-Verifikation & EIP-712 Signatur fuer Hybrid PvE-Kaempfe (Karten-Taktik + Live-Ausweichen).
 // Env: GAME_PRIVATE_KEY (wie api/game.ts)
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -6,12 +6,16 @@ import { keccak256, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   BOSSES,
+  CARDS,
   battleModifier,
-  battlePlan,
+  bossIntentForRound,
+  dodgeWavesForRound,
+  handForRound,
   petMaxHpFor,
-  simulateBattle,
-  type BattleMove,
+  simulateHybridBattle,
   type BattleSummary,
+  type CardId,
+  type TurnInput,
 } from "./_battle.js";
 
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
@@ -30,7 +34,8 @@ type BattleToken = {
   player: Address;
   chainId: number;
   stats: [number, number, number, number];
-  moves?: BattleMove[];
+  equipSlots: number[];
+  turns: TurnInput[];
   iat: number;
 };
 
@@ -158,6 +163,9 @@ export async function POST(request: Request): Promise<Response> {
     if (!dep?.PetProgression && !dep?.PetGames) return json({ error: `nicht verfuegbar auf Chain ${chainId}` }, 400);
     const rawStats = Array.isArray(body.stats) ? body.stats.map((x) => Math.max(1, Math.min(200, Number(x) || 10))) : [15, 15, 15, 15];
     const stats: [number, number, number, number] = [rawStats[0] ?? 15, rawStats[1] ?? 15, rawStats[2] ?? 15, rawStats[3] ?? 15];
+    const equipSlots = Array.isArray(body.equipSlots)
+      ? [...new Set(body.equipSlots.map(Number).filter((s) => Number.isInteger(s) && s >= 0 && s <= 6))]
+      : [];
 
     const tok: BattleToken = {
       id: randomBytes(16).toString("hex"),
@@ -167,69 +175,67 @@ export async function POST(request: Request): Promise<Response> {
       player: String(body.player) as Address,
       chainId,
       stats,
-      moves: [],
+      equipSlots,
+      turns: [],
       iat: Date.now(),
     };
-    const plan = battlePlan(tok.seed, difficulty);
     const mod = battleModifier(tok.seed, difficulty);
+    const hand = handForRound(tok.seed, difficulty, 0, equipSlots);
+    const intent = bossIntentForRound(tok.seed, difficulty, 0, false);
+    const dodgeWaves = dodgeWavesForRound(tok.seed, difficulty, 0, intent, stats[1], false);
+
     return json({
       token: seal(tok),
-      cues: plan.map((p) => p.cue),
-      cue: plan[0].cue,
-      isFrostBreath: !!plan[0].isFrostBreath,
-      maxRounds: plan.length,
+      maxRounds: BOSSES[difficulty].maxRounds,
       petMaxHp: petMaxHpFor(stats),
       bossMaxHp: BOSSES[difficulty].maxHp,
       modifier: mod,
+      hand,
+      intent,
+      dodgeWaves,
     });
   }
 
-  // Live-Runde fuer Runde (anti-cheat-sicher: Client kennt kuenftige Boss-Zuege nicht!)
   if (body.op === "turn") {
     const tok = open(String(body.token ?? ""));
     if (!tok) return json({ error: "Kampf abgelaufen oder ungueltig" }, 400);
-    const mv = Number(body.move);
-    if (mv !== 0 && mv !== 1 && mv !== 2 && mv !== 3 && mv !== 4) return json({ error: "ungueltiger Zug" }, 400);
 
-    const nextMoves: BattleMove[] = [...(tok.moves ?? []), mv as BattleMove];
-    const summary = simulateBattle(tok.seed, tok.difficulty, tok.stats, nextMoves);
-    const plan = battlePlan(tok.seed, tok.difficulty);
-    const nextIdx = summary.rounds.length;
-    const nextToken = seal({ ...tok, moves: nextMoves });
+    const cards: CardId[] = Array.isArray(body.cards)
+      ? body.cards.filter((x): x is CardId => typeof x === "string" && x in CARDS)
+      : [];
+    const dodgeScore = Math.max(0, Math.min(100, Math.round(Number(body.dodgeScore) || 0)));
+    const bonusPicked = !!body.bonusPicked;
+
+    const nextTurns: TurnInput[] = [...(tok.turns ?? []), { cards, dodgeScore, bonusPicked }];
+    const summary = simulateHybridBattle(tok.seed, tok.difficulty, tok.stats, tok.equipSlots ?? [], nextTurns);
+    const nextToken = seal({ ...tok, turns: nextTurns });
+    const lastRound = summary.rounds[summary.rounds.length - 1];
 
     if (summary.finished) {
       const claims = await signClaims(tok, summary);
       return json({
         token: nextToken,
         finished: true,
-        lastRound: summary.rounds[summary.rounds.length - 1],
+        lastRound,
         summary,
         ...claims,
       });
     }
 
+    const nextIdx = summary.rounds.length;
+    const nextHand = handForRound(tok.seed, tok.difficulty, nextIdx, tok.equipSlots ?? []);
+    const nextIntent = bossIntentForRound(tok.seed, tok.difficulty, nextIdx, summary.enraged);
+    const nextDodgeWaves = dodgeWavesForRound(tok.seed, tok.difficulty, nextIdx, nextIntent, tok.stats[1], false);
+
     return json({
       token: nextToken,
       finished: false,
-      lastRound: summary.rounds[summary.rounds.length - 1],
+      lastRound,
       summary,
-      nextCue: plan[nextIdx]?.cue ?? "",
-      nextIsFrostBreath: !!plan[nextIdx]?.isFrostBreath,
+      nextHand,
+      nextIntent,
+      nextDodgeWaves,
     });
-  }
-
-  // Abwaertskompatibel fuer aeltere Clients
-  if (body.op === "finish") {
-    const tok = open(String(body.token ?? ""));
-    if (!tok) return json({ error: "Kampf abgelaufen oder ungueltig" }, 400);
-    const moves = Array.isArray(body.moves)
-      ? body.moves.map(Number).filter((m): m is BattleMove => m === 0 || m === 1 || m === 2 || m === 3 || m === 4)
-      : [];
-    if (moves.length === 0) return json({ error: "keine Zuege" }, 400);
-
-    const summary = simulateBattle(tok.seed, tok.difficulty, tok.stats, moves);
-    const claims = await signClaims(tok, summary);
-    return json({ summary, ...claims });
   }
 
   return json({ error: "unbekannte Aktion" }, 400);
