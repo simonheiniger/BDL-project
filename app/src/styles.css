@@ -6351,7 +6351,7 @@ tr.mine {
   max-width: 480px;
 }
 .arc-cabinet-xl {
-  max-width: 820px;
+  max-width: 900px;
 }
 .moorhuhn-stage {
   position: relative;
@@ -6366,8 +6366,8 @@ tr.mine {
   display: block;
   width: 100%;
   height: auto;
-  cursor: crosshair;
-  image-rendering: pixelated;
+  cursor: none;
+  image-rendering: auto;
 }
 .arc-hearts {
   display: inline-flex;

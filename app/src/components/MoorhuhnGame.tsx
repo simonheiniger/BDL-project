@@ -15,9 +15,9 @@ function seededRng(seed: string) {
   };
 }
 
-const VIEW_W = 640;
-const VIEW_H = 380;
-const WORLD_W = 1600;
+const VIEW_W = 960;
+const VIEW_H = 540;
+const WORLD_W = 2400;
 const MAX_CAM = WORLD_W - VIEW_W;
 const ROUND_MS = 60000;
 const MAX_AMMO = 8;
@@ -53,8 +53,11 @@ type Feather = {
   y: number;
   vx: number;
   vy: number;
+  rot: number;
+  vrot: number;
   color: string;
   life: number;
+  maxLife: number;
   size: number;
 };
 
@@ -72,17 +75,17 @@ type MuzzleFlash = {
   life: number;
 };
 
-type Cloud = { x: number; y: number; w: number; speed: number };
+type Cloud = { x: number; y: number; scale: number; speed: number };
 
-const PEEK_SPOTS = [190, 460, 740, 1080, 1380];
-const TREE_X = [110, 340, 620, 920, 1210, 1470];
-const BUSH_X = [70, 190, 460, 740, 980, 1080, 1380, 1520];
-const SCARECROW_X = 520;
-const WINDMILL_X = 1130;
-const COTTAGE_X = 270;
-const SIGN_X = 835;
+const PEEK_SPOTS = [285, 690, 1110, 1620, 2070];
+const TREE_X = [160, 510, 930, 1380, 1815, 2210];
+const BUSH_X = [105, 285, 690, 1110, 1470, 1620, 2070, 2280];
+const SCARECROW_X = 780;
+const WINDMILL_X = 1695;
+const COTTAGE_X = 405;
+const SIGN_X = 1255;
 
-/** Zeichnet ein klassisches Moorhuhn im Retro-Pixel-Art-Stil */
+/** Zeichnet ein liebevoll illustriertes Moorhuhn mit runden Formen, Farbverläufen & fließendem Flügelschlag */
 function drawMoorhuhn(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -93,111 +96,226 @@ function drawMoorhuhn(
   opts: { dead?: boolean; rot?: number; gold?: boolean; peeker?: boolean },
 ) {
   ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
+  ctx.translate(x, y);
   if (opts.rot) ctx.rotate(opts.rot);
   ctx.scale(dir * scale, scale);
 
-  const dark = "#141020";
-  const body = opts.gold ? "#fbbf24" : "#9a5228";
-  const bodyLight = opts.gold ? "#fef08a" : "#c77438";
-  const belly = opts.gold ? "#fffbeb" : "#e5b27a";
-  const wingCol = opts.gold ? "#f59e0b" : "#743b1a";
-  const comb = "#ef4444";
-  const beak = "#fbbf24";
+  const outline = "#231712";
+  const bodyDark = opts.gold ? "#b45309" : "#6b3416";
+  const bodyMid = opts.gold ? "#f59e0b" : "#a35628";
+  const bodyLight = opts.gold ? "#fef08a" : "#d98848";
+  const bellyCol = opts.gold ? "#fffbeb" : "#f3cfa2";
+  const wingDark = opts.gold ? "#d97706" : "#5e2d13";
+  const combCol = "#e11d48";
 
-  // Schwanzfedern
-  ctx.fillStyle = dark;
-  ctx.fillRect(-20, -6, 8, 10);
-  ctx.fillStyle = wingCol;
-  ctx.fillRect(-19, -5, 6, 3);
-  ctx.fillRect(-18, -1, 5, 3);
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
 
-  // Beine (haengend beim Fliegen)
-  if (!opts.peeker) {
-    ctx.fillStyle = beak;
-    ctx.fillRect(-5, 9, 2, 6);
-    ctx.fillRect(2, 9, 2, 6);
-    ctx.fillRect(-7, 14, 5, 2);
-    ctx.fillRect(1, 14, 5, 2);
+  // Schwanzfedern (gefächert)
+  for (let i = -1; i <= 1; i++) {
+    ctx.save();
+    ctx.translate(-22, -2 + i * 4);
+    ctx.rotate(-0.35 + i * 0.28);
+    ctx.fillStyle = i === 0 ? bodyMid : wingDark;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-6, 0, 11, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
-  // Koerper
-  ctx.fillStyle = dark;
-  ctx.fillRect(-14, -9, 26, 20);
-  ctx.fillStyle = body;
-  ctx.fillRect(-12, -7, 22, 16);
-  ctx.fillStyle = bodyLight;
-  ctx.fillRect(-10, -7, 18, 6);
-  ctx.fillStyle = belly;
-  ctx.fillRect(-6, 1, 12, 7);
+  // Beine (hängend beim Fliegen)
+  if (!opts.peeker) {
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-6, 12);
+    ctx.lineTo(-9, 22);
+    ctx.lineTo(-14, 24);
+    ctx.moveTo(-9, 22);
+    ctx.lineTo(-5, 25);
+    ctx.moveTo(4, 12);
+    ctx.lineTo(2, 22);
+    ctx.lineTo(-3, 24);
+    ctx.moveTo(2, 22);
+    ctx.lineTo(7, 25);
+    ctx.stroke();
+  }
 
-  // Fluegel (3-Frame-Flatter-Zyklus)
+  // Hinterer Flügel
   if (!opts.peeker) {
     const wf = Math.sin(flapPhase);
-    const wingY = wf > 0.35 ? -18 : wf < -0.35 ? 1 : -8;
-    const wingH = wf > 0.35 ? 11 : wf < -0.35 ? 10 : 8;
-    ctx.fillStyle = dark;
-    ctx.fillRect(-10, wingY - 1, 15, wingH + 2);
-    ctx.fillStyle = wingCol;
-    ctx.fillRect(-9, wingY, 13, wingH);
-    ctx.fillStyle = bodyLight;
-    ctx.fillRect(-8, wingY + 1, 10, 3);
+    ctx.save();
+    ctx.translate(-2, -6);
+    ctx.rotate(-0.45 + wf * 0.72);
+    ctx.fillStyle = wingDark;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(-6, -12, 10, 16, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Körper (rundes, schattiertes Federkleid)
+  const bodyGrad = ctx.createRadialGradient(-2, -6, 3, 0, 2, 24);
+  bodyGrad.addColorStop(0, bodyLight);
+  bodyGrad.addColorStop(0.55, bodyMid);
+  bodyGrad.addColorStop(1, bodyDark);
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(-2, 1, 22, 15, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Heller Bauch
+  ctx.fillStyle = bellyCol;
+  ctx.beginPath();
+  ctx.ellipse(2, 6, 13, 8, 0.08, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Vorderer Flügel (mit weichem Flügelschlag)
+  if (!opts.peeker) {
+    const wf = Math.sin(flapPhase);
+    ctx.save();
+    ctx.translate(-4, -2);
+    ctx.rotate(-0.2 + wf * 0.85);
+    const wGrad = ctx.createLinearGradient(0, -18, 0, 12);
+    wGrad.addColorStop(0, bodyLight);
+    wGrad.addColorStop(1, wingDark);
+    ctx.fillStyle = wGrad;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.quadraticCurveTo(2, -22, -16, -15);
+    ctx.quadraticCurveTo(-22, -4, -10, 6);
+    ctx.quadraticCurveTo(0, 8, 8, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   // Hals & Kopf
-  ctx.fillStyle = dark;
-  ctx.fillRect(5, -18, 15, 16);
-  ctx.fillStyle = bodyLight;
-  ctx.fillRect(7, -16, 11, 12);
+  const headGrad = ctx.createRadialGradient(14, -15, 2, 15, -13, 14);
+  headGrad.addColorStop(0, bodyLight);
+  headGrad.addColorStop(1, bodyMid);
+  ctx.fillStyle = headGrad;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.ellipse(15, -12, 12, 11.5, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
-  // Kamm (oder goldene Krone)
+  // Kamm oder goldene Krone
   if (opts.gold) {
-    ctx.fillStyle = dark;
-    ctx.fillRect(7, -24, 11, 7);
     ctx.fillStyle = "#fde047";
-    ctx.fillRect(8, -22, 2, 4);
-    ctx.fillRect(11, -23, 3, 5);
-    ctx.fillRect(15, -22, 2, 4);
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(8, -22);
+    ctx.lineTo(7, -32);
+    ctx.lineTo(12, -26);
+    ctx.lineTo(16, -34);
+    ctx.lineTo(20, -26);
+    ctx.lineTo(24, -31);
+    ctx.lineTo(22, -21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = "#ef4444";
-    ctx.fillRect(12, -20, 1, 2);
+    ctx.beginPath();
+    ctx.arc(16, -24, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    ctx.fillStyle = dark;
-    ctx.fillRect(7, -23, 10, 6);
-    ctx.fillStyle = comb;
-    ctx.fillRect(8, -22, 3, 4);
-    ctx.fillRect(11, -21, 2, 3);
-    ctx.fillRect(13, -22, 3, 4);
+    ctx.fillStyle = combCol;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(10, -23, 4.5, Math.PI * 0.7, Math.PI * 2.1);
+    ctx.arc(15, -25, 5, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.arc(20, -22, 4, Math.PI * 0.9, Math.PI * 2.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
-  // Schnabel & Kehllappen
-  ctx.fillStyle = dark;
-  ctx.fillRect(18, -12, 8, 6);
-  ctx.fillStyle = beak;
-  ctx.fillRect(18, -11, 7, 4);
-  ctx.fillStyle = comb;
-  ctx.fillRect(16, -6, 4, 4);
+  // Kehllappen
+  ctx.fillStyle = combCol;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(23, -4, 3.5, 5, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
-  // Grosse Cartoon-Augen (bei Treffer: X-Augen!)
+  // Schnabel
+  ctx.fillStyle = "#fbbf24";
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(24, -15);
+  ctx.quadraticCurveTo(36, -12, 34, -8);
+  ctx.lineTo(24, -7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Ausdrucksstarkes Cartoon-Auge (bei Treffer: X-Auge)
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(18, -14, 5.5, 6.2, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
   if (opts.dead) {
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(10, -14, 7, 6);
-    ctx.fillStyle = dark;
-    ctx.fillRect(11, -13, 2, 2);
-    ctx.fillRect(14, -13, 2, 2);
-    ctx.fillRect(12, -11, 3, 2);
-    ctx.fillRect(11, -10, 2, 2);
-    ctx.fillRect(14, -10, 2, 2);
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(15, -17);
+    ctx.lineTo(21, -11);
+    ctx.moveTo(21, -17);
+    ctx.lineTo(15, -11);
+    ctx.stroke();
   } else {
-    ctx.fillStyle = dark;
-    ctx.fillRect(9, -15, 8, 7);
+    ctx.fillStyle = "#111827";
+    ctx.beginPath();
+    ctx.arc(19.5, -14, 2.7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(10, -14, 6, 5);
-    ctx.fillStyle = dark;
-    ctx.fillRect(13, -13, 3, 3);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(13, -13, 1, 1);
+    ctx.beginPath();
+    ctx.arc(20.5, -15.3, 1.1, 0, Math.PI * 2);
+    ctx.fill();
   }
 
+  ctx.restore();
+}
+
+function drawCloud(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(s, s);
+  // Warmer Schatten unter der Wolke
+  ctx.fillStyle = "rgba(186, 214, 245, 0.72)";
+  ctx.beginPath();
+  ctx.ellipse(0, 14, 54, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Flauschige weisse Wolkenballen
+  ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+  ctx.beginPath();
+  ctx.arc(-32, 6, 18, 0, Math.PI * 2);
+  ctx.arc(-10, -4, 24, 0, Math.PI * 2);
+  ctx.arc(18, -1, 21, 0, Math.PI * 2);
+  ctx.arc(36, 8, 15, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -226,26 +344,26 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
     windmillAng: 0,
     hatOff: false,
     hatX: SCARECROW_X,
-    hatY: 222,
+    hatY: 315,
     hatVx: 0,
     hatVy: 0,
     hatRot: 0,
     nextId: 1,
     spawnTimer: 0.4,
-    peekTimer: 3.2,
-    balloonTimer: 11,
+    peekTimer: 3.0,
+    balloonTimer: 10,
     lastCountdownSec: 6,
     chickens: [] as Chicken[],
-    balloon: { active: false, x: -60, y: 78, vx: 38, popped: false } as Balloon,
+    balloon: { active: false, x: -90, y: 112, vx: 52, popped: false } as Balloon,
     feathers: [] as Feather[],
     floats: [] as FloatPop[],
     flashes: [] as MuzzleFlash[],
     clouds: [
-      { x: 90, y: 46, w: 72, speed: 6 },
-      { x: 380, y: 68, w: 94, speed: 4.5 },
-      { x: 740, y: 38, w: 82, speed: 5.5 },
-      { x: 1120, y: 62, w: 100, speed: 4 },
-      { x: 1410, y: 44, w: 68, speed: 6.2 },
+      { x: 140, y: 74, scale: 1.0, speed: 9 },
+      { x: 560, y: 104, scale: 1.25, speed: 6.5 },
+      { x: 1080, y: 62, scale: 1.1, speed: 8 },
+      { x: 1650, y: 92, scale: 1.3, speed: 6 },
+      { x: 2120, y: 70, scale: 0.95, speed: 9.5 },
     ] as Cloud[],
   });
 
@@ -271,17 +389,17 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
   function spawnFlyingChicken(st: typeof stateRef.current) {
     const r = rngRef.current;
     const roll = r();
-    const gold = roll < 0.07;
+    const gold = roll < 0.08;
     const tier: 0 | 1 | 2 = gold ? 2 : roll < 0.36 ? 2 : roll < 0.72 ? 1 : 0;
     const fromLeft = r() < 0.5;
-    const speedBase = tier === 2 ? 115 : tier === 1 ? 84 : 58;
-    const vx = (fromLeft ? 1 : -1) * (speedBase + r() * 44) * (gold ? 1.25 : 1);
-    const yMin = tier === 2 ? 42 : tier === 1 ? 82 : 128;
-    const yMax = tier === 2 ? 135 : tier === 1 ? 205 : 245;
+    const speedBase = tier === 2 ? 175 : tier === 1 ? 128 : 88;
+    const vx = (fromLeft ? 1 : -1) * (speedBase + r() * 64) * (gold ? 1.2 : 1);
+    const yMin = tier === 2 ? 62 : tier === 1 ? 118 : 185;
+    const yMax = tier === 2 ? 195 : tier === 1 ? 295 : 352;
     const baseY = yMin + r() * (yMax - yMin);
     st.chickens.push({
       id: st.nextId++,
-      x: fromLeft ? -40 : WORLD_W + 40,
+      x: fromLeft ? -60 : WORLD_W + 60,
       y: baseY,
       baseY,
       vx,
@@ -302,14 +420,14 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
     st.chickens.push({
       id: st.nextId++,
       x: spot,
-      y: 348,
-      baseY: 348,
-      peekY: 294,
+      y: 500,
+      baseY: 500,
+      peekY: 422,
       vx: 0,
       vy: 0,
       tier: 0,
       peeker: true,
-      peekTimer: 2.35,
+      peekTimer: 2.4,
       flap: 0,
       dead: false,
       rot: 0,
@@ -334,28 +452,27 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
     st.ammo--;
     st.shots++;
     st.recoil = 1;
-    st.shake = 5;
-    st.flashes.push({ x: canvasX, y: canvasY, life: 0.1 });
+    st.shake = 7;
+    st.flashes.push({ x: canvasX, y: canvasY, life: 0.11 });
     sfx.shot();
 
     const worldX = canvasX + st.camX;
     const worldY = canvasY;
     let hitSomething = false;
 
-    // 1. Check chickens (sort near-to-far so foreground hits take priority)
     const candidates = st.chickens
       .filter((c) => !c.dead)
       .sort((a, b) => a.tier - b.tier);
 
     for (const c of candidates) {
-      const scale = c.peeker ? 1.38 : c.tier === 0 ? 1.3 : c.tier === 1 ? 0.88 : 0.58;
-      const hitRx = 26 * scale + 6;
-      const hitRy = 22 * scale + 6;
+      const scale = c.peeker ? 1.45 : c.tier === 0 ? 1.32 : c.tier === 1 ? 0.9 : 0.6;
+      const hitRx = 34 * scale + 8;
+      const hitRy = 28 * scale + 8;
       const dx = worldX - c.x;
-      const dy = worldY - (c.y - 3 * scale);
+      const dy = worldY - (c.y - 4 * scale);
       if ((dx * dx) / (hitRx * hitRx) + (dy * dy) / (hitRy * hitRy) <= 1) {
         c.dead = true;
-        c.fallVy = -110;
+        c.fallVy = -165;
         hitSomething = true;
         st.hits++;
         st.combo++;
@@ -366,37 +483,40 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
         sfx.chicken();
         if (c.gold || c.tier === 2) sfx.coin();
 
-        // Feather burst
-        const fCols = c.gold ? ["#fde047", "#fbbf24", "#ffffff"] : ["#b45309", "#d97706", "#f5d0a9", "#ffffff"];
-        for (let i = 0; i < 14; i++) {
-          const ang = (Math.PI * 2 * i) / 14 + Math.random() * 0.4;
-          const spd = 45 + Math.random() * 125;
+        const fCols = c.gold ? ["#fde047", "#f59e0b", "#fffbeb"] : ["#8c451d", "#c77438", "#f3cfa2", "#ffffff"];
+        for (let i = 0; i < 16; i++) {
+          const ang = (Math.PI * 2 * i) / 16 + Math.random() * 0.4;
+          const spd = 60 + Math.random() * 170;
+          const life = 0.75 + Math.random() * 0.6;
           st.feathers.push({
             x: c.x,
             y: c.y,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 40,
+            vy: Math.sin(ang) * spd - 65,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 9,
             color: fCols[i % fCols.length],
-            life: 0.65 + Math.random() * 0.45,
-            size: i % 3 === 0 ? 5 : 3,
+            life,
+            maxLife: life,
+            size: 5 + Math.random() * 5,
           });
         }
         st.floats.push({
           x: c.x,
-          y: c.y - 16,
+          y: c.y - 24,
           text: c.gold ? `+${pts} GOLD!` : `+${pts}`,
-          color: c.gold ? "#fde047" : c.tier === 2 ? "#fbbf24" : c.peeker ? "#f472b6" : c.tier === 1 ? "#78e08f" : "#ffffff",
-          life: 0.95,
+          color: c.gold ? "#fde047" : c.tier === 2 ? "#fbbf24" : c.peeker ? "#f472b6" : c.tier === 1 ? "#86efac" : "#ffffff",
+          life: 1.0,
         });
         break;
       }
     }
 
-    // 2. Check Balloon (mid-sky parallax 0.55)
+    // Heißluftballon
     if (!hitSomething && st.balloon.active && !st.balloon.popped) {
       const bx = st.balloon.x - st.camX * 0.55;
       const by = st.balloon.y;
-      if (Math.hypot(canvasX - bx, canvasY - by) <= 28) {
+      if (Math.hypot(canvasX - bx, canvasY - by) <= 40) {
         st.balloon.popped = true;
         st.balloon.active = false;
         hitSomething = true;
@@ -405,38 +525,42 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
         st.score += 25;
         sfx.coin();
         const cols = ["#ef4444", "#fbbf24", "#38bdf8", "#4ade80", "#f472b6"];
-        for (let i = 0; i < 18; i++) {
-          const ang = (Math.PI * 2 * i) / 18;
+        for (let i = 0; i < 20; i++) {
+          const ang = (Math.PI * 2 * i) / 20;
+          const life = 0.85;
           st.feathers.push({
             x: bx + st.camX,
             y: by,
-            vx: Math.cos(ang) * (60 + Math.random() * 100),
-            vy: Math.sin(ang) * (60 + Math.random() * 100) - 30,
+            vx: Math.cos(ang) * (80 + Math.random() * 140),
+            vy: Math.sin(ang) * (80 + Math.random() * 140) - 40,
+            rot: Math.random() * Math.PI,
+            vrot: (Math.random() - 0.5) * 10,
             color: cols[i % cols.length],
-            life: 0.8,
-            size: 4,
+            life,
+            maxLife: life,
+            size: 6,
           });
         }
-        st.floats.push({ x: bx + st.camX, y: by - 14, text: "+25 BALLON!", color: "#7fd4e6", life: 1.0 });
+        st.floats.push({ x: bx + st.camX, y: by - 20, text: "+25 BALLON!", color: "#7fd4e6", life: 1.05 });
       }
     }
 
-    // 3. Easter Egg: Scarecrow Hat (midground parallax 0.72)
+    // Easter Egg: Strohhut der Vogelscheuche
     if (!hitSomething && !st.hatOff) {
       const sx = SCARECROW_X - st.camX * 0.72;
-      const sy = 222;
-      if (Math.abs(canvasX - sx) < 20 && Math.abs(canvasY - sy) < 15) {
+      const sy = 315;
+      if (Math.abs(canvasX - sx) < 30 && Math.abs(canvasY - sy) < 22) {
         st.hatOff = true;
         st.hatX = SCARECROW_X;
-        st.hatY = 222;
-        st.hatVx = 65;
-        st.hatVy = -190;
+        st.hatY = 315;
+        st.hatVx = 95;
+        st.hatVy = -260;
         hitSomething = true;
         st.hits++;
         st.combo++;
         st.score += 25;
         sfx.coin();
-        st.floats.push({ x: sx + st.camX, y: sy - 16, text: "+25 HUT!", color: "#fde047", life: 1.1 });
+        st.floats.push({ x: sx + st.camX, y: sy - 24, text: "+25 HUT!", color: "#fde047", life: 1.1 });
       }
     }
 
@@ -445,7 +569,6 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
     }
   }
 
-  // Keyboard controls (A/D, Arrows to pan, R/Space to reload)
   useEffect(() => {
     const keys = new Set<string>();
     const syncPan = () => {
@@ -474,15 +597,13 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
     };
   }, []);
 
-  // Main 60/120Hz game loop + crisp pixel renderer
   useEffect(() => {
-    // Seed initial flock so panorama is immediately alive
     const stInit = stateRef.current;
     if (stInit.chickens.length === 0) {
       for (let i = 0; i < 6; i++) {
         spawnFlyingChicken(stInit);
         const c = stInit.chickens[stInit.chickens.length - 1];
-        c.x = 120 + rngRef.current() * (WORLD_W - 240);
+        c.x = 180 + rngRef.current() * (WORLD_W - 360);
       }
     }
 
@@ -495,24 +616,23 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
       last = now;
       const st = stateRef.current;
 
-      // Update camera panning (keyboard / buttons / mouse edge)
-      let camVel = st.panDir * 440;
+      // Kamera-Schwenk
+      let camVel = st.panDir * 640;
       if (camVel === 0 && st.mouseIn && !dragRef.current) {
-        const edge = 96;
-        if (st.mouseX < edge) camVel = -((edge - st.mouseX) / edge) * 420;
-        else if (st.mouseX > VIEW_W - edge) camVel = ((st.mouseX - (VIEW_W - edge)) / edge) * 420;
+        const edge = 140;
+        if (st.mouseX < edge) camVel = -((edge - st.mouseX) / edge) * 600;
+        else if (st.mouseX > VIEW_W - edge) camVel = ((st.mouseX - (VIEW_W - edge)) / edge) * 600;
       }
       st.camX = Math.max(0, Math.min(MAX_CAM, st.camX + camVel * dt));
 
-      // Ambient animations
-      st.windmillAng += dt * 1.15;
+      st.windmillAng += dt * 1.1;
       for (const cl of st.clouds) {
         cl.x += cl.speed * dt;
-        if (cl.x > WORLD_W + 120) cl.x = -120;
+        if (cl.x > WORLD_W + 180) cl.x = -180;
       }
 
       if (st.recoil > 0) st.recoil = Math.max(0, st.recoil - dt * 7);
-      if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 28);
+      if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 36);
       if (st.emptyFlash > 0) st.emptyFlash = Math.max(0, st.emptyFlash - dt);
 
       if (st.reloadMs > 0) {
@@ -523,14 +643,13 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
         }
       }
 
-      if (st.hatOff && st.hatY < VIEW_H + 40) {
-        st.hatVy += 480 * dt;
+      if (st.hatOff && st.hatY < VIEW_H + 60) {
+        st.hatVy += 680 * dt;
         st.hatX += st.hatVx * dt;
         st.hatY += st.hatVy * dt;
         st.hatRot += 7 * dt;
       }
 
-      // Active gameplay updates
       if (st.started && !doneRef.current) {
         st.leftMs = Math.max(0, st.leftMs - dt * 1000);
         const secLeft = Math.ceil(st.leftMs / 1000);
@@ -538,11 +657,8 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           st.lastCountdownSec = secLeft;
           sfx.tap();
         }
-        if (st.leftMs <= 0) {
-          finish(st.score);
-        }
+        if (st.leftMs <= 0) finish(st.score);
 
-        // Spawn chickens
         st.spawnTimer -= dt;
         const aliveFlying = st.chickens.filter((c) => !c.dead && !c.peeker).length;
         if (st.spawnTimer <= 0 && aliveFlying < 11) {
@@ -550,61 +666,57 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           st.spawnTimer = 0.55 + rngRef.current() * 0.65;
         }
 
-        // Spawn peeking chicken
         st.peekTimer -= dt;
         if (st.peekTimer <= 0) {
           spawnPeeker(st);
           st.peekTimer = 4.2 + rngRef.current() * 3.5;
         }
 
-        // Spawn Balloon
         st.balloonTimer -= dt;
         if (st.balloonTimer <= 0 && !st.balloon.active) {
-          st.balloon = { active: true, x: -50, y: 58 + rngRef.current() * 44, vx: 36, popped: false };
+          st.balloon = { active: true, x: -80, y: 86 + rngRef.current() * 62, vx: 52, popped: false };
           st.balloonTimer = 22 + rngRef.current() * 8;
         }
       }
 
-      // Update Balloon
       if (st.balloon.active) {
         st.balloon.x += st.balloon.vx * dt;
-        if (st.balloon.x > WORLD_W + 80) st.balloon.active = false;
+        if (st.balloon.x > WORLD_W + 120) st.balloon.active = false;
       }
 
-      // Update Chickens
       for (const c of st.chickens) {
         if (c.dead) {
-          c.fallVy += 560 * dt;
+          c.fallVy += 780 * dt;
           c.y += c.fallVy * dt;
           c.x += c.vx * 0.25 * dt;
           c.rot += (c.vx >= 0 ? 1 : -1) * 9 * dt;
         } else if (c.peeker) {
           c.peekTimer = (c.peekTimer ?? 2) - dt;
-          const targetY = c.peekTimer > 0.35 ? (c.peekY ?? 294) : 358;
+          const targetY = c.peekTimer > 0.35 ? (c.peekY ?? 422) : 515;
           c.y += (targetY - c.y) * Math.min(1, dt * 10);
-          if (c.peekTimer <= 0 && c.y > 350) c.y = VIEW_H + 100;
+          if (c.peekTimer <= 0 && c.y > 505) c.y = VIEW_H + 120;
         } else {
           c.flap += dt * (c.tier === 2 ? 16 : c.tier === 1 ? 13 : 10);
           c.x += c.vx * dt;
-          c.y = c.baseY + Math.sin(c.flap * 0.45) * (c.tier === 2 ? 12 : 8);
+          c.y = c.baseY + Math.sin(c.flap * 0.45) * (c.tier === 2 ? 16 : 11);
         }
       }
       st.chickens = st.chickens.filter(
-        (c) => c.x > -90 && c.x < WORLD_W + 90 && c.y < VIEW_H + 70,
+        (c) => c.x > -130 && c.x < WORLD_W + 130 && c.y < VIEW_H + 100,
       );
 
-      // Update Feathers, Floats, Flashes
       for (const f of st.feathers) {
-        f.vy += 170 * dt;
-        f.vx *= 0.985;
-        f.x += f.vx * dt;
+        f.vy += 190 * dt;
+        f.vx *= 0.975;
+        f.x += f.vx * dt + Math.sin(now * 0.01 + f.rot) * 18 * dt;
         f.y += f.vy * dt;
+        f.rot += f.vrot * dt;
         f.life -= dt;
       }
       st.feathers = st.feathers.filter((f) => f.life > 0);
 
       for (const p of st.floats) {
-        p.y -= 36 * dt;
+        p.y -= 52 * dt;
         p.life -= dt;
       }
       st.floats = st.floats.filter((p) => p.life > 0);
@@ -612,7 +724,6 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
       for (const m of st.flashes) m.life -= dt;
       st.flashes = st.flashes.filter((m) => m.life > 0);
 
-      // Throttled HUD sync
       hudAcc += dt;
       if (hudAcc >= 0.08) {
         hudAcc = 0;
@@ -625,101 +736,162 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
         });
       }
 
-      // ======================== RENDER ========================
+      // ======================== SMOOTH ILLUSTRATED RENDER ========================
       const cv = canvasRef.current;
       const ctx = cv?.getContext("2d");
       if (ctx) {
-        ctx.imageSmoothingEnabled = false;
+        ctx.imageSmoothingEnabled = true;
         ctx.save();
         if (st.shake > 0.2) {
           ctx.translate((Math.random() - 0.5) * st.shake, (Math.random() - 0.5) * st.shake);
         }
 
-        // 1. Sky gradient (golden Highland afternoon)
-        const sky = ctx.createLinearGradient(0, 0, 0, 250);
-        sky.addColorStop(0, "#2563eb");
-        sky.addColorStop(0.55, "#60a5fa");
-        sky.addColorStop(0.86, "#bae6fd");
-        sky.addColorStop(1, "#fef08a");
+        // 1. Warmer schottischer Nachmittags-Himmel
+        const sky = ctx.createLinearGradient(0, 0, 0, 360);
+        sky.addColorStop(0, "#1d4ed8");
+        sky.addColorStop(0.45, "#60a5fa");
+        sky.addColorStop(0.8, "#bae6fd");
+        sky.addColorStop(1, "#fef3c7");
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-        // Sun (0.12x parallax)
-        const sunX = 520 - st.camX * 0.12;
-        ctx.fillStyle = "rgba(254, 240, 138, 0.28)";
-        ctx.fillRect(sunX - 30, 26, 60, 60);
-        ctx.fillStyle = "#fde047";
-        ctx.fillRect(sunX - 18, 38, 36, 36);
-        ctx.fillStyle = "#fef9c3";
-        ctx.fillRect(sunX - 12, 44, 24, 24);
+        // Weiche Sonne mit Strahlen-Halo
+        const sunX = 780 - st.camX * 0.12;
+        const sunGrad = ctx.createRadialGradient(sunX, 82, 14, sunX, 82, 115);
+        sunGrad.addColorStop(0, "#fffbeb");
+        sunGrad.addColorStop(0.25, "rgba(253, 224, 71, 0.85)");
+        sunGrad.addColorStop(0.55, "rgba(253, 224, 71, 0.22)");
+        sunGrad.addColorStop(1, "rgba(253, 224, 71, 0)");
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(sunX, 82, 115, 0, Math.PI * 2);
+        ctx.fill();
 
-        // Clouds (0.2x parallax)
+        // Flauschige Wolken
         for (const cl of st.clouds) {
           const cx = cl.x - st.camX * 0.2;
-          if (cx < -130 || cx > VIEW_W + 130) continue;
-          ctx.fillStyle = "#e0f2fe";
-          ctx.fillRect(cx, cl.y + 8, cl.w, 12);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(cx + 8, cl.y, cl.w - 16, 14);
-          ctx.fillRect(cx + 18, cl.y - 8, cl.w - 36, 10);
+          if (cx < -160 || cx > VIEW_W + 160) continue;
+          drawCloud(ctx, cx, cl.y, cl.scale);
         }
 
-        // 2. Far Scottish Mountains + Castle Ruin (0.35x parallax)
-        const mOff = st.camX * 0.35;
-        ctx.fillStyle = "#5b6ea6";
+        // 2. Ferne schottische Bergkette (0.28x Parallax)
+        const mFar = st.camX * 0.28;
+        const farGrad = ctx.createLinearGradient(0, 150, 0, 340);
+        farGrad.addColorStop(0, "#64748b");
+        farGrad.addColorStop(1, "#94a3b8");
+        ctx.fillStyle = farGrad;
         ctx.beginPath();
-        ctx.moveTo(0, 250);
-        const peaks = [
-          [0, 190], [110, 140], [220, 178], [350, 118], [490, 172],
-          [630, 128], [760, 168], [910, 112], [1050, 175], [1180, 142], [1320, 185],
+        ctx.moveTo(-40, 360);
+        const farPeaks = [
+          [0, 270], [180, 192], [350, 245], [560, 168], [760, 238],
+          [980, 175], [1180, 240], [1380, 162], [1580, 236], [1780, 190], [1980, 265],
         ];
-        for (const [px, py] of peaks) ctx.lineTo(px - mOff, py);
-        ctx.lineTo(VIEW_W + 40, 250);
+        for (let i = 0; i < farPeaks.length; i++) {
+          const [px, py] = farPeaks[i];
+          ctx.lineTo(px - mFar, py);
+        }
+        ctx.lineTo(VIEW_W + 60, 360);
         ctx.closePath();
         ctx.fill();
 
-        // Castle ruin on ridge
-        const castleX = 690 - mOff;
-        if (castleX > -80 && castleX < VIEW_W + 80) {
+        // Nähere violette Highland-Berge + Burgruine (0.38x Parallax)
+        const mOff = st.camX * 0.38;
+        const midMtn = ctx.createLinearGradient(0, 190, 0, 360);
+        midMtn.addColorStop(0, "#4c5b8a");
+        midMtn.addColorStop(1, "#6d83a8");
+        ctx.fillStyle = midMtn;
+        ctx.beginPath();
+        ctx.moveTo(-40, 370);
+        const peaks = [
+          [0, 290], [170, 224], [340, 275], [530, 200], [740, 265],
+          [950, 205], [1150, 262], [1370, 195], [1580, 268], [1790, 224], [2020, 286],
+        ];
+        for (const [px, py] of peaks) ctx.lineTo(px - mOff, py);
+        ctx.lineTo(VIEW_W + 60, 370);
+        ctx.closePath();
+        ctx.fill();
+
+        // Schottische Burgruine auf dem Bergkamm
+        const castleX = 1045 - mOff;
+        if (castleX > -140 && castleX < VIEW_W + 140) {
           ctx.fillStyle = "#334155";
-          ctx.fillRect(castleX, 114, 22, 46);
-          ctx.fillRect(castleX + 22, 128, 30, 32);
-          ctx.fillRect(castleX + 48, 120, 16, 40);
-          // Battlements
-          ctx.fillRect(castleX, 108, 6, 6);
-          ctx.fillRect(castleX + 8, 108, 6, 6);
-          ctx.fillRect(castleX + 16, 108, 6, 6);
+          ctx.fillRect(castleX, 175, 34, 68);
+          ctx.fillRect(castleX + 34, 196, 46, 47);
+          ctx.fillRect(castleX + 74, 184, 24, 59);
+          // Zinnen
+          for (let b = 0; b < 3; b++) ctx.fillRect(castleX + b * 12, 166, 9, 9);
+          for (let b = 0; b < 2; b++) ctx.fillRect(castleX + 74 + b * 14, 176, 9, 8);
+          // Bogenfenster
           ctx.fillStyle = "#1e293b";
-          ctx.fillRect(castleX + 8, 124, 6, 10);
-          ctx.fillRect(castleX + 33, 138, 8, 12);
-          // Tiny fluttering red pennant
-          ctx.fillStyle = "#ef4444";
-          ctx.fillRect(castleX + 11, 98, 10, 5);
-          ctx.fillStyle = "#cbd5e1";
-          ctx.fillRect(castleX + 10, 98, 2, 12);
+          ctx.beginPath();
+          ctx.arc(castleX + 17, 196, 5, Math.PI, 0);
+          ctx.lineTo(castleX + 22, 208);
+          ctx.lineTo(castleX + 12, 208);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(castleX + 56, 214, 7, Math.PI, 0);
+          ctx.lineTo(castleX + 63, 228);
+          ctx.lineTo(castleX + 49, 228);
+          ctx.fill();
+          // Wehende Flagge
+          const wave = Math.sin(now * 0.008) * 3;
+          ctx.strokeStyle = "#cbd5e1";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(castleX + 17, 166);
+          ctx.lineTo(castleX + 17, 144);
+          ctx.stroke();
+          ctx.fillStyle = "#dc2626";
+          ctx.beginPath();
+          ctx.moveTo(castleX + 18, 145);
+          ctx.quadraticCurveTo(castleX + 28, 143 + wave, castleX + 36, 149 - wave * 0.5);
+          ctx.lineTo(castleX + 18, 155);
+          ctx.closePath();
+          ctx.fill();
         }
 
-        // Far Balloon (0.55x parallax)
+        // Heißluftballon (0.55x Parallax)
         if (st.balloon.active && !st.balloon.popped) {
           const bx = st.balloon.x - st.camX * 0.55;
           const by = st.balloon.y;
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(bx - 18, by - 22, 36, 30);
-          ctx.fillStyle = "#ef4444";
-          ctx.fillRect(bx - 16, by - 20, 32, 26);
+          ctx.save();
+          ctx.translate(bx, by);
+          const bGrad = ctx.createRadialGradient(-8, -10, 4, 0, 0, 32);
+          bGrad.addColorStop(0, "#fca5a5");
+          bGrad.addColorStop(0.5, "#ef4444");
+          bGrad.addColorStop(1, "#991b1b");
+          ctx.fillStyle = bGrad;
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, -4, 24, 28, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Goldener Mittelstreifen
           ctx.fillStyle = "#fde047";
-          ctx.fillRect(bx - 6, by - 20, 12, 26);
+          ctx.beginPath();
+          ctx.ellipse(0, -4, 9, 27, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Korb & Seile
+          ctx.strokeStyle = "#451a03";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-7, 22);
+          ctx.lineTo(-5, 32);
+          ctx.moveTo(7, 22);
+          ctx.lineTo(5, 32);
+          ctx.stroke();
           ctx.fillStyle = "#92400e";
-          ctx.fillRect(bx - 6, by + 12, 12, 8);
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(bx - 4, by + 8, 2, 4);
-          ctx.fillRect(bx + 2, by + 8, 2, 4);
+          ctx.fillRect(-8, 32, 16, 11);
+          ctx.strokeRect(-8, 32, 16, 11);
+          ctx.restore();
         }
 
-        // Far Chickens (tier 2)
+        // Ferne Moorhühner (tier 2)
         for (const c of st.chickens) {
           if (c.tier === 2 && !c.peeker) {
-            drawMoorhuhn(ctx, c.x - st.camX, c.y, 0.58, c.vx >= 0 ? 1 : -1, c.flap, {
+            drawMoorhuhn(ctx, c.x - st.camX, c.y, 0.6, c.vx >= 0 ? 1 : -1, c.flap, {
               dead: c.dead,
               rot: c.rot,
               gold: c.gold,
@@ -727,140 +899,222 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           }
         }
 
-        // 3. Midground Rolling Hills + Cottage + Scarecrow + Windmill (0.72x parallax)
+        // 3. Sanfte grüne Highland-Hügel (0.72x Parallax)
         const hOff = st.camX * 0.72;
-        ctx.fillStyle = "#3f8a4e";
+        const hillGrad = ctx.createLinearGradient(0, 300, 0, 460);
+        hillGrad.addColorStop(0, "#5cb85c");
+        hillGrad.addColorStop(0.55, "#3f8a4e");
+        hillGrad.addColorStop(1, "#2a6439");
+        ctx.fillStyle = hillGrad;
         ctx.beginPath();
-        ctx.moveTo(0, VIEW_H);
-        for (let wx = -40; wx <= 1400; wx += 40) {
-          const hy = 236 + Math.sin(wx * 0.008) * 20 + Math.cos(wx * 0.015) * 10;
+        ctx.moveTo(-40, VIEW_H);
+        for (let wx = -40; wx <= 2100; wx += 40) {
+          const hy = 338 + Math.sin(wx * 0.0055) * 28 + Math.cos(wx * 0.011) * 14;
           ctx.lineTo(wx - hOff, hy);
         }
         ctx.lineTo(VIEW_W + 40, VIEW_H);
         ctx.closePath();
         ctx.fill();
 
-        // Cozy Highland Cottage
+        // Gemütliche schottische Steinhütte mit Rauch
         const cotX = COTTAGE_X - hOff;
-        if (cotX > -120 && cotX < VIEW_W + 120) {
+        if (cotX > -180 && cotX < VIEW_W + 180) {
+          // Schornstein & weicher Rauch
           ctx.fillStyle = "#78350f";
-          ctx.fillRect(cotX + 54, 178, 12, 26);
-          // Chimney smoke puff
-          const smk = (now * 0.025) % 24;
-          ctx.fillStyle = "rgba(255,255,255,0.65)";
-          ctx.fillRect(cotX + 56, 168 - smk, 8, 8);
-          ctx.fillRect(cotX + 60, 158 - smk * 1.2, 6, 6);
-          // Walls
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(cotX - 2, 206, 78, 48);
-          ctx.fillStyle = "#fef3c7";
-          ctx.fillRect(cotX, 208, 74, 44);
-          // Roof
+          ctx.fillRect(cotX + 82, 256, 18, 38);
+          for (let s = 0; s < 3; s++) {
+            const p = ((now * 0.00055 + s * 0.33) % 1);
+            ctx.fillStyle = `rgba(255, 255, 255, ${(1 - p) * 0.55})`;
+            ctx.beginPath();
+            ctx.arc(cotX + 91 + p * 18, 250 - p * 44, 7 + p * 10, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Hauswand
+          const wallGrad = ctx.createLinearGradient(cotX, 294, cotX, 368);
+          wallGrad.addColorStop(0, "#fffbeb");
+          wallGrad.addColorStop(1, "#e7dcc3");
+          ctx.fillStyle = wallGrad;
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(cotX, 296, 114, 68);
+          ctx.strokeRect(cotX, 296, 114, 68);
+          // Satteldach
           ctx.fillStyle = "#991b1b";
-          ctx.fillRect(cotX - 8, 194, 90, 16);
-          ctx.fillStyle = "#b91c1c";
-          ctx.fillRect(cotX - 2, 184, 78, 12);
-          // Door & glowing window
+          ctx.beginPath();
+          ctx.moveTo(cotX - 14, 300);
+          ctx.lineTo(cotX + 57, 252);
+          ctx.lineTo(cotX + 128, 300);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Holztür & warmes Fenster
           ctx.fillStyle = "#78350f";
-          ctx.fillRect(cotX + 12, 224, 16, 28);
+          ctx.fillRect(cotX + 18, 322, 24, 42);
+          ctx.strokeRect(cotX + 18, 322, 24, 42);
           ctx.fillStyle = "#fde047";
-          ctx.fillRect(cotX + 42, 220, 18, 16);
-          ctx.fillStyle = "#78350f";
-          ctx.fillRect(cotX + 50, 220, 2, 16);
-          ctx.fillRect(cotX + 42, 227, 18, 2);
+          ctx.fillRect(cotX + 62, 316, 28, 24);
+          ctx.strokeRect(cotX + 62, 316, 28, 24);
+          ctx.beginPath();
+          ctx.moveTo(cotX + 76, 316);
+          ctx.lineTo(cotX + 76, 340);
+          ctx.moveTo(cotX + 62, 328);
+          ctx.lineTo(cotX + 90, 328);
+          ctx.stroke();
         }
 
-        // Classic Scarecrow (Easter egg hat!)
+        // Klassische Vogelscheuche (abschießbarer Strohhut!)
         const scX = SCARECROW_X - hOff;
-        if (scX > -60 && scX < VIEW_W + 60) {
-          ctx.fillStyle = "#78350f";
-          ctx.fillRect(scX - 2, 232, 5, 44);
-          ctx.fillRect(scX - 20, 244, 41, 4);
-          // Shirt
+        if (scX > -90 && scX < VIEW_W + 90) {
+          ctx.strokeStyle = "#5c2a0c";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(scX, 330);
+          ctx.lineTo(scX, 398);
+          ctx.moveTo(scX - 32, 350);
+          ctx.lineTo(scX + 32, 350);
+          ctx.stroke();
+          // Hemd
           ctx.fillStyle = "#dc2626";
-          ctx.fillRect(scX - 10, 240, 20, 18);
-          // Pumpkin/Straw head
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(scX - 16, 342, 32, 28, 5);
+          ctx.fill();
+          ctx.stroke();
+          // Kopf
           ctx.fillStyle = "#fde68a";
-          ctx.fillRect(scX - 7, 226, 14, 14);
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(scX - 4, 230, 2, 2);
-          ctx.fillRect(scX + 2, 230, 2, 2);
-          // Hat (if not shot off)
+          ctx.beginPath();
+          ctx.arc(scX, 330, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#231712";
+          ctx.beginPath();
+          ctx.arc(scX - 4, 328, 2, 0, Math.PI * 2);
+          ctx.arc(scX + 4, 328, 2, 0, Math.PI * 2);
+          ctx.fill();
+          // Strohhut
           if (!st.hatOff) {
-            ctx.fillStyle = "#92400e";
-            ctx.fillRect(scX - 14, 222, 28, 4);
-            ctx.fillRect(scX - 8, 212, 16, 10);
-            ctx.fillStyle = "#fbbf24";
-            ctx.fillRect(scX - 8, 220, 16, 2);
+            ctx.fillStyle = "#d97706";
+            ctx.beginPath();
+            ctx.ellipse(scX, 319, 23, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(scX - 12, 318);
+            ctx.lineTo(scX - 8, 302);
+            ctx.lineTo(scX + 8, 302);
+            ctx.lineTo(scX + 12, 318);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(scX - 10, 313, 20, 4);
           }
         }
-        if (st.hatOff && st.hatY < VIEW_H + 40) {
+        if (st.hatOff && st.hatY < VIEW_H + 60) {
           ctx.save();
           ctx.translate(st.hatX - hOff, st.hatY);
           ctx.rotate(st.hatRot);
-          ctx.fillStyle = "#92400e";
-          ctx.fillRect(-14, -2, 28, 4);
-          ctx.fillRect(-8, -12, 16, 10);
+          ctx.fillStyle = "#d97706";
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 23, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillRect(-10, -14, 20, 14);
+          ctx.strokeRect(-10, -14, 20, 14);
           ctx.restore();
         }
 
-        // Signpost "MOORHUHN"
+        // Holzschild "MOORHUHN"
         const sgX = SIGN_X - hOff;
-        if (sgX > -80 && sgX < VIEW_W + 80) {
-          ctx.fillStyle = "#78350f";
-          ctx.fillRect(sgX - 3, 244, 6, 36);
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(sgX - 34, 226, 68, 22);
-          ctx.fillStyle = "#d97706";
-          ctx.fillRect(sgX - 32, 228, 64, 18);
-          ctx.fillStyle = "#141020";
-          ctx.font = "bold 9px Silkscreen, monospace";
+        if (sgX > -120 && sgX < VIEW_W + 120) {
+          ctx.fillStyle = "#6b3416";
+          ctx.fillRect(sgX - 4, 348, 8, 52);
+          ctx.fillStyle = "#c77438";
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(sgX - 52, 322, 104, 30, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#231712";
+          ctx.font = "bold 13px Silkscreen, monospace";
           ctx.textAlign = "center";
-          ctx.fillText("MOORHUHN", sgX, 240);
+          ctx.fillText("MOORHUHN", sgX, 342);
         }
 
-        // Classic Rotating Wooden Windmill
+        // Klassische schottische Windmühle
         const wmX = WINDMILL_X - hOff;
-        if (wmX > -120 && wmX < VIEW_W + 120) {
-          // Tower
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(wmX - 24, 178, 48, 86);
-          ctx.fillStyle = "#b45309";
-          ctx.fillRect(wmX - 22, 180, 44, 82);
-          ctx.fillStyle = "#92400e";
-          ctx.fillRect(wmX - 18, 184, 36, 74);
-          // Cap roof
+        if (wmX > -180 && wmX < VIEW_W + 180) {
+          const twGrad = ctx.createLinearGradient(wmX - 36, 0, wmX + 36, 0);
+          twGrad.addColorStop(0, "#92400e");
+          twGrad.addColorStop(0.45, "#b45309");
+          twGrad.addColorStop(1, "#78350f");
+          ctx.fillStyle = twGrad;
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(wmX - 28, 250);
+          ctx.lineTo(wmX + 28, 250);
+          ctx.lineTo(wmX + 40, 382);
+          ctx.lineTo(wmX - 40, 382);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Kegeldach
           ctx.fillStyle = "#7f1d1d";
-          ctx.fillRect(wmX - 26, 166, 52, 14);
-          ctx.fillRect(wmX - 16, 158, 32, 10);
-          // Door
+          ctx.beginPath();
+          ctx.moveTo(wmX - 34, 252);
+          ctx.lineTo(wmX, 214);
+          ctx.lineTo(wmX + 34, 252);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Rundbogentür
           ctx.fillStyle = "#451a03";
-          ctx.fillRect(wmX - 8, 232, 16, 28);
-          // Spinning Blades
+          ctx.beginPath();
+          ctx.arc(wmX, 350, 12, Math.PI, 0);
+          ctx.lineTo(wmX + 12, 382);
+          ctx.lineTo(wmX - 12, 382);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Drehende Flügel
           ctx.save();
-          ctx.translate(wmX, 184);
+          ctx.translate(wmX, 260);
           ctx.rotate(st.windmillAng);
           for (let b = 0; b < 4; b++) {
             ctx.rotate(Math.PI / 2);
             ctx.fillStyle = "#451a03";
-            ctx.fillRect(-2, 0, 4, 54);
+            ctx.fillRect(-3, 0, 6, 84);
             ctx.fillStyle = "#fef3c7";
-            ctx.fillRect(2, 12, 12, 38);
-            ctx.fillStyle = "#92400e";
-            ctx.fillRect(2, 24, 12, 2);
-            ctx.fillRect(2, 36, 12, 2);
+            ctx.strokeStyle = "#78350f";
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(3, 18, 20, 60);
+            ctx.strokeRect(3, 18, 20, 60);
+            ctx.beginPath();
+            ctx.moveTo(3, 38);
+            ctx.lineTo(23, 38);
+            ctx.moveTo(3, 58);
+            ctx.lineTo(23, 58);
+            ctx.stroke();
           }
-          ctx.fillStyle = "#141020";
-          ctx.fillRect(-5, -5, 10, 10);
           ctx.fillStyle = "#fbbf24";
-          ctx.fillRect(-3, -3, 6, 6);
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
           ctx.restore();
         }
 
-        // Midground Chickens (tier 1)
+        // Mittlere Moorhühner (tier 1)
         for (const c of st.chickens) {
           if (c.tier === 1 && !c.peeker) {
-            drawMoorhuhn(ctx, c.x - st.camX, c.y, 0.88, c.vx >= 0 ? 1 : -1, c.flap, {
+            drawMoorhuhn(ctx, c.x - st.camX, c.y, 0.9, c.vx >= 0 ? 1 : -1, c.flap, {
               dead: c.dead,
               rot: c.rot,
               gold: c.gold,
@@ -868,43 +1122,71 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           }
         }
 
-        // 4. Foreground Meadow, Trees, Wooden Fence (1.0x parallax)
-        ctx.fillStyle = "#2d6a3e";
-        ctx.fillRect(0, 280, VIEW_W, 100);
-        ctx.fillStyle = "#225431";
-        ctx.fillRect(0, 318, VIEW_W, 62);
+        // 4. Vordergrund-Wiese, Bäume & Holzzaun (1.0x Parallax)
+        const meadowGrad = ctx.createLinearGradient(0, 400, 0, VIEW_H);
+        meadowGrad.addColorStop(0, "#2f7a41");
+        meadowGrad.addColorStop(0.55, "#235c31");
+        meadowGrad.addColorStop(1, "#184222");
+        ctx.fillStyle = meadowGrad;
+        ctx.fillRect(0, 402, VIEW_W, VIEW_H - 402);
 
-        // Trees
+        // Bäume mit runden Baumkronen
         for (const tx of TREE_X) {
           const sx = tx - st.camX;
-          if (sx < -60 || sx > VIEW_W + 60) continue;
-          ctx.fillStyle = "#5c3317";
-          ctx.fillRect(sx - 6, 230, 12, 62);
+          if (sx < -100 || sx > VIEW_W + 100) continue;
+          // Stamm
+          ctx.fillStyle = "#6b3a1c";
+          ctx.strokeStyle = "#231712";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx - 8, 326);
+          ctx.lineTo(sx + 8, 326);
+          ctx.lineTo(sx + 13, 418);
+          ctx.lineTo(sx - 13, 418);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Laubkrone (Schatten + Hauptgrün + Sonnenlicht)
           ctx.fillStyle = "#166534";
-          ctx.fillRect(sx - 26, 184, 52, 48);
+          ctx.beginPath();
+          ctx.arc(sx - 24, 306, 28, 0, Math.PI * 2);
+          ctx.arc(sx + 24, 308, 26, 0, Math.PI * 2);
+          ctx.arc(sx, 282, 36, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = "#22c55e";
-          ctx.fillRect(sx - 20, 174, 40, 34);
+          ctx.beginPath();
+          ctx.arc(sx - 16, 296, 22, 0, Math.PI * 2);
+          ctx.arc(sx + 14, 298, 20, 0, Math.PI * 2);
+          ctx.arc(sx - 2, 274, 28, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = "#4ade80";
-          ctx.fillRect(sx - 12, 178, 16, 12);
+          ctx.beginPath();
+          ctx.arc(sx - 8, 266, 15, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Wooden Fence
-        ctx.fillStyle = "#78350f";
-        ctx.fillRect(0, 292, VIEW_W, 5);
-        ctx.fillRect(0, 310, VIEW_W, 5);
-        for (let fx = 0; fx <= WORLD_W; fx += 64) {
+        // Holzzaun
+        ctx.fillStyle = "#7c421c";
+        ctx.fillRect(0, 418, VIEW_W, 8);
+        ctx.fillRect(0, 444, VIEW_W, 8);
+        ctx.strokeStyle = "#231712";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-2, 418, VIEW_W + 4, 8);
+        ctx.strokeRect(-2, 444, VIEW_W + 4, 8);
+        for (let fx = 0; fx <= WORLD_W; fx += 96) {
           const sx = fx - st.camX;
-          if (sx < -20 || sx > VIEW_W + 20) continue;
-          ctx.fillStyle = "#5c2a0c";
-          ctx.fillRect(sx - 4, 282, 9, 44);
-          ctx.fillStyle = "#92400e";
-          ctx.fillRect(sx - 2, 284, 4, 40);
+          if (sx < -30 || sx > VIEW_W + 30) continue;
+          ctx.fillStyle = "#6b3416";
+          ctx.fillRect(sx - 6, 404, 13, 66);
+          ctx.fillStyle = "#9a5228";
+          ctx.fillRect(sx - 3, 406, 5, 62);
+          ctx.strokeRect(sx - 6, 404, 13, 66);
         }
 
-        // Peeking Chickens (behind foreground bushes!)
+        // Busch-Späher (hinter Vordergrund-Büschen!)
         for (const c of st.chickens) {
           if (c.peeker) {
-            drawMoorhuhn(ctx, c.x - st.camX, c.y, 1.38, 1, 0, {
+            drawMoorhuhn(ctx, c.x - st.camX, c.y, 1.45, 1, 0, {
               dead: c.dead,
               rot: c.rot,
               peeker: true,
@@ -912,24 +1194,35 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           }
         }
 
-        // Foreground Bushes & Wildflowers
+        // Vordergrund-Büsche & schottisches Heidekraut
         for (const bx of BUSH_X) {
           const sx = bx - st.camX;
-          if (sx < -60 || sx > VIEW_W + 60) continue;
+          if (sx < -90 || sx > VIEW_W + 90) continue;
           ctx.fillStyle = "#14532d";
-          ctx.fillRect(sx - 34, 318, 68, 36);
-          ctx.fillStyle = "#15803d";
-          ctx.fillRect(sx - 26, 308, 52, 34);
-          ctx.fillStyle = "#22c55e";
-          ctx.fillRect(sx - 18, 312, 24, 14);
-          // Wildflowers
+          ctx.beginPath();
+          ctx.arc(sx - 28, 488, 30, 0, Math.PI * 2);
+          ctx.arc(sx + 28, 490, 28, 0, Math.PI * 2);
+          ctx.arc(sx, 474, 36, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#16a34a";
+          ctx.beginPath();
+          ctx.arc(sx - 18, 480, 22, 0, Math.PI * 2);
+          ctx.arc(sx + 16, 482, 20, 0, Math.PI * 2);
+          ctx.arc(sx, 468, 25, 0, Math.PI * 2);
+          ctx.fill();
+          // Heidekraut & Wildblumen
+          ctx.fillStyle = "#c084fc";
+          ctx.beginPath();
+          ctx.arc(sx - 22, 476, 4, 0, Math.PI * 2);
+          ctx.arc(sx + 18, 472, 4, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = "#fde047";
-          ctx.fillRect(sx - 16, 326, 4, 4);
-          ctx.fillStyle = "#f472b6";
-          ctx.fillRect(sx + 12, 322, 4, 4);
+          ctx.beginPath();
+          ctx.arc(sx - 4, 486, 3.5, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Near Chickens (tier 0)
+        // Nahe Moorhühner (tier 0)
         for (const c of st.chickens) {
           if (c.tier === 0 && !c.peeker) {
             drawMoorhuhn(ctx, c.x - st.camX, c.y, 1.32, c.vx >= 0 ? 1 : -1, c.flap, {
@@ -940,125 +1233,170 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           }
         }
 
-        // Feathers
+        // Schwebende Federn (organische Feder-Ovale)
         for (const f of st.feathers) {
-          ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.4));
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, f.life / f.maxLife));
+          ctx.translate(f.x - st.camX, f.y);
+          ctx.rotate(f.rot);
           ctx.fillStyle = f.color;
-          ctx.fillRect(f.x - st.camX, f.y, f.size, f.size);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, f.size * 1.4, f.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         }
-        ctx.globalAlpha = 1;
 
-        // Floating score popups
+        // Schwebende Punkte-Popups
         for (const p of st.floats) {
+          ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4));
-          ctx.font = "bold 14px Silkscreen, monospace";
+          ctx.font = "bold 20px Silkscreen, monospace";
           ctx.textAlign = "center";
-          ctx.fillStyle = "#141020";
-          ctx.fillText(p.text, p.x - st.camX + 2, p.y + 2);
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "#141020";
+          ctx.strokeText(p.text, p.x - st.camX, p.y);
           ctx.fillStyle = p.color;
           ctx.fillText(p.text, p.x - st.camX, p.y);
+          ctx.restore();
         }
-        ctx.globalAlpha = 1;
 
-        // Muzzle Flashes
+        // Mündungsblitz
         for (const m of st.flashes) {
-          ctx.fillStyle = "rgba(254, 240, 138, 0.85)";
+          const r = 28 * (m.life / 0.11);
+          const fGrad = ctx.createRadialGradient(m.x, m.y, 2, m.x, m.y, r);
+          fGrad.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+          fGrad.addColorStop(0.45, "rgba(253, 224, 71, 0.8)");
+          fGrad.addColorStop(1, "rgba(239, 68, 68, 0)");
+          ctx.fillStyle = fGrad;
           ctx.beginPath();
-          ctx.arc(m.x, m.y, 16 * (m.life / 0.1), 0, Math.PI * 2);
+          ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
           ctx.fill();
         }
 
         // ======================== IN-CANVAS HUD ========================
-        // Panorama Mini-Radar (top center)
-        const radW = 148;
+        // Panorama Mini-Radar (oben Mitte)
+        const radW = 210;
         const radX = (VIEW_W - radW) / 2;
-        const radY = 10;
+        const radY = 14;
         ctx.fillStyle = "rgba(11, 8, 23, 0.72)";
-        ctx.fillRect(radX, radY, radW, 14);
-        ctx.strokeStyle = "#475569";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(radX + 0.5, radY + 0.5, radW - 1, 13);
-        // Camera window
+        ctx.beginPath();
+        ctx.roundRect(radX, radY, radW, 18, 6);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.6)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
         const winX = radX + (st.camX / WORLD_W) * radW;
         const winW = (VIEW_W / WORLD_W) * radW;
         ctx.fillStyle = "rgba(127, 212, 230, 0.25)";
-        ctx.fillRect(winX, radY + 1, winW, 12);
+        ctx.fillRect(winX, radY + 2, winW, 14);
         ctx.strokeStyle = "#7fd4e6";
-        ctx.strokeRect(winX + 0.5, radY + 1.5, winW - 1, 11);
-        // Chicken blips on radar
+        ctx.strokeRect(winX, radY + 2, winW, 14);
+
         for (const c of st.chickens) {
           if (c.dead) continue;
-          const bx = radX + Math.max(2, Math.min(radW - 4, (c.x / WORLD_W) * radW));
+          const bx = radX + Math.max(4, Math.min(radW - 6, (c.x / WORLD_W) * radW));
           ctx.fillStyle = c.gold ? "#fde047" : c.peeker ? "#f472b6" : "#fb923c";
-          ctx.fillRect(bx, radY + 5, 3, 4);
+          ctx.beginPath();
+          ctx.arc(bx, radY + 9, 3, 0, Math.PI * 2);
+          ctx.fill();
         }
 
-        // Shotgun Shell Magazine (bottom-right, just like original Moorhuhn!)
-        const magX = VIEW_W - 178;
-        const magY = VIEW_H - 42;
+        // 8-Schuss-Schrotpatronen-Magazin (unten rechts)
+        const magW = 256;
+        const magX = VIEW_W - magW - 14;
+        const magY = VIEW_H - 58;
         ctx.fillStyle = "rgba(11, 8, 23, 0.78)";
-        ctx.fillRect(magX - 8, magY - 6, 178, 40);
-        ctx.strokeStyle = st.ammo === 0 ? "#ef4444" : "#334155";
+        ctx.beginPath();
+        ctx.roundRect(magX, magY, magW, 46, 8);
+        ctx.fill();
+        ctx.strokeStyle = st.ammo === 0 ? "#ef4444" : "rgba(148, 163, 184, 0.5)";
         ctx.lineWidth = 2;
-        ctx.strokeRect(magX - 8, magY - 6, 178, 40);
+        ctx.stroke();
 
         for (let i = 0; i < MAX_AMMO; i++) {
-          const sx = magX + i * 21;
+          const sx = magX + 12 + i * 30;
+          const sy = magY + 6;
           const loaded = i < st.ammo && st.reloadMs <= 0;
-          ctx.fillStyle = loaded ? "#141020" : "rgba(255,255,255,0.12)";
-          ctx.fillRect(sx, magY, 14, 28);
           if (loaded) {
-            ctx.fillStyle = "#dc2626";
-            ctx.fillRect(sx + 2, magY + 2, 10, 17);
-            ctx.fillStyle = "#f87171";
-            ctx.fillRect(sx + 3, magY + 3, 3, 14);
-            ctx.fillStyle = "#fbbf24";
-            ctx.fillRect(sx + 2, magY + 19, 10, 7);
+            const shGrad = ctx.createLinearGradient(sx, sy, sx + 18, sy);
+            shGrad.addColorStop(0, "#b91c1c");
+            shGrad.addColorStop(0.4, "#ef4444");
+            shGrad.addColorStop(1, "#991b1b");
+            ctx.fillStyle = shGrad;
+            ctx.beginPath();
+            ctx.roundRect(sx, sy, 18, 24, [4, 4, 0, 0]);
+            ctx.fill();
+            const brGrad = ctx.createLinearGradient(sx, sy, sx + 18, sy);
+            brGrad.addColorStop(0, "#b45309");
+            brGrad.addColorStop(0.45, "#fde047");
+            brGrad.addColorStop(1, "#92400e");
+            ctx.fillStyle = brGrad;
+            ctx.fillRect(sx, sy + 24, 18, 10);
+            ctx.strokeStyle = "#141020";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(sx, sy, 18, 34);
+          } else {
+            ctx.fillStyle = "rgba(255,255,255,0.1)";
+            ctx.beginPath();
+            ctx.roundRect(sx, sy, 18, 34, 3);
+            ctx.fill();
           }
         }
 
-        // Reload / Empty prompt banner
+        // Nachlade-Hinweis
         if (st.reloadMs > 0) {
-          ctx.fillStyle = "rgba(11, 8, 23, 0.8)";
-          ctx.fillRect(VIEW_W / 2 - 90, VIEW_H - 44, 180, 26);
-          ctx.font = "bold 12px Silkscreen, monospace";
+          ctx.fillStyle = "rgba(11, 8, 23, 0.82)";
+          ctx.beginPath();
+          ctx.roundRect(VIEW_W / 2 - 120, VIEW_H - 58, 240, 34, 8);
+          ctx.fill();
+          ctx.font = "bold 15px Silkscreen, monospace";
           ctx.textAlign = "center";
           ctx.fillStyle = "#7fd4e6";
-          ctx.fillText("LÄDT NACH...", VIEW_W / 2, VIEW_H - 27);
+          ctx.fillText("LÄDT NACH...", VIEW_W / 2, VIEW_H - 36);
         } else if (st.ammo === 0 || st.emptyFlash > 0) {
-          ctx.fillStyle = "rgba(127, 29, 29, 0.9)";
-          ctx.fillRect(VIEW_W / 2 - 120, VIEW_H - 44, 240, 26);
-          ctx.font = "bold 11px Silkscreen, monospace";
+          ctx.fillStyle = "rgba(127, 29, 29, 0.92)";
+          ctx.beginPath();
+          ctx.roundRect(VIEW_W / 2 - 170, VIEW_H - 58, 340, 34, 8);
+          ctx.fill();
+          ctx.font = "bold 14px Silkscreen, monospace";
           ctx.textAlign = "center";
           ctx.fillStyle = "#fde047";
-          ctx.fillText("NACHLADEN! (RECHTSKLICK / R)", VIEW_W / 2, VIEW_H - 27);
+          ctx.fillText("NACHLADEN! (RECHTSKLICK / R)", VIEW_W / 2, VIEW_H - 36);
         }
 
-        // Custom Pixel Crosshair (Desktop hover)
+        // Optisches Zielkreuz
         if (st.mouseIn) {
-          const cx = Math.round(st.mouseX);
-          const cy = Math.round(st.mouseY);
-          const spread = 6 + Math.round(st.recoil * 10);
-          ctx.strokeStyle = "#141020";
-          ctx.lineWidth = 4;
+          const cx = st.mouseX;
+          const cy = st.mouseY;
+          const spread = 10 + st.recoil * 14;
+          ctx.strokeStyle = "rgba(20, 16, 32, 0.85)";
+          ctx.lineWidth = 4.5;
           ctx.beginPath();
-          ctx.arc(cx, cy, spread + 4, 0, Math.PI * 2);
+          ctx.arc(cx, cy, spread + 6, 0, Math.PI * 2);
           ctx.stroke();
 
           ctx.strokeStyle = st.reloadMs > 0 ? "#7fd4e6" : st.ammo === 0 ? "#94a3b8" : "#ef4444";
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
-          ctx.arc(cx, cy, spread + 4, 0, Math.PI * 2);
+          ctx.arc(cx, cy, spread + 6, 0, Math.PI * 2);
           ctx.stroke();
 
-          // Cross ticks
+          ctx.beginPath();
+          ctx.moveTo(cx - spread - 14, cy);
+          ctx.lineTo(cx - spread + 2, cy);
+          ctx.moveTo(cx + spread - 2, cy);
+          ctx.lineTo(cx + spread + 14, cy);
+          ctx.moveTo(cx, cy - spread - 14);
+          ctx.lineTo(cx, cy - spread + 2);
+          ctx.moveTo(cx, cy + spread - 2);
+          ctx.lineTo(cx, cy + spread + 14);
+          ctx.stroke();
+
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(cx - 1, cy - 1, 2, 2);
-          ctx.fillStyle = st.reloadMs > 0 ? "#7fd4e6" : "#ef4444";
-          ctx.fillRect(cx - spread - 10, cy - 1, 8, 2);
-          ctx.fillRect(cx + spread + 2, cy - 1, 8, 2);
-          ctx.fillRect(cx - 1, cy - spread - 10, 2, 8);
-          ctx.fillRect(cx - 1, cy + spread + 2, 2, 8);
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         ctx.restore();
@@ -1111,7 +1449,7 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           ref={canvasRef}
           width={VIEW_W}
           height={VIEW_H}
-          className="retro-canvas moorhuhn-canvas"
+          className="moorhuhn-canvas"
           onPointerEnter={() => {
             stateRef.current.mouseIn = true;
           }}
@@ -1126,7 +1464,7 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
               const dx = e.clientX - dragRef.current.startX;
               if (Math.abs(dx) > 10) dragRef.current.moved = true;
               if (dragRef.current.moved) {
-                stateRef.current.camX = Math.max(0, Math.min(MAX_CAM, dragRef.current.startCam - dx * 1.4));
+                stateRef.current.camX = Math.max(0, Math.min(MAX_CAM, dragRef.current.startCam - dx * 2.0));
               }
             }
           }}
