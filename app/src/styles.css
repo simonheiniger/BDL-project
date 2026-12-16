@@ -7841,3 +7841,312 @@ tr.mine {
 .dodge-warn-mark {
   opacity: 0.9;
 }
+
+
+/* ================================================================ Boss-Themed Dodge Modes (Slime / Crystal / Ice) */
+.dodge-arena.theme-slime {
+  border-color: #4ade80;
+  box-shadow: 0 0 18px rgba(74, 222, 128, 0.22);
+}
+.dodge-arena.theme-crystal {
+  border-color: #c084fc;
+  box-shadow: 0 0 18px rgba(192, 132, 252, 0.25);
+}
+.dodge-arena.theme-ice {
+  border-color: #38bdf8;
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.28);
+}
+.dodge-arena.theme-slime .dodge-tile.tile-strike {
+  background: radial-gradient(circle, #4ade80 0%, #15803d 80%);
+  border-color: #bbf7d0;
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.85);
+}
+.dodge-arena.theme-crystal .dodge-tile.tile-strike {
+  background: radial-gradient(circle, #c084fc 0%, #6b21a8 80%);
+  border-color: #f3e8ff;
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.85);
+}
+.dodge-arena.theme-ice .dodge-tile.tile-strike {
+  background: radial-gradient(circle, #38bdf8 0%, #0369a1 80%);
+  border-color: #e0f2fe;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.9);
+}
+
+/* Fallende Geschosse (Schleim-Regen / Kristall-Hagel / Eiszapfen-Sturm) */
+.rain-arena {
+  position: relative;
+  width: 100%;
+  height: 210px;
+  border-radius: 6px;
+  border: 2px solid #3c3368;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 16px),
+    linear-gradient(180deg, #0d0a1f 0%, #1a1438 100%);
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.rain-arena.theme-slime { border-color: rgba(74, 222, 128, 0.65); }
+.rain-arena.theme-crystal { border-color: rgba(192, 132, 252, 0.65); }
+.rain-arena.theme-ice { border-color: rgba(56, 189, 248, 0.7); }
+.rain-drop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 2;
+}
+.proj-heart {
+  filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.8));
+}
+.rain-pet {
+  position: absolute;
+  bottom: 10px;
+  width: 46px;
+  height: 46px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 2px solid #4ade80;
+  background: rgba(18, 14, 36, 0.85);
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.45);
+  pointer-events: none;
+  z-index: 3;
+}
+.rain-pet.hurt {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.45);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.85);
+}
+.rain-pet img {
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* Schockwellen-Sprung (Timing-Leiste) */
+.timing-track {
+  position: relative;
+  width: 100%;
+  height: 92px;
+  border-radius: 6px;
+  border: 2px solid #483d7a;
+  background:
+    linear-gradient(180deg, #130e29 0%, #1c153d 74%, #2a2054 74%, #181232 100%);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.timing-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(74, 222, 128, 0.22);
+  border-left: 2px dashed #4ade80;
+  border-right: 2px dashed #4ade80;
+}
+.timing-pet {
+  position: absolute;
+  bottom: 16px;
+  width: 48px;
+  height: 48px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease-out;
+  z-index: 3;
+}
+.timing-pet.jumping {
+  transform: translate(-50%, -32px) scale(1.08);
+}
+.timing-pet img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.timing-wave {
+  position: absolute;
+  bottom: 18px;
+  width: 36px;
+  height: 36px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  z-index: 4;
+}
+.timing-wave.theme-slime { background: rgba(74, 222, 128, 0.35); box-shadow: 0 0 14px #4ade80; }
+.timing-wave.theme-crystal { background: rgba(192, 132, 252, 0.35); box-shadow: 0 0 14px #c084fc; }
+.timing-wave.theme-ice { background: rgba(56, 189, 248, 0.4); box-shadow: 0 0 16px #38bdf8; }
+.timing-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+}
+
+/* ================================================================ Kampf-Ergebnis (Victory / Defeat Card & Round Log) */
+.battle-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 8px;
+  border: 2px solid var(--line-bright);
+  background: linear-gradient(180deg, #1d163b 0%, #120d26 100%);
+  box-shadow: 0 4px 0 #080612;
+}
+.battle-banner.win {
+  border-color: #f6c177;
+  background: linear-gradient(180deg, rgba(246, 193, 119, 0.14) 0%, #141028 100%);
+  box-shadow: 0 0 18px rgba(246, 193, 119, 0.2), 0 4px 0 #080612;
+}
+.battle-banner.lose {
+  border-color: #f87171;
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.14) 0%, #141028 100%);
+}
+.battle-banner-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-pixel);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-align: center;
+}
+.battle-banner.lose .battle-banner-title {
+  color: #fca5a5;
+}
+.battle-banner-sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.battle-xp-pill {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(74, 222, 128, 0.18);
+  border: 1px solid #4ade80;
+  color: #86efac;
+}
+.battle-mod-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #171230;
+  border: 1px solid var(--line-bright);
+  color: var(--muted);
+}
+.battle-hp-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .battle-hp-summary {
+    grid-template-columns: 1fr;
+  }
+}
+.battle-hp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: rgba(12, 9, 24, 0.75);
+  border: 1px solid #352d5c;
+}
+.battle-hp-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.round-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.round-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #130e26;
+  border: 1px solid #2f2852;
+  border-left: 3px solid var(--line-bright);
+  font-size: 0.8rem;
+}
+.round-row.win { border-left-color: #4ade80; }
+.round-row.lose { border-left-color: #f87171; }
+.rr-num {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #20193e;
+  color: var(--accent);
+}
+.rr-cards {
+  font-weight: 600;
+  flex: 1 1 180px;
+}
+.rr-dodge {
+  font-family: var(--font-pixel);
+  font-size: 0.64rem;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #1a1536;
+  color: var(--muted);
+}
+.rr-dodge.perfect {
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+.rr-dmg {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+.rr-boss-dmg { color: #86efac; font-weight: 600; }
+.rr-pet-dmg { color: #fca5a5; }
+.rr-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+.rr-tag.konter { background: rgba(253, 224, 71, 0.2); color: #fde047; border: 1px solid rgba(253, 224, 71, 0.5); }
+.rr-tag.crit { background: rgba(249, 115, 22, 0.22); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.5); }
+.battle-result-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

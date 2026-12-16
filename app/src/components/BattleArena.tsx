@@ -10,6 +10,7 @@ import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
 import { sfx } from "../sfx";
+import { FallingDodgeArena, ShockwaveTimingArena, type BossTheme } from "./BossDodgeMinigames";
 import {
   BOSSES,
   CARDS,
@@ -23,6 +24,24 @@ import {
 } from "../../api/_battle";
 
 const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon"];
+const BOSS_THEME: readonly BossTheme[] = ["slime", "crystal", "ice"];
+
+function dodgeModeForIntent(kind: BossIntent["kind"]): "grid" | "rain" | "timing" {
+  if (kind === "heavy" || kind === "heal_attack") return "rain";
+  if (kind === "guard_attack") return "timing";
+  return "grid";
+}
+
+function dodgeModeLabel(kind: BossIntent["kind"], theme: BossTheme): string {
+  const mode = dodgeModeForIntent(kind);
+  if (mode === "rain") {
+    return theme === "slime" ? "Schleim-Regen (Ausweichen)" : theme === "crystal" ? "Kristall-Hagel (Ausweichen)" : "Eiszapfen-Sturm (Ausweichen)";
+  }
+  if (mode === "timing") {
+    return theme === "slime" ? "Schleim-Welle (Timing-Sprung)" : theme === "crystal" ? "Fels-Schockwelle (Timing-Sprung)" : "Gletscher-Stoss (Timing-Sprung)";
+  }
+  return kind === "frost_breath" ? "Eis-Sturm (3×3-Feld)" : "Gefahren-Felder (3×3-Feld)";
+}
 
 type BattleClaim = {
   result: {
@@ -97,6 +116,7 @@ export function BattleArena({
   const [live, setLive] = useState<LiveState | null>(null);
   const [playedCards, setPlayedCards] = useState<CardId[]>([]);
   const [dodge, setDodge] = useState<DodgePhaseState | null>(null);
+  const [altDodgeMode, setAltDodgeMode] = useState<"rain" | "timing" | null>(null);
   const [petTile, setPetTile] = useState<number>(4);
   const [fx, setFx] = useState<{ key: number; petHit: boolean; bossHit: boolean; crit: boolean; perfect: boolean } | null>(null);
   const [summary, setSummary] = useState<BattleSummary | null>(null);
@@ -246,6 +266,7 @@ export function BattleArena({
     setClaimData(null);
     setFx(null);
     setDodge(null);
+    setAltDodgeMode(null);
     setPlayedCards([]);
     setBusy("Starte Kampf…");
     try {
@@ -291,7 +312,7 @@ export function BattleArena({
   }
 
   function playCard(cid: CardId) {
-    if (!live || dodge || busy) return;
+    if (!live || dodge || altDodgeMode || busy) return;
     if (playedCards.includes(cid)) return;
     const def = CARDS[cid];
     if (def.cost > turnPreview.energyLeft) {
@@ -305,7 +326,7 @@ export function BattleArena({
   }
 
   function resetCards() {
-    if (dodge || busy) return;
+    if (dodge || altDodgeMode || busy) return;
     sfx.tap();
     setPlayedCards([]);
   }
@@ -315,7 +336,7 @@ export function BattleArena({
   }
 
   async function endCardTurn() {
-    if (!live || !token || dodge || busy) return;
+    if (!live || !token || dodge || altDodgeMode || busy) return;
 
     // Wenn die Karten den Boss sehr wahrscheinlich sofort auf 0 HP bringen, direkt Zug senden (kein Ausweichen noetig!)
     const likelyKo = live.bossHp - turnPreview.estDmg - (live.poison + turnPreview.estPoison) <= 0 && live.bossBlock === 0;
@@ -324,7 +345,14 @@ export function BattleArena({
       return;
     }
 
-    // Phase 2: 3x3 Live-Ausweich-Arena starten!
+    // Je nach Boss-Angriff einen anderen Ausweich-Modus starten!
+    const dMode = dodgeModeForIntent(live.intent.kind);
+    if (dMode === "rain" || dMode === "timing") {
+      setAltDodgeMode(dMode);
+      return;
+    }
+
+    // Phase 2 (3x3-Feld): Live-Ausweich-Arena starten!
     dodgeCancelRef.current = false;
     bonusPickedRef.current = false;
     petTileRef.current = 4;
@@ -412,6 +440,7 @@ export function BattleArena({
       else if (lr.dmgToPet > 0) sfx.miss();
 
       setDodge(null);
+      setAltDodgeMode(null);
       setPlayedCards([]);
       setFx({
         key: Date.now(),
@@ -451,6 +480,7 @@ export function BattleArena({
       }
     } catch (e) {
       setDodge(null);
+      setAltDodgeMode(null);
       setErr((e as Error).message);
     } finally {
       setBusy(null);
@@ -699,7 +729,7 @@ export function BattleArena({
           </div>
 
           {/* LETZTER RUNDEN-LOG */}
-          {live.lastRound && !dodge && (
+          {live.lastRound && !dodge && !altDodgeMode && (
             <div className={`rpg-log-line ${live.lastRound.perfectDodge ? "win" : live.lastRound.dmgToPet > 12 ? "lose" : "draw"}`}>
               <strong>Runde {live.lastRound.round}:</strong>{" "}
               {live.lastRound.dmgToBoss > 0 && <>Karten <strong>−{live.lastRound.dmgToBoss}</strong> · </>}
@@ -715,15 +745,20 @@ export function BattleArena({
           <div className={`rpg-cue-box ${live.intent.kind === "frost_breath" ? "frost-alert" : ""}`}>
             <PixelIcon name={live.intent.kind === "frost_breath" ? "flame" : "warn"} size={18} />
             <div style={{ flex: 1 }}>
-              <strong>{boss.name} plant:</strong> {live.intent.label} ·{" "}
-              <span className="intent-dmg">{live.intent.dmg} DMG</span>
-              {live.intent.bossBlock > 0 && <> · +{live.intent.bossBlock} Boss-Schild</>}
-              {live.intent.bossHeal > 0 && <> · Heilt +{live.intent.bossHeal} HP</>}
+              <div>
+                <strong>{boss.name} plant:</strong> {live.intent.label} ·{" "}
+                <span className="intent-dmg">{live.intent.dmg} DMG</span>
+                {live.intent.bossBlock > 0 && <> · +{live.intent.bossBlock} Boss-Schild</>}
+                {live.intent.bossHeal > 0 && <> · Heilt +{live.intent.bossHeal} HP</>}
+              </div>
+              <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                Ausweich-Phase: <strong>{dodgeModeLabel(live.intent.kind, BOSS_THEME[difficulty])}</strong>
+              </div>
             </div>
           </div>
 
           {/* PHASE 1: KARTEN-ZUG */}
-          {!dodge && (
+          {!dodge && !altDodgeMode && (
             <div className="card-phase stack">
               <div className="energy-row">
                 <div className="energy-pips">
@@ -790,9 +825,39 @@ export function BattleArena({
             </div>
           )}
 
-          {/* PHASE 2: 3x3 LIVE-AUSWEICH-ARENA */}
+          {/* PHASE 2A: FALLENDE GESCHOSSE (Schleim-Regen / Kristall-Hagel / Eiszapfen-Sturm) */}
+          {altDodgeMode === "rain" && (
+            <FallingDodgeArena
+              theme={BOSS_THEME[difficulty]}
+              petImg={pet.image}
+              petName={pet.name}
+              agi={statsTuple[1]}
+              hasCloak={turnPreview.hasCloak}
+              onDone={(score, bonus) => {
+                setAltDodgeMode(null);
+                submitTurn(playedCards, score, bonus);
+              }}
+            />
+          )}
+
+          {/* PHASE 2B: SCHOCKWELLEN-SPRUNG (Timing-Leiste) */}
+          {altDodgeMode === "timing" && (
+            <ShockwaveTimingArena
+              theme={BOSS_THEME[difficulty]}
+              petImg={pet.image}
+              petName={pet.name}
+              agi={statsTuple[1]}
+              hasCloak={turnPreview.hasCloak}
+              onDone={(score, bonus) => {
+                setAltDodgeMode(null);
+                submitTurn(playedCards, score, bonus);
+              }}
+            />
+          )}
+
+          {/* PHASE 2C: 3x3 LIVE-AUSWEICH-ARENA (Boss-Themed!) */}
           {dodge && (
-            <div className="dodge-arena stack">
+            <div className={`dodge-arena theme-${BOSS_THEME[difficulty]} stack`}>
               <div className="dodge-header">
                 <span className="pill">
                   Welle {dodge.waveIdx + 1} / {dodge.total}
@@ -836,7 +901,18 @@ export function BattleArena({
                       )}
                       {isDanger && !isPet && (
                         <span className="dodge-warn-mark">
-                          <PixelIcon name={dodge.stage === "strike" ? "flame" : "warn"} size={22} />
+                          <PixelIcon
+                            name={
+                              dodge.stage === "strike"
+                                ? difficulty === 0
+                                  ? "slime"
+                                  : difficulty === 1
+                                    ? "golem"
+                                    : "flame"
+                                : "warn"
+                            }
+                            size={22}
+                          />
                         </span>
                       )}
                       {isPet && (
@@ -860,39 +936,70 @@ export function BattleArena({
       {summary && (
         <div className="battle-result stack">
           <div className={`battle-banner ${summary.won ? "win" : "lose"}`}>
-            <div style={{ fontSize: 22, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-              <PixelIcon name={summary.won ? "trophy" : "sword"} size={24} />
-              {summary.won ? `Sieg über ${boss.name}!` : `Knapp verloren gegen ${boss.name}`}
+            <div className="battle-banner-title">
+              <PixelIcon name={summary.won ? "trophy" : "sword"} size={26} />
+              <span>{summary.won ? `Sieg über ${boss.name}!` : `Knapp verloren gegen ${boss.name}`}</span>
             </div>
-            <div style={{ fontSize: 14, marginTop: 4 }}>
-              Belohnung: <strong>+{summary.xp} XP</strong> · Arena: {summary.modifier.name}
+
+            <div className="battle-banner-sub">
+              <span className="battle-xp-pill">+{summary.xp} XP</span>
+              <span className="battle-mod-pill">
+                <PixelIcon name="star" size={13} /> {summary.modifier.name}
+              </span>
             </div>
-            <div className="battle-hp-row">
-              <span>
-                {pet.name}: {summary.petHp}/{summary.petMaxHp} HP
-              </span>
-              <span>
-                {boss.name}: {summary.bossHp}/{summary.bossMaxHp} HP
-              </span>
+
+            <div className="battle-hp-summary">
+              <div className="battle-hp-card">
+                <div className="battle-hp-card-top">
+                  <strong>{pet.name}</strong>
+                  <span>
+                    {summary.petHp} / {summary.petMaxHp} HP
+                  </span>
+                </div>
+                <div className="rpg-hp-bar">
+                  <div
+                    className="rpg-hp-fill pet-fill"
+                    style={{ width: `${Math.max(0, Math.round((summary.petHp / summary.petMaxHp) * 100))}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="battle-hp-card">
+                <div className="battle-hp-card-top">
+                  <strong>{boss.name}</strong>
+                  <span>
+                    {summary.bossHp} / {summary.bossMaxHp} HP
+                  </span>
+                </div>
+                <div className="rpg-hp-bar">
+                  <div
+                    className="rpg-hp-fill boss-fill"
+                    style={{ width: `${Math.max(0, Math.round((summary.bossHp / summary.bossMaxHp) * 100))}%` }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
           <div className="round-log">
             {summary.rounds.map((r) => (
               <div key={r.round} className={`round-row ${r.perfectDodge ? "win" : r.dmgToPet > 12 ? "lose" : "draw"}`}>
-                <span>R{r.round}</span>
-                <span>{r.playedCards.length > 0 ? r.playedCards.map((c) => CARDS[c].name).join(" + ") : "Pass"}</span>
-                <span>Ausw. {r.dodgeScore}%</span>
-                <span className="muted">
-                  Boss −{r.dmgToBoss + r.poisonDmg + r.counterDmg} · Du −{r.dmgToPet}
-                  {r.perfectDodge ? " · KONTER!" : ""}
-                  {r.critCount > 0 ? " · KRIT!" : ""}
+                <span className="rr-num">R{r.round}</span>
+                <span className="rr-cards">
+                  {r.playedCards.length > 0 ? r.playedCards.map((c) => CARDS[c].name).join(" + ") : "Kein Zug"}
+                </span>
+                <span className={`rr-dodge ${r.perfectDodge ? "perfect" : ""}`}>Ausw. {r.dodgeScore}%</span>
+                <span className="rr-dmg">
+                  <span className="rr-boss-dmg">Boss −{r.dmgToBoss + r.poisonDmg + r.counterDmg}</span>
+                  <span className="rr-pet-dmg">Du −{r.dmgToPet}</span>
+                  {r.perfectDodge && <span className="rr-tag konter">KONTER!</span>}
+                  {r.critCount > 0 && <span className="rr-tag crit">KRIT!</span>}
                 </span>
               </div>
             ))}
           </div>
 
-          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <div className="battle-result-actions">
             {claimData && (
               <button type="button" className="btn-primary" disabled={!!busy} onClick={submitReward}>
                 {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
