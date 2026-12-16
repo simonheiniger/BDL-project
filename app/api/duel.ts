@@ -22,6 +22,7 @@ const DUEL_GAME_META: Record<number, { label: string; focusStat: number }> = {
   6: { label: "Wolken-Hüpfer", focusStat: 1 }, // AGI
   7: { label: "Crossy-Pet", focusStat: 1 }, // AGI
   8: { label: "Wario-Blitz", focusStat: 2 }, // INT
+  9: { label: "Moorhuhn-Jagd", focusStat: 1 }, // AGI
 };
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));

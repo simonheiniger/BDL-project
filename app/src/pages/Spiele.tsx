@@ -19,6 +19,7 @@ import {
   CrossyGame,
   WarioGame,
 } from "../components/NewMiniGames";
+import { MoorhuhnGame } from "../components/MoorhuhnGame";
 import {
   FLAPPY,
   flappyStart,
@@ -73,6 +74,7 @@ import {
 } from "../../api/_games";
 
 type Kind =
+  | "moorhuhn"
   | "timber"
   | "punch"
   | "cook"
@@ -100,6 +102,7 @@ type Stored = { v: Voucher; sig: `0x${string}` };
 
 const API = "/api/game";
 const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp: number; focus: string; focusIcon: PixelIconName; color: string }[] = [
+  { id: "moorhuhn", icon: "chicken", title: "Moorhuhn-Jagd", desc: "Schwenke durchs schottische Hochland, triff fliegende Moorhühner (+5/+10/+25), Gold-Hühner & Geheimnisse!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#fb923c" },
   { id: "timber", icon: "sword", title: "Timber-Pet", desc: "Hacke links/rechts & weiche Ästen aus – mit Gold-Stämmen, Eis-Zeitbonus & Fieber-Modus!", maxXp: 40, focus: "+STR", focusIcon: "sword", color: "#fbbf24" },
   { id: "punch", icon: "flame", title: "Sandsack-Kombo", desc: "Feuere Schlag-Kombos ab & ducke dich bei roten Kontern – je länger die Serie, desto mehr XP!", maxXp: 40, focus: "+STR", focusIcon: "sword", color: "#ff7597" },
   { id: "cook", icon: "apple", title: "Snack-Koch", desc: "Baue Bestellungen aus 6 Pixel-Zutaten nach – VIP-Gold-Menüs geben 2× Punkte & +3s!", maxXp: 40, focus: "+VIT", focusIcon: "heart", color: "#78e08f" },
@@ -625,6 +628,7 @@ function GameRound(p: RoundProps) {
       {round && p.game.id === "jump" && <JumpGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
       {round && p.game.id === "crossy" && <CrossyGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
       {round && p.game.id === "wario" && <WarioGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
+      {round && p.game.id === "moorhuhn" && <MoorhuhnGame seed={round.data.seed as string} onDone={(score) => finish({ score })} />}
       {round && p.game.id === "code" && (
         <CodeGame
           key={round.token}

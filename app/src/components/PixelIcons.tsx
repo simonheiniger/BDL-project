@@ -79,7 +79,8 @@ export type PixelIconName =
   | "bear"
   | "frog"
   | "giraffe"
-  | "elephant";
+  | "elephant"
+  | "chicken";
 
 const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readonly string[] }> = {
   sword: {
@@ -1372,6 +1373,21 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "...#SS#...",
       "...#SS##..",
       "....###...",
+    ],
+  },
+  chicken: {
+    pal: { "#": "#141020", R: "#ef4444", B: "#b45309", L: "#d97706", Y: "#fbbf24", W: "#ffffff" },
+    rows: [
+      "...#R#R#..",
+      "..#RRRR#..",
+      "..#LLLL#..",
+      ".#LWLWL#Y#",
+      ".#L#L#LYY#",
+      ".#LLLLL##.",
+      "#BBLLLLB#.",
+      "#B#BBBB#..",
+      "..##..##..",
+      "..#Y..Y#..",
     ],
   },
 };

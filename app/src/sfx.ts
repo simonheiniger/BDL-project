@@ -40,6 +40,28 @@ function tone(freq: number, dur: number, type: OscillatorType = "square", gain =
   osc.stop(now + dur + 0.01);
 }
 
+function noiseBurst(dur: number, gain = 0.09, filterFreq = 1200, delay = 0) {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime + delay;
+  const len = Math.max(1, Math.floor(c.sampleRate * dur));
+  const buf = c.createBuffer(1, len, c.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const filt = c.createBiquadFilter();
+  filt.type = "lowpass";
+  filt.frequency.setValueAtTime(filterFreq, now);
+  const g = c.createGain();
+  g.gain.setValueAtTime(gain, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(c.destination);
+  src.start(now);
+}
+
 export const sfx = {
   chop: () => tone(240, 0.06, "square", 0.07, 110),
   punch: () => tone(170, 0.08, "sawtooth", 0.08, 70),
@@ -56,6 +78,20 @@ export const sfx = {
   simon: (idx: number) => {
     const freqs = [329.6, 277.2, 220.0, 164.8];
     tone(freqs[idx % 4] ?? 330, 0.22, "triangle", 0.09);
+  },
+  shot: () => {
+    noiseBurst(0.14, 0.13, 1800);
+    tone(150, 0.11, "sawtooth", 0.1, 42);
+  },
+  empty: () => tone(620, 0.03, "square", 0.04, 480),
+  reload: () => {
+    tone(260, 0.06, "square", 0.05, 420);
+    noiseBurst(0.06, 0.05, 2400, 0.07);
+    tone(420, 0.07, "square", 0.06, 620, 0.16);
+  },
+  chicken: () => {
+    tone(760, 0.07, "sawtooth", 0.06, 480);
+    tone(580, 0.1, "sawtooth", 0.06, 240, 0.06);
   },
   miss: () => tone(160, 0.18, "sawtooth", 0.08, 75),
   catch: () => {

@@ -20,6 +20,7 @@ import {
   CrossyGame,
   WarioGame,
 } from "./NewMiniGames";
+import { MoorhuhnGame } from "./MoorhuhnGame";
 
 type DuelRow = {
   id: bigint;
@@ -46,6 +47,7 @@ const DUEL_GAMES: { id: number; icon: PixelIconName; title: string; stat: string
   { id: 6, icon: "wing", title: "Wolken-Hüpfer", stat: "AGI", desc: "30s Doodle-Jump auf denselben Wolken & Sprungfedern!" },
   { id: 7, icon: "bolt", title: "Crossy-Pet", stat: "AGI", desc: "35s über dieselben Straßen, Flüsse & Gold-Münzen hüpfen!" },
   { id: 8, icon: "brain", title: "Wario-Blitz", stat: "INT", desc: "10 blitzschnelle Mikrospiele aus 8 Variationen auf demselben Seed!" },
+  { id: 9, icon: "chicken", title: "Moorhuhn-Jagd", stat: "AGI", desc: "60s schottische Moorhuhn-Jagd auf identischem Seed – wer trifft mehr?" },
 ];
 
 function hashStr(s: string): number {
@@ -722,6 +724,8 @@ export function DuelPanel({
             <CrossyGame seed={playModal.seed} onDone={onPlayDone} />
           ) : playModal.gameKind === 8 ? (
             <WarioGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 9 ? (
+            <MoorhuhnGame seed={playModal.seed} onDone={onPlayDone} />
           ) : (
             <ReflexDuelGame seed={playModal.seed} onDone={onPlayDone} />
           ))}

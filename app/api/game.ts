@@ -180,6 +180,7 @@ async function handle(request: Request): Promise<Response> {
       jump: () => ({ seed: r.seed }),
       crossy: () => ({ seed: r.seed }),
       wario: () => ({ seed: r.seed }),
+      moorhuhn: () => ({ seed: r.seed }),
     };
     return json({ token: seal(r), kind, data: data[kind]() });
   }
@@ -262,6 +263,7 @@ async function handle(request: Request): Promise<Response> {
       jump: () => ({ res: newArcadeResult("jump", answer), minMs: NEW_ARCADE_CFG.jump.minMs }),
       crossy: () => ({ res: newArcadeResult("crossy", answer), minMs: NEW_ARCADE_CFG.crossy.minMs }),
       wario: () => ({ res: newArcadeResult("wario", answer), minMs: NEW_ARCADE_CFG.wario.minMs }),
+      moorhuhn: () => ({ res: newArcadeResult("moorhuhn", answer), minMs: NEW_ARCADE_CFG.moorhuhn.minMs }),
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);
