@@ -1,8 +1,18 @@
 // 16-Bit Gothic Pixel-Art Sprites fuer die Vampire-Survivors Boss-Arena (vor-gerendert auf Offscreen-Canvas)
 // + 4 Vampire-Survivors Waffen-Evolutionen (Synergie-Kombos beim Kombinieren von 2 Upgrades!)
-import type { UpgradeId } from "../../api/_battle";
+import type { BossDifficulty, UpgradeId } from "../../api/_battle";
 
-export type EvolutionId = "barrage" | "inferno_ring" | "blood_storm" | "phantom_dash" | "holy_storm" | "cataclysm";
+export type EvolutionId =
+  | "barrage"
+  | "inferno_ring"
+  | "blood_storm"
+  | "phantom_dash"
+  | "holy_storm"
+  | "cataclysm"
+  | "soul_eater"
+  | "sky_cannon"
+  | "swarm_fleet"
+  | "plague_inferno";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -54,6 +64,34 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["meteor", "frost_lance"],
     color: "#38bdf8",
     desc: "Eis- & Feuer-Meteore mit Frost-Lava & Eis-Verlangsamung!",
+  },
+  {
+    id: "soul_eater",
+    name: "SEELEN-FRESSER",
+    pair: ["garlic", "vampiric"],
+    color: "#f43f5e",
+    desc: "Riesige blutrote Vampir-Aura, die permanent HP raubt!",
+  },
+  {
+    id: "sky_cannon",
+    name: "HIMMELS-KANONE",
+    pair: ["beam", "lightning"],
+    color: "#2dd4bf",
+    desc: "Doppelter Mega-Laser + Blitz-Einschlag auf einmal!",
+  },
+  {
+    id: "swarm_fleet",
+    name: "SCHWARM-FLOTTE",
+    pair: ["drone", "multishot"],
+    color: "#facc15",
+    desc: "4 goldene Kampf-Drohnen mit Fächer-Dauerfeuer!",
+  },
+  {
+    id: "plague_inferno",
+    name: "SEUCHEN-INFERNO",
+    pair: ["poison_flask", "nova"],
+    color: "#a3e635",
+    desc: "Riesige toxische Feuer-Wolken verbrennen die ganze Arena!",
   },
 ];
 
@@ -260,6 +298,67 @@ const MINION_WISP = [
   "..k..k..",
 ];
 
+const VAMPIRE_PAL: Record<string, string> = {
+  ".": "",
+  "k": "#090714",
+  "c": "#1e162e", // Dark obsidian cape
+  "d": "#7f1d1d", // Deep blood red
+  "r": "#dc2626", // Crimson cape/eyes
+  "b": "#f87171", // Bright blood glint
+  "p": "#e2d9f3", // Pale vampire skin
+  "g": "#facc15", // Gold clasp / crown
+  "w": "#ffffff", // Fangs / glint
+};
+
+const VAMPIRE_F1 = [
+  "......kkkkkk......",
+  ".....kggggggk.....",
+  "....kccppppcck....",
+  "...kccprppprcck...",
+  "...kccppppppcck...",
+  "..kddcpwppwpcdkk..",
+  ".kdrddkggggkddrk..",
+  "kddrrddccccddrrddk",
+  "kdrbrddccgcddbrdrk",
+  "kddrrddccccddrrddk",
+  "kdddrrccccccrrdddk",
+  ".kddddccccccddddk.",
+  "..kdddcckkccdddk..",
+  "...kddcc..ccddk...",
+  "...kddck..kcddk...",
+  "....kkck..kckk....",
+  ".....kk....kk.....",
+];
+
+const VAMPIRE_F2 = [
+  "......kkkkkk......",
+  ".....kggggggk.....",
+  "....kccppppcck....",
+  "...kccpbpppbcck...",
+  "...kccppppppcck...",
+  ".kddccpwppwpccddk.",
+  "kdrdddkggggkdddrdk",
+  "kdrrrddccccddrrrdk",
+  "kdbrrddccgcddrrbdk",
+  "kdrrrddccccddrrrdk",
+  ".kdddrrccccrrdddk.",
+  "..kdddccccccdddk..",
+  "...kddcckkccddk...",
+  "...kddcc..ccddk...",
+  "...kddck..kcddk...",
+  "....kkck..kckk....",
+  ".....kk....kk.....",
+];
+
+const MINION_BAT = [
+  "k......k",
+  "kdk..kdk",
+  "kddkkddk",
+  ".kdrkrk.",
+  "..kddk..",
+  "...kk...",
+];
+
 function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {
   const h = rows.length;
   const w = rows[0].length;
@@ -291,7 +390,7 @@ export type BossSpritePack = {
 
 const spriteCache = new Map<number, BossSpritePack>();
 
-export function getBossSprites(difficulty: 0 | 1 | 2): BossSpritePack {
+export function getBossSprites(difficulty: BossDifficulty): BossSpritePack {
   const cached = spriteCache.get(difficulty);
   if (cached) return cached;
 
@@ -312,13 +411,21 @@ export function getBossSprites(difficulty: 0 | 1 | 2): BossSpritePack {
       minion: renderMatrix(MINION_CRYSTAL, GOLEM_PAL, 3),
       minionFlash: renderMatrix(MINION_CRYSTAL, GOLEM_PAL, 3, true),
     };
-  } else {
+  } else if (difficulty === 2) {
     pack = {
       bossF1: renderMatrix(DRAGON_F1, DRAGON_PAL, 4),
       bossF2: renderMatrix(DRAGON_F2, DRAGON_PAL, 4),
       bossFlash: renderMatrix(DRAGON_F1, DRAGON_PAL, 4, true),
       minion: renderMatrix(MINION_WISP, DRAGON_PAL, 3),
       minionFlash: renderMatrix(MINION_WISP, DRAGON_PAL, 3, true),
+    };
+  } else {
+    pack = {
+      bossF1: renderMatrix(VAMPIRE_F1, VAMPIRE_PAL, 4),
+      bossF2: renderMatrix(VAMPIRE_F2, VAMPIRE_PAL, 4),
+      bossFlash: renderMatrix(VAMPIRE_F1, VAMPIRE_PAL, 4, true),
+      minion: renderMatrix(MINION_BAT, VAMPIRE_PAL, 3),
+      minionFlash: renderMatrix(MINION_BAT, VAMPIRE_PAL, 3, true),
     };
   }
   spriteCache.set(difficulty, pack);

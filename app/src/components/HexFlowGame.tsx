@@ -83,7 +83,6 @@ function isChordless(path: string[], cellMap: Map<string, HexCell>): boolean {
 
 /**
  * Erzeugt deterministisch ein echtes, abkuerzungsfreies Flow-Free-Hexes-Board (100% Flaechenabdeckung!).
- * Jeder Farb-Pfad ist "chordless" (keine Selbst-Beruehrung -> keine Abkuerzungen mit leeren Loechern moeglich!).
  */
 function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
   const radius = boardIdx < 2 ? 2 : 3; // Board 1-2: 19 Felder, ab Board 3: 37 Felder!
@@ -118,14 +117,12 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
   const maxPairs = radius === 2 ? 5 : 8;
   let bestPaths: string[][] | null = null;
 
-  // Bis zu 220 schnelle Versuche fuer eine 100%-chordless Partition ueber alle Sechsecke
   for (let attempt = 0; attempt < 220; attempt++) {
     const unvisited = new Set(cells.map((c) => c.key));
     const paths: string[][] = [];
     let failed = false;
 
     while (unvisited.size > 0) {
-      // Starte an einem Rand-/Eckfeld mit den wenigsten freien Nachbarn
       const cands = [...unvisited];
       cands.sort((a, b) => {
         const da = (neighbors.get(a) ?? []).filter((n) => unvisited.has(n)).length;
@@ -139,7 +136,6 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
 
       while (path.length < maxLen) {
         const cur = path[path.length - 1];
-        // NUR Nachbarn zulassen, die KEIN frueheres Feld im selben Pfad beruehren (abkuerzungsfrei!)
         const nexts = (neighbors.get(cur) ?? []).filter((n) => {
           if (!unvisited.has(n)) return false;
           const nc = cellMap.get(n)!;
@@ -182,7 +178,6 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     }
   }
 
-  // Sicherer Fallback (handgefertigte 100%-chordless R=2 / R=3 Layouts, gedreht per Seed)
   if (!bestPaths) {
     const rot = Math.floor(rnd() * 6);
     const rotCell = (q: number, r: number): string => {
@@ -204,7 +199,6 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     if (radius === 2) {
       bestPaths = rawR2.map((seg) => seg.map(([q, r]) => rotCell(q, r)));
     } else {
-      // Fuer R=3: Zeilen-Partition (garantiert 100% chordless & 100% Abdeckung)
       bestPaths = [];
       for (let r = -radius; r <= radius; r++) {
         const q1 = Math.max(-radius, -r - radius);
@@ -242,59 +236,101 @@ function hexPoints(cx: number, cy: number, size: number): string {
   return pts.join(" ");
 }
 
-/** Findet bei schnellem Wischen die Zwischen-Sechsecke (max 3 Schritte), damit das Rohr butterweich mitzieht */
+/** Berechnet aus Basis-Snapshot + aktivem Zieh-Pfad die aktuelle Darstellung (fremde Linien werden erst beim Loslassen dauerhaft gekuerzt!) */
+function applyActiveOverlay(
+  basePaths: Record<number, string[]>,
+  activeColor: number | null,
+  activePath: string[],
+): Record<number, string[]> {
+  if (activeColor === null) return basePaths;
+  const occupied = new Set(activePath);
+  const out: Record<number, string[]> = {};
+  for (const [colStr, p] of Object.entries(basePaths)) {
+    const col = Number(colStr);
+    if (col === activeColor) continue;
+    // Wenn der aktive Pfad diese fremde Linie kreuzt -> temporaer bis zur Kreuzungsstelle kuerzen!
+    // Zieht der Spieler wieder zurueck, stellt sich die fremde Linie automatisch wieder her!
+    const cutIdx = p.findIndex((k) => occupied.has(k));
+    out[col] = cutIdx >= 0 ? p.slice(0, cutIdx) : p;
+  }
+  out[activeColor] = activePath;
+  return out;
+}
+
+/** Findet bei schnellem Wischen die Zwischen-Sechsecke (bevorzugt freie Felder, max 4 Schritte) */
 function findShortStepPath(
   puzzle: HexPuzzle,
   fromKey: string,
   toKey: string,
   color: number,
-  maxDepth = 3,
+  occupiedOther: Set<string>,
+  maxDepth = 4,
 ): string[] | null {
   if (fromKey === toKey) return [];
-  const queue: { key: string; trail: string[] }[] = [{ key: fromKey, trail: [] }];
-  const seen = new Set<string>([fromKey]);
+  const queue: { key: string; trail: string[]; cost: number }[] = [{ key: fromKey, trail: [], cost: 0 }];
+  const bestCost = new Map<string, number>([[fromKey, 0]]);
+  let bestAns: { trail: string[]; cost: number } | null = null;
+
   while (queue.length > 0) {
+    queue.sort((a, b) => a.cost - b.cost);
     const cur = queue.shift()!;
     if (cur.trail.length >= maxDepth) continue;
+    if (bestAns && cur.cost >= bestAns.cost) continue;
+
     for (const nk of puzzle.neighbors.get(cur.key) ?? []) {
-      if (seen.has(nk)) continue;
       const ep = puzzle.endpoints.get(nk);
       if (ep !== undefined && ep !== color) continue;
+      const stepCost = 1 + (occupiedOther.has(nk) ? 3 : 0);
+      const nextCost = cur.cost + stepCost;
+      if ((bestCost.get(nk) ?? Infinity) <= nextCost) continue;
+      bestCost.set(nk, nextCost);
       const nextTrail = [...cur.trail, nk];
-      if (nk === toKey) return nextTrail;
-      // Nicht durch den eigenen Zielpunkt weiterlaufen
+      if (nk === toKey) {
+        bestAns = { trail: nextTrail, cost: nextCost };
+        continue;
+      }
       if (ep === color) continue;
-      seen.add(nk);
-      queue.push({ key: nk, trail: nextTrail });
+      queue.push({ key: nk, trail: nextTrail, cost: nextCost });
     }
   }
-  return null;
+  return bestAns ? bestAns.trail : null;
 }
 
 /**
  * Flow Free: Hexes — 60s Intelligenz-Puzzle-Duell auf identischem Seed!
- * Verbinde alle gleichfarbigen Punkte im Sechseck-Gitter ohne Überkreuzung (+Bonus für 100% Füllung).
+ * Echtes Flow-Free-Gefuehl: butterweiches Ziehen, Live-Kuerzen mit automatischem Wiederherstellen beim Zurueckziehen!
  */
 export function HexFlowGame({ seed, onDone }: NewGameProps) {
   const [boardIdx, setBoardIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(DURATION_S);
   const [score, setScore] = useState(0);
   const [solvedCount, setSolvedCount] = useState(0);
-  const [paths, setPaths] = useState<Record<number, string[]>>({});
+
+  // `committedPaths` = fest gespeicherte Pfade; waehrend dem Ziehen wird `dragPath` live darueber gelegt!
+  const [committedPaths, setCommittedPaths] = useState<Record<number, string[]>>({});
   const [activeColor, setActiveColor] = useState<number | null>(null);
+  const [dragPath, setDragPath] = useState<string[]>([]);
+  const [pointerSvg, setPointerSvg] = useState<{ x: number; y: number } | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
 
+  const committedRef = useRef<Record<number, string[]>>({});
   const activeColorRef = useRef<number | null>(null);
+  const dragPathRef = useRef<string[]>([]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const doneRef = useRef(false);
   const transitioningRef = useRef(false);
   const nextBoardTimerRef = useRef<number | null>(null);
   const scoreRef = useRef(0);
-  const pathsRef = useRef<Record<number, string[]>>({});
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
 
   const puzzle = useMemo(() => generateHexPuzzle(seed, boardIdx), [seed, boardIdx]);
+
+  // Live-Pfade (enthaelt den aktuellen Zieh-Pfad + reversibles Schneiden fremder Linien!)
+  const paths = useMemo(
+    () => applyActiveOverlay(committedPaths, activeColor, dragPath),
+    [committedPaths, activeColor, dragPath],
+  );
 
   const countConnected = useCallback(
     (pMap: Record<number, string[]>) => {
@@ -346,23 +382,21 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     doneRef.current = true;
     activeColorRef.current = null;
     setActiveColor(null);
+    setPointerSvg(null);
     if (nextBoardTimerRef.current) window.clearTimeout(nextBoardTimerRef.current);
     onDoneRef.current(scoreRef.current);
   }, [timeLeft]);
 
-  const commitPaths = useCallback(
-    (next: Record<number, string[]>) => {
-      pathsRef.current = next;
-      setPaths(next);
-
+  const checkBoardWin = useCallback(
+    (finalMap: Record<number, string[]>) => {
       if (transitioningRef.current || doneRef.current) return;
-      const conn = countConnected(next);
-      const filled = countFilled(next);
-      // Echtes Flow Free: ALLE Farbpaare verbunden UND 100% aller Felder ausgefuellt!
+      const conn = countConnected(finalMap);
+      const filled = countFilled(finalMap);
       if (conn === puzzle.pairCount && puzzle.pairCount > 0 && filled >= puzzle.cells.length) {
         transitioningRef.current = true;
         activeColorRef.current = null;
         setActiveColor(null);
+        setPointerSvg(null);
         const pts = puzzle.radius === 2 ? 150 : 220;
         sfx.win();
         setScore((s) => {
@@ -375,28 +409,33 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
 
         nextBoardTimerRef.current = window.setTimeout(() => {
           if (doneRef.current) return;
-          pathsRef.current = {};
-          setPaths({});
+          committedRef.current = {};
+          dragPathRef.current = [];
+          setCommittedPaths({});
+          setDragPath([]);
           setBanner(null);
           transitioningRef.current = false;
           setBoardIdx((i) => i + 1);
-        }, 550);
+        }, 520);
       }
     },
     [countConnected, countFilled, puzzle],
   );
 
-  const cellAtPointer = useCallback(
-    (clientX: number, clientY: number): HexCell | null => {
-      const svg = svgRef.current;
-      if (!svg) return null;
-      const rect = svg.getBoundingClientRect();
-      const vbW = 340;
-      const vbH = 340;
-      const sx = ((clientX - rect.left) / rect.width) * vbW - vbW / 2;
-      const sy = ((clientY - rect.top) / rect.height) * vbH - vbH / 2;
+  const pointerToSvg = useCallback((clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * 340 - 170,
+      y: ((clientY - rect.top) / rect.height) * 340 - 170,
+    };
+  }, []);
+
+  const cellAtSvg = useCallback(
+    (sx: number, sy: number): HexCell | null => {
       let best: HexCell | null = null;
-      let bestD = puzzle.hexSize * 1.05;
+      let bestD = puzzle.hexSize * 1.08;
       for (const c of puzzle.cells) {
         const d = Math.hypot(c.x - sx, c.y - sy);
         if (d < bestD) {
@@ -414,60 +453,32 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     const epColor = puzzle.endpoints.get(cell.key);
     if (epColor !== undefined) {
       activeColorRef.current = epColor;
+      dragPathRef.current = [cell.key];
       setActiveColor(epColor);
+      setDragPath([cell.key]);
       sfx.tap();
-      commitPaths({ ...pathsRef.current, [epColor]: [cell.key] });
       return;
     }
-    for (const [colStr, p] of Object.entries(pathsRef.current)) {
+    for (const [colStr, p] of Object.entries(committedRef.current)) {
       const idx = p.indexOf(cell.key);
       if (idx >= 0) {
         const col = Number(colStr);
+        const sub = p.slice(0, idx + 1);
         activeColorRef.current = col;
+        dragPathRef.current = sub;
         setActiveColor(col);
+        setDragPath(sub);
         sfx.tap();
-        commitPaths({ ...pathsRef.current, [col]: p.slice(0, idx + 1) });
         return;
       }
     }
   }
 
-  function applySingleStep(prev: Record<number, string[]>, col: number, nextKey: string): { next: Record<number, string[]>; connectedNow: boolean } | null {
-    const curPath = prev[col];
-    if (!curPath || curPath.length === 0) return null;
-    const lastKey = curPath[curPath.length - 1];
-    if (lastKey === nextKey) return null;
-
-    const ep = puzzle.endpoints.get(nextKey);
-    if (ep !== undefined && ep !== col) return null;
-
-    // Zurueckziehen auf eigenes Feld -> sauber kuerzen
-    const selfIdx = curPath.indexOf(nextKey);
-    if (selfIdx >= 0) {
-      return { next: { ...prev, [col]: curPath.slice(0, selfIdx + 1) }, connectedNow: false };
-    }
-
-    // Schon am Zielpunkt angekommen -> nicht weiterziehen
-    if (curPath.length >= 2 && puzzle.endpoints.get(lastKey) === col && lastKey !== curPath[0]) {
-      return null;
-    }
-
-    const next: Record<number, string[]> = { ...prev };
-    for (const [oStr, oPath] of Object.entries(next)) {
-      const oCol = Number(oStr);
-      if (oCol === col) continue;
-      const cutIdx = oPath.indexOf(nextKey);
-      if (cutIdx >= 0) next[oCol] = oPath.slice(0, cutIdx);
-    }
-    next[col] = [...curPath, nextKey];
-    return { next, connectedNow: ep === col && nextKey !== curPath[0] };
-  }
-
   function stepDragTo(cell: HexCell) {
     const col = activeColorRef.current;
     if (col === null || transitioningRef.current || doneRef.current) return;
-    const curPath = pathsRef.current[col];
-    if (!curPath || curPath.length === 0) return;
+    const curPath = dragPathRef.current;
+    if (curPath.length === 0) return;
     const lastKey = curPath[curPath.length - 1];
     if (lastKey === cell.key) return;
 
@@ -476,46 +487,94 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     if (isAdj(lastCell, cell)) {
       steps = [cell.key];
     } else {
-      // Schnelles Wischen ueber 2-3 Felder: interpoliere den kuerzesten Pfad!
-      steps = findShortStepPath(puzzle, lastKey, cell.key, col, 3);
+      const occupiedOther = new Set<string>();
+      for (const [oStr, oPath] of Object.entries(committedRef.current)) {
+        if (Number(oStr) === col) continue;
+        for (const k of oPath) occupiedOther.add(k);
+      }
+      steps = findShortStepPath(puzzle, lastKey, cell.key, col, occupiedOther, 4);
     }
     if (!steps || steps.length === 0) return;
 
-    let working = pathsRef.current;
+    let working = curPath;
     let changed = false;
     let connectedNow = false;
-    for (const sk of steps) {
-      const res = applySingleStep(working, col, sk);
-      if (!res) break;
-      working = res.next;
+
+    for (const nextKey of steps) {
+      const curLast = working[working.length - 1];
+      if (curLast === nextKey) continue;
+      const ep = puzzle.endpoints.get(nextKey);
+      if (ep !== undefined && ep !== col) break;
+
+      // Zurueckziehen auf eigenes Feld -> sauber kuerzen (und gekreuzte fremde Linien stellen sich automatisch wieder her!)
+      const selfIdx = working.indexOf(nextKey);
+      if (selfIdx >= 0) {
+        working = working.slice(0, selfIdx + 1);
+        changed = true;
+        continue;
+      }
+
+      // Schon am Zielpunkt angekommen -> nicht weiter verlaengern
+      if (working.length >= 2 && puzzle.endpoints.get(curLast) === col && curLast !== working[0]) {
+        break;
+      }
+
+      working = [...working, nextKey];
       changed = true;
-      if (res.connectedNow) {
+      if (ep === col && nextKey !== working[0]) {
         connectedNow = true;
         break;
       }
     }
 
     if (changed) {
-      if (connectedNow) sfx.coin();
-      commitPaths(working);
+      dragPathRef.current = working;
+      setDragPath(working);
+      if (connectedNow) {
+        sfx.coin();
+        // Wenn das ganze Board sofort 100% geloest ist -> direkt abschliessen!
+        const liveMap = applyActiveOverlay(committedRef.current, col, working);
+        if (countConnected(liveMap) === puzzle.pairCount && countFilled(liveMap) >= puzzle.cells.length) {
+          committedRef.current = liveMap;
+          setCommittedPaths(liveMap);
+          checkBoardWin(liveMap);
+        }
+      }
     }
   }
 
   function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
     e.currentTarget.setPointerCapture(e.pointerId);
-    const cell = cellAtPointer(e.clientX, e.clientY);
+    const pt = pointerToSvg(e.clientX, e.clientY);
+    if (!pt) return;
+    setPointerSvg(pt);
+    const cell = cellAtSvg(pt.x, pt.y);
     if (cell) startDragAt(cell);
   }
 
   function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
     if (activeColorRef.current === null) return;
-    const cell = cellAtPointer(e.clientX, e.clientY);
+    const pt = pointerToSvg(e.clientX, e.clientY);
+    if (!pt) return;
+    setPointerSvg(pt);
+    const cell = cellAtSvg(pt.x, pt.y);
     if (cell) stepDragTo(cell);
   }
 
   function handlePointerUp() {
-    activeColorRef.current = null;
-    setActiveColor(null);
+    const col = activeColorRef.current;
+    if (col !== null) {
+      // Erst beim Loslassen werden gekreuzte fremde Linien dauerhaft uebernommen!
+      const nextCommitted = applyActiveOverlay(committedRef.current, col, dragPathRef.current);
+      committedRef.current = nextCommitted;
+      setCommittedPaths(nextCommitted);
+      activeColorRef.current = null;
+      dragPathRef.current = [];
+      setActiveColor(null);
+      setDragPath([]);
+      checkBoardWin(nextCommitted);
+    }
+    setPointerSvg(null);
   }
 
   const cellTint = useMemo(() => {
@@ -526,15 +585,6 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     }
     return m;
   }, [paths]);
-
-  // Aktiver Rohr-Kopf (fuer fluessiges visuelles Feedback beim Ziehen)
-  const dragTip = useMemo(() => {
-    if (activeColor === null) return null;
-    const p = paths[activeColor];
-    if (!p || p.length === 0) return null;
-    const c = puzzle.cellMap.get(p[p.length - 1]);
-    return c ? { x: c.x, y: c.y, color: PALETTE[activeColor % PALETTE.length] } : null;
-  }, [activeColor, paths, puzzle]);
 
   return (
     <div className="arc-cabinet hexflow-cabinet">
@@ -561,10 +611,10 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
             return (
               <polygon
                 key={c.key}
-                points={hexPoints(c.x, c.y, puzzle.hexSize - 1.5)}
-                fill={tint ? `${tint}28` : "#15112b"}
-                stroke={tint ? `${tint}99` : "#3a3264"}
-                strokeWidth={1.8}
+                points={hexPoints(c.x, c.y, puzzle.hexSize - 1.3)}
+                fill={tint ? `${tint}30` : "#120e24"}
+                stroke={tint ? `${tint}aa` : "#342c5c"}
+                strokeWidth={1.7}
               />
             );
           })}
@@ -586,8 +636,8 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
                   points={pts}
                   fill="none"
                   stroke={color}
-                  strokeOpacity={0.35}
-                  strokeWidth={puzzle.hexSize * 0.72}
+                  strokeOpacity={0.32}
+                  strokeWidth={puzzle.hexSize * 0.76}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -595,7 +645,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
                   points={pts}
                   fill="none"
                   stroke={color}
-                  strokeWidth={puzzle.hexSize * 0.42}
+                  strokeWidth={puzzle.hexSize * 0.44}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -603,16 +653,14 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
             );
           })}
 
-          {/* Aktiver Ziehpunkt-Ring */}
-          {dragTip && (
+          {/* Fluessiger Finger-/Cursor-Halo beim Ziehen (wie im Original Flow Free!) */}
+          {activeColor !== null && pointerSvg && (
             <circle
-              cx={dragTip.x}
-              cy={dragTip.y}
-              r={puzzle.hexSize * 0.62}
-              fill="none"
-              stroke={dragTip.color}
-              strokeWidth={2.5}
-              opacity={0.85}
+              cx={pointerSvg.x}
+              cy={pointerSvg.y}
+              r={puzzle.hexSize * 0.75}
+              fill={PALETTE[activeColor % PALETTE.length]}
+              opacity={0.22}
               pointerEvents="none"
             />
           )}
@@ -630,9 +678,9 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
               p[0] !== p[p.length - 1];
             return (
               <g key={`dot-${k}`} pointerEvents="none">
-                {isConn && <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.56} fill={color} opacity={0.28} />}
-                <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.42} fill={color} stroke="#ffffff" strokeWidth={2} />
-                <circle cx={c.x - puzzle.hexSize * 0.12} cy={c.y - puzzle.hexSize * 0.12} r={puzzle.hexSize * 0.11} fill="#ffffff" opacity={0.75} />
+                {isConn && <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.58} fill={color} opacity={0.3} />}
+                <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.44} fill={color} stroke="#ffffff" strokeWidth={2} />
+                <circle cx={c.x - puzzle.hexSize * 0.13} cy={c.y - puzzle.hexSize * 0.13} r={puzzle.hexSize * 0.12} fill="#ffffff" opacity={0.8} />
               </g>
             );
           })}
@@ -659,8 +707,12 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
           disabled={!!banner || timeLeft <= 0}
           onClick={() => {
             sfx.tap();
-            pathsRef.current = {};
-            setPaths({});
+            committedRef.current = {};
+            dragPathRef.current = [];
+            activeColorRef.current = null;
+            setActiveColor(null);
+            setDragPath([]);
+            setCommittedPaths({});
           }}
         >
           Board leeren

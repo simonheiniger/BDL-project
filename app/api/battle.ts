@@ -11,6 +11,7 @@ import {
   petMaxHpFor,
   type ArenaFinishPayload,
   type ArenaSummary,
+  type BossDifficulty,
   type UpgradeId,
 } from "./_battle.js";
 
@@ -25,7 +26,7 @@ const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployment
 type BattleToken = {
   id: string;
   seed: string;
-  difficulty: 0 | 1 | 2;
+  difficulty: BossDifficulty;
   petId: string;
   player: Address;
   chainId: number;
@@ -79,10 +80,12 @@ async function signClaims(tok: BattleToken, summary: ArenaSummary) {
 
   let battleClaim: { result: Record<string, unknown>; sig: `0x${string}` } | null = null;
   if (dep?.PetProgression) {
+    // On-chain PetProgression akzeptiert difficulty 0..2 (Alptraum-Boss 3 nutzt Tier-2 Gebuehr & volle 120 XP)
+    const chainDiff = Math.min(2, tok.difficulty);
     const result = {
       player: tok.player,
       petId: BigInt(tok.petId),
-      difficulty: tok.difficulty,
+      difficulty: chainDiff,
       won: summary.won,
       xp: summary.xp,
       focusStat: summary.focusStat,
@@ -152,7 +155,8 @@ export async function POST(request: Request): Promise<Response> {
 
   if (body.op === "start") {
     const difficulty = Number(body.difficulty);
-    if (difficulty !== 0 && difficulty !== 1 && difficulty !== 2) return json({ error: "ungueltige Schwierigkeit" }, 400);
+    if (difficulty !== 0 && difficulty !== 1 && difficulty !== 2 && difficulty !== 3)
+      return json({ error: "ungueltige Schwierigkeit" }, 400);
     const chainId = Number(body.chainId);
     const dep = deployments[String(chainId)];
     if (!dep?.PetProgression && !dep?.PetGames) return json({ error: `nicht verfuegbar auf Chain ${chainId}` }, 400);

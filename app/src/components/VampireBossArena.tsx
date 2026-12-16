@@ -5,6 +5,7 @@ import {
   ARENA_UPGRADES,
   BOSSES,
   type ArenaFinishPayload,
+  type BossDifficulty,
   type UpgradeDef,
   type UpgradeId,
 } from "../../api/_battle";
@@ -94,7 +95,18 @@ type PlayerLava = {
   life: number;
   maxLife: number;
   dps: number;
-  isFrost: boolean;
+  kind: "fire" | "frost" | "poison";
+};
+
+type PlayerBeamFx = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  width: number;
+  color: string;
+  life: number;
+  maxLife: number;
 };
 
 type WhipFx = {
@@ -229,7 +241,7 @@ export function VampireBossArena({
   equipCount,
   onFinish,
 }: {
-  difficulty: 0 | 1 | 2;
+  difficulty: BossDifficulty;
   petName: string;
   petImage?: string;
   petStats: [number, number, number, number];
@@ -294,6 +306,11 @@ export function VampireBossArena({
     whipCd: number;
     frostCd: number;
     meteorCd: number;
+    beamCd: number;
+    droneCd: number;
+    poisonCd: number;
+    garlicTickCd: number;
+    droneAngle: number;
     shieldRegenCd: number;
     bossSlowLeft: number;
     level: number;
@@ -326,6 +343,7 @@ export function VampireBossArena({
     ghosts: DashGhost[];
     lavas: PlayerLava[];
     whips: WhipFx[];
+    pBeams: PlayerBeamFx[];
     dmgDealt: number;
     kills: number;
     nextId: number;
@@ -386,6 +404,11 @@ export function VampireBossArena({
       whipCd: 1.4,
       frostCd: 1.8,
       meteorCd: 2.8,
+      beamCd: 2.4,
+      droneCd: 0.65,
+      poisonCd: 2.3,
+      garlicTickCd: 0.35,
+      droneAngle: 0,
       shieldRegenCd: 12,
       bossSlowLeft: 0,
       level: 1,
@@ -418,6 +441,7 @@ export function VampireBossArena({
       ghosts: [] as DashGhost[],
       lavas: [] as PlayerLava[],
       whips: [] as WhipFx[],
+      pBeams: [] as PlayerBeamFx[],
       dmgDealt: 0,
       kills: 0,
       nextId: 1,
@@ -489,12 +513,12 @@ export function VampireBossArena({
       if (Math.random() < 0.6) {
         addFloat(g.bx + (Math.random() - 0.5) * 30, g.by - g.bR - 4, `${dmg}`, color);
       }
-      if (Math.random() < 0.24) {
+      if (Math.random() < 0.3) {
         const ang = Math.random() * Math.PI * 2;
         g.gems.push({
           x: Math.max(WALL + 14, Math.min(W - WALL - 14, g.bx + Math.cos(ang) * (g.bR + 20))),
           y: Math.max(WALL + 14, Math.min(H - WALL - 14, g.by + Math.sin(ang) * (g.bR + 20))),
-          val: 10,
+          val: 11,
           kind: "xp",
           phase: Math.random() * 6,
         });
@@ -564,7 +588,7 @@ export function VampireBossArena({
     function triggerLevelUp() {
       g.level++;
       g.xp -= g.xpNext;
-      g.xpNext = Math.round(g.xpNext * 1.45 + 15);
+      g.xpNext = Math.round(g.xpNext * 1.28 + 14);
       const pool = ARENA_UPGRADES.filter((u) => (g.upgrades[u.id] ?? 0) < u.maxStacks);
       if (pool.length === 0) return;
       const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -594,7 +618,7 @@ export function VampireBossArena({
       const p = g.bPatternIdx++ % 4;
       const angToPet = Math.atan2(g.py - g.by, g.px - g.bx);
       const rage = g.enraged;
-      const baseDmg = difficulty === 0 ? 16 : difficulty === 1 ? 22 : 28;
+      const baseDmg = difficulty === 0 ? 16 : difficulty === 1 ? 22 : difficulty === 2 ? 28 : 32;
 
       if (difficulty === 0) {
         if (p === 0) {
@@ -731,7 +755,7 @@ export function VampireBossArena({
           sfx.punch();
         }
         g.bAttackCd = rage ? 1.48 : 1.98;
-      } else {
+      } else if (difficulty === 2) {
         if (p === 0) {
           g.bChargeWarn = 0.62;
           g.bChargeLeft = 0.5;
@@ -814,6 +838,86 @@ export function VampireBossArena({
           sfx.punch();
         }
         g.bAttackCd = rage ? 1.28 : 1.72;
+      } else {
+        // 4. BOSS: BLUT-FUERST (ALPTRAUM!)
+        if (p === 0) {
+          // Teleportiert ans andere Ende & startet Blut-Sturzflug!
+          const tx = g.px > W / 2 ? WALL + 65 : W - WALL - 65;
+          const ty = WALL + 60 + Math.random() * (H - WALL * 2 - 120);
+          spawnParticles(g.bx, g.by, "#dc2626", 16, 130, 3.5);
+          g.bx = tx;
+          g.by = ty;
+          spawnParticles(g.bx, g.by, "#f87171", 16, 130, 3.5);
+          g.bChargeWarn = 0.56;
+          g.bChargeLeft = 0.48;
+          g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
+          g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
+          sfx.tap();
+        } else if (p === 1) {
+          // Fledermaus-Schwarm + Scharlach-Faecher!
+          spawnMinion(g.bx - 30, g.by - 35);
+          spawnMinion(g.bx - 30, g.by + 35);
+          if (rage) spawnMinion(g.bx + 30, g.by);
+          const cnt = rage ? 14 : 10;
+          for (let i = 0; i < cnt; i++) {
+            const a = angToPet - 1.35 + (2.7 * i) / (cnt - 1);
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * (rage ? 220 : 190),
+              vy: Math.sin(a) * (rage ? 220 : 190),
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: "#ef4444",
+              life: 3.3,
+            });
+          }
+          sfx.chop();
+        } else if (p === 2) {
+          // Scharlach-Kreuz-Laser + Blut-Meteore!
+          g.lasers.push({
+            angle: angToPet - 0.35,
+            rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (rage ? 1.0 : 0.78),
+            warnLeft: 0.72,
+            activeLeft: 2.3,
+            double: true,
+          });
+          for (let i = 0; i < (rage ? 6 : 4); i++) {
+            g.zones.push({
+              x: WALL + 45 + Math.random() * (W - WALL * 2 - 90),
+              y: WALL + 45 + Math.random() * (H - WALL * 2 - 90),
+              r: 42,
+              warnLeft: 0.68,
+              warnTotal: 0.68,
+              activeLeft: 0.4,
+              kind: "pillar",
+              dmg: baseDmg + 6,
+            });
+          }
+          sfx.punch();
+        } else {
+          // 20-Kugel Blut-Spirale!
+          const cnt = rage ? 22 : 16;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.0012;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * (rage ? 190 : 168),
+              vy: Math.sin(a) * (rage ? 190 : 168),
+              r: 6,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: "#f87171",
+              life: 3.4,
+            });
+          }
+          sfx.chop();
+        }
+        g.bAttackCd = rage ? 1.15 : 1.52;
       }
     }
 
@@ -1187,20 +1291,155 @@ export function VampireBossArena({
               for (const m of g.minions) {
                 if (Math.hypot(m.x - tx, m.y - ty) < 58 + m.r) m.hp -= mDmg;
               }
-              g.lavas.push({ x: tx, y: ty, r: 36, life: 3.4, maxLife: 3.4, dps: 22 + meteorLv * 8, isFrost });
+              g.lavas.push({ x: tx, y: ty, r: 36, life: 3.4, maxLife: 3.4, dps: 22 + meteorLv * 8, kind: isFrost ? "frost" : "fire" });
             }
             g.shake = Math.max(g.shake, 0.16);
             sfx.punch();
           }
         }
 
-        // Brennende Lava-Zonen updaten
+        // === 4 WEITERE VAMPIRE-SURVIVORS WAFFEN + EVOLUTIONEN ===
+        const garlicLv = g.upgrades.garlic ?? 0;
+        const beamLv = g.upgrades.beam ?? 0;
+        const droneLv = g.upgrades.drone ?? 0;
+        const poisonLv = g.upgrades.poison_flask ?? 0;
+        const hasSoulEater = garlicLv > 0 && vampLv > 0;
+        const hasSkyCannon = beamLv > 0 && lightLv > 0;
+        const hasSwarmFleet = droneLv > 0 && multiLv > 0;
+        const hasPlagueInferno = poisonLv > 0 && novaLv > 0;
+
+        // 3h) Heilige Aura / SEELEN-FRESSER (dauerhafte Aura um dein Pet!)
+        if (garlicLv > 0) {
+          g.garlicTickCd -= dt;
+          if (g.garlicTickCd <= 0) {
+            g.garlicTickCd = hasSoulEater ? 0.28 : 0.38;
+            const auraR = (hasSoulEater ? 92 : 64) + garlicLv * 14;
+            const gDmg = (10 + str * 0.12 + intel * 0.12) * garlicLv * (hasSoulEater ? 1.5 : 1);
+            let stole = false;
+            if (Math.hypot(g.bx - g.px, g.by - g.py) < auraR + g.bR) {
+              damageBoss(gDmg, hasSoulEater ? "#f43f5e" : "#86efac", g.bx, g.by);
+              stole = true;
+            }
+            for (const m of g.minions) {
+              const d = Math.hypot(m.x - g.px, m.y - g.py);
+              if (d < auraR + m.r) {
+                m.hp -= gDmg * 1.4;
+                m.hitFlash = 0.08;
+                // Leichter Rueckstoss wie bei Garlic!
+                if (d > 1) {
+                  m.x += ((m.x - g.px) / d) * 10;
+                  m.y += ((m.y - g.py) / d) * 10;
+                }
+                stole = true;
+              }
+            }
+            if (hasSoulEater && stole) {
+              g.pHp = Math.min(g.pMaxHp, g.pHp + 2);
+            }
+          }
+        }
+
+        // 3i) Sonnen-Laser / HIMMELS-KANONE (breiter durchschlagender Laser!)
+        if (beamLv > 0) {
+          g.beamCd -= dt;
+          if (g.beamCd <= 0) {
+            g.beamCd = Math.max(1.5, 2.7 - beamLv * 0.3);
+            const ang = Math.atan2(g.by - g.py, g.bx - g.px);
+            const bDmg = (38 + intel * 0.42) * (1 + (beamLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasSkyCannon ? 1.45 : 1);
+            const angles = hasSkyCannon ? [ang - 0.1, ang + 0.1] : [ang];
+            const col = hasSkyCannon ? "#fde047" : "#2dd4bf";
+            for (const a of angles) {
+              const ex = g.px + Math.cos(a) * 600;
+              const ey = g.py + Math.sin(a) * 600;
+              g.pBeams.push({ x1: g.px, y1: g.py, x2: ex, y2: ey, width: hasSkyCannon ? 18 : 12, color: col, life: 0.28, maxLife: 0.28 });
+              const hitLine = (tx: number, ty: number, tr: number) => {
+                const dx = tx - g.px;
+                const dy = ty - g.py;
+                const proj = dx * Math.cos(a) + dy * Math.sin(a);
+                if (proj < 0) return false;
+                const perp = Math.abs(-dx * Math.sin(a) + dy * Math.cos(a));
+                return perp <= (hasSkyCannon ? 14 : 10) + tr;
+              };
+              if (hitLine(g.bx, g.by, g.bR)) damageBoss(bDmg, col, g.bx, g.by);
+              for (const m of g.minions) {
+                if (hitLine(m.x, m.y, m.r)) {
+                  m.hp -= bDmg;
+                  m.hitFlash = 0.12;
+                }
+              }
+            }
+            sfx.coin();
+          }
+        }
+
+        // 3j) Kampf-Drohne / SCHWARM-FLOTTE (schwebende Begleiter mit Auto-Feuer!)
+        if (droneLv > 0) {
+          g.droneAngle += dt * 1.9;
+          g.droneCd -= dt;
+          if (g.droneCd <= 0) {
+            g.droneCd = hasSwarmFleet ? 0.36 : Math.max(0.45, 0.72 - droneLv * 0.08);
+            const dCount = hasSwarmFleet ? 4 : droneLv;
+            const dDmg = (11 + agi * 0.16 + str * 0.1) * (1 + vampLv * 0.28);
+            for (let i = 0; i < dCount; i++) {
+              const a = g.droneAngle + (Math.PI * 2 * i) / dCount;
+              const dx = g.px + Math.cos(a) * 34;
+              const dy = g.py + Math.sin(a) * 34;
+              const aim = Math.atan2(g.by - dy, g.bx - dx);
+              const shots = hasSwarmFleet ? [-0.14, 0.14] : [0];
+              for (const off of shots) {
+                g.bullets.push({
+                  x: dx,
+                  y: dy,
+                  vx: Math.cos(aim + off) * 330,
+                  vy: Math.sin(aim + off) * 330,
+                  r: 4,
+                  dmg: dDmg,
+                  fromBoss: false,
+                  style: hasSwarmFleet ? "plasma" : "dagger",
+                  color: "#facc15",
+                  life: 1.4,
+                });
+              }
+            }
+          }
+        }
+
+        // 3k) Gift-Kolben / SEUCHEN-INFERNO (wirft Saeure-Wolken auf Boss & Minions!)
+        if (poisonLv > 0) {
+          g.poisonCd -= dt;
+          if (g.poisonCd <= 0) {
+            g.poisonCd = Math.max(1.5, 2.5 - poisonLv * 0.25);
+            const cnt = hasPlagueInferno ? poisonLv + 1 : poisonLv;
+            for (let i = 0; i < cnt; i++) {
+              const tx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.bx + (Math.random() - 0.5) * 110));
+              const ty = Math.max(WALL + 40, Math.min(H - WALL - 40, g.by + (Math.random() - 0.5) * 90));
+              const rad = hasPlagueInferno ? 56 : 42;
+              g.lavas.push({
+                x: tx,
+                y: ty,
+                r: rad,
+                life: 4.0,
+                maxLife: 4.0,
+                dps: (24 + intel * 0.24) * (hasPlagueInferno ? 1.5 : 1),
+                kind: "poison",
+              });
+              spawnParticles(tx, ty, "#a3e635", 10, 95, 3);
+              if (hasPlagueInferno) {
+                g.novas.push({ x: tx, y: ty, r: 8, maxR: rad + 20, color: "#a3e635", life: 0.35, maxLife: 0.35 });
+              }
+            }
+            sfx.chop();
+          }
+        }
+
+        // Brennende Lava-, Frost- & Gift-Zonen updaten
         for (let i = g.lavas.length - 1; i >= 0; i--) {
           const lv = g.lavas[i];
           lv.life -= dt;
           if (Math.hypot(g.bx - lv.x, g.by - lv.y) < lv.r + g.bR && Math.random() < dt * 4) {
-            damageBoss(lv.dps * 0.25, lv.isFrost ? "#38bdf8" : "#fb923c", g.bx, g.by);
-            if (lv.isFrost) g.bossSlowLeft = Math.max(g.bossSlowLeft, 1.0);
+            const col = lv.kind === "frost" ? "#38bdf8" : lv.kind === "poison" ? "#a3e635" : "#fb923c";
+            damageBoss(lv.dps * 0.25, col, g.bx, g.by);
+            if (lv.kind === "frost") g.bossSlowLeft = Math.max(g.bossSlowLeft, 1.0);
           }
           for (const m of g.minions) {
             if (Math.hypot(m.x - lv.x, m.y - lv.y) < lv.r + m.r) m.hp -= lv.dps * dt;
@@ -1210,6 +1449,10 @@ export function VampireBossArena({
         for (let i = g.whips.length - 1; i >= 0; i--) {
           g.whips[i].life -= dt;
           if (g.whips[i].life <= 0) g.whips.splice(i, 1);
+        }
+        for (let i = g.pBeams.length - 1; i >= 0; i--) {
+          g.pBeams[i].life -= dt;
+          if (g.pBeams[i].life <= 0) g.pBeams.splice(i, 1);
         }
 
         // Boss-Bewegung
@@ -1468,11 +1711,11 @@ export function VampireBossArena({
         }
 
         // 1) Gothic Stein-Krypta Boden
-        const stoneDark = difficulty === 0 ? "#101a15" : difficulty === 1 ? "#140f24" : "#0c1624";
-        const stoneMid = difficulty === 0 ? "#16241d" : difficulty === 1 ? "#1c1433" : "#112036";
-        const stoneHi = difficulty === 0 ? "#1f3328" : difficulty === 1 ? "#281c4a" : "#182e4d";
-        const wallCol = difficulty === 0 ? "#243b2e" : difficulty === 1 ? "#332259" : "#203e63";
-        const torchCol = difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : "#38bdf8";
+        const stoneDark = difficulty === 0 ? "#101a15" : difficulty === 1 ? "#140f24" : difficulty === 2 ? "#0c1624" : "#1c0a12";
+        const stoneMid = difficulty === 0 ? "#16241d" : difficulty === 1 ? "#1c1433" : difficulty === 2 ? "#112036" : "#260f1a";
+        const stoneHi = difficulty === 0 ? "#1f3328" : difficulty === 1 ? "#281c4a" : difficulty === 2 ? "#182e4d" : "#381524";
+        const wallCol = difficulty === 0 ? "#243b2e" : difficulty === 1 ? "#332259" : difficulty === 2 ? "#203e63" : "#4f1727";
+        const torchCol = difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444";
 
         ctx.fillStyle = stoneDark;
         ctx.fillRect(0, 0, W, H);
@@ -1562,15 +1805,19 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // 2b) Spieler-Lava- & Frost-Zonen (von Kometen-Regen!)
+        // 2b) Spieler-Lava-, Frost- & Gift-Zonen (Kometen-Regen & Gift-Kolben!)
         for (const lv of g.lavas) {
           const alpha = Math.min(1, lv.life / 0.8);
           ctx.save();
-          ctx.globalAlpha = alpha * 0.7;
+          ctx.globalAlpha = alpha * 0.72;
           const grad = ctx.createRadialGradient(lv.x, lv.y, 4, lv.x, lv.y, lv.r);
-          if (lv.isFrost) {
+          if (lv.kind === "frost") {
             grad.addColorStop(0, "rgba(224,242,254,0.85)");
             grad.addColorStop(1, "rgba(14,165,233,0.15)");
+          } else if (lv.kind === "poison") {
+            grad.addColorStop(0, "rgba(190,242,100,0.85)");
+            grad.addColorStop(0.55, "rgba(101,163,13,0.5)");
+            grad.addColorStop(1, "rgba(54,83,20,0.1)");
           } else {
             grad.addColorStop(0, "rgba(253,224,71,0.85)");
             grad.addColorStop(0.55, "rgba(249,115,22,0.55)");
@@ -1580,6 +1827,44 @@ export function VampireBossArena({
           ctx.beginPath();
           ctx.arc(lv.x, lv.y, lv.r, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
+        }
+
+        // 2b-ii) Heilige Aura / SEELEN-FRESSER um das Pet!
+        const garlicDrawLv = g.upgrades.garlic ?? 0;
+        if (garlicDrawLv > 0) {
+          const isSoul = (g.upgrades.vampiric ?? 0) > 0;
+          const auraR = (isSoul ? 92 : 64) + garlicDrawLv * 14 + Math.sin(g.elapsedMs * 0.01) * 3;
+          ctx.save();
+          const grad = ctx.createRadialGradient(g.px, g.py, auraR * 0.5, g.px, g.py, auraR);
+          grad.addColorStop(0, "rgba(0,0,0,0)");
+          grad.addColorStop(1, isSoul ? "rgba(244,63,94,0.28)" : "rgba(134,239,172,0.22)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(g.px, g.py, auraR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isSoul ? "rgba(244,63,94,0.75)" : "rgba(134,239,172,0.65)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // 2b-iii) Sonnen-Laser / HIMMELS-KANONE!
+        for (const pb of g.pBeams) {
+          const a = Math.max(0, pb.life / pb.maxLife);
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = pb.color;
+          ctx.lineWidth = pb.width;
+          ctx.beginPath();
+          ctx.moveTo(pb.x1, pb.y1);
+          ctx.lineTo(pb.x2, pb.y2);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = pb.width * 0.35;
+          ctx.stroke();
           ctx.restore();
         }
 
@@ -1779,6 +2064,24 @@ export function VampireBossArena({
           }
         }
 
+        // 7b) Schwebende Kampf-Drohnen / SCHWARM-FLOTTE!
+        const droneDrawLv = g.upgrades.drone ?? 0;
+        if (droneDrawLv > 0) {
+          const isSwarm = (g.upgrades.multishot ?? 0) > 0;
+          const dCnt = isSwarm ? 4 : droneDrawLv;
+          for (let i = 0; i < dCnt; i++) {
+            const a = g.droneAngle + (Math.PI * 2 * i) / dCnt;
+            const dx = g.px + Math.cos(a) * 34;
+            const dy = g.py + Math.sin(a) * 34;
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(dx - 6, dy - 6, 12, 12);
+            ctx.fillStyle = isSwarm ? "#fde047" : "#38bdf8";
+            ctx.fillRect(dx - 4, dy - 4, 8, 8);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(dx - 2, dy - 2, 4, 4);
+          }
+        }
+
         // 8) Transparentes Pet-Sprite (OHNE Hintergrund!) + Vampire-Survivors Mini-HP-Balken darunter!
         const walkBob = Math.sin(g.walkPhase) * 2;
         ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -1955,8 +2258,15 @@ export function VampireBossArena({
           ctx.fillText(f.text, f.x, f.y);
         }
 
-        // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken) + Vignette + Screen-Flash
-        ctx.fillStyle = difficulty === 0 ? "rgba(134,239,172,0.35)" : difficulty === 1 ? "rgba(216,180,254,0.35)" : "rgba(224,242,254,0.45)";
+        // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken / Blut-Funken) + Vignette + Screen-Flash
+        ctx.fillStyle =
+          difficulty === 0
+            ? "rgba(134,239,172,0.35)"
+            : difficulty === 1
+              ? "rgba(216,180,254,0.35)"
+              : difficulty === 2
+                ? "rgba(224,242,254,0.45)"
+                : "rgba(248,113,113,0.45)";
         for (const a of g.ambient) {
           ctx.fillRect(a.x, a.y, a.s, a.s);
         }
@@ -2077,7 +2387,7 @@ export function VampireBossArena({
       {/* WAFFEN-SLOTS + AKTIVE SYNERGIE-EVOLUTIONEN */}
       <div className="vs-weapon-row">
         <div className="vs-weapon-tray">
-          {Array.from({ length: 6 }).map((_, i) => {
+          {Array.from({ length: 8 }).map((_, i) => {
             const u = activeUpgrades[i];
             const lv = u ? hud.upgrades[u.id] ?? 1 : 0;
             return (

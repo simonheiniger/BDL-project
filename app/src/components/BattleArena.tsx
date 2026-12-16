@@ -17,9 +17,10 @@ import {
   bossMaxHpFor,
   type ArenaFinishPayload,
   type ArenaSummary,
+  type BossDifficulty,
 } from "../../api/_battle";
 
-const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon"];
+const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon", "flame"];
 
 type BattleClaim = {
   result: {
@@ -42,7 +43,7 @@ type FallbackVoucher = {
 
 type ActiveRun = {
   token: string;
-  difficulty: 0 | 1 | 2;
+  difficulty: BossDifficulty;
   petMaxHp: number;
   bossMaxHp: number;
 };
@@ -66,7 +67,7 @@ export function BattleArena({
   const qc = useQueryClient();
   const tx = useTx();
 
-  const [difficulty, setDifficulty] = useState<0 | 1 | 2>(0);
+  const [difficulty, setDifficulty] = useState<BossDifficulty>(0);
   const [run, setRun] = useState<ActiveRun | null>(null);
   const [summary, setSummary] = useState<ArenaSummary | null>(null);
   const [claimData, setClaimData] = useState<{ battleClaim: BattleClaim | null; fallbackVoucher: FallbackVoucher | null } | null>(
@@ -92,7 +93,7 @@ export function BattleArena({
     return n;
   }, [pet.pet.equipped, pet.worn]);
 
-  async function startBattle(diff: 0 | 1 | 2) {
+  async function startBattle(diff: BossDifficulty) {
     setDifficulty(diff);
     setErr(null);
     setOk(null);
@@ -272,9 +273,25 @@ export function BattleArena({
 
           <div className="boss-grid">
             {BOSSES.map((b) => {
-              const tierCls = b.difficulty === 0 ? "tier-easy" : b.difficulty === 1 ? "tier-mid" : "tier-hard";
-              const tierLabel = b.difficulty === 0 ? "LEICHT" : b.difficulty === 1 ? "MITTEL" : "SCHWER";
-              const stars = "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
+              const tierCls =
+                b.difficulty === 0
+                  ? "tier-easy"
+                  : b.difficulty === 1
+                    ? "tier-mid"
+                    : b.difficulty === 2
+                      ? "tier-hard"
+                      : "tier-nightmare";
+              const tierLabel =
+                b.difficulty === 0
+                  ? "LEICHT"
+                  : b.difficulty === 1
+                    ? "MITTEL"
+                    : b.difficulty === 2
+                      ? "SCHWER"
+                      : "ALPTRAUM";
+              const stars =
+                b.difficulty === 3 ? "★★★★" : "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
+              const maxWinXp = Math.min(120, b.baseWinXp + 15 + b.difficulty * 6);
               return (
                 <button
                   key={b.difficulty}
@@ -295,7 +312,7 @@ export function BattleArena({
                   <div className="boss-meta">
                     <span className="badge">{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
                     <span className="badge ok">
-                      +{b.baseWinXp}–{Math.min(120, b.baseWinXp + 15 + b.difficulty * 6)} XP
+                      {b.baseWinXp === maxWinXp ? `+${maxWinXp} XP` : `+${b.baseWinXp}–${maxWinXp} XP`}
                     </span>
                   </div>
                   <div className="boss-card-foot">
