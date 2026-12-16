@@ -217,12 +217,16 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
  */
 export function DuelPanel({
   pet,
+  pets,
+  onSelectPet,
   owner,
   mode,
   initialTarget = "",
   initialTargetName = "",
 }: {
   pet: PetView;
+  pets?: PetView[];
+  onSelectPet?: (id: string) => void;
   owner: Address;
   mode: "wallet" | "caretaker";
   initialTarget?: string;
@@ -520,6 +524,37 @@ export function DuelPanel({
         </StatusBanner>
       )}
 
+      {/* Aktives Duell-Pet immer klar sichtbar */}
+      <div className="duel-pet-banner">
+        <div className="row" style={{ gap: 10 }}>
+          <img src={pet.image} alt={pet.name} className="duel-pet-thumb pixel" />
+          <div>
+            <div className="xs muted">Du trittst im 1v1 an mit:</div>
+            <div className="row" style={{ gap: 6 }}>
+              <strong className="pixel-font" style={{ fontSize: "0.8rem" }}>
+                {pet.name}
+              </strong>
+              <span className="badge gold">Lv {Number(pet.pet.level)}</span>
+            </div>
+          </div>
+        </div>
+        {pets && pets.length > 1 && onSelectPet && (
+          <div className="row wrap" style={{ gap: 6 }}>
+            {pets.map((p) => (
+              <button
+                key={p.id.toString()}
+                type="button"
+                className={`duel-pet-pill ${p.id === pet.id ? "active" : ""}`}
+                onClick={() => onSelectPet(p.id.toString())}
+              >
+                <img src={p.image} alt={p.name} className="pixel" width={20} height={20} />
+                <span>{p.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Offene Herausforderungen direkt sichtbar */}
       <div className="stack-sm">
         <div className="row between wrap">
@@ -545,150 +580,171 @@ export function DuelPanel({
         </div>
 
         {shownDuels.length === 0 ? (
-          <p className="xs muted mb-0">
-            {listFilter === "open" ? "Gerade keine offenen Duelle – starte einfach unten eins!" : "Noch keine Duelle."}
-          </p>
+          <div className="duel-empty">
+            {listFilter === "open" ? "Gerade keine offenen Duelle – starte einfach unten eine neue Herausforderung!" : "Noch keine Duelle."}
+          </div>
         ) : (
-          shownDuels.map((d) => {
-            const mine = owner.toLowerCase() === d.creator.toLowerCase();
-            const g = DUEL_GAMES[d.gameKind] ?? DUEL_GAMES[0];
-            const m = duelData?.meta[d.id.toString()];
-            const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
-            const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
-            return (
-              <div
-                key={d.id.toString()}
-                className={`card ${targetedToMe && d.status === 1 ? "highlight" : "subtle"} mb-0 row between wrap`}
-              >
-                <div>
-                  <div className="row wrap" style={{ gap: 6 }}>
-                    <strong className="small row">
-                      #{d.id.toString()} · <PixelIcon name={g.icon} size={14} /> {g.title}
-                    </strong>
-                    {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
-                    {m?.targetAddress && mine && d.status === 1 && (
-                      <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
-                    )}
+          <div className="duel-list">
+            {shownDuels.map((d) => {
+              const mine = owner.toLowerCase() === d.creator.toLowerCase();
+              const g = DUEL_GAMES[d.gameKind] ?? DUEL_GAMES[0];
+              const m = duelData?.meta[d.id.toString()];
+              const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
+              const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
+              return (
+                <div
+                  key={d.id.toString()}
+                  className={`duel-row-card ${targetedToMe && d.status === 1 ? "targeted" : ""}`}
+                >
+                  <div className="row" style={{ gap: 10 }}>
+                    <span className="duel-game-ico">
+                      <PixelIcon name={g.icon} size={22} />
+                    </span>
+                    <div>
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        <strong className="small">
+                          {g.title} <span className="muted xs">#{d.id.toString()}</span>
+                        </strong>
+                        <span className="badge gold">{d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}</span>
+                        {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
+                        {m?.targetAddress && mine && d.status === 1 && (
+                          <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
+                        )}
+                      </div>
+                      <div className="xs muted">
+                        Herausforderer: <strong>{m?.creatorName ?? `Pet #${d.creatorPet.toString()}`}</strong> ({short(d.creator)})
+                      </div>
+                    </div>
                   </div>
-                  <div className="xs muted">
-                    Einsatz: <strong>{d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}</strong> ·{" "}
-                    {m?.creatorName ?? `Pet #${d.creatorPet.toString()}`} ({short(d.creator)})
-                  </div>
-                </div>
-                {d.status === 1 ? (
-                  mine ? (
-                    <button
-                      type="button"
-                      className="btn ghost small"
-                      disabled={working}
-                      onClick={() => execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels())}
-                    >
-                      Abbrechen
-                    </button>
-                  ) : targetedToOther ? (
-                    <span className="badge">Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
+                  {d.status === 1 ? (
+                    mine ? (
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        disabled={working}
+                        onClick={() => execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels())}
+                      >
+                        Abbrechen
+                      </button>
+                    ) : targetedToOther ? (
+                      <span className="badge">Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn primary small duel-accept-btn"
+                        disabled={working}
+                        onClick={() => joinExistingDuel(d)}
+                      >
+                        <img src={pet.image} alt="" className="pixel" width={20} height={20} />
+                        <span>
+                          Mit {pet.name} annehmen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})
+                        </span>
+                      </button>
+                    )
+                  ) : d.status === 3 ? (
+                    <span className="badge ok">Sieger: Pet #{d.winnerPet.toString()}</span>
+                  ) : d.status === 4 ? (
+                    <span className="badge">Abgebrochen</span>
                   ) : (
-                    <button
-                      type="button"
-                      className="btn primary small"
-                      disabled={working}
-                      onClick={() => joinExistingDuel(d)}
-                    >
-                      Annehmen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})
-                    </button>
-                  )
-                ) : d.status === 3 ? (
-                  <span className="badge ok">Sieger: Pet #{d.winnerPet.toString()}</span>
-                ) : d.status === 4 ? (
-                  <span className="badge">Abgebrochen</span>
-                ) : (
-                  <span className="badge cyan">Läuft…</span>
-                )}
-              </div>
-            );
-          })
+                    <span className="badge cyan">Läuft…</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
       {/* Neues 1v1-Duell erstellen */}
-      <div className="card subtle mb-0 stack-sm">
-        <strong className="small row">
-          <PixelIcon name="duel" size={18} /> Neues 1v1-Duell starten
-        </strong>
-        <div className="row wrap" style={{ gap: 8 }}>
+      <div className="duel-create-box stack-sm">
+        <div className="row between wrap">
+          <strong className="small row">
+            <PixelIcon name="duel" size={18} /> Neues 1v1-Duell starten
+          </strong>
+          <span className="xs muted">{DUEL_GAMES[gameKind].desc}</span>
+        </div>
+
+        <div className="duel-game-grid">
           {DUEL_GAMES.map((g) => (
             <button
               key={g.id}
               type="button"
-              className={`chip small ${gameKind === g.id ? "active" : ""}`}
+              className={`duel-game-tile ${gameKind === g.id ? "active" : ""}`}
               onClick={() => setGameKind(g.id)}
             >
-              <PixelIcon name={g.icon} size={13} /> {g.title}
+              <PixelIcon name={g.icon} size={20} />
+              <span className="duel-game-tile-name">{g.title}</span>
+              <span className="duel-game-tile-stat">+{g.stat}</span>
             </button>
           ))}
         </div>
-        <p className="xs muted mb-0">{DUEL_GAMES[gameKind].desc}</p>
 
-        <div className="row wrap" style={{ gap: 6 }}>
-          <span className="xs muted">Einsatz:</span>
-          {STAKE_PRESETS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className={`chip small ${stakeStr === s ? "active" : ""}`}
-              onClick={() => setStakeStr(s)}
-            >
-              {s === "0" ? "Gratis" : `${s} ETH`}
-            </button>
-          ))}
-          <input
-            value={stakeStr}
-            onChange={(e) => setStakeStr(e.target.value)}
-            style={{ width: "5.5rem" }}
-            inputMode="decimal"
-            aria-label="Eigener Einsatz in ETH"
-          />
-        </div>
+        <div className="duel-form-grid">
+          <div className="duel-form-field">
+            <span className="xs muted">Einsatz</span>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {STAKE_PRESETS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  className={`chip small ${stakeStr === s ? "active" : ""}`}
+                  onClick={() => setStakeStr(s)}
+                >
+                  {s === "0" ? "Gratis" : `${s} ETH`}
+                </button>
+              ))}
+              <input
+                value={stakeStr}
+                onChange={(e) => setStakeStr(e.target.value)}
+                style={{ width: "5.2rem" }}
+                inputMode="decimal"
+                aria-label="Eigener Einsatz in ETH"
+              />
+            </div>
+          </div>
 
-        <div className="row wrap" style={{ gap: 6 }}>
-          <span className="xs muted">Gegner:</span>
-          <select
-            value={
-              opponents?.some((o) => o.owner.toLowerCase() === targetAddress.toLowerCase())
-                ? `${targetAddress.toLowerCase()}|${targetName}`
-                : ""
-            }
-            onChange={(e) => {
-              const v = e.target.value;
-              if (!v) {
-                setTargetAddress("");
-                setTargetName("");
-              } else {
-                const [addr, nm] = v.split("|");
-                setTargetAddress(addr);
-                setTargetName(nm ?? "");
-              }
-            }}
-            style={{ minWidth: 180, flex: "1 1 180px" }}
-          >
-            <option value="">Offen für alle Spieler</option>
-            {opponents?.map((o) => (
-              <option key={`${o.petId}`} value={`${o.owner.toLowerCase()}|${o.petName}`}>
-                {o.petName} (Lv {o.level} · {short(o.owner)})
-              </option>
-            ))}
-          </select>
-          {mode === "wallet" && (
-            <input
-              value={targetAddress}
-              onChange={(e) => {
-                setTargetAddress(e.target.value);
-                setTargetName("");
-              }}
-              placeholder="oder 0x… Adresse"
-              style={{ flex: "1 1 160px" }}
-            />
-          )}
+          <div className="duel-form-field">
+            <span className="xs muted">Gegner</span>
+            <div className="row wrap" style={{ gap: 6 }}>
+              <select
+                value={
+                  opponents?.some((o) => o.owner.toLowerCase() === targetAddress.toLowerCase())
+                    ? `${targetAddress.toLowerCase()}|${targetName}`
+                    : ""
+                }
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (!v) {
+                    setTargetAddress("");
+                    setTargetName("");
+                  } else {
+                    const [addr, nm] = v.split("|");
+                    setTargetAddress(addr);
+                    setTargetName(nm ?? "");
+                  }
+                }}
+                style={{ minWidth: 180, flex: "1 1 180px" }}
+              >
+                <option value="">Offen für alle Spieler</option>
+                {opponents?.map((o) => (
+                  <option key={`${o.petId}`} value={`${o.owner.toLowerCase()}|${o.petName}`}>
+                    {o.petName} (Lv {o.level} · {short(o.owner)})
+                  </option>
+                ))}
+              </select>
+              {mode === "wallet" && (
+                <input
+                  value={targetAddress}
+                  onChange={(e) => {
+                    setTargetAddress(e.target.value);
+                    setTargetName("");
+                  }}
+                  placeholder="oder 0x… Adresse"
+                  style={{ flex: "1 1 150px" }}
+                />
+              )}
+            </div>
+          </div>
         </div>
 
         {targetAddress.trim() && (
@@ -697,8 +753,11 @@ export function DuelPanel({
           </div>
         )}
 
-        <button type="button" className="btn primary full" disabled={working} onClick={createNewDuel}>
-          Herausforderung starten &amp; spielen ({stakeStr || "0"} ETH)
+        <button type="button" className="btn primary full duel-start-btn" disabled={working} onClick={createNewDuel}>
+          <img src={pet.image} alt="" className="pixel" width={22} height={22} />
+          <span>
+            Mit {pet.name} herausfordern &amp; spielen ({stakeStr === "0" || !stakeStr ? "Gratis" : `${stakeStr} ETH`})
+          </span>
         </button>
       </div>
 
@@ -707,6 +766,12 @@ export function DuelPanel({
         title={`1v1-Duell: ${playModal ? (DUEL_GAMES[playModal.gameKind]?.title ?? "Dein Lauf") : ""}`}
         onClose={() => setPlayModal(null)}
       >
+        <div className="duel-modal-pet">
+          <img src={pet.image} alt={pet.name} className="pixel" width={28} height={28} />
+          <span className="xs">
+            Dein Kämpfer: <strong>{pet.name}</strong> (Lv {Number(pet.pet.level)})
+          </span>
+        </div>
         {playModal &&
           (playModal.gameKind === 1 ? (
             <CodeDuelGame seed={playModal.seed} onDone={onPlayDone} />

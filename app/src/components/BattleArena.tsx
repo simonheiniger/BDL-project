@@ -227,31 +227,52 @@ export function BattleArena({
 
       {!token && !summary && (
         <div className="stack-sm">
-          <p className="xs muted mb-0">
-            Lies den Hinweis des Gegners und kontere taktisch: <strong>Angriff schlägt Trick</strong> ·{" "}
-            <strong>Konter schlägt Angriff</strong> · <strong>Trick bricht Schild</strong> ·{" "}
-            <strong>Schild blockt Konter</strong>. Deine Stats verstärken jeden Zug!
-          </p>
+          <div className="tactics-bar">
+            <span className="tactic-pill">
+              <PixelIcon name="sword" size={12} /> Angriff &gt; Trick
+            </span>
+            <span className="tactic-pill">
+              <PixelIcon name="bolt" size={12} /> Konter &gt; Angriff
+            </span>
+            <span className="tactic-pill">
+              <PixelIcon name="brain" size={12} /> Trick &gt; Schild
+            </span>
+            <span className="tactic-pill">
+              <PixelIcon name="shield" size={12} /> Schild &gt; Konter
+            </span>
+          </div>
           <div className="boss-grid">
-            {BOSSES.map((b) => (
-              <button
-                key={b.difficulty}
-                type="button"
-                className={`card subtle boss-card ${difficulty === b.difficulty ? "selected" : ""}`}
-                disabled={!!busy}
-                onClick={() => startBattle(b.difficulty)}
-              >
-                <div className="row between">
-                  <PixelIcon name={BOSS_ICON[b.difficulty]} size={28} />
-                  <span className="badge gold">{b.feeEth} ETH</span>
-                </div>
-                <strong className="small">{b.name}</strong>
-                <div className="xs muted">{b.desc}</div>
-                <div className="xs" style={{ color: "var(--ok)" }}>
-                  Sieg: bis +{b.baseWinXp + 12 + b.difficulty * 10} XP
-                </div>
-              </button>
-            ))}
+            {BOSSES.map((b) => {
+              const tierCls = b.difficulty === 0 ? "tier-easy" : b.difficulty === 1 ? "tier-mid" : "tier-hard";
+              const stars = "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
+              return (
+                <button
+                  key={b.difficulty}
+                  type="button"
+                  className={`card subtle boss-card ${tierCls} ${difficulty === b.difficulty ? "selected" : ""}`}
+                  disabled={!!busy}
+                  onClick={() => startBattle(b.difficulty)}
+                >
+                  <div className="row between" style={{ width: "100%" }}>
+                    <span className="boss-stars">{stars}</span>
+                    <span className="badge gold">{b.feeEth} ETH</span>
+                  </div>
+                  <div className="boss-sprite-wrap">
+                    <PixelIcon name={BOSS_ICON[b.difficulty]} size={50} />
+                  </div>
+                  <strong className="pixel-font" style={{ fontSize: "0.78rem" }}>
+                    {b.name}
+                  </strong>
+                  <div className="xs muted">{b.desc}</div>
+                  <div className="boss-card-foot">
+                    <span className="xs" style={{ color: "var(--ok)", fontWeight: 700 }}>
+                      bis +{b.baseWinXp + 12 + b.difficulty * 10} XP
+                    </span>
+                    <span className="boss-cta">Kämpfen →</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

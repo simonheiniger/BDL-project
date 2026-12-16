@@ -369,61 +369,108 @@ export default function Spiele() {
       )}
 
       {/* Kompakte Pet- & Gutschein-Leiste */}
-      <section className={`card ${claimable.length > 0 ? "highlight" : ""}`}>
-        <div className="row between wrap" style={{ gap: 14 }}>
-          {views && views.length > 0 && (
-            <PetSelect
-              pets={views}
-              value={petId}
-              onChange={(id) => {
-                setPetId(id);
-                setActiveGame(null);
-              }}
-              subtitleOf={(v) => {
-                const xp = claimable
-                  .filter((s) => s.v.petId === v.id.toString())
-                  .reduce((a, s) => a + s.v.xp, 0);
-                return xp > 0 ? `+${xp} XP` : null;
-              }}
-            />
-          )}
+      {(() => {
+        const byPet = new Map<string, { xp: number; count: number; view?: (typeof views extends (infer U)[] | undefined ? U : never) }>();
+        for (const s of claimable) {
+          const cur = byPet.get(s.v.petId) ?? {
+            xp: 0,
+            count: 0,
+            view: views?.find((v) => v.id.toString() === s.v.petId),
+          };
+          cur.xp += s.v.xp;
+          cur.count += 1;
+          byPet.set(s.v.petId, cur);
+        }
+        const voucherPets = [...byPet.entries()];
+        const singleTarget = voucherPets.length === 1 ? voucherPets[0] : null;
+        return (
+          <section className={`card ${claimable.length > 0 ? "highlight" : ""}`}>
+            <div className="row between wrap" style={{ gap: 14 }}>
+              {views && views.length > 0 && (
+                <PetSelect
+                  pets={views}
+                  value={petId}
+                  onChange={(id) => {
+                    setPetId(id);
+                    setActiveGame(null);
+                  }}
+                  subtitleOf={(v) => {
+                    const xp = claimable
+                      .filter((s) => s.v.petId === v.id.toString())
+                      .reduce((a, s) => a + s.v.xp, 0);
+                    return xp > 0 ? `+${xp} XP` : null;
+                  }}
+                />
+              )}
 
-          {pet && (
-            <div className="grow stack-sm" style={{ minWidth: 220 }}>
-              <XpBar pet={pet.pet} />
-              <div className="row between wrap xs">
-                <span className="muted">
-                  Tageslimit: <strong>{todayVal}/200 XP</strong> ({pct}%)
-                </span>
-                {sim && (
-                  <span className="ok-text">
-                    Nach Einlösen:{" "}
-                    {sim.levelUps > 0 ? (
-                      <strong>
-                        Level {sim.lv}! {sim.evo ?? ""}
-                      </strong>
-                    ) : (
-                      <strong>
-                        {sim.cur}/{xpToNext(sim.lv)} XP
-                      </strong>
+              {pet && (
+                <div className="grow stack-sm" style={{ minWidth: 220 }}>
+                  <XpBar pet={pet.pet} />
+                  <div className="row between wrap xs">
+                    <span className="muted">
+                      Tageslimit ({pet.name}): <strong>{todayVal}/200 XP</strong> ({pct}%)
+                    </span>
+                    {sim && (
+                      <span className="ok-text">
+                        Nach Einlösen:{" "}
+                        {sim.levelUps > 0 ? (
+                          <strong>
+                            Level {sim.lv}! {sim.evo ?? ""}
+                          </strong>
+                        ) : (
+                          <strong>
+                            {sim.cur}/{xpToNext(sim.lv)} XP
+                          </strong>
+                        )}
+                      </span>
                     )}
-                  </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="row wrap">
+                {claimable.length > 0 ? (
+                  <button className="btn primary claim-btn-pet" disabled={!!tx.pending} onClick={claim}>
+                    {singleTarget?.[1].view && (
+                      <img src={singleTarget[1].view.image} alt="" className="pixel" width={22} height={22} />
+                    )}
+                    <span>
+                      {singleTarget
+                        ? `+${pendingXp} XP für ${singleTarget[1].view?.name ?? `Pet #${singleTarget[0]}`} einlösen`
+                        : `+${pendingXp} XP einlösen (${voucherPets.length} Pets)`}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="xs muted">Noch keine Gutscheine</span>
                 )}
               </div>
             </div>
-          )}
 
-          <div className="row wrap">
-            {claimable.length > 0 ? (
-              <button className="btn primary" disabled={!!tx.pending} onClick={claim}>
-                +{pendingXp} XP einlösen ({claimable.length})
-              </button>
-            ) : (
-              <span className="xs muted">Noch keine Gutscheine</span>
+            {voucherPets.length > 0 && (
+              <div className="voucher-pet-list">
+                <span className="xs muted">Offene Gutscheine:</span>
+                {voucherPets.map(([pid, info]) => (
+                  <button
+                    key={pid}
+                    type="button"
+                    className={`voucher-pet-chip ${pid === petId ? "active" : ""}`}
+                    onClick={() => {
+                      setPetId(pid);
+                      setActiveGame(null);
+                    }}
+                    title="Dieses Pet auswählen"
+                  >
+                    {info.view && <img src={info.view.image} alt="" className="pixel" width={20} height={20} />}
+                    <strong>{info.view?.name ?? `Pet #${pid}`}</strong>
+                    <span className="voucher-pet-xp">+{info.xp} XP</span>
+                    <span className="xs muted">({info.count})</span>
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
-        </div>
-      </section>
+          </section>
+        );
+      })()}
 
       {/* ENTWEDER Fokus-Ansicht fuer das laufende Spiel ODER einladende Arcade-Lobby */}
       {currentGame && pet ? (
