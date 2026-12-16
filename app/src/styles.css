@@ -7725,6 +7725,7 @@ tr.mine {
   background: #0f0b1e;
 }
 .tc-num.dmg { color: #fca5a5; }
+.tc-num.dmg.boosted { color: #fde047; border: 1px solid rgba(253, 224, 71, 0.55); background: rgba(253, 224, 71, 0.14); }
 .tc-num.blk { color: #7dd3fc; }
 .tc-num.heal { color: #86efac; }
 .tc-num.psn { color: #bef264; }

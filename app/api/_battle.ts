@@ -1,4 +1,4 @@
-// Hybrid PvE-Kampf-Engine: Taktik-Karten (Deckbuilder inkl. Item-Karten) + 3x3 Live-Ausweichen.
+// Hybrid PvE-Kampf-Engine: Taktik-Karten (Synergien, Verwundbar, Dornen, Gift-Explosion) + Live-Ausweichen.
 // Deterministisch ueber seed + difficulty + petStats + equipSlots (Frontend-Vorschau & Server-Verifikation).
 
 export type StatIdx = 0 | 1 | 2 | 3; // 0=STR, 1=AGI, 2=INT, 3=VIT
@@ -41,17 +41,17 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "STR",
     kind: "attack",
     icon: "sword",
-    desc: "Solider Treffer (skaliert mit STR)",
+    desc: "Solider Treffer (+40% auf Verwundbar)",
   },
   guard: {
     id: "guard",
-    name: "Schild-Wall",
+    name: "Spiegel-Schild",
     cost: 1,
     stat: 3,
     statLabel: "VIT",
     kind: "defense",
     icon: "shield",
-    desc: "Fängt Boss-Schaden im nächsten Zug ab",
+    desc: "Blockt Boss-Schaden & reflektiert 40% zurück!",
   },
   poison: {
     id: "poison",
@@ -61,7 +61,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "INT",
     kind: "attack",
     icon: "slime",
-    desc: "Schaden + 5 Gift (tickt jede Runde!)",
+    desc: "Schaden + 6 Gift (Kombo mit Sternen-Nova!)",
   },
   shatter: {
     id: "shatter",
@@ -71,7 +71,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "INT",
     kind: "attack",
     icon: "brain",
-    desc: "Zerschlägt Boss-Block & Kristall-Rüstung",
+    desc: "Bricht Dornen/Rüstung + macht Boss VERWUNDBAR (+40%)",
   },
   focus: {
     id: "focus",
@@ -81,7 +81,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "AGI",
     kind: "skill",
     icon: "bolt",
-    desc: "Schneller Hieb + nächste Karte +50% DMG",
+    desc: "Schneller Hieb + nächste Karte +55% DMG",
   },
   snack: {
     id: "snack",
@@ -101,7 +101,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "STR",
     kind: "attack",
     icon: "sword",
-    desc: "2× harter Schlag mit hoher Krit-Chance",
+    desc: "2× Treffer — vernichtend mit Fokus/Verwundbar!",
   },
   nova: {
     id: "nova",
@@ -111,7 +111,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "INT",
     kind: "attack",
     icon: "flame",
-    desc: "Massiver Treffer, ignoriert Rüstung!",
+    desc: "Bricht Rüstung & zündet Gift-Explosion (+1.5× Gift!)",
   },
   // Goldene Ausrüstungs-Karten (je nach getragenen Slots 0..6)
   eq_head: {
@@ -122,7 +122,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "INT",
     kind: "attack",
     icon: "star",
-    desc: "Item-Bonus: Bricht Rüstung + 4 Gift",
+    desc: "Item: Bricht Rüstung + Verwundbar + 4 Gift",
     equipSlot: 0,
   },
   eq_face: {
@@ -133,7 +133,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "AGI",
     kind: "skill",
     icon: "bolt",
-    desc: "Item-Bonus: +1 Energie & nächster Zug KRIT!",
+    desc: "Item: +1 Energie & nächster Angriff KRIT!",
     equipSlot: 1,
   },
   eq_neck: {
@@ -144,7 +144,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "VIT",
     kind: "defense",
     icon: "heart",
-    desc: "Item-Bonus: Heilt +10 HP & +10 Block",
+    desc: "Item: Heilt +12 HP & +12 Block",
     equipSlot: 2,
   },
   eq_back: {
@@ -155,18 +155,18 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "AGI",
     kind: "defense",
     icon: "shield",
-    desc: "Item-Bonus: +12 Block & leichter Ausweichen",
+    desc: "Item: +14 Block & leichter Ausweichen",
     equipSlot: 3,
   },
   eq_body: {
     id: "eq_body",
-    name: "Kampf-Rüstung",
+    name: "Spiegel-Rüstung",
     cost: 1,
     stat: 3,
     statLabel: "VIT",
     kind: "defense",
     icon: "shield",
-    desc: "Item-Bonus: +18 Block gegen den Boss",
+    desc: "Item: +20 Block & reflektiert 40% Schaden",
     equipSlot: 4,
   },
   eq_badge: {
@@ -177,7 +177,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "STR",
     kind: "skill",
     icon: "crown",
-    desc: "Item-Bonus: +45% Schaden diese Runde!",
+    desc: "Item: +40% Schaden diese Runde!",
     equipSlot: 5,
   },
   eq_gear: {
@@ -188,7 +188,7 @@ export const CARDS: Record<CardId, CardDef> = {
     statLabel: "STR",
     kind: "attack",
     icon: "flame",
-    desc: "Item-Bonus: Mega-Treffer + Rüstungsbruch",
+    desc: "Item: Starker Hieb + bricht Dornen-Schild",
     equipSlot: 6,
   },
 };
@@ -222,7 +222,7 @@ export const ARENA_MODIFIERS: readonly ArenaModifier[] = [
   { id: "forge", name: "Glut-Arena", desc: "Alle Angriffs-Karten machen +20% Schaden!", dmgMult: 1.2 },
   { id: "venom", name: "Sumpf-Nebel", desc: "Gift-Karten legen +3 Extra-Gift auf!", poisonBonus: 3 },
   { id: "spring", name: "Heilquelle", desc: "Heil-Karten heilen +6 HP extra!", healBonus: 6 },
-  { id: "bastion", name: "Eisen-Bastion", desc: "Alle Block-Karten geben +5 Extra-Schild!", blockBonus: 5 },
+  { id: "bastion", name: "Eisen-Bastion", desc: "Alle Block-Karten geben +6 Extra-Schild!", blockBonus: 6 },
 ];
 
 export type BossSpec = {
@@ -242,11 +242,11 @@ export const BOSSES: readonly BossSpec[] = [
   {
     difficulty: 0,
     name: "Wald-Schleim",
-    desc: "Schnelles Training · heilt sich in Runde 3",
-    trait: "Schleim-Regeneration: Heilt sich in Runde 3 um +12 HP!",
+    desc: "Taktik-Einstieg · heilt sich in Runde 3",
+    trait: "Schleim-Regeneration: Heilt sich in Runde 3 um +16 HP!",
     feeEth: "0.0005",
-    maxHp: 105,
-    atk: 18,
+    maxHp: 115,
+    atk: 22,
     baseWinXp: 28,
     loseXp: 8,
     maxRounds: 6,
@@ -254,11 +254,11 @@ export const BOSSES: readonly BossSpec[] = [
   {
     difficulty: 1,
     name: "Kristall-Golem",
-    desc: "Kristall-Rüstung – mit Panzer-Brecher knacken!",
-    trait: "Kristall-Rüstung: −5 Schaden bis du sie zerbrichst → danach +25% Schaden!",
+    desc: "−45% Kristall-Rüstung & Dornen-Schild!",
+    trait: "Kristall-Rüstung (−45% DMG) + Dornen-Schild: erst mit Panzer-Brecher knacken!",
     feeEth: "0.001",
-    maxHp: 150,
-    atk: 26,
+    maxHp: 165,
+    atk: 32,
     baseWinXp: 52,
     loseXp: 14,
     maxRounds: 7,
@@ -266,11 +266,11 @@ export const BOSSES: readonly BossSpec[] = [
   {
     difficulty: 2,
     name: "Eis-Drache",
-    desc: "Frost-Atem, Eis-Wut (<50% HP) & maximale XP!",
-    trait: "Eis-Wut (<50% HP: +20% ATK) & Frost-Atem in Runde 4 & 7!",
+    desc: "Frost-Atem (Schild+Ausweichen!), Eis-Wut & Dornen!",
+    trait: "Eis-Wut (<50% HP: +25% ATK & Eis-Schild) + tödlicher Frost-Atem!",
     feeEth: "0.002",
-    maxHp: 205,
-    atk: 34,
+    maxHp: 230,
+    atk: 42,
     baseWinXp: 85,
     loseXp: 20,
     maxRounds: 8,
@@ -284,6 +284,7 @@ export type BossIntent = {
   bossBlock: number;
   bossHeal: number;
   patternName: string;
+  tacticHint: string;
 };
 
 export type DodgeWave = {
@@ -305,6 +306,8 @@ export type TurnLog = {
   dmgToBoss: number;
   poisonDmg: number;
   counterDmg: number;
+  reflectDmg: number;
+  thornsDmg: number;
   dmgToPetRaw: number;
   blockedDmg: number;
   dmgToPet: number;
@@ -315,6 +318,7 @@ export type TurnLog = {
   critCount: number;
   armorBroken: boolean;
   enraged: boolean;
+  vulnerableAfter: number;
   note?: string;
   petHpAfter: number;
   bossHpAfter: number;
@@ -331,6 +335,7 @@ export type BattleSummary = {
   bossMaxHp: number;
   poison: number;
   bossBlock: number;
+  vulnerable: number;
   armorBroken: boolean;
   enraged: boolean;
   modifier: ArenaModifier;
@@ -359,8 +364,32 @@ function hashSeed(hex: string): number {
   return h >>> 0;
 }
 
+export function avgPetStat(petStats: readonly [number, number, number, number]): number {
+  return (petStats[0] + petStats[1] + petStats[2] + petStats[3]) / 4;
+}
+
 export function petMaxHpFor(petStats: readonly [number, number, number, number]): number {
-  return 90 + Math.min(120, Math.round(petStats[3] * 1.4));
+  return 90 + Math.min(120, Math.round(petStats[3] * 1.35));
+}
+
+/** Dynamische Boss-HP: skaliert fair mit deinem Pet-Level, damit auch starke Pets echte Taktik brauchen! */
+export function bossMaxHpFor(difficulty: 0 | 1 | 2, petStats: readonly [number, number, number, number]): number {
+  const base = BOSSES[difficulty].maxHp;
+  const avg = avgPetStat(petStats);
+  const scale = difficulty === 0 ? 1.15 : difficulty === 1 ? 1.65 : 2.3;
+  return base + Math.round(avg * scale);
+}
+
+/** Dynamischer Boss-Schaden: skaliert mit Pet-Stärke, damit Block & Ausweichen wichtig bleiben */
+export function bossAtkFor(
+  difficulty: 0 | 1 | 2,
+  petStats: readonly [number, number, number, number],
+  enraged: boolean,
+): number {
+  const base = BOSSES[difficulty].atk;
+  const avg = avgPetStat(petStats);
+  const scale = difficulty === 0 ? 0.14 : difficulty === 1 ? 0.22 : 0.3;
+  return Math.round((base + avg * scale) * (enraged ? 1.25 : 1));
 }
 
 export function battleModifier(seed: string, difficulty: 0 | 1 | 2): ArenaModifier {
@@ -397,11 +426,15 @@ export function handForRound(
     hand.push(BASE_ATTACK_CARDS[Math.floor(rnd() * BASE_ATTACK_CARDS.length)]);
   }
 
-  // 2) Immer mindestens 1 Schutz-/Utility-Karte
-  hand.push(BASE_UTILITY_CARDS[Math.floor(rnd() * BASE_UTILITY_CARDS.length)]);
+  // 2) Immer mindestens 1 Schutz-/Utility-Karte (bei Frost-Atem garantiert Spiegel-Schild auf der Hand!)
+  if (difficulty === 2 && (roundIdx === 3 || roundIdx === 6)) {
+    hand.push("guard");
+  } else {
+    hand.push(BASE_UTILITY_CARDS[Math.floor(rnd() * BASE_UTILITY_CARDS.length)]);
+  }
 
-  // 3) Wenn das Pet Kleidung traegt: hohe Chance (oder garantiert in ungeraden Runden) auf goldene Item-Karte
-  if (eqCards.length > 0 && (roundIdx % 2 === 0 || rnd() < 0.65)) {
+  // 3) Wenn das Pet Kleidung traegt: Chance auf goldene Item-Karte
+  if (eqCards.length > 0 && (roundIdx % 2 === 0 || rnd() < 0.6)) {
     const pick = eqCards[Math.floor(rnd() * eqCards.length)];
     if (!hand.includes(pick)) hand.push(pick);
   }
@@ -423,9 +456,9 @@ export function bossIntentForRound(
   difficulty: 0 | 1 | 2,
   roundIdx: number,
   enraged: boolean,
+  petStats: readonly [number, number, number, number] = [15, 15, 15, 15],
 ): BossIntent {
-  const boss = BOSSES[difficulty];
-  const mult = enraged ? 1.2 : 1;
+  const atk = bossAtkFor(difficulty, petStats, enraged);
   const rnd = mulberry32(hashSeed(`${seed}:intent:${difficulty}:${roundIdx}`));
 
   // Spezielle geskriptete Boss-Momente
@@ -433,62 +466,67 @@ export function bossIntentForRound(
     return {
       kind: "frost_breath",
       label: "FROST-ATEM!",
-      dmg: Math.round(boss.atk * 1.45 * mult),
+      dmg: Math.round(atk * 1.55),
       bossBlock: 0,
       bossHeal: 0,
       patternName: "Eis-Sturm",
+      tacticHint: "Ausweichen blockt max. 50% — unbedingt Schild spielen!",
     };
   }
   if (difficulty === 0 && roundIdx === 2) {
     return {
       kind: "heal_attack",
-      label: "Schleim-Regen (+12 HP)",
-      dmg: Math.round(boss.atk * 0.85 * mult),
+      label: "Schleim-Regen (+16 HP)",
+      dmg: Math.round(atk * 0.9),
       bossBlock: 0,
-      bossHeal: 12,
+      bossHeal: 16,
       patternName: "Schleim-Tropfen",
+      tacticHint: "Nutze Gift oder Verwundbar, um die Heilung auszugleichen!",
     };
   }
 
   const r = rnd();
-  if (r < 0.36) {
+  if (r < 0.34) {
     return {
       kind: "attack",
       label: difficulty === 0 ? "Schleim-Hieb" : difficulty === 1 ? "Fels-Faust" : "Eis-Kralle",
-      dmg: Math.round(boss.atk * mult),
+      dmg: atk,
       bossBlock: 0,
       bossHeal: 0,
       patternName: difficulty === 0 ? "Reihen-Hieb" : difficulty === 1 ? "Kreuz-Beben" : "Diagonal-Kralle",
+      tacticHint: "Perfekt ausweichen = 65% weniger Schaden + Konter!",
     };
   }
-  if (r < 0.68) {
+  if (r < 0.67) {
     return {
       kind: "heavy",
       label: difficulty === 0 ? "Sprung-Klatscher" : difficulty === 1 ? "Kristall-Hagel" : "Gletscher-Stoss",
-      dmg: Math.round(boss.atk * 1.2 * mult),
+      dmg: Math.round(atk * 1.3),
       bossBlock: 0,
       bossHeal: 0,
       patternName: "Gefahren-Welle",
+      tacticHint: "Schwerer Angriff: Ausweichen blockt max. 50% → Spiegel-Schild lohnt sich!",
     };
   }
   return {
     kind: "guard_attack",
-    label: difficulty === 0 ? "Schleim-Panzer" : difficulty === 1 ? "Kristall-Schild" : "Eis-Barriere",
-    dmg: Math.round(boss.atk * 0.78 * mult),
-    bossBlock: difficulty === 0 ? 8 : difficulty === 1 ? 14 : 16,
+    label: difficulty === 0 ? "Dornen-Schleim" : difficulty === 1 ? "Kristall-Dornen" : "Eis-Barriere",
+    dmg: Math.round(atk * 0.85),
+    bossBlock: difficulty === 0 ? 12 : difficulty === 1 ? 20 : 26,
     bossHeal: 0,
     patternName: "Schockwelle",
+    tacticHint: "Boss lädt Dornen-Schild auf — nächste Runde mit Panzer-Brecher knacken!",
   };
 }
 
 const PATTERNS_EASY: readonly number[][] = [
-  [0, 1, 2],
-  [3, 4, 5],
-  [6, 7, 8],
-  [0, 3, 6],
-  [2, 5, 8],
-  [0, 4, 8],
-  [2, 4, 6],
+  [0, 1, 2, 4],
+  [3, 4, 5, 1],
+  [6, 7, 8, 4],
+  [0, 3, 6, 4],
+  [2, 5, 8, 4],
+  [0, 4, 8, 2],
+  [2, 4, 6, 0],
   [1, 3, 5, 7],
 ];
 
@@ -521,9 +559,9 @@ export function dodgeWavesForRound(
   hasCloakBonus = false,
 ): DodgeWave[] {
   const rnd = mulberry32(hashSeed(`${seed}:dodge:${difficulty}:${roundIdx}`));
-  const waveCount = intent.kind === "frost_breath" ? 4 : difficulty === 0 ? 3 : difficulty === 1 ? 3 : 4;
-  const agiGrace = Math.min(150, Math.round(agi * 2.2)) + (hasCloakBonus ? 110 : 0);
-  const baseWarn = intent.kind === "frost_breath" ? 720 : difficulty === 0 ? 880 : difficulty === 1 ? 790 : 720;
+  const waveCount = intent.kind === "frost_breath" ? 4 : difficulty === 0 ? 3 : difficulty === 1 ? 4 : 4;
+  const agiGrace = Math.min(115, Math.round(agi * 1.4)) + (hasCloakBonus ? 110 : 0);
+  const baseWarn = intent.kind === "frost_breath" ? 600 : difficulty === 0 ? 780 : difficulty === 1 ? 680 : 610;
   const warnMs = baseWarn + agiGrace;
 
   const waves: DodgeWave[] = [];
@@ -531,19 +569,18 @@ export function dodgeWavesForRound(
     const pool =
       intent.kind === "frost_breath"
         ? PATTERNS_FROST
-        : intent.kind === "heavy" || difficulty === 2
+        : intent.kind === "heavy" || difficulty >= 1
           ? PATTERNS_HARD
           : PATTERNS_EASY;
     const danger = [...pool[Math.floor(rnd() * pool.length)]];
     const safe = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((i) => !danger.includes(i));
-    // In der mittleren Welle spawnt ein goldener Bonus-Stern auf einem sicheren Feld!
     const bonusTile = w === 1 && safe.length > 0 ? safe[Math.floor(rnd() * safe.length)] : null;
     waves.push({ danger, warnMs, bonusTile });
   }
   return waves;
 }
 
-/** Berechnet den Kartenschaden / -wert eines Pets fuer Anzeige & Simulation */
+/** Berechnet den Basis-Kartenschaden / -wert eines Pets (ohne aktive Runden-Buffs) */
 export function cardPreviewValue(
   cardId: CardId,
   petStats: readonly [number, number, number, number],
@@ -557,35 +594,35 @@ export function cardPreviewValue(
 
   switch (cardId) {
     case "strike":
-      return { dmg: Math.round((15 + str * 0.42) * dm) };
+      return { dmg: Math.round((13 + str * 0.34) * dm) };
     case "guard":
-      return { block: 13 + Math.round(vit * 0.3) + bb };
+      return { block: 16 + Math.round(vit * 0.32) + bb };
     case "poison":
-      return { dmg: Math.round((9 + intel * 0.25) * dm), poison: 5 + pb };
+      return { dmg: Math.round((8 + intel * 0.2) * dm), poison: 6 + pb };
     case "shatter":
-      return { dmg: Math.round((14 + intel * 0.38) * dm) };
+      return { dmg: Math.round((12 + intel * 0.3) * dm) };
     case "focus":
-      return { dmg: Math.round((10 + agi * 0.32) * dm) };
+      return { dmg: Math.round((9 + agi * 0.25) * dm) };
     case "snack":
-      return { heal: 14 + Math.round(vit * 0.22) + hb };
+      return { heal: 16 + Math.round(vit * 0.26) + hb };
     case "double":
-      return { dmg: Math.round((13 + str * 0.35) * 2 * dm) };
+      return { dmg: Math.round((11 + str * 0.28) * 2 * dm) };
     case "nova":
-      return { dmg: Math.round((27 + Math.max(str, agi, intel, vit) * 0.5) * dm) };
+      return { dmg: Math.round((22 + Math.max(str, agi, intel, vit) * 0.38) * dm) };
     case "eq_head":
-      return { dmg: Math.round((16 + intel * 0.42) * dm), poison: 4 + pb };
+      return { dmg: Math.round((14 + intel * 0.32) * dm), poison: 4 + pb };
     case "eq_face":
       return {};
     case "eq_neck":
-      return { heal: 10 + Math.round(vit * 0.16) + hb, block: 10 + bb };
+      return { heal: 12 + Math.round(vit * 0.18) + hb, block: 12 + bb };
     case "eq_back":
-      return { block: 12 + Math.round(agi * 0.2) + bb };
+      return { block: 14 + Math.round(agi * 0.22) + bb };
     case "eq_body":
-      return { block: 18 + Math.round(vit * 0.25) + bb };
+      return { block: 20 + Math.round(vit * 0.28) + bb };
     case "eq_badge":
       return {};
     case "eq_gear":
-      return { dmg: Math.round((30 + str * 0.55) * dm) };
+      return { dmg: Math.round((24 + str * 0.44) * dm) };
   }
 }
 
@@ -600,12 +637,14 @@ export function simulateHybridBattle(
   const mod = battleModifier(seed, difficulty);
   const critRnd = mulberry32(hashSeed(`${seed}:crit:${difficulty}`));
   const petMaxHp = petMaxHpFor(petStats);
+  const bossMaxHp = bossMaxHpFor(difficulty, petStats);
   const [str, agi, intel, vit] = petStats;
 
   let petHp = petMaxHp;
-  let bossHp = boss.maxHp;
+  let bossHp = bossMaxHp;
   let poison = 0;
   let bossBlock = 0;
+  let vulnerable = 0;
   let armorBroken = difficulty !== 1;
   let enraged = false;
   const statUse: [number, number, number, number] = [0, 0, 0, 0];
@@ -615,11 +654,13 @@ export function simulateHybridBattle(
     if (petHp <= 0 || bossHp <= 0) break;
     const t = turns[i];
     const hand = handForRound(seed, difficulty, i, equipSlots);
-    const intent = bossIntentForRound(seed, difficulty, i, enraged);
+    const intent = bossIntentForRound(seed, difficulty, i, enraged, petStats);
 
     let energy = 3 + (mod.extraEnergy ?? 0);
     let petBlock = 0;
+    let hasReflect = false;
     let dmgToBoss = 0;
+    let thornsDmg = 0;
     let healPet = 0;
     let nextBoost = 1;
     let roundBoost = 1;
@@ -629,7 +670,7 @@ export function simulateHybridBattle(
     const used = new Set<CardId>();
     const playedCards: CardId[] = [];
 
-    const critChance = 0.12 + Math.min(0.25, (agi + intel) * 0.0014);
+    const critChance = 0.1 + Math.min(0.22, (agi + intel) * 0.0012);
 
     for (const cid of t.cards) {
       if (!hand.includes(cid) || used.has(cid)) continue;
@@ -648,7 +689,10 @@ export function simulateHybridBattle(
         guaranteedCrit = true;
       }
       if (cid === "eq_badge") {
-        roundBoost = 1.45;
+        roundBoost = 1.4;
+      }
+      if (cid === "guard" || cid === "eq_body") {
+        hasReflect = true;
       }
       if (val.block) petBlock += val.block;
       if (val.heal) healPet += val.heal;
@@ -658,43 +702,65 @@ export function simulateHybridBattle(
         let hit = Math.round(val.dmg * nextBoost * roundBoost);
         nextBoost = 1;
 
-        const isCrit = guaranteedCrit || critRnd() < (cid === "double" ? critChance + 0.15 : critChance);
+        // Gift-Explosion Kombo bei Sternen-Nova!
+        if (cid === "nova" && poison > 0) {
+          const burst = Math.round(poison * 1.5);
+          hit += burst;
+          note = `GIFT-EXPLOSION! (+${burst} Extra-Schaden!)`;
+        }
+
+        // Verwundbar-Bonus (+40% Schaden!)
+        if (vulnerable > 0) {
+          hit = Math.round(hit * 1.4);
+        }
+
+        const isCrit = guaranteedCrit || critRnd() < (cid === "double" ? critChance + 0.14 : critChance);
         guaranteedCrit = false;
         if (isCrit) {
-          hit = Math.round(hit * 1.45);
+          hit = Math.round(hit * 1.4);
           critCount++;
         }
 
-        // Boss-Block durchbrechen oder reduzieren
-        if (breaksArmor && bossBlock > 0) {
-          bossBlock = 0;
-          note = note ?? "Boss-Schild zerschmettert!";
-        } else if (bossBlock > 0) {
-          const absorbed = Math.min(bossBlock, hit);
-          bossBlock -= absorbed;
-          hit -= absorbed;
+        // Boss-Dornen-Schild pruefen!
+        if (bossBlock > 0) {
+          if (breaksArmor) {
+            bossBlock = 0;
+            note = note ?? "Boss-Dornenschild sauber zerschmettert!";
+          } else {
+            const absorbed = Math.min(bossBlock, hit);
+            bossBlock -= absorbed;
+            hit -= absorbed;
+            const thorn = 6 + difficulty * 3;
+            thornsDmg += thorn;
+            note = note ?? `Dornen-Schild sticht zurück (−${thorn} HP)! Erst Panzer-Brecher spielen!`;
+          }
         }
 
-        // Kristall-Golem Spezialmechanik
+        // Kristall-Golem Spezialmechanik (−45% Schaden bis gebrochen!)
         if (difficulty === 1) {
           if (!armorBroken) {
             if (breaksArmor) {
               armorBroken = true;
-              hit = Math.round(hit * 1.35);
+              hit = Math.round(hit * 1.25);
               note = "KRISTALL-RÜSTUNG ZERBROCHEN! (+25% DMG ab jetzt)";
             } else {
-              hit = Math.max(4, hit - 5);
+              hit = Math.max(4, Math.round(hit * 0.55));
             }
           } else {
-            hit = Math.round(hit * 1.25);
+            hit = Math.round(hit * 1.2);
           }
         }
 
         dmgToBoss += hit;
       }
 
+      // Verwundbar auftragen (wirkt direkt fuer alle weiteren Karten in DIESER & nächster Runde!)
+      if (cid === "shatter" || cid === "eq_head") {
+        vulnerable = Math.max(vulnerable, 2);
+      }
+
       if (cid === "focus") {
-        nextBoost = 1.5;
+        nextBoost = 1.55;
       }
     }
 
@@ -711,22 +777,32 @@ export function simulateHybridBattle(
     const dodgeScore = Math.max(0, Math.min(100, Math.round(Number(t.dodgeScore) || 0)));
     const perfectDodge = bossHp > 0 && dodgeScore >= 95;
     let counterDmg = 0;
+    let reflectDmg = 0;
     let dmgToPetRaw = 0;
     let blockedDmg = 0;
-    let dmgToPet = 0;
+    let dmgToPet = thornsDmg;
     let bossHeal = 0;
 
     if (bossHp > 0) {
       if (t.bonusPicked) healPet += 5;
 
-      // Ausweichen reduziert eingehenden Schaden massiv!
-      const dodgeFactor = perfectDodge ? 0.15 : 1 - (dodgeScore / 100) * 0.72;
+      // Schwere Angriffe & Frost-Atem koennen NICHT voll ausgewichen werden (max. 50% Reduktion) -> Schild ist Pflicht!
+      const isHeavy = intent.kind === "heavy" || intent.kind === "frost_breath";
+      const maxDodgeMitigation = isHeavy ? 0.5 : 0.65;
+      const dodgeFactor = 1 - (dodgeScore / 100) * maxDodgeMitigation;
       dmgToPetRaw = Math.round(intent.dmg * dodgeFactor);
       blockedDmg = Math.min(petBlock, dmgToPetRaw);
-      dmgToPet = Math.max(0, dmgToPetRaw - blockedDmg);
+      dmgToPet += Math.max(0, dmgToPetRaw - blockedDmg);
 
-      if (perfectDodge) {
-        counterDmg = 8 + Math.round(agi * 0.28 + str * 0.1);
+      // Spiegel-Schild reflektiert 40% des geblockten Schadens!
+      if (hasReflect && blockedDmg > 0) {
+        reflectDmg = Math.max(4, Math.round(blockedDmg * 0.4));
+        bossHp = Math.max(0, bossHp - reflectDmg);
+        note = note ?? `SPIEGEL-SCHILD reflektiert ${reflectDmg} Schaden!`;
+      }
+
+      if (perfectDodge && bossHp > 0) {
+        counterDmg = 8 + Math.round(agi * 0.24 + str * 0.08);
         bossHp = Math.max(0, bossHp - counterDmg);
         note = note ?? `PERFEKT AUSGEWICHEN! Konter-Schlag (${counterDmg} DMG)!`;
       }
@@ -734,8 +810,8 @@ export function simulateHybridBattle(
       if (bossHp > 0) {
         if (intent.bossHeal > 0) {
           bossHeal = intent.bossHeal;
-          bossHp = Math.min(boss.maxHp, bossHp + bossHeal);
-          note = note ?? `Wald-Schleim heilt sich um +${bossHeal} HP!`;
+          bossHp = Math.min(bossMaxHp, bossHp + bossHeal);
+          note = note ?? `Wald-Schleim regeneriert +${bossHeal} HP!`;
         }
         if (intent.bossBlock > 0) {
           bossBlock = intent.bossBlock;
@@ -745,10 +821,14 @@ export function simulateHybridBattle(
 
     petHp = Math.min(petMaxHp, Math.max(0, petHp + healPet - dmgToPet));
 
-    // Eis-Drache Wut-Phase unter 50% HP
-    if (difficulty === 2 && !enraged && bossHp > 0 && bossHp <= boss.maxHp * 0.5) {
+    // Verwundbar tickt am Rundenende runter
+    if (vulnerable > 0) vulnerable--;
+
+    // Eis-Drache Wut-Phase unter 50% HP (+25% ATK & Eis-Barriere!)
+    if (difficulty === 2 && !enraged && bossHp > 0 && bossHp <= bossMaxHp * 0.5) {
       enraged = true;
-      note = note ?? "EIS-WUT AKTIVIERT! Drache greift +20% härter an!";
+      bossBlock = Math.max(bossBlock, 22);
+      note = "EIS-WUT AKTIVIERT! (+25% ATK & +22 Eis-Schild!)";
     }
 
     rounds.push({
@@ -758,6 +838,8 @@ export function simulateHybridBattle(
       dmgToBoss,
       poisonDmg,
       counterDmg,
+      reflectDmg,
+      thornsDmg,
       dmgToPetRaw,
       blockedDmg,
       dmgToPet,
@@ -768,6 +850,7 @@ export function simulateHybridBattle(
       critCount,
       armorBroken,
       enraged,
+      vulnerableAfter: vulnerable,
       note,
       petHpAfter: petHp,
       bossHpAfter: bossHp,
@@ -777,7 +860,7 @@ export function simulateHybridBattle(
   }
 
   const finished = bossHp === 0 || petHp === 0 || rounds.length >= boss.maxRounds;
-  const won = finished && (bossHp === 0 || (petHp > 0 && petHp / petMaxHp >= bossHp / boss.maxHp));
+  const won = finished && (bossHp === 0 || (petHp > 0 && petHp / petMaxHp >= bossHp / bossMaxHp));
   const hpBonus = won ? Math.round((petHp / petMaxHp) * (12 + difficulty * 10)) : 0;
   const xp = Math.min(120, won ? boss.baseWinXp + hpBonus : boss.loseXp);
 
@@ -792,9 +875,10 @@ export function simulateHybridBattle(
     petHp,
     petMaxHp,
     bossHp,
-    bossMaxHp: boss.maxHp,
+    bossMaxHp,
     poison,
     bossBlock,
+    vulnerable,
     armorBroken,
     enraged,
     modifier: mod,

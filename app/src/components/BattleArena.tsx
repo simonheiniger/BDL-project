@@ -14,6 +14,7 @@ import { FallingDodgeArena, ShockwaveTimingArena, type BossTheme } from "./BossD
 import {
   BOSSES,
   CARDS,
+  bossMaxHpFor,
   cardPreviewValue,
   type ArenaModifier,
   type BattleSummary,
@@ -71,6 +72,7 @@ type LiveState = {
   bossMaxHp: number;
   poison: number;
   bossBlock: number;
+  vulnerable: number;
   armorBroken: boolean;
   enraged: boolean;
   modifier: ArenaModifier;
@@ -158,6 +160,9 @@ export function BattleArena({
         estDmg: 0,
         estHeal: 0,
         estPoison: 0,
+        nextBoostMult: 1,
+        roundBoostMult: 1,
+        willBeVulnerable: false,
         nextBoost: false,
         guaranteedCrit: false,
         roundBoost: false,
@@ -174,6 +179,8 @@ export function BattleArena({
     let roundBoostMult = 1;
     let guaranteedCrit = false;
     let hasCloak = false;
+    let curVuln = live.vulnerable > 0;
+    let curPoison = live.poison;
 
     for (const cid of playedCards) {
       const def = CARDS[cid];
@@ -182,22 +189,28 @@ export function BattleArena({
         energyLeft += 1;
         guaranteedCrit = true;
       }
-      if (cid === "eq_badge") roundBoostMult = 1.45;
+      if (cid === "eq_badge") roundBoostMult = 1.4;
       if (cid === "eq_back") hasCloak = true;
       const val = cardPreviewValue(cid, statsTuple, live.modifier);
       if (val.block) petBlock += val.block;
       if (val.heal) estHeal += val.heal;
-      if (val.poison) estPoison += val.poison;
+      if (val.poison) {
+        estPoison += val.poison;
+        curPoison += val.poison;
+      }
       if (val.dmg) {
         let hit = Math.round(val.dmg * nextBoostMult * roundBoostMult);
         nextBoostMult = 1;
+        if (cid === "nova" && curPoison > 0) hit += Math.round(curPoison * 1.5);
+        if (curVuln) hit = Math.round(hit * 1.4);
         if (guaranteedCrit) {
-          hit = Math.round(hit * 1.45);
+          hit = Math.round(hit * 1.4);
           guaranteedCrit = false;
         }
         estDmg += hit;
       }
-      if (cid === "focus") nextBoostMult = 1.5;
+      if (cid === "shatter" || cid === "eq_head") curVuln = true;
+      if (cid === "focus") nextBoostMult = 1.55;
     }
 
     return {
@@ -207,6 +220,9 @@ export function BattleArena({
       estDmg,
       estHeal,
       estPoison,
+      nextBoostMult,
+      roundBoostMult,
+      willBeVulnerable: curVuln,
       nextBoost: nextBoostMult > 1,
       guaranteedCrit,
       roundBoost: roundBoostMult > 1,
@@ -296,6 +312,7 @@ export function BattleArena({
         bossMaxHp: j.bossMaxHp ?? BOSSES[diff].maxHp,
         poison: 0,
         bossBlock: 0,
+        vulnerable: 0,
         armorBroken: diff !== 1,
         enraged: false,
         modifier: j.modifier,
@@ -468,6 +485,7 @@ export function BattleArena({
                 bossHp: sum.bossHp,
                 poison: sum.poison,
                 bossBlock: sum.bossBlock,
+                vulnerable: sum.vulnerable,
                 armorBroken: sum.armorBroken,
                 enraged: sum.enraged,
                 hand: j.nextHand ?? [],
@@ -623,7 +641,7 @@ export function BattleArena({
                   {b.desc}
                 </div>
                 <div className="boss-meta">
-                  <span>{b.maxHp} HP</span>
+                  <span>{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
                   <span>{b.maxRounds} Runden</span>
                   <span className="pill">+{b.baseWinXp}–{b.baseWinXp + 12 + b.difficulty * 10} XP</span>
                 </div>
@@ -722,7 +740,10 @@ export function BattleArena({
                     <PixelIcon name="flame" size={11} /> EIS-WUT!
                   </span>
                 )}
-                {live.bossBlock > 0 && <span className="rpg-tag tag-block">Schild {live.bossBlock}</span>}
+                {live.bossBlock > 0 && <span className="rpg-tag tag-rage">Dornen-Schild {live.bossBlock}</span>}
+                {(live.vulnerable > 0 || turnPreview.willBeVulnerable) && (
+                  <span className="rpg-tag tag-combo">Verwundbar (+40%)</span>
+                )}
                 {live.poison > 0 && <span className="rpg-tag tag-poison">Gift {live.poison}</span>}
               </div>
             </div>
@@ -753,6 +774,7 @@ export function BattleArena({
               </div>
               <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
                 Ausweich-Phase: <strong>{dodgeModeLabel(live.intent.kind, BOSS_THEME[difficulty])}</strong>
+                {live.intent.tacticHint && <> · <span style={{ color: "var(--accent)" }}>{live.intent.tacticHint}</span></>}
               </div>
             </div>
           </div>
@@ -786,6 +808,17 @@ export function BattleArena({
                   const isPlayed = playedCards.includes(cid);
                   const cantAfford = !isPlayed && def.cost > turnPreview.energyLeft;
                   const isItem = def.equipSlot !== undefined;
+                  // Live-Kombo-Vorschau fuer noch nicht gespielte Angriffs-Karten!
+                  let shownDmg = val.dmg;
+                  if (shownDmg && !isPlayed) {
+                    shownDmg = Math.round(shownDmg * turnPreview.nextBoostMult * turnPreview.roundBoostMult);
+                    if (cid === "nova" && live.poison + turnPreview.estPoison > 0) {
+                      shownDmg += Math.round((live.poison + turnPreview.estPoison) * 1.5);
+                    }
+                    if (turnPreview.willBeVulnerable) shownDmg = Math.round(shownDmg * 1.4);
+                    if (turnPreview.guaranteedCrit) shownDmg = Math.round(shownDmg * 1.4);
+                  }
+                  const isBoosted = !!(shownDmg && val.dmg && shownDmg > val.dmg);
                   return (
                     <button
                       key={cid}
@@ -805,7 +838,12 @@ export function BattleArena({
                       </div>
                       <div className="tc-name">{def.name}</div>
                       <div className="tc-nums">
-                        {val.dmg && <span className="tc-num dmg">⚔ {val.dmg}</span>}
+                        {shownDmg && (
+                          <span className={`tc-num dmg ${isBoosted ? "boosted" : ""}`}>
+                            ⚔ {shownDmg}
+                            {isBoosted ? "★" : ""}
+                          </span>
+                        )}
                         {val.block && <span className="tc-num blk">🛡 +{val.block}</span>}
                         {val.heal && <span className="tc-num heal">♥ +{val.heal}</span>}
                         {val.poison && <span className="tc-num psn">☠ +{val.poison}</span>}
@@ -990,7 +1028,9 @@ export function BattleArena({
                 </span>
                 <span className={`rr-dodge ${r.perfectDodge ? "perfect" : ""}`}>Ausw. {r.dodgeScore}%</span>
                 <span className="rr-dmg">
-                  <span className="rr-boss-dmg">Boss −{r.dmgToBoss + r.poisonDmg + r.counterDmg}</span>
+                  <span className="rr-boss-dmg">
+                    Boss −{r.dmgToBoss + r.poisonDmg + r.counterDmg + (r.reflectDmg ?? 0)}
+                  </span>
                   <span className="rr-pet-dmg">Du −{r.dmgToPet}</span>
                   {r.perfectDodge && <span className="rr-tag konter">KONTER!</span>}
                   {r.critCount > 0 && <span className="rr-tag crit">KRIT!</span>}

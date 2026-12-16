@@ -157,8 +157,8 @@ export function FallingDodgeArena({
     let idSeq = 1;
     let rafId = 0;
 
-    const speedFactor = theme === "slime" ? 0.88 : theme === "crystal" ? 1.0 : 1.12;
-    const spawnGap = theme === "slime" ? 390 : theme === "crystal" ? 340 : 300;
+    const speedFactor = theme === "slime" ? 0.96 : theme === "crystal" ? 1.12 : 1.26;
+    const spawnGap = theme === "slime" ? 340 : theme === "crystal" ? 280 : 230;
     const moveSpeed = 76 + Math.min(35, agi * 0.6) + (hasCloak ? 14 : 0);
 
     const tick = (now: number) => {
@@ -176,16 +176,25 @@ export function FallingDodgeArena({
         petXRef.current = Math.max(10, Math.min(90, petXRef.current + step));
       }
 
-      // Geschosse spawnen (bis 650ms vor Ende)
-      if (now >= nextSpawn && timeLeft > 650) {
+      // Geschosse spawnen (bis 600ms vor Ende) — bei Eis-Drache / Golem auch Doppel-Salven!
+      if (now >= nextSpawn && timeLeft > 600) {
         nextSpawn = now + spawnGap;
         const x = 10 + Math.random() * 80;
         dropsRef.current.push({
           id: idSeq++,
           x,
           y: -8,
-          speed: (62 + Math.random() * 24) * speedFactor,
+          speed: (66 + Math.random() * 28) * speedFactor,
         });
+        if ((theme === "ice" && Math.random() < 0.45) || (theme === "crystal" && Math.random() < 0.25)) {
+          const x2 = x > 50 ? 12 + Math.random() * 34 : 54 + Math.random() * 34;
+          dropsRef.current.push({
+            id: idSeq++,
+            x: x2,
+            y: -14,
+            speed: (62 + Math.random() * 24) * speedFactor,
+          });
+        }
       }
       if (!heartSpawned && elapsed > 1400) {
         heartSpawned = true;
@@ -326,8 +335,8 @@ export function ShockwaveTimingArena({
   onDone: (dodgeScore: number, bonusPicked: boolean) => void;
 }) {
   const TOTAL_WAVES = 3;
-  // Zielzone um Pet (x = 18%): groessere Zone bei hoher AGI oder Schatten-Umhang
-  const zoneHalf = 9 + Math.min(5, agi * 0.08) + (hasCloak ? 3 : 0);
+  // Zielzone um Pet (x = 20%): knackige Timing-Zone, etwas breiter bei hoher AGI oder Schatten-Umhang
+  const zoneHalf = 7.5 + Math.min(4, agi * 0.05) + (hasCloak ? 2.5 : 0);
   const zoneCenter = 20;
   const zoneMin = zoneCenter - zoneHalf;
   const zoneMax = zoneCenter + zoneHalf;
@@ -352,7 +361,9 @@ export function ShockwaveTimingArena({
     setWaveX(98);
     setFeedback(null);
 
-    const speed = (theme === "slime" ? 66 : theme === "crystal" ? 76 : 84) + waveIdx * 8;
+    // Unterschiedliche Tempi pro Welle (Welle 2 etwas langsamer als Finte, Welle 3 extra schnell!)
+    const baseSpeed = theme === "slime" ? 74 : theme === "crystal" ? 86 : 96;
+    const speed = waveIdx === 0 ? baseSpeed : waveIdx === 1 ? baseSpeed * 0.78 : baseSpeed * 1.22;
     let last = performance.now();
     let rafId = 0;
 

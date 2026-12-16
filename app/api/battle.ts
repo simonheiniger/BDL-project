@@ -9,6 +9,7 @@ import {
   CARDS,
   battleModifier,
   bossIntentForRound,
+  bossMaxHpFor,
   dodgeWavesForRound,
   handForRound,
   petMaxHpFor,
@@ -181,14 +182,14 @@ export async function POST(request: Request): Promise<Response> {
     };
     const mod = battleModifier(tok.seed, difficulty);
     const hand = handForRound(tok.seed, difficulty, 0, equipSlots);
-    const intent = bossIntentForRound(tok.seed, difficulty, 0, false);
+    const intent = bossIntentForRound(tok.seed, difficulty, 0, false, stats);
     const dodgeWaves = dodgeWavesForRound(tok.seed, difficulty, 0, intent, stats[1], false);
 
     return json({
       token: seal(tok),
       maxRounds: BOSSES[difficulty].maxRounds,
       petMaxHp: petMaxHpFor(stats),
-      bossMaxHp: BOSSES[difficulty].maxHp,
+      bossMaxHp: bossMaxHpFor(difficulty, stats),
       modifier: mod,
       hand,
       intent,
@@ -224,7 +225,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const nextIdx = summary.rounds.length;
     const nextHand = handForRound(tok.seed, tok.difficulty, nextIdx, tok.equipSlots ?? []);
-    const nextIntent = bossIntentForRound(tok.seed, tok.difficulty, nextIdx, summary.enraged);
+    const nextIntent = bossIntentForRound(tok.seed, tok.difficulty, nextIdx, summary.enraged, tok.stats);
     const nextDodgeWaves = dodgeWavesForRound(tok.seed, tok.difficulty, nextIdx, nextIntent, tok.stats[1], false);
 
     return json({
