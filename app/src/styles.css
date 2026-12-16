@@ -6475,6 +6475,23 @@ tr.mine {
   background: radial-gradient(circle at 50% 68%, #07050f 46%, #2a1d14 50%, #3d2a1c 100%);
   box-shadow: inset 0 4px 0 rgba(0, 0, 0, 0.5), 0 4px 0 #090714;
 }
+.arc-cabinet .whack-hole.active-good {
+  border-color: #4ade80;
+  background: radial-gradient(circle at 50% 56%, #294d3b 52%, #13291e 100%);
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.45), 0 4px 0 #090714;
+  transform: scale(1.03);
+}
+.arc-cabinet .whack-hole.active-gold {
+  border-color: #fbbf24;
+  background: radial-gradient(circle at 50% 56%, #574118 52%, #291d08 100%);
+  box-shadow: 0 0 16px rgba(251, 191, 36, 0.55), 0 4px 0 #090714;
+  transform: scale(1.05);
+}
+.arc-cabinet .whack-hole.active-bomb {
+  border-color: #ef4444;
+  background: radial-gradient(circle at 50% 56%, #591c2b 52%, #260b12 100%);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.55), 0 4px 0 #090714;
+}
 @keyframes whackPop {
   0% { transform: translateY(10px) scale(0.7); }
   100% { transform: translateY(0) scale(1); }
@@ -6482,6 +6499,15 @@ tr.mine {
 .whack-pop {
   display: inline-flex;
   animation: whackPop 0.1s steps(3, end);
+}
+.whack-pop.kind-0 {
+  filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.85));
+}
+.whack-pop.kind-1 {
+  filter: drop-shadow(0 0 8px rgba(253, 224, 71, 0.9));
+}
+.whack-pop.kind-2 {
+  filter: drop-shadow(0 0 7px rgba(248, 113, 113, 0.95));
 }
 @keyframes whackFloat {
   0% { opacity: 1; transform: translateY(0); }
@@ -6528,6 +6554,54 @@ tr.mine {
 .arc-cabinet .catch-drop.kind-1 {
   filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.85));
 }
+.arc-cabinet .catch-drop.kind-2 {
+  filter: drop-shadow(0 0 6px rgba(248, 113, 113, 0.9));
+}
+.catch-lane-active {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(127, 212, 230, 0.04) 0%, rgba(127, 212, 230, 0.16) 100%);
+  border-left: 1px solid rgba(127, 212, 230, 0.25);
+  border-right: 1px solid rgba(127, 212, 230, 0.25);
+  transition: left 0.06s linear;
+  pointer-events: none;
+}
+.arc-cabinet .catch-board.hit-bad {
+  box-shadow: inset 0 0 28px rgba(239, 68, 68, 0.65);
+}
+.arc-cabinet .catch-pet.fx-ok {
+  transform: translateY(-7px) scale(1.1);
+  filter: drop-shadow(0 0 10px rgba(74, 222, 128, 0.95));
+}
+.arc-cabinet .catch-pet.fx-gold {
+  transform: translateY(-9px) scale(1.15);
+  filter: drop-shadow(0 0 14px rgba(253, 224, 71, 1));
+}
+.arc-cabinet .catch-pet.fx-bad {
+  transform: scale(0.92);
+  filter: drop-shadow(0 0 12px rgba(239, 68, 68, 1));
+}
+@keyframes catchPopUp {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); }
+  25% { opacity: 1; transform: translate(-50%, -12px) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -36px) scale(1); }
+}
+.catch-pop {
+  position: absolute;
+  bottom: 84px;
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-shadow: 2px 2px 0 #090714;
+  pointer-events: none;
+  z-index: 4;
+  animation: catchPopUp 0.52s ease-out forwards;
+}
+.catch-pop.ok { color: #4ade80; }
+.catch-pop.gold { color: #fde047; font-size: 0.88rem; }
+.catch-pop.bad { color: #f87171; font-size: 0.86rem; }
+.catch-pop.miss { color: rgba(255, 255, 255, 0.55); font-size: 0.68rem; bottom: 28px; }
 
 .arc-cabinet .flappy {
   width: 100%;

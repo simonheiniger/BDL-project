@@ -1120,11 +1120,24 @@ function CatchGame({
   const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
   const [running, setRunning] = useState(false);
   const [view, setView] = useState({ t: 0, lane: 2, score: 0, lives: CATCH.lives });
+  const [pops, setPops] = useState<{ id: number; lane: number; text: string; kind: "ok" | "gold" | "bad" | "miss" }[]>([]);
+  const [petFx, setPetFx] = useState<"ok" | "gold" | "bad" | null>(null);
+  const popIdRef = useRef(1);
   const laneRef = useRef(2);
   const targetLaneRef = useRef(2);
   const movesRef = useRef<[number, number][]>([]);
   const startAt = useRef(0);
   const done = useRef(false);
+
+  function addPop(lane: number, text: string, kind: "ok" | "gold" | "bad" | "miss") {
+    const id = popIdRef.current++;
+    setPops((prev) => [...prev.slice(-6), { id, lane, text, kind }]);
+    window.setTimeout(() => setPops((prev) => prev.filter((p) => p.id !== id)), 520);
+    if (kind !== "miss") {
+      setPetFx(kind);
+      window.setTimeout(() => setPetFx((cur) => (cur === kind ? null : cur)), 260);
+    }
+  }
 
   const byTick = useMemo(() => {
     const m = new Map<number, CatchDrop[]>();
@@ -1187,13 +1200,18 @@ function CatchGame({
               if (d.kind === 0) {
                 score += 1;
                 sfx.coin();
+                addPop(d.lane, "+1", "ok");
               } else if (d.kind === 1) {
                 score += 2;
                 sfx.catch();
+                addPop(d.lane, "+2 ★", "gold");
               } else {
                 lives -= 1;
                 sfx.miss();
+                addPop(d.lane, "BOOM!", "bad");
               }
+            } else if (d.kind !== 2) {
+              addPop(d.lane, "✕", "miss");
             }
           }
         }
@@ -1237,7 +1255,7 @@ function CatchGame({
         </span>
       </div>
       <div
-        className="catch-board arc-screen"
+        className={`catch-board arc-screen ${petFx === "bad" ? "hit-bad" : ""}`}
         onPointerDown={(e) => {
           startIfNeeded();
           const r = e.currentTarget.getBoundingClientRect();
@@ -1245,6 +1263,11 @@ function CatchGame({
           targetLaneRef.current = clicked;
         }}
       >
+        <div
+          className="catch-lane-active"
+          style={{ left: `${(view.lane / CATCH.lanes) * 100}%`, width: `${100 / CATCH.lanes}%` }}
+          aria-hidden="true"
+        />
         {Array.from({ length: CATCH.lanes - 1 }, (_, i) => (
           <div key={i} className="catch-lane-line" style={{ left: `${((i + 1) / CATCH.lanes) * 100}%` }} />
         ))}
@@ -1254,11 +1277,21 @@ function CatchGame({
           const icon: PixelIconName = d.kind === 0 ? "apple" : d.kind === 1 ? "star" : "bomb";
           return (
             <div key={`${d.t}-${d.lane}-${idx}`} className={`catch-drop kind-${d.kind}`} style={{ left: `${lanePct(d.lane)}%`, top }}>
-              <PixelIcon name={icon} size={26} />
+              <PixelIcon name={icon} size={30} />
             </div>
           );
         })}
-        <img className="catch-pet pixel" src={sprite} alt="" style={{ left: `${lanePct(view.lane)}%` }} />
+        {pops.map((p) => (
+          <div key={p.id} className={`catch-pop ${p.kind}`} style={{ left: `${lanePct(p.lane)}%` }}>
+            {p.text}
+          </div>
+        ))}
+        <img
+          className={`catch-pet pixel ${petFx ? `fx-${petFx}` : ""}`}
+          src={sprite}
+          alt=""
+          style={{ left: `${lanePct(view.lane)}%` }}
+        />
         <div className="catch-ground" aria-hidden="true" />
         {!running && !done.current && (
           <div className="game-overlay">
@@ -1573,8 +1606,8 @@ function WhackGame({
                 }}
               >
                 {icon && (
-                  <span className="whack-pop">
-                    <PixelIcon name={icon} size={38} />
+                  <span className={`whack-pop kind-${active!.kind}`}>
+                    <PixelIcon name={icon} size={54} />
                   </span>
                 )}
                 {hitPop && <span className={`whack-float ${hitPop.bad ? "bad" : ""}`}>{hitPop.text}</span>}
