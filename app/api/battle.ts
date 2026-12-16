@@ -4,7 +4,15 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { keccak256, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { battlePlan, simulateBattle, type BattleMove } from "./_battle.js";
+import {
+  BOSSES,
+  battleModifier,
+  battlePlan,
+  petMaxHpFor,
+  simulateBattle,
+  type BattleMove,
+  type BattleSummary,
+} from "./_battle.js";
 
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
 const RAW = (process.env.GAME_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
@@ -22,6 +30,7 @@ type BattleToken = {
   player: Address;
   chainId: number;
   stats: [number, number, number, number];
+  moves?: BattleMove[];
   iat: number;
 };
 
@@ -62,6 +71,76 @@ function open(token: string): BattleToken | null {
   }
 }
 
+async function signClaims(tok: BattleToken, summary: BattleSummary) {
+  const dep = deployments[String(tok.chainId)];
+  const account = privateKeyToAccount(KEY);
+  const nonce = BigInt(keccak256(toBytes(`battle:${tok.id}`)));
+  const expiry = BigInt(Math.floor(Date.now() / 1000) + CLAIM_TTL_S);
+
+  let battleClaim: { result: Record<string, unknown>; sig: `0x${string}` } | null = null;
+  if (dep?.PetProgression) {
+    const result = {
+      player: tok.player,
+      petId: BigInt(tok.petId),
+      difficulty: tok.difficulty,
+      won: summary.won,
+      xp: summary.xp,
+      focusStat: summary.focusStat,
+      nonce,
+      expiry,
+    };
+    const sig = await account.signTypedData({
+      domain: { name: "BDL Pet Games", version: "1", chainId: tok.chainId, verifyingContract: dep.PetProgression as Address },
+      types: {
+        BattleResult: [
+          { name: "player", type: "address" },
+          { name: "petId", type: "uint256" },
+          { name: "difficulty", type: "uint8" },
+          { name: "won", type: "bool" },
+          { name: "xp", type: "uint16" },
+          { name: "focusStat", type: "uint8" },
+          { name: "nonce", type: "uint256" },
+          { name: "expiry", type: "uint64" },
+        ],
+      },
+      primaryType: "BattleResult",
+      message: result,
+    });
+    battleClaim = {
+      result: { ...result, petId: tok.petId, nonce: nonce.toString(), expiry: expiry.toString() },
+      sig,
+    };
+  }
+
+  let fallbackVoucher: { v: Record<string, unknown>; sig: `0x${string}` } | null = null;
+  if (dep?.PetGames) {
+    const vXp = Math.min(40, summary.xp);
+    const kind = summary.focusStat === 1 ? 2 : 1;
+    const v = { player: tok.player, petId: BigInt(tok.petId), kind, xp: vXp, nonce, expiry };
+    const sig = await account.signTypedData({
+      domain: { name: "BDL Pet Games", version: "1", chainId: tok.chainId, verifyingContract: dep.PetGames as Address },
+      types: {
+        Voucher: [
+          { name: "player", type: "address" },
+          { name: "petId", type: "uint256" },
+          { name: "kind", type: "uint8" },
+          { name: "xp", type: "uint16" },
+          { name: "nonce", type: "uint256" },
+          { name: "expiry", type: "uint64" },
+        ],
+      },
+      primaryType: "Voucher",
+      message: v,
+    });
+    fallbackVoucher = {
+      v: { ...v, petId: tok.petId, nonce: nonce.toString(), expiry: expiry.toString(), chainId: tok.chainId },
+      sig,
+    };
+  }
+
+  return { battleClaim, fallbackVoucher };
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Kampf-Server nicht konfiguriert (GAME_PRIVATE_KEY fehlt)" }, 500);
   let body: Record<string, unknown>;
@@ -88,93 +167,69 @@ export async function POST(request: Request): Promise<Response> {
       player: String(body.player) as Address,
       chainId,
       stats,
+      moves: [],
       iat: Date.now(),
     };
     const plan = battlePlan(tok.seed, difficulty);
+    const mod = battleModifier(tok.seed, difficulty);
     return json({
       token: seal(tok),
       cues: plan.map((p) => p.cue),
+      cue: plan[0].cue,
+      isFrostBreath: !!plan[0].isFrostBreath,
       maxRounds: plan.length,
+      petMaxHp: petMaxHpFor(stats),
+      bossMaxHp: BOSSES[difficulty].maxHp,
+      modifier: mod,
     });
   }
 
+  // Live-Runde fuer Runde (anti-cheat-sicher: Client kennt kuenftige Boss-Zuege nicht!)
+  if (body.op === "turn") {
+    const tok = open(String(body.token ?? ""));
+    if (!tok) return json({ error: "Kampf abgelaufen oder ungueltig" }, 400);
+    const mv = Number(body.move);
+    if (mv !== 0 && mv !== 1 && mv !== 2 && mv !== 3 && mv !== 4) return json({ error: "ungueltiger Zug" }, 400);
+
+    const nextMoves: BattleMove[] = [...(tok.moves ?? []), mv as BattleMove];
+    const summary = simulateBattle(tok.seed, tok.difficulty, tok.stats, nextMoves);
+    const plan = battlePlan(tok.seed, tok.difficulty);
+    const nextIdx = summary.rounds.length;
+    const nextToken = seal({ ...tok, moves: nextMoves });
+
+    if (summary.finished) {
+      const claims = await signClaims(tok, summary);
+      return json({
+        token: nextToken,
+        finished: true,
+        lastRound: summary.rounds[summary.rounds.length - 1],
+        summary,
+        ...claims,
+      });
+    }
+
+    return json({
+      token: nextToken,
+      finished: false,
+      lastRound: summary.rounds[summary.rounds.length - 1],
+      summary,
+      nextCue: plan[nextIdx]?.cue ?? "",
+      nextIsFrostBreath: !!plan[nextIdx]?.isFrostBreath,
+    });
+  }
+
+  // Abwaertskompatibel fuer aeltere Clients
   if (body.op === "finish") {
     const tok = open(String(body.token ?? ""));
     if (!tok) return json({ error: "Kampf abgelaufen oder ungueltig" }, 400);
     const moves = Array.isArray(body.moves)
-      ? body.moves.map(Number).filter((m): m is BattleMove => m === 0 || m === 1 || m === 2 || m === 3)
+      ? body.moves.map(Number).filter((m): m is BattleMove => m === 0 || m === 1 || m === 2 || m === 3 || m === 4)
       : [];
     if (moves.length === 0) return json({ error: "keine Zuege" }, 400);
 
     const summary = simulateBattle(tok.seed, tok.difficulty, tok.stats, moves);
-    const dep = deployments[String(tok.chainId)];
-    const account = privateKeyToAccount(KEY);
-    const nonce = BigInt(keccak256(toBytes(`battle:${tok.id}`)));
-    const expiry = BigInt(Math.floor(Date.now() / 1000) + CLAIM_TTL_S);
-
-    let battleClaim: { result: Record<string, unknown>; sig: `0x${string}` } | null = null;
-    if (dep?.PetProgression) {
-      const result = {
-        player: tok.player,
-        petId: BigInt(tok.petId),
-        difficulty: tok.difficulty,
-        won: summary.won,
-        xp: summary.xp,
-        focusStat: summary.focusStat,
-        nonce,
-        expiry,
-      };
-      const sig = await account.signTypedData({
-        domain: { name: "BDL Pet Games", version: "1", chainId: tok.chainId, verifyingContract: dep.PetProgression as Address },
-        types: {
-          BattleResult: [
-            { name: "player", type: "address" },
-            { name: "petId", type: "uint256" },
-            { name: "difficulty", type: "uint8" },
-            { name: "won", type: "bool" },
-            { name: "xp", type: "uint16" },
-            { name: "focusStat", type: "uint8" },
-            { name: "nonce", type: "uint256" },
-            { name: "expiry", type: "uint64" },
-          ],
-        },
-        primaryType: "BattleResult",
-        message: result,
-      });
-      battleClaim = {
-        result: { ...result, petId: tok.petId, nonce: nonce.toString(), expiry: expiry.toString() },
-        sig,
-      };
-    }
-
-    // Fallback-Voucher fuer bestehenden PetGames-Contract (bis PetProgression auf Chain 24888 deployed ist)
-    let fallbackVoucher: { v: Record<string, unknown>; sig: `0x${string}` } | null = null;
-    if (dep?.PetGames) {
-      const vXp = Math.min(40, summary.xp);
-      const kind = summary.focusStat === 1 ? 2 : 1;
-      const v = { player: tok.player, petId: BigInt(tok.petId), kind, xp: vXp, nonce, expiry };
-      const sig = await account.signTypedData({
-        domain: { name: "BDL Pet Games", version: "1", chainId: tok.chainId, verifyingContract: dep.PetGames as Address },
-        types: {
-          Voucher: [
-            { name: "player", type: "address" },
-            { name: "petId", type: "uint256" },
-            { name: "kind", type: "uint8" },
-            { name: "xp", type: "uint16" },
-            { name: "nonce", type: "uint256" },
-            { name: "expiry", type: "uint64" },
-          ],
-        },
-        primaryType: "Voucher",
-        message: v,
-      });
-      fallbackVoucher = {
-        v: { ...v, petId: tok.petId, nonce: nonce.toString(), expiry: expiry.toString(), chainId: tok.chainId },
-        sig,
-      };
-    }
-
-    return json({ summary, battleClaim, fallbackVoucher });
+    const claims = await signClaims(tok, summary);
+    return json({ summary, ...claims });
   }
 
   return json({ error: "unbekannte Aktion" }, 400);
