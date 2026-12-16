@@ -14,6 +14,7 @@ import {
   type useTx,
 } from "../hooks";
 import { ImageViewer } from "./common";
+import { API_BASE } from "../native";
 import { ItemSprite } from "./Loot";
 import { AsciiPixelSvg, EMPTY_SLOT_SPRITES } from "./Steckbrief";
 
@@ -1214,14 +1215,30 @@ export function PetBagAndShop({
                   type="button"
                   className={`btn small full pixel-buy-btn ${soldOut ? "" : "can-buy"}`}
                   disabled={!!tx.pending || soldOut}
-                  onClick={() =>
-                    tx.send(isOwner ? `${it.name} gekauft` : `${it.name} an ${view.name} verschenkt!`, {
-                      ...itemContract(c, it),
-                      functionName: "buy",
-                      args: [BigInt(it.id), 1n, view.account],
-                      value: it.price,
-                    })
-                  }
+                  onClick={async () => {
+                    const done = await tx.send(
+                      isOwner ? `${it.name} gekauft` : `${it.name} an ${view.name} verschenkt!`,
+                      {
+                        ...itemContract(c, it),
+                        functionName: "buy",
+                        args: [BigInt(it.id), 1n, view.account],
+                        value: it.price,
+                      },
+                    );
+                    if (done && !isOwner) {
+                      fetch(`${API_BASE}/api/duel`, {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                          op: "gift-notify",
+                          targetAddress: view.owner,
+                          petName: view.name,
+                          itemName: it.name,
+                          fromAddress: address ?? "",
+                        }),
+                      }).catch(() => {});
+                    }
+                  }}
                 >
                   {soldOut ? (
                     "AUSVERKAUFT"

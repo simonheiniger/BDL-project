@@ -159,6 +159,24 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "invalid json" }, 400);
   }
 
+  // 0a) Geschenk-Push an den Besitzer eines fremden Pets senden
+  if (body.op === "gift-notify") {
+    const targetAddress = typeof body.targetAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.targetAddress) ? body.targetAddress : "";
+    const petName = String(body.petName ?? "dein Pet").slice(0, 40);
+    const itemName = String(body.itemName ?? "ein Accessoire").slice(0, 40);
+    const fromAddr = typeof body.fromAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.fromAddress)
+      ? `${body.fromAddress.slice(0, 6)}…${body.fromAddress.slice(-4)}`
+      : "einem Spieler";
+    if (!targetAddress) return json({ error: "targetAddress fehlt" }, 400);
+    await sendPlayerPush(
+      targetAddress,
+      `Geschenk für ${petName}!`,
+      `Dir wurde „${itemName}“ von ${fromAddr} geschenkt – schau in den Rucksack!`,
+      `gift-${Date.now()}`,
+    );
+    return json({ ok: true });
+  }
+
   // 0) Metadaten (Ziel-Gegner, Namen) fuer Lobby-Anzeige abrufen (ohne Seed & ohne Score!)
   if (body.op === "meta") {
     const chainId = Number(body.chainId);
