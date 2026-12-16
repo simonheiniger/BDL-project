@@ -1,4 +1,4 @@
-import { AsciiPixelSvg } from "./Steckbrief";
+import type React from "react";
 
 /**
  * Exakte 4-Farben-Filament-Palette aus hardware/lib.scad:
@@ -132,40 +132,70 @@ const HOUSE_ROWS: readonly (readonly string[])[] = [
     "#ssssssssssssssssssssss#",
     ".######################.",
   ],
-  // Stufe 5: Villa (2 abgestufte Stockwerke, flaches Walmdach, Portikus mit 4 Saeulen, Terrassengelaender, 5 Punkte)
+  // Stufe 5: Villa (extra breit: 34x24 — breites EG, schmaleres OG, Portikus mit 4 Saeulen, Terrassengelaender, 5 Punkte)
   [
-    "........................",
-    "........................",
-    "........................",
-    ".....##############.....",
-    "...##TTTTTTRRRRRRRR##...",
-    "..#rrrrrrrrrrrrrrrrrr#..",
-    "...#HWWWWWWWWWWWWWWww#..",
-    "...#H#BN#WW#BN#WW#BN##..",
-    "...#H#Nn#WW#Nn#WW#Nn##..",
-    "...#H####WW####WW####...",
-    ".####NNNNWWWWWWWWNNNN##.",
-    "#HWW#####TTTTTRRR#####w#",
-    "#HWWWWWW#rrrrrrrr#WWWww#",
-    "#H#BN#WW#H#H#BN#H#W#BN##",
-    "#H#Nn#WW#H#H#Nn#H#W#Nn##",
-    "#H####WW#H#H#Nn#H#W####.",
-    "#HWWWWWW#H#H#Nn#H#WWWww#",
-    "#HWWWWWW#H#H#Nn#H#WWWww#",
-    "#HWWWWWW#H#H#Nn#H#WWWww#",
-    "##LLLLLLLLLLLLLLLLLLLL##",
-    "#LLSSSSSSSSSSSSSSSSSSss#",
-    "#LSS##SS##S##S##SS##SSs#",
-    "#sss##ss##s##s##ss##sss#",
-    ".######################.",
+    "..................................",
+    "..................................",
+    "..................................",
+    "..................................",
+    "........##################........",
+    "......##TTTTTTTTRRRRRRRR##........",
+    ".....#rrrrrrrrrrrrrrrrrrrr#.......",
+    "......#HWWWWWWWWWWWWWWWWww#.......",
+    "......#H#BN#WWW#BN#WWW#BN#w#......",
+    "......#H#Nn#WWW#Nn#WWW#Nn#w#......",
+    "......#H####WWW####WWW####w#......",
+    "..#####NNNNWWWWWWWWWWWWNNNN#####..",
+    ".#HWWWW###TTTTTTRRRRRR###WWWWww#..",
+    ".#HWWWWWW#rrrrrrrrrrrr#WWWWWWww#..",
+    ".#H#BN#WW#H#W#H##H#W#H#WW#BN#ww#..",
+    ".#H#Nn#WW#H#W#H#B#H#W#H#WW#Nn#ww#..",
+    ".#H####WW#H#W#H#N#H#W#H#WW####ww#..",
+    ".#HWWWWWW#H#W#H#N#H#W#H#WWWWWww#..",
+    ".#HWWWWWW#H#W#H#N#H#W#H#WWWWWww#..",
+    "##LLLLLLLLLLLLLLLLLLLLLLLLLLLLLL##",
+    "#LLSSSSSSSSSSSSSSSSSSSSSSSSSSSSss#",
+    "#LSSSS##SSSS##SSSS##SSSS##SSSS##s#",
+    "#sssss##ssss##ssss##ssss##ssss##s#",
+    ".################################.",
   ],
 ];
 
 export function HouseSprite({ tier, size = 48 }: { tier: number; size?: number }) {
   const idx = Math.max(0, Math.min(HOUSE_ROWS.length - 1, tier));
+  const rows = HOUSE_ROWS[idx];
+  const h = rows.length;
+  const w = Math.max(...rows.map((r) => r.length));
+  const dispW = Math.round(size * (w / h));
+  const rects: React.ReactNode[] = [];
+  for (let y = 0; y < h; y++) {
+    const row = rows[y];
+    let x = 0;
+    while (x < w) {
+      const ch = row[x] ?? ".";
+      const fill = ch === "." ? undefined : HOUSE_PAL[ch];
+      if (!fill) {
+        x++;
+        continue;
+      }
+      let run = 1;
+      while (x + run < w && (row[x + run] ?? ".") === ch) run++;
+      rects.push(<rect key={`${x}-${y}`} x={x} y={y} width={run} height={1} fill={fill} />);
+      x += run;
+    }
+  }
   return (
-    <span className="px-ico house-px-ico" style={{ width: size, height: size }}>
-      <AsciiPixelSvg rows={HOUSE_ROWS[idx]} palette={HOUSE_PAL} size={size} />
+    <span className="px-ico house-px-ico" style={{ width: dispW, height: size }}>
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        width={dispW}
+        height={size}
+        shapeRendering="crispEdges"
+        className="dossier-px-svg"
+        aria-hidden="true"
+      >
+        {rects}
+      </svg>
     </span>
   );
 }
