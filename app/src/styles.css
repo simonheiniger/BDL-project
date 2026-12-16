@@ -8212,7 +8212,7 @@ tr.mine {
 /* ================================================================ Vampire-Survivors Top-Down Boss Arena */
 .va-wrap {
   gap: 6px;
-  max-width: 740px;
+  max-width: 960px;
   width: 100%;
   margin: 0 auto;
 }
@@ -8278,7 +8278,7 @@ tr.mine {
 .va-canvas {
   display: block;
   width: 100%;
-  max-height: 52vh;
+  max-height: 64vh;
   height: auto;
   aspect-ratio: 560 / 360;
   margin: 0 auto;
@@ -8607,4 +8607,61 @@ tr.mine {
   border-radius: 3px;
   background: rgba(9, 7, 20, 0.75);
   border: 1px solid currentColor;
+}
+
+/* In-Arena Niederlage / Sieg Overlay (verhindert abruptes Seiten-Springen!) */
+.va-end-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 5, 18, 0.84);
+  backdrop-filter: blur(2px);
+  z-index: 12;
+}
+.va-end-overlay.lose {
+  background: radial-gradient(circle, rgba(127, 29, 29, 0.42) 0%, rgba(8, 5, 18, 0.9) 75%);
+}
+.vs-end-panel {
+  width: 100%;
+  max-width: 390px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 20px 18px;
+  border-radius: 8px;
+  border: 3px solid #eab308;
+  background: linear-gradient(180deg, #1d163c 0%, #0e0a21 100%);
+  box-shadow: 0 0 32px rgba(234, 179, 8, 0.35), 0 6px 0 #05040c;
+}
+.vs-end-panel.lose {
+  border-color: #ef4444;
+  box-shadow: 0 0 32px rgba(239, 68, 68, 0.4), 0 6px 0 #05040c;
+}
+.vs-end-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-pixel);
+  font-size: 1.25rem;
+  color: #fde047;
+  text-shadow: 2px 2px 0 #090714;
+}
+.vs-end-panel.lose .vs-end-title {
+  color: #f87171;
+}
+.vs-end-sub {
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.vs-end-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
 }

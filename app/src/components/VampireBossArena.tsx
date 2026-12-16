@@ -37,46 +37,32 @@ function stripPetBackground(dataUri: string): string {
     const svg = doc.querySelector("svg");
     if (!svg) return dataUri;
 
-    // Finde die Haupt-Skalierungsgruppe <g transform="scale(12.5)">
     const rootG = svg.querySelector('g[transform*="scale(12.5)"]') ?? svg.querySelector("g");
-    if (rootG) {
-      const children = Array.from(rootG.children);
-      // Alles vor dem Bodenschatten (y="29") oder der ersten Pet-Animationsgruppe (<g> mit animateTransform) entfernen
-      let cutIdx = children.findIndex(
-        (el) => el.tagName.toLowerCase() === "rect" && el.getAttribute("y") === "29" && el.getAttribute("x") === "9",
-      );
-      if (cutIdx >= 0) {
-        for (let i = 0; i <= cutIdx; i++) children[i].remove();
-      } else {
-        const animIdx = children.findIndex((el) => !!el.querySelector("animateTransform"));
-        if (animIdx > 0) {
-          for (let i = 0; i < animIdx; i++) children[i].remove();
-        }
+    if (!rootG) return dataUri;
+
+    // 1) Alle Geschwister von rootG (ausser <style>) entfernen -> loescht decor.frame(l.tier) (violetter Rahmen!) & Sparkles!
+    for (const child of Array.from(svg.children)) {
+      if (child !== rootG && child.tagName.toLowerCase() !== "style") {
+        child.remove();
       }
-      // 1) Entferne den aeusseren Rarity-Aura-Rahmen (<g> mit opacity-Animation, erzeugt den violetten Rand!)
-      for (const gEl of Array.from(rootG.querySelectorAll("g"))) {
-        if (gEl.querySelector('animate[attributeName="opacity"]')) {
-          gEl.remove();
-        }
-      }
-      // 2) Entferne alle Rand-Linien (1-2px Rahmen links/rechts/oben/unten) und vollflaechige Hintergrund-Rechtecke
-      for (const rect of Array.from(rootG.querySelectorAll("rect"))) {
-        const x = Number(rect.getAttribute("x") ?? 0);
-        const y = Number(rect.getAttribute("y") ?? 0);
-        const w = Number(rect.getAttribute("width") ?? 0);
-        const h = Number(rect.getAttribute("height") ?? 0);
-        const isFullBg = w >= 28 && h >= 10;
-        const isEdgeFrame =
-          (x <= 2 && h >= 14) ||
-          (x + w >= 30 && h >= 14) ||
-          (y <= 2 && w >= 14) ||
-          (y + h >= 30 && w >= 14);
-        if (isFullBg || isEdgeFrame) rect.remove();
+    }
+
+    // 2) Innerhalb von rootG NUR den Hintergrund vor dem Bodenschatten (y="29") entfernen — das Pet-<g> bleibt 100% intakt!
+    const children = Array.from(rootG.children);
+    const shadowIdx = children.findIndex(
+      (el) => el.tagName.toLowerCase() === "rect" && el.getAttribute("y") === "29" && el.getAttribute("x") === "9",
+    );
+    if (shadowIdx >= 0) {
+      for (let i = 0; i <= shadowIdx; i++) children[i].remove();
+    } else {
+      const petGroupIdx = children.findIndex((el) => el.tagName.toLowerCase() === "g" && !!el.querySelector("animateTransform"));
+      if (petGroupIdx > 0) {
+        for (let i = 0; i < petGroupIdx; i++) children[i].remove();
       }
     }
 
     // Quadratisch & eng auf das Pet zuschneiden (1:1 -> null Verzerrung, null violetter Rand!)
-    svg.setAttribute("viewBox", "48 48 304 304");
+    svg.setAttribute("viewBox", "44 44 312 312");
     const out = new XMLSerializer().serializeToString(svg);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(out)}`;
   } catch {
@@ -264,6 +250,7 @@ export function VampireBossArena({
   }, []);
 
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
+  const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
   const [hud, setHud] = useState<HudSnapshot>({
     petHp: petMaxHp,
     petMaxHp,
@@ -526,7 +513,7 @@ export function VampireBossArena({
         g.ended = true;
         spawnParticles(g.bx, g.by, "#fde047", 32, 190, 4);
         sfx.win();
-        onFinishRef.current({
+        setEndOverlay({
           won: true,
           elapsedMs: Math.round(g.elapsedMs),
           petHpLeft: Math.round(g.pHp),
@@ -559,7 +546,9 @@ export function VampireBossArena({
       addFloat(g.px, g.py - 22, `-${dmg}`, "#f87171", true);
       if (g.pHp <= 0 && !g.ended) {
         g.ended = true;
-        onFinishRef.current({
+        g.screenFlash = 0.45;
+        g.screenFlashCol = "#ef4444";
+        setEndOverlay({
           won: false,
           elapsedMs: Math.round(g.elapsedMs),
           petHpLeft: 0,
@@ -2184,9 +2173,34 @@ export function VampireBossArena({
             </div>
           </div>
         )}
+        {endOverlay && (
+          <div className={`va-end-overlay ${endOverlay.won ? "win" : "lose"}`}>
+            <div className={`vs-end-panel ${endOverlay.won ? "win" : "lose"}`}>
+              <div className="vs-end-title">
+                <PixelIcon name={endOverlay.won ? "trophy" : "grave"} size={30} />
+                <span>{endOverlay.won ? "★ SIEG! ★" : "NIEDERLAGE"}</span>
+              </div>
+              <div className="vs-end-sub">
+                {endOverlay.won
+                  ? `${petName} hat ${boss.name} in ${Math.round(endOverlay.elapsedMs / 1000)}s besiegt!`
+                  : `${petName} wurde nach ${Math.round(endOverlay.elapsedMs / 1000)}s von ${boss.name} besiegt.`}
+              </div>
+              <div className="vs-end-stats">
+                <span className="badge">LV {endOverlay.levelReached}</span>
+                <span className="badge">Schaden: {endOverlay.dmgDealt}</span>
+                <span className="badge">Minions: {endOverlay.kills}</span>
+              </div>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => onFinishRef.current(endOverlay)}
+              >
+                Auswertung & XP einlösen ▶
+              </button>
+            </div>
+          </div>
+        )}
       </div>
-
-      {/* ACTION BUTTONS (DASH + SUPER-ULT) */}
       <div className="va-controls">
         <button
           type="button"
