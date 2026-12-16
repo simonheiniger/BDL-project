@@ -7,6 +7,7 @@ import { isAddress, parseEventLogs } from "viem";
 import { HOUSE_TIERS, useContracts } from "../contracts";
 import { loadHouse, useChainQuery, useTx } from "../hooks";
 import { SlotPips, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
+import { HouseSprite } from "../components/HouseSprites";
 import { chipUrl, newChip, writeLink } from "../nfc";
 
 const KEY = "bdl.admin.chips";
@@ -39,8 +40,8 @@ function ChipJob({ p, onDone }: { p: Pending; onDone: () => void }) {
   return (
     <div className="card highlight">
       <div className="row between wrap" style={{ marginBottom: 8 }}>
-        <strong className="pixel-font small">
-          {tierInfo(p.tier).emoji} {tierInfo(p.tier).name} #{p.houseId}
+        <strong className="pixel-font small row" style={{ gap: 6 }}>
+          <HouseSprite tier={p.tier} size={26} /> {tierInfo(p.tier).name} #{p.houseId}
         </strong>
         <span className="muted xs">Besitzer: {short(p.to)}</span>
       </div>
@@ -207,15 +208,21 @@ export default function Admin() {
           <h3 style={{ margin: 0 }}>Schritt 1: Neues Haus prägen</h3>
           <div className="stack-sm">
             <span className="small">Haus-Stufe wählen</span>
-            <div className="row wrap">
+            <div className="house-tier-grid">
               {HOUSE_TIERS.map((t, i) => (
                 <button
                   key={t.name}
                   type="button"
-                  className={`chip small ${tier === i ? "active" : ""}`}
+                  className={`house-tier-card ${tier === i ? "active" : ""}`}
                   onClick={() => setTier(i)}
                 >
-                  {t.emoji} {t.name} ({t.capacity} Pl. · −{t.decay}/Tag)
+                  <HouseSprite tier={i} size={56} />
+                  <strong className="pixel-font" style={{ fontSize: "0.7rem" }}>
+                    {t.name}
+                  </strong>
+                  <span className="xs muted">
+                    {t.capacity} {t.capacity === 1 ? "Platz" : "Plätze"} · −{t.decay}/Tag
+                  </span>
                 </button>
               ))}
             </div>

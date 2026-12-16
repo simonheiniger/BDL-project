@@ -1,0 +1,171 @@
+import { AsciiPixelSvg } from "./Steckbrief";
+
+/**
+ * Exakte 4-Farben-Filament-Palette aus hardware/lib.scad:
+ *   1 Stein/Sockel  #8c9097  (L=Highlight, S=Basis, s=Schatten)
+ *   2 Waende        #eadfc4  (H=Highlight, W=Basis, w=Schatten)
+ *   3 Dach          #a5432f  (T=Highlight, R=Basis, r=Schatten)
+ *   4 Akzente       #33415f  (B=Highlight, N=Basis, n=Schatten)
+ */
+const HOUSE_PAL: Record<string, string> = {
+  "#": "#181425",
+  L: "#b2b7bf",
+  S: "#8c9097",
+  s: "#656a72",
+  H: "#f7f0de",
+  W: "#eadfc4",
+  w: "#cfc09d",
+  T: "#c45a44",
+  R: "#a5432f",
+  r: "#7a2e1e",
+  B: "#4f6591",
+  N: "#33415f",
+  n: "#202a40",
+};
+
+const HOUSE_ROWS: readonly (readonly string[])[] = [
+  // Stufe 1: Huette (steiles Satteldach, Giebelfenster, Rundbogentuer, 1 Sockel-Punkt)
+  [
+    "........................",
+    "...........##...........",
+    "..........#TR#..........",
+    ".........#TTRR#.........",
+    "........#TTTRRR#........",
+    ".......#TTT##RRR#.......",
+    "......#TTT#BN#RRR#......",
+    ".....#TTTT#Nn#RRRR#.....",
+    "....#TTTTT####RRRRR#....",
+    "...#TTTTTTRRRRRRRRRr#...",
+    "..##rrrrrr####rrrrrr##..",
+    "....#HWWWWWWWWWWww#.....",
+    "....#HWWWWWWWWWWww#.....",
+    "....#HWWW######Www#.....",
+    "....#HWW#BBNNNN#ww#.....",
+    "....#HWW#BNNNNn#ww#.....",
+    "....#HWW#BNNNNn#ww#.....",
+    "....#HWW#BNNNNn#ww#.....",
+    "....#HWW#BNNNNn#ww#.....",
+    "..###LLL########LLL###..",
+    ".#LLSSSSSSSSSSSSSSSSss#.",
+    ".#LSSSSSSSS##SSSSSSSSs#.",
+    ".#sssssssss##sssssssss#.",
+    "..####################..",
+  ],
+  // Stufe 2: Bauernhaus (breites Satteldach, Kamin rechts, Heubodenfenster, 2 Seitenfenster, 2 Sockel-Punkte)
+  [
+    "........................",
+    "........................",
+    "...........##....###....",
+    "..........#TR#..#LSs#...",
+    ".........#TTRR#.#LSs#...",
+    "........#TTTRRR##LSs#...",
+    "......##TTT##RRR#LSs#...",
+    ".....#TTTT#BN#RRR#ss#...",
+    "....#TTTTT#Nn#RRRR##....",
+    "...#TTTTTT####RRRRRR#...",
+    "..#TTTTTTTRRRRRRRRRRr#..",
+    ".##rrrrrrr####rrrrrrr##.",
+    "..#HWWWWWWWWWWWWWWWWww#.",
+    "..#H#BN#WW####WW#BN#ww#.",
+    "..#H#Nn#W#BNNN#W#Nn#ww#.",
+    "..#H####W#BNNn#W####ww#.",
+    "..#HWWWWw#BNNn#WWWWWww#.",
+    "..#HWWWWw#BNNn#WWWWWww#.",
+    "..#HWWWWw#BNNn#WWWWWww#.",
+    ".##LLLLLL######LLLLLL##.",
+    "#LLSSSSSSSSSSSSSSSSSSss#",
+    "#LSSSSSS##SSSS##SSSSSSs#",
+    "#sssssss##ssss##sssssss#",
+    ".######################.",
+  ],
+  // Stufe 3: Cottage (Walmdach, Kamin links, Vordach mit 2 marineblauen Pfosten, 3 Sockel-Punkte)
+  [
+    "........................",
+    "........................",
+    "......###...............",
+    ".....#LSs#..............",
+    ".....#LSs#..............",
+    ".....#LSs##########.....",
+    "....##LSs#TTTTRRRR##....",
+    "...#TT#ss#TTTTTRRRRR#...",
+    "..#TTTTTTRRRRRRRRRRRr#..",
+    ".#TTTTTTTRRRRRRRRRRRRr#.",
+    ".##rrrrrr######rrrrrr##.",
+    "..#HWWWWWWWWWWWWWWWWww#.",
+    "..#H#BN#WWWWWWWW#BN#ww#.",
+    "..#H#Nn##TTTRRR##Nn#ww#.",
+    "..#H#####rrrrrr#####ww#.",
+    "..#HWWWW#N#BN#N#WWWWww#.",
+    "..#HWWWW#N#Nn#N#WWWWww#.",
+    "..#HWWWW#N#Nn#N#WWWWww#.",
+    "..#HWWWW#N#Nn#N#WWWWww#.",
+    ".##LLLLL########LLLLL##.",
+    "#LLSSSSSSSSSSSSSSSSSSss#",
+    "#LSSSS##SSS##SSS##SSSSs#",
+    "#sssss##sss##sss##sssss#",
+    ".######################.",
+  ],
+  // Stufe 4: Herrenhaus (2 Stockwerke, Walmdach + Kamin links, hoher Rundturm rechts mit Kegeldach, Freitreppe, 4 Punkte)
+  [
+    "..................##....",
+    ".................#TR#...",
+    "................#TTRR#..",
+    "...............#TTTRRR#.",
+    "....###.......#TTTTRRRR#",
+    "...#LSs#......##rrrrrr##",
+    "..##LSs######..#HWWWww#.",
+    ".#TT#ss#TTRRR#.#HW#B#w#.",
+    "#TTTTTTTRRRRRR##HW#N#w#.",
+    "#rrrrrrrrrrrrrr#HW###w#.",
+    ".#HWWWWWWWWWWww#HWWWww#.",
+    ".#H#B#W#B#W#B#w#HWWWww#.",
+    ".#H#N#W#N#W#N#w#HW#B#w#.",
+    ".#H###W###W###w#HW#N#w#.",
+    ".#HWWWWWWWWWWww#HW###w#.",
+    ".#H#BN####W#BN##HWWWww#.",
+    ".#H#Nn#BN#W#Nn##HWWWww#.",
+    ".#H####Nn######HWWWWww#.",
+    ".#HWWW#Nn#WWWww#HWWWww#.",
+    "##LLLLLLLLLLLLLLLLLLLL##",
+    "#LSSSSSS##S##S##S##SSSs#",
+    "#LSSSSSS##S##S##S##SSSs#",
+    "#ssssssssssssssssssssss#",
+    ".######################.",
+  ],
+  // Stufe 5: Villa (2 abgestufte Stockwerke, flaches Walmdach, Portikus mit 4 Saeulen, Terrassengelaender, 5 Punkte)
+  [
+    "........................",
+    "........................",
+    "........................",
+    ".....##############.....",
+    "...##TTTTTTRRRRRRRR##...",
+    "..#rrrrrrrrrrrrrrrrrr#..",
+    "...#HWWWWWWWWWWWWWWww#..",
+    "...#H#BN#WW#BN#WW#BN##..",
+    "...#H#Nn#WW#Nn#WW#Nn##..",
+    "...#H####WW####WW####...",
+    ".####NNNNWWWWWWWWNNNN##.",
+    "#HWW#####TTTTTRRR#####w#",
+    "#HWWWWWW#rrrrrrrr#WWWww#",
+    "#H#BN#WW#H#H#BN#H#W#BN##",
+    "#H#Nn#WW#H#H#Nn#H#W#Nn##",
+    "#H####WW#H#H#Nn#H#W####.",
+    "#HWWWWWW#H#H#Nn#H#WWWww#",
+    "#HWWWWWW#H#H#Nn#H#WWWww#",
+    "#HWWWWWW#H#H#Nn#H#WWWww#",
+    "##LLLLLLLLLLLLLLLLLLLL##",
+    "#LLSSSSSSSSSSSSSSSSSSss#",
+    "#LSS##SS##S##S##SS##SSs#",
+    "#sss##ss##s##s##ss##sss#",
+    ".######################.",
+  ],
+];
+
+export function HouseSprite({ tier, size = 48 }: { tier: number; size?: number }) {
+  const idx = Math.max(0, Math.min(HOUSE_ROWS.length - 1, tier));
+  return (
+    <span className="px-ico house-px-ico" style={{ width: size, height: size }}>
+      <AsciiPixelSvg rows={HOUSE_ROWS[idx]} palette={HOUSE_PAL} size={size} />
+    </span>
+  );
+}

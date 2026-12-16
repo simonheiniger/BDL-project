@@ -17,6 +17,7 @@ import {
 import { useActiveCaretaker, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus } from "../relay";
 import { Modal, MoodBar, NftCard, RetroSelect, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
+import { HouseSprite } from "../components/HouseSprites";
 import { HatchModal, useEggMask } from "../components/Hatch";
 
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
@@ -477,7 +478,9 @@ export default function Home() {
           return (
             <Link key={h.id.toString()} to={`/house/${h.id}`} className="card housecard">
               <div className="row between" style={{ width: "100%" }}>
-                <span className="houseicon">{t.emoji}</span>
+                <span className="houseicon">
+                  <HouseSprite tier={h.tier} size={48} />
+                </span>
                 <span className={`badge ${free > 0 ? "ok" : ""}`}>
                   {free > 0 ? `${free} ${free === 1 ? "Platz" : "Plätze"} frei` : "Voll"}
                 </span>
@@ -542,8 +545,8 @@ export default function Home() {
                     });
                   }}
                 >
-                  <span>
-                    {t.emoji} {t.name} #{h.id.toString()}
+                  <span className="row" style={{ gap: 8 }}>
+                    <HouseSprite tier={h.tier} size={26} /> {t.name} #{h.id.toString()}
                   </span>
                   <span className="xs muted">
                     {t.capacity - h.occupants} frei · −{t.decay}/Tag

@@ -7279,3 +7279,36 @@ tr.mine {
   color: var(--ok);
   font-weight: 700;
 }
+
+/* 3D-Druck Haus-Stufen-Auswahl (Admin) */
+.house-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.house-tier-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  border: 2px solid var(--line-bright);
+  background: #141028;
+  color: var(--text);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s, background 0.12s, transform 0.1s;
+}
+.house-tier-card:hover {
+  border-color: var(--accent2);
+  transform: translateY(-2px);
+}
+.house-tier-card.active {
+  border-color: var(--accent);
+  background: rgba(246, 193, 119, 0.14);
+  box-shadow: 0 0 14px rgba(246, 193, 119, 0.2);
+}
+.house-px-ico {
+  filter: drop-shadow(0 2px 0 rgba(9, 7, 20, 0.65));
+}

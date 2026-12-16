@@ -34,6 +34,7 @@ import { keyAddress, parseKey, saveScan, useScan } from "../scan";
 /** Konventionelle Burn-Adresse: niemand kennt ihren Schluessel */
 const BURN_ADDRESS = "0x000000000000000000000000000000000000dEaD";
 import { hasWallet } from "../nfc";
+import { HouseSprite } from "../components/HouseSprites";
 import { PhoneStatusChip, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus, usePair, getPhonePair, clearPhonePair } from "../relay";
 
@@ -271,7 +272,9 @@ export default function HousePage() {
       <section className="card">
         <div className="row between wrap">
           <div className="househead">
-            <span className="houseicon">{t.emoji}</span>
+            <span className="houseicon">
+              <HouseSprite tier={house.tier} size={52} />
+            </span>
             <div>
               <h2 style={{ margin: 0 }}>
                 {t.name} #{id.toString()}
