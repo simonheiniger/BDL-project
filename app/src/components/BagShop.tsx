@@ -420,6 +420,7 @@ export function PetBagAndShop({
   }, [baseSvg, sprites, slotData, clothSprite, view.pet.level, view.egg, view.dead, view.image]);
 
   function toggleTryOn(item: Item) {
+    if (!isOwner) return;
     setDraft((prev) => {
       const next = { ...prev };
       const curShown = Object.prototype.hasOwnProperty.call(prev, item.slot)
@@ -438,6 +439,7 @@ export function PetBagAndShop({
   }
 
   function tryUnequipSlot(slot: number) {
+    if (!isOwner) return;
     setDraft((prev) => {
       const next = { ...prev };
       const onChain = slotData[slot].equippedItem;
@@ -617,8 +619,17 @@ export function PetBagAndShop({
               <div className="stack">
                 <div className="row between wrap" style={{ gap: 8 }}>
                   <p className="xs muted mb-0">
-                    Tippe auf ein Körperteil oder einen Slot zum <strong>kostenlosen Anprobieren</strong> – erst beim Klick
-                    auf <strong>„Outfit anziehen“</strong> öffnet sich MetaMask!
+                    {isOwner ? (
+                      <>
+                        Tippe auf ein Körperteil oder einen Slot zum <strong>kostenlosen Anprobieren</strong> – erst beim
+                        Klick auf <strong>„Outfit anziehen“</strong> öffnet sich MetaMask!
+                      </>
+                    ) : (
+                      <>
+                        Aktuelles Outfit &amp; Rucksack von <strong>{view.name}</strong> (Nur-Lesen-Ansicht – unten im
+                        Geschenk-Shop kannst du Accessoires verschenken).
+                      </>
+                    )}
                   </p>
                   <button
                     type="button"
@@ -844,7 +855,7 @@ export function PetBagAndShop({
                 {/* Geöffnete Slot-Schublade ODER Alle-Teile-Ansicht */}
                 {typeof activeSlot === "number" && (() => {
                   const sd = slotData[activeSlot];
-                  const canTry = !view.egg && !view.dead;
+                  const canTry = isOwner && !view.egg && !view.dead;
                   return (
                     <div className="pd-drawer stack-sm">
                       <div className="row between wrap" style={{ gap: 8 }}>
@@ -944,7 +955,7 @@ export function PetBagAndShop({
                       const inPreview = sd.changed && sd.shownItem?.uid === item.uid;
                       const rar = RARITY[item.rarity] ?? RARITY[0];
                       const slotMeta = SLOTS[item.slot];
-                      const canTry = !view.egg && !view.dead;
+                      const canTry = isOwner && !view.egg && !view.dead;
                       return (
                         <button
                           key={item.uid}
@@ -1062,11 +1073,19 @@ export function PetBagAndShop({
               <BagPixelIcon kind="shop" size={40} />
             </div>
             <div className="dossier-title-block">
-              <div className="dossier-kicker">ON-CHAIN PIXEL-BOUTIQUE · NUR FÜRS AUSSEHEN (KEIN PAY-TO-WIN)</div>
-              <h3 className="dossier-heading">KLEIDER-SHOP FÜR {view.name}</h3>
+              <div className="dossier-kicker">
+                {isOwner
+                  ? "ON-CHAIN PIXEL-BOUTIQUE · NUR FÜRS AUSSEHEN (KEIN PAY-TO-WIN)"
+                  : `GESCHENK AN EIN FREMDES PET · DU ZAHLST MIT DEINER WALLET`}
+              </div>
+              <h3 className="dossier-heading">
+                {isOwner ? `KLEIDER-SHOP FÜR ${view.name}` : `GESCHENK-SHOP FÜR ${view.name}`}
+              </h3>
               <div className="dossier-pills">
                 <span className="dossier-pill tier">{shopAll.length} Artikel</span>
-                <span className="dossier-pill">Direkt in den Pet-Rucksack</span>
+                <span className="dossier-pill">
+                  {isOwner ? "Direkt in den Pet-Rucksack" : `Landet als Geschenk im Rucksack von ${view.name}`}
+                </span>
               </div>
             </div>
           </div>
@@ -1175,7 +1194,7 @@ export function PetBagAndShop({
                   </div>
                 </div>
 
-                {!view.egg && !view.dead && cosmetics.length > 0 && (
+                {isOwner && !view.egg && !view.dead && cosmetics.length > 0 && (
                   <button
                     type="button"
                     className="btn ghost small full"
@@ -1196,7 +1215,7 @@ export function PetBagAndShop({
                   className={`btn small full pixel-buy-btn ${soldOut ? "" : "can-buy"}`}
                   disabled={!!tx.pending || soldOut}
                   onClick={() =>
-                    tx.send(`${it.name} gekauft`, {
+                    tx.send(isOwner ? `${it.name} gekauft` : `${it.name} an ${view.name} verschenkt!`, {
                       ...itemContract(c, it),
                       functionName: "buy",
                       args: [BigInt(it.id), 1n, view.account],
@@ -1208,7 +1227,7 @@ export function PetBagAndShop({
                     "AUSVERKAUFT"
                   ) : (
                     <>
-                      <span>KAUFEN</span>
+                      <span>{isOwner ? "KAUFEN" : "VERSCHENKEN"}</span>
                       <span className="pixel-buy-price">{formatEther(it.price)} ETH</span>
                     </>
                   )}
