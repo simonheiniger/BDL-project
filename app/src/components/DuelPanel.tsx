@@ -281,6 +281,7 @@ export function DuelPanel({
           list: [] as DuelRow[],
           pending: 0n,
           meta: {} as Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }>,
+          petNames: {} as Record<string, string>,
         };
       const count = Number((await client.readContract({ ...ct.PetProgression, functionName: "duelCount" })) as bigint);
       const list: DuelRow[] = [];
@@ -316,7 +317,16 @@ export function DuelPanel({
           .catch(() => null);
         if (mr?.meta) meta = mr.meta;
       }
-      return { list, pending: pend, meta };
+      // Namen der Sieger-Pets fuer abgeschlossene Duelle laden (gecached ueber loadPet)
+      const winnerIds = [...new Set(list.filter((x) => x.status === 3 && x.winnerPet > 0n).map((x) => x.winnerPet.toString()))];
+      const petNames: Record<string, string> = {};
+      if (winnerIds.length > 0) {
+        const loaded = await Promise.all(winnerIds.map((id) => loadPet(client, ct, BigInt(id)).catch(() => null)));
+        loaded.forEach((p, idx) => {
+          if (p?.name) petNames[winnerIds[idx]] = p.name;
+        });
+      }
+      return { list, pending: pend, meta, petNames };
     },
     !!c,
   );
@@ -642,7 +652,19 @@ export function DuelPanel({
                       </button>
                     )
                   ) : d.status === 3 ? (
-                    <span className="badge ok">Sieger: Pet #{d.winnerPet.toString()}</span>
+                    (() => {
+                      const wId = d.winnerPet.toString();
+                      const winnerOwner =
+                        d.winnerPet === d.creatorPet
+                          ? d.creator
+                          : d.winnerPet === d.challengerPet
+                            ? d.challenger
+                            : null;
+                      const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
+                      const wName = duelData?.petNames[wId];
+                      const wLabel = wName ? (wName.includes(`#${wId}`) ? wName : `${wName} #${wId}`) : `Pet #${wId}`;
+                      return <span className={`badge ${iWon ? "ok" : "danger"}`}>Sieger: {wLabel}</span>;
+                    })()
                   ) : d.status === 4 ? (
                     <span className="badge">Abgebrochen</span>
                   ) : (
