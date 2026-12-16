@@ -7054,16 +7054,71 @@ tr.mine {
   gap: 8px;
   padding: 14px;
   text-align: left;
+  background: linear-gradient(180deg, #1f193c 0%, #141028 100%);
+  border: 2px solid #3f356c;
   border-top-width: 4px;
-  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+  border-bottom-width: 4px;
+  border-radius: 4px;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.06),
+    3px 3px 0 #080612;
+  transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .boss-card:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transform: translate(-1px, -2px);
+  border-color: var(--accent);
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.45),
+    4px 4px 0 #080612;
 }
 .boss-card.tier-easy { border-top-color: #4ade80; }
-.boss-card.tier-mid { border-top-color: #38bdf8; }
-.boss-card.tier-hard { border-top-color: #c084fc; }
+.boss-card.tier-mid { border-top-color: #c084fc; }
+.boss-card.tier-hard { border-top-color: #38bdf8; }
+.boss-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.boss-tier-tag {
+  font-family: var(--font-pixel);
+  font-size: 0.54rem;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #120e24;
+  border: 1px solid #3e3468;
+}
+.boss-tier-tag.tier-easy { color: #86efac; border-color: rgba(74, 222, 128, 0.5); }
+.boss-tier-tag.tier-mid { color: #e9d5ff; border-color: rgba(192, 132, 252, 0.5); }
+.boss-tier-tag.tier-hard { color: #bae6fd; border-color: rgba(56, 189, 248, 0.5); }
+.boss-name {
+  font-family: var(--font-pixel);
+  font-size: 0.82rem;
+  color: var(--text);
+  letter-spacing: 0.03em;
+}
+.boss-desc {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.boss-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.boss-fee {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: var(--muted);
+}
 .boss-stars {
   font-size: 0.75rem;
   color: #fbbf24;
@@ -7073,9 +7128,10 @@ tr.mine {
   width: 100%;
   display: flex;
   justify-content: center;
-  padding: 8px 0;
-  border-radius: 6px;
-  background: radial-gradient(circle at 50% 60%, rgba(255, 255, 255, 0.07) 0%, transparent 72%);
+  padding: 10px 0;
+  border-radius: 4px;
+  border: 1px solid #2b234d;
+  background: radial-gradient(circle at 50% 55%, rgba(255, 255, 255, 0.08) 0%, #100c22 78%);
 }
 .boss-card-foot {
   width: 100%;

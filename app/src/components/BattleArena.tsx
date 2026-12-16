@@ -271,28 +271,38 @@ export function BattleArena({
           </div>
 
           <div className="boss-grid">
-            {BOSSES.map((b) => (
-              <button
-                key={b.difficulty}
-                type="button"
-                className={`boss-card ${difficulty === b.difficulty ? "active" : ""}`}
-                disabled={!!busy}
-                onClick={() => startBattle(b.difficulty)}
-              >
-                <div className="boss-emoji">
-                  <PixelIcon name={BOSS_ICON[b.difficulty]} size={36} />
-                </div>
-                <div className="boss-name">{b.name}</div>
-                <div className="muted" style={{ fontSize: 12 }}>
-                  {b.desc}
-                </div>
-                <div className="boss-meta">
-                  <span>{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
-                  <span className="pill">+{b.baseWinXp}–{b.baseWinXp + 12 + b.difficulty * 10} XP</span>
-                </div>
-                <div className="boss-fee">Belohnungs-Gebühr: {b.feeEth} ETH</div>
-              </button>
-            ))}
+            {BOSSES.map((b) => {
+              const tierCls = b.difficulty === 0 ? "tier-easy" : b.difficulty === 1 ? "tier-mid" : "tier-hard";
+              const tierLabel = b.difficulty === 0 ? "LEICHT" : b.difficulty === 1 ? "MITTEL" : "SCHWER";
+              const stars = "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
+              return (
+                <button
+                  key={b.difficulty}
+                  type="button"
+                  className={`boss-card ${tierCls} ${difficulty === b.difficulty ? "active" : ""}`}
+                  disabled={!!busy}
+                  onClick={() => startBattle(b.difficulty)}
+                >
+                  <div className="boss-card-top">
+                    <span className="boss-stars">{stars}</span>
+                    <span className={`boss-tier-tag ${tierCls}`}>{tierLabel}</span>
+                  </div>
+                  <div className="boss-sprite-wrap">
+                    <PixelIcon name={BOSS_ICON[b.difficulty]} size={44} />
+                  </div>
+                  <div className="boss-name">{b.name}</div>
+                  <div className="boss-desc">{b.desc}</div>
+                  <div className="boss-meta">
+                    <span className="badge">{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
+                    <span className="badge ok">+{b.baseWinXp}–{b.baseWinXp + 12 + b.difficulty * 10} XP</span>
+                  </div>
+                  <div className="boss-card-foot">
+                    <span className="boss-fee">{b.feeEth} ETH</span>
+                    <span className="boss-cta">KÄMPFEN ▶</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </>
       )}
