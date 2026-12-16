@@ -21,6 +21,47 @@ type RankedPet = {
 
 const MEDAL_ICONS: readonly PixelIconName[] = ["medal1", "medal2", "medal3"];
 
+function metricFor(r: RankedPet, sort: SortKey): { badge: string; value: string; unit: string; detail: string } {
+  const battlePts = r.pvpWins * 80 + r.pveWins * 25;
+  switch (sort) {
+    case "level":
+      return {
+        badge: `Lv ${r.level}`,
+        value: `Lv ${r.level}`,
+        unit: `${Number(r.view.pet.xp)} XP`,
+        detail: `Gesamt: ${r.score} Pkt. · ${r.statSum} Stats`,
+      };
+    case "stats":
+      return {
+        badge: `${r.statSum} Stats`,
+        value: `${r.statSum}`,
+        unit: "Attribute",
+        detail: `Lv ${r.level} · Gesamt: ${r.score} Pkt.`,
+      };
+    case "tournaments":
+      return {
+        badge: `${r.tournamentPts} Turnier-Pkt.`,
+        value: `${r.tournamentPts}`,
+        unit: "Turnier-Pkt.",
+        detail: `${r.trophyCount} Siege${r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""}`,
+      };
+    case "battles":
+      return {
+        badge: `${battlePts} Kampf-Pkt.`,
+        value: `${battlePts}`,
+        unit: "Kampf-Pkt.",
+        detail: `${r.pvpWins} Duelle · ${r.pveWins} Bosse`,
+      };
+    default:
+      return {
+        badge: `${r.score} Pkt.`,
+        value: `${r.score}`,
+        unit: "Gesamt-Pkt.",
+        detail: `Turniere: ${r.trophyCount}${r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} G.)` : ""} · ${r.pvpWins}D / ${r.pveWins}B`,
+      };
+  }
+}
+
 /** Sichtbarer Meilenstein-Titel anhand des Levels */
 export function milestoneFor(level: number): { title: string; icon: PixelIconName; cls: string } | null {
   if (level >= 50) return { title: "Legende", icon: "crown", cls: "milestone-lv50" };
@@ -230,6 +271,7 @@ export default function Ranking() {
               {top3.map((r, idx) => {
                 const mine = !!address && r.view.owner.toLowerCase() === address.toLowerCase();
                 const ms = milestoneFor(r.level);
+                const met = metricFor(r, sort);
                 return (
                   <Link
                     key={r.view.id.toString()}
@@ -238,7 +280,7 @@ export default function Ranking() {
                   >
                     <div className="row between">
                       <PixelIcon name={MEDAL_ICONS[idx]} size={24} />
-                      <span className="badge gold">{r.score} Pkt.</span>
+                      <span className="badge gold">{met.badge}</span>
                     </div>
                     <div className="ranking-podium-art">
                       <img src={r.view.image} alt={r.view.name} className="pixel" />
@@ -252,10 +294,7 @@ export default function Ranking() {
                         <PixelIcon name={ms.icon} size={12} /> {ms.title}
                       </span>
                     )}
-                    <div className="xs muted">
-                      Turniere: {r.trophyCount}
-                      {r.opponentsBeaten > 0 ? ` (${r.opponentsBeaten} Gegner)` : ""} · Siege: {r.pvpWins + r.pveWins}
-                    </div>
+                    <div className="xs muted">{met.detail}</div>
                     <div className={`podium-step step-${idx + 1} pixel-font`}>#{idx + 1}</div>
                   </Link>
                 );
@@ -268,6 +307,7 @@ export default function Ranking() {
               {visible.map((r) => {
                 const mine = !!address && r.view.owner.toLowerCase() === address.toLowerCase();
                 const ms = milestoneFor(r.level);
+                const met = metricFor(r, sort);
                 return (
                   <Link
                     key={r.view.id.toString()}
@@ -299,9 +339,9 @@ export default function Ranking() {
                     </div>
                     <div style={{ textAlign: "right" }}>
                       <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
-                        {r.score}
+                        {met.value}
                       </strong>
-                      <div className="xs muted">Punkte</div>
+                      <div className="xs muted">{met.unit}</div>
                       {address && !mine && (
                         <Link
                           to={`/duelle?tab=duel&target=${r.view.owner}&targetName=${encodeURIComponent(r.view.name)}`}

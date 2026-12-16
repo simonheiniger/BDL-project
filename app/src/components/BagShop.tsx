@@ -96,8 +96,13 @@ function composeInstantPreviewSvg(
     petPos = bobMatch.index;
     out = out.slice(0, petPos) + backSvg + out.slice(petPos + bobMatch[0].length);
   }
-  const closeIdx = out.indexOf("</g></g></g>", petPos);
+  let closeIdx = out.indexOf("</g></g></g>", petPos);
   if (closeIdx >= 0 && frontSvg) {
+    // _blink() schliesst direkt davor mit </g> (<g opacity="0">...</g></g></g></g>):
+    // unbedingt HINTER dem </g> von _blink einfuegen, sonst landen Front-Items in opacity="0"!
+    while (out.slice(closeIdx + 12, closeIdx + 16) === "</g>") {
+      closeIdx += 4;
+    }
     out = out.slice(0, closeIdx) + frontSvg + out.slice(closeIdx);
   }
   return freezePetSvg(out);
