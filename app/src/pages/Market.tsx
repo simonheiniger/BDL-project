@@ -1,21 +1,35 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
-import { formatEther, type Address } from "viem";
+import { formatEther, parseEther, type Address } from "viem";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
-import { loadPet, useChainQuery, useInventory, useTx, type PetView } from "../hooks";
-import { NftCard, StatusBanner, TxStatus, short } from "../components/common";
+import { loadPet, useChainQuery, useInventory, useMyPets, useTx, type PetView } from "../hooks";
+import { NftCard, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
+import { PixelIcon } from "../components/PixelIcons";
 
 type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
+const PRICE_PRESETS = ["0.01", "0.05", "0.1", "0.5"] as const;
 
 export default function Market() {
   const { address } = useAccount();
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
+  const qc = useQueryClient();
   const tx = useTx();
   const [sort, setSort] = useState<SortMode>("newest");
+  const [sellPetId, setSellPetId] = useState("");
+  const [sellPrice, setSellPrice] = useState("0.05");
+  const [sellErr, setSellErr] = useState<string | null>(null);
+
+  const { data: myPetIds } = useMyPets();
+  const { data: myPetViews } = useChainQuery<PetView[]>(
+    ["marketMyPets", myPetIds?.join(",")],
+    async (pc, ct) =>
+      (await Promise.all(myPetIds!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.dead),
+    !!myPetIds,
+  );
 
   // Nur Angebote (schnell); Pet-Bild und Rucksack laden danach pro Karte parallel nach
   const { data: offers, isLoading } = useChainQuery(
@@ -66,6 +80,53 @@ export default function Market() {
     (pc, c) => pc.readContract({ ...c.Marketplace, functionName: "pending", args: [address] }) as Promise<bigint>,
     !!address,
   );
+
+  const listedIds = useMemo(() => new Set((offers ?? []).map((o) => o.id.toString())), [offers]);
+  const sellablePets = useMemo(
+    () => (myPetViews ?? []).filter((p) => !listedIds.has(p.id.toString())),
+    [myPetViews, listedIds],
+  );
+  const selectedSellPet = useMemo(
+    () => sellablePets.find((p) => p.id.toString() === sellPetId) ?? sellablePets[0] ?? null,
+    [sellablePets, sellPetId],
+  );
+
+  async function listSelectedPet() {
+    if (!c || !pc || !selectedSellPet) return;
+    setSellErr(null);
+    let priceWei: bigint;
+    try {
+      priceWei = parseEther((sellPrice || "").trim());
+      if (priceWei <= 0n) throw new Error("Preis muss grösser als 0 sein.");
+    } catch {
+      setSellErr("Bitte einen gültigen Preis > 0 ETH eingeben (z. B. 0.05).");
+      return;
+    }
+
+    const id = selectedSellPet.id;
+    const approved = (await pc
+      .readContract({ ...c.PetNFT, functionName: "getApproved", args: [id] })
+      .catch(() => ZERO)) as Address;
+    let ok = approved.toLowerCase() === c.Marketplace.address.toLowerCase();
+    if (!ok) {
+      ok = !!(await tx.send(`Schritt 1/2: ${selectedSellPet.name} für Marktplatz freigeben`, {
+        ...c.PetNFT,
+        functionName: "approve",
+        args: [c.Marketplace.address, id],
+      }));
+    }
+    if (ok) {
+      const done = await tx.send(`${selectedSellPet.name} für ${sellPrice.trim()} ETH angeboten!`, {
+        ...c.Marketplace,
+        functionName: "list",
+        args: [id, priceWei],
+      });
+      if (done) {
+        qc.invalidateQueries({ queryKey: [chainId, "listings"] });
+        qc.invalidateQueries({ queryKey: [chainId, "marketMyPets"] });
+      }
+    }
+  }
 
   const sorted = useMemo(() => {
     if (!listings) return [];
@@ -127,12 +188,67 @@ export default function Market() {
         </div>
       )}
 
+      {/* Direkt hier ein eigenes Pet auf dem Marktplatz anbieten */}
+      {address && c && sellablePets.length > 0 && selectedSellPet && (
+        <section className="card stack-sm" style={{ marginBottom: 14 }}>
+          <div className="row between wrap" style={{ gap: 8 }}>
+            <strong className="small row">
+              <PixelIcon name="shop" size={16} /> Eigenes Pet direkt anbieten
+            </strong>
+            <span className="xs muted">Rucksack (Kleidung, Trophäen &amp; ETH) wird automatisch mitverkauft</span>
+          </div>
+          {sellErr && (
+            <StatusBanner kind="err" onClose={() => setSellErr(null)}>
+              {sellErr}
+            </StatusBanner>
+          )}
+          <div className="row between wrap" style={{ gap: 12, alignItems: "center" }}>
+            <PetSelect
+              pets={sellablePets}
+              value={selectedSellPet.id.toString()}
+              onChange={(id) => setSellPetId(id)}
+            />
+            <div className="row wrap" style={{ gap: 6, alignItems: "center" }}>
+              <span className="xs muted">Preis:</span>
+              {PRICE_PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`chip small ${sellPrice === p ? "active" : ""}`}
+                  onClick={() => setSellPrice(p)}
+                >
+                  {p} ETH
+                </button>
+              ))}
+              <input
+                value={sellPrice}
+                onChange={(e) => setSellPrice(e.target.value)}
+                style={{ width: "5.5rem" }}
+                inputMode="decimal"
+                aria-label="Verkaufspreis in ETH"
+              />
+              <span className="xs muted">ETH</span>
+            </div>
+            <button
+              type="button"
+              className="btn primary claim-btn-pet"
+              disabled={!!tx.pending}
+              onClick={listSelectedPet}
+            >
+              <img src={selectedSellPet.image} alt="" className="pixel" width={22} height={22} />
+              <span>
+                {selectedSellPet.name} für {sellPrice || "0"} ETH anbieten
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {isLoading && <p className="muted small">Lade Angebote…</p>}
 
       {!isLoading && sorted.length === 0 && (
         <StatusBanner kind="info">
-          Gerade stehen keine Pets zum Verkauf. Du kannst deine eigenen Pets auf ihrer Pet-Seite unter{" "}
-          <strong>„Steckbrief & Verkauf“</strong> anbieten!
+          Gerade stehen keine Pets zum Verkauf. Wähle oben einfach eines deiner Pets aus, um das erste Angebot einzustellen!
         </StatusBanner>
       )}
 
