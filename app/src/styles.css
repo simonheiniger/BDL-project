@@ -6367,7 +6367,7 @@ tr.mine {
   width: 100%;
   height: auto;
   cursor: none;
-  image-rendering: auto;
+  image-rendering: pixelated;
 }
 .arc-hearts {
   display: inline-flex;
