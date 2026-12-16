@@ -8,12 +8,20 @@ import {
   type UpgradeDef,
   type UpgradeId,
 } from "../../api/_battle";
+import {
+  activeEvolutionsFor,
+  evolutionUnlockedBy,
+  getBossSprites,
+} from "./VampireBossSprites";
 
 const W = 560;
 const H = 360;
 const WALL = 22;
 
-/** Entfernt den quadratischen Karten-Hintergrund aus dem on-chain PetRenderer-SVG -> 100% transparentes Pet-Sprite! */
+/**
+ * Entfernt per DOMParser zuverlaessig den gesamten Karten-Hintergrund (Himmel, Boden, Sonne, Sterne)
+ * aus dem on-chain PetRenderer-SVG und beschneidet die viewBox eng aufs Pet -> 100% transparent & unverzerrt!
+ */
 function stripPetBackground(dataUri: string): string {
   try {
     let raw = dataUri;
@@ -24,15 +32,39 @@ function stripPetBackground(dataUri: string): string {
     } else {
       return dataUri;
     }
-    const startMarker = '<g transform="scale(12.5)">';
-    const shadowMarker = '<rect x="9" y="29" width="14" height="1" fill="#000" opacity=".18"/>';
-    const sIdx = raw.indexOf(startMarker);
-    const eIdx = raw.indexOf(shadowMarker);
-    if (sIdx >= 0 && eIdx > sIdx) {
-      const cleaned = raw.slice(0, sIdx + startMarker.length) + raw.slice(eIdx + shadowMarker.length);
-      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleaned)}`;
+
+    const doc = new DOMParser().parseFromString(raw, "image/svg+xml");
+    const svg = doc.querySelector("svg");
+    if (!svg) return dataUri;
+
+    // Finde die Haupt-Skalierungsgruppe <g transform="scale(12.5)">
+    const rootG = svg.querySelector('g[transform*="scale(12.5)"]') ?? svg.querySelector("g");
+    if (rootG) {
+      const children = Array.from(rootG.children);
+      // Alles vor dem Bodenschatten (y="29") oder der ersten Pet-Animationsgruppe (<g> mit animateTransform) entfernen
+      let cutIdx = children.findIndex(
+        (el) => el.tagName.toLowerCase() === "rect" && el.getAttribute("y") === "29" && el.getAttribute("x") === "9",
+      );
+      if (cutIdx >= 0) {
+        for (let i = 0; i <= cutIdx; i++) children[i].remove();
+      } else {
+        const animIdx = children.findIndex((el) => !!el.querySelector("animateTransform"));
+        if (animIdx > 0) {
+          for (let i = 0; i < animIdx; i++) children[i].remove();
+        }
+      }
+      // Sicherheitshalber alle vollflaechigen Hintergrund-Rechtecke entfernen
+      for (const rect of Array.from(rootG.querySelectorAll("rect"))) {
+        const w = Number(rect.getAttribute("width") ?? 0);
+        const h = Number(rect.getAttribute("height") ?? 0);
+        if (w >= 30 && h >= 10) rect.remove();
+      }
     }
-    return dataUri;
+
+    // Eng auf das Pet zuschneiden, damit es gross, scharf und ohne Kartenrand wirkt
+    svg.setAttribute("viewBox", "36 32 328 336");
+    const out = new XMLSerializer().serializeToString(svg);
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(out)}`;
   } catch {
     return dataUri;
   }
@@ -46,7 +78,8 @@ type Bullet = {
   r: number;
   dmg: number;
   fromBoss: boolean;
-  style: "dagger" | "slime" | "crystal" | "icicle";
+  style: "dagger" | "plasma" | "slime" | "crystal" | "icicle";
+  pierce?: boolean;
   color: string;
   life: number;
 };
@@ -227,6 +260,7 @@ export function VampireBossArena({
     orbitAngle: number;
     lightningCd: number;
     novaCd: number;
+    shieldRegenCd: number;
     level: number;
     xp: number;
     xpNext: number;
@@ -308,6 +342,7 @@ export function VampireBossArena({
       orbitAngle: 0,
       lightningCd: 2.2,
       novaCd: 3.0,
+      shieldRegenCd: 12,
       level: 1,
       xp: 0,
       xpNext: 45,
@@ -727,6 +762,28 @@ export function VampireBossArena({
             g.dashCd = effDashMaxCd;
             spawnParticles(g.px, g.py + 8, "#38bdf8", 8, 70, 3);
             sfx.tap();
+            // EVOLUTION: PHANTOM-DASH (Turbo-Stiefel + Heil-Schub & Schild) -> Explosions-Welle beim Dash!
+            if ((g.upgrades.boots ?? 0) > 0 && (g.upgrades.shield_heal ?? 0) > 0) {
+              const pDmg = Math.round(34 + str * 0.3 + intel * 0.3);
+              g.novas.push({ x: g.px, y: g.py, r: 10, maxR: 110, color: "#38bdf8", life: 0.34, maxLife: 0.34 });
+              spawnParticles(g.px, g.py, "#38bdf8", 14, 140, 3);
+              if (Math.hypot(g.bx - g.px, g.by - g.py) < 110 + g.bR) damageBoss(pDmg, "#38bdf8");
+              for (const m of g.minions) {
+                if (Math.hypot(m.x - g.px, m.y - g.py) < 110 + m.r) m.hp -= pDmg;
+              }
+            }
+          }
+        }
+
+        // PHANTOM-DASH passiv: regeneriert alle 12s ein Schutzschild!
+        if ((g.upgrades.boots ?? 0) > 0 && (g.upgrades.shield_heal ?? 0) > 0) {
+          g.shieldRegenCd -= dt;
+          if (g.shieldRegenCd <= 0) {
+            g.shieldRegenCd = 12;
+            if (g.shields < 3) {
+              g.shields++;
+              addFloat(g.px, g.py - 22, "+1 SCHILD", "#38bdf8");
+            }
           }
         }
 
@@ -761,14 +818,16 @@ export function VampireBossArena({
         g.px = Math.max(WALL + 14, Math.min(W - WALL - 14, g.px));
         g.py = Math.max(WALL + 14, Math.min(H - WALL - 14, g.py));
 
-        // Auto-Fire (Magische Dolche / Licht-Bolzen)
+        // Auto-Fire (Magische Dolche oder EVOLUTION: MASCHINEN-SALVE!)
         const rateLv = g.upgrades.firerate ?? 0;
         const multiLv = g.upgrades.multishot ?? 0;
         const vampLv = g.upgrades.vampiric ?? 0;
+        const hasBarrage = multiLv > 0 && rateLv > 0;
         const equipRateBonus = equipCount >= 1 ? 1.1 : 1;
         const equipDmgBonus = equipCount >= 5 ? 1.15 : 1;
-        const fireInterval = Math.max(0.14, (0.46 - Math.min(0.12, intel * 0.0012)) / (Math.pow(1.28, rateLv) * equipRateBonus));
-        const shotDmg = (14 + str * 0.22) * (1 + vampLv * 0.28) * equipDmgBonus;
+        const baseInterval = Math.max(0.11, (0.45 - Math.min(0.12, intel * 0.0012)) / (Math.pow(1.3, rateLv) * equipRateBonus));
+        const fireInterval = hasBarrage ? baseInterval * 0.8 : baseInterval;
+        const shotDmg = (14 + str * 0.22) * (1 + vampLv * 0.28) * equipDmgBonus * (hasBarrage ? 1.15 : 1);
 
         g.fireCd -= dt;
         if (g.fireCd <= 0) {
@@ -785,84 +844,96 @@ export function VampireBossArena({
             }
           }
           const baseAng = Math.atan2(ty - g.py, tx - g.px);
-          const count = 1 + multiLv;
-          const spread = 0.16;
+          const count = hasBarrage ? Math.min(6, 3 + multiLv) : 1 + multiLv;
+          const spread = hasBarrage ? 0.14 : 0.16;
           for (let i = 0; i < count; i++) {
             const a = baseAng + (i - (count - 1) / 2) * spread;
             g.bullets.push({
               x: g.px + Math.cos(a) * 14,
               y: g.py + Math.sin(a) * 14,
-              vx: Math.cos(a) * 340,
-              vy: Math.sin(a) * 340,
-              r: 5,
+              vx: Math.cos(a) * (hasBarrage ? 390 : 340),
+              vy: Math.sin(a) * (hasBarrage ? 390 : 340),
+              r: hasBarrage ? 6 : 5,
               dmg: shotDmg,
               fromBoss: false,
-              style: "dagger",
-              color: vampLv > 0 ? "#fb7185" : "#fde047",
+              style: hasBarrage ? "plasma" : "dagger",
+              pierce: hasBarrage,
+              color: hasBarrage ? "#fde047" : vampLv > 0 ? "#fb7185" : "#fde047",
               life: 1.6,
             });
           }
         }
 
-        // Kreisende Klingen
+        // Kreisende Klingen (oder EVOLUTION: INFERNO-RING mit brennenden Sensen!)
         const orbitLv = g.upgrades.orbit ?? 0;
+        const novaLv = g.upgrades.nova ?? 0;
+        const hasInferno = orbitLv > 0 && novaLv > 0;
         if (orbitLv > 0) {
-          g.orbitAngle += dt * (3.6 + orbitLv * 0.45);
-          const bladeCount = orbitLv * 2;
-          const orbitR = 46;
-          const bladeDmg = (12 + str * 0.16) * (1 + vampLv * 0.28);
+          g.orbitAngle += dt * (3.6 + orbitLv * 0.55 + (hasInferno ? 0.8 : 0));
+          const bladeCount = orbitLv * 2 + (hasInferno ? 1 : 0);
+          const orbitR = hasInferno ? 56 : 46;
+          const bladeDmg = (13 + str * 0.18) * (1 + vampLv * 0.28) * (hasInferno ? 1.55 : 1);
           for (let i = 0; i < bladeCount; i++) {
             const a = g.orbitAngle + (Math.PI * 2 * i) / bladeCount;
             const ox = g.px + Math.cos(a) * orbitR;
             const oy = g.py + Math.sin(a) * orbitR;
-            if (Math.hypot(ox - g.bx, oy - g.by) < g.bR + 12 && Math.random() < dt * 7) {
-              damageBoss(bladeDmg, "#38bdf8", ox, oy);
+            if (hasInferno && Math.random() < dt * 10) {
+              spawnParticles(ox, oy, "#fb923c", 1, 35, 2.5);
+            }
+            if (Math.hypot(ox - g.bx, oy - g.by) < g.bR + (hasInferno ? 16 : 12) && Math.random() < dt * 7.5) {
+              damageBoss(bladeDmg, hasInferno ? "#fb923c" : "#38bdf8", ox, oy);
             }
             for (const m of g.minions) {
-              if (Math.hypot(ox - m.x, oy - m.y) < m.r + 12) {
-                m.hp -= bladeDmg * dt * 8;
+              if (Math.hypot(ox - m.x, oy - m.y) < m.r + (hasInferno ? 16 : 12)) {
+                m.hp -= bladeDmg * dt * 9;
                 m.hitFlash = 0.08;
               }
             }
           }
         }
 
-        // Ketten-Blitz (vom Himmel + Kette zu Minions!)
+        // Ketten-Blitz (oder EVOLUTION: BLUT-GEWITTER mit 3 roten Blitzen + Lebensraub!)
         const lightLv = g.upgrades.lightning ?? 0;
+        const hasBloodStorm = lightLv > 0 && vampLv > 0;
         if (lightLv > 0) {
           g.lightningCd -= dt;
           if (g.lightningCd <= 0) {
-            g.lightningCd = Math.max(1.2, 2.4 - lightLv * 0.35);
-            const lDmg = (26 + intel * 0.35) * (1 + (lightLv - 1) * 0.45) * (1 + vampLv * 0.28);
+            g.lightningCd = Math.max(1.0, (2.3 - lightLv * 0.35) * (hasBloodStorm ? 0.82 : 1));
+            const lDmg = (28 + intel * 0.38) * (1 + (lightLv - 1) * 0.45) * (1 + vampLv * 0.28) * (hasBloodStorm ? 1.35 : 1);
             const segs = makeJaggedBolt(g.bx, WALL, g.bx, g.by);
+            if (hasBloodStorm) {
+              segs.push(...makeJaggedBolt(g.bx - 22, WALL, g.bx - 6, g.by));
+              segs.push(...makeJaggedBolt(g.bx + 22, WALL, g.bx + 6, g.by));
+              g.pHp = Math.min(g.pMaxHp, g.pHp + 6);
+              addFloat(g.px, g.py - 20, "+6 HP", "#f43f5e");
+            }
             const hits = [{ x: g.bx, y: g.by }];
-            damageBoss(lDmg, "#e879f9", g.bx, g.by);
+            damageBoss(lDmg, hasBloodStorm ? "#f43f5e" : "#e879f9", g.bx, g.by);
             let lastX = g.bx;
             let lastY = g.by;
-            for (const m of g.minions.slice(0, lightLv + 1)) {
+            for (const m of g.minions.slice(0, lightLv + (hasBloodStorm ? 3 : 1))) {
               m.hp -= lDmg;
               m.hitFlash = 0.12;
               segs.push(...makeJaggedBolt(lastX, lastY, m.x, m.y));
               hits.push({ x: m.x, y: m.y });
-              spawnParticles(m.x, m.y, "#e879f9", 6, 90, 2.5);
+              spawnParticles(m.x, m.y, hasBloodStorm ? "#f43f5e" : "#e879f9", 6, 90, 2.5);
               lastX = m.x;
               lastY = m.y;
             }
-            g.lightnings.push({ segments: segs, hits, life: 0.28 });
+            g.lightnings.push({ segments: segs, hits, life: 0.3 });
             sfx.coin();
           }
         }
 
         // Feuer-Nova
-        const novaLv = g.upgrades.nova ?? 0;
         if (novaLv > 0) {
           g.novaCd -= dt;
           if (g.novaCd <= 0) {
-            g.novaCd = Math.max(1.8, 3.4 - novaLv * 0.4);
-            const maxR = 100 + novaLv * 25;
-            const nDmg = (28 + str * 0.25 + intel * 0.25) * (1 + (novaLv - 1) * 0.4) * (1 + vampLv * 0.28);
-            g.novas.push({ x: g.px, y: g.py, r: 12, maxR, color: "#fb923c", life: 0.38, maxLife: 0.38 });
-            spawnParticles(g.px, g.py, "#fb923c", 14, 150, 3);
+            g.novaCd = Math.max(1.6, 3.2 - novaLv * 0.4);
+            const maxR = 105 + novaLv * 28 + (hasInferno ? 25 : 0);
+            const nDmg = (30 + str * 0.28 + intel * 0.28) * (1 + (novaLv - 1) * 0.45) * (1 + vampLv * 0.28);
+            g.novas.push({ x: g.px, y: g.py, r: 12, maxR, color: hasInferno ? "#ef4444" : "#fb923c", life: 0.4, maxLife: 0.4 });
+            spawnParticles(g.px, g.py, "#fb923c", 16, 165, 3.5);
             if (Math.hypot(g.bx - g.px, g.by - g.py) < maxR + g.bR) {
               damageBoss(nDmg, "#fb923c");
             }
@@ -975,10 +1046,10 @@ export function VampireBossArena({
                 m.hitFlash = 0.08;
                 spawnParticles(b.x, b.y, b.color, 3, 70, 2);
                 hitM = true;
-                break;
+                if (!b.pierce) break;
               }
             }
-            if (hitM) g.bullets.splice(i, 1);
+            if (hitM && !b.pierce) g.bullets.splice(i, 1);
           }
         }
 
@@ -1310,118 +1381,82 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // 5) Minions (detaillierter)
+        // 5) 16-Bit Pixel-Art Minions
+        const sprites = getBossSprites(difficulty);
         for (const m of g.minions) {
-          ctx.fillStyle = "rgba(0,0,0,0.4)";
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
           ctx.beginPath();
-          ctx.ellipse(m.x, m.y + m.r, m.r * 0.85, 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(m.x, m.y + m.r, m.r * 0.9, 4, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = m.hitFlash > 0 ? "#ffffff" : m.color;
-          ctx.fillRect(m.x - m.r, m.y - m.r + 2, m.r * 2, m.r * 1.7);
-          ctx.fillRect(m.x - m.r + 3, m.y - m.r - 1, m.r * 2 - 6, 4);
-          ctx.fillStyle = "#090714";
-          ctx.fillRect(m.x - 5, m.y - 2, 3, 3);
-          ctx.fillRect(m.x + 2, m.y - 2, 3, 3);
+          const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
+          ctx.drawImage(sp, m.x - sp.width / 2, m.y - sp.height / 2);
         }
 
-        // 6) Detaillierter Pixel-Art Boss
+        // 6) 16-Bit Gothic Pixel-Art Boss (2-Frame Animation + Hit-Flash!)
         const bob = Math.sin(g.elapsedMs * 0.007) * 3;
         const bx = g.bx;
         const by = g.by + bob;
         if (g.enraged) {
-          const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 18);
-          aura.addColorStop(0, "rgba(239,68,68,0.45)");
+          const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 22);
+          aura.addColorStop(0, "rgba(239,68,68,0.5)");
           aura.addColorStop(1, "rgba(239,68,68,0)");
           ctx.fillStyle = aura;
           ctx.beginPath();
-          ctx.arc(bx, by, g.bR + 18, 0, Math.PI * 2);
+          ctx.arc(bx, by, g.bR + 22, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillStyle = "rgba(0,0,0,0.48)";
         ctx.beginPath();
-        ctx.ellipse(g.bx, g.by + g.bR + 2, g.bR * 1.05, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05, 9, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const flash = g.bHitFlash > 0;
-        if (difficulty === 0) {
-          // WALD-SCHLEIM (glänzende Schleim-Kuppel mit Blasen)
-          ctx.fillStyle = flash ? "#ffffff" : "#15803d";
-          ctx.fillRect(bx - 30, by - 16, 60, 42);
-          ctx.fillStyle = flash ? "#ffffff" : "#22c55e";
-          ctx.fillRect(bx - 26, by - 24, 52, 44);
-          ctx.fillRect(bx - 18, by - 30, 36, 10);
-          ctx.fillStyle = flash ? "#ffffff" : "#86efac";
-          ctx.fillRect(bx - 18, by - 22, 14, 8);
-          ctx.fillRect(bx + 12, by + 4, 6, 6);
-          ctx.fillStyle = "#090714";
-          ctx.fillRect(bx - 14, by - 4, 8, 8);
-          ctx.fillRect(bx + 6, by - 4, 8, 8);
-          ctx.fillStyle = g.enraged ? "#ef4444" : "#fde047";
-          ctx.fillRect(bx - 12, by - 2, 4, 4);
-          ctx.fillRect(bx + 8, by - 2, 4, 4);
-        } else if (difficulty === 1) {
-          // KRISTALL-GOLEM (gepanzerte Schultern + leuchtender Kristallkern)
-          ctx.fillStyle = flash ? "#ffffff" : "#3b285c";
-          ctx.fillRect(bx - 36, by - 14, 14, 34);
-          ctx.fillRect(bx + 22, by - 14, 14, 34);
-          ctx.fillStyle = flash ? "#ffffff" : "#58358a";
-          ctx.fillRect(bx - 24, by - 24, 48, 50);
-          ctx.fillStyle = flash ? "#ffffff" : "#c084fc";
-          ctx.fillRect(bx - 8, by - 36, 16, 14);
-          ctx.fillStyle = flash ? "#ffffff" : "#f0abfc";
-          ctx.fillRect(bx - 8, by + 2, 16, 14);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(bx - 3, by + 6, 6, 6);
-          ctx.fillStyle = g.enraged ? "#ef4444" : "#fde047";
-          ctx.fillRect(bx - 14, by - 12, 8, 5);
-          ctx.fillRect(bx + 6, by - 12, 8, 5);
-        } else {
-          // EIS-DRACHE (animierte Fluegel, Hoerner, Eis-Brust)
-          const flap = Math.sin(g.elapsedMs * 0.014) * 7;
-          ctx.fillStyle = flash ? "#ffffff" : "#0369a1";
-          ctx.fillRect(bx - 52, by - 18 + flap, 24, 24);
-          ctx.fillRect(bx + 28, by - 18 + flap, 24, 24);
-          ctx.fillStyle = flash ? "#ffffff" : "#0ea5e9";
-          ctx.fillRect(bx - 28, by - 26, 56, 52);
-          ctx.fillStyle = flash ? "#ffffff" : "#bae6fd";
-          ctx.fillRect(bx - 14, by + 4, 28, 18);
-          // Hoerner
-          ctx.fillStyle = "#e0f2fe";
-          ctx.fillRect(bx - 22, by - 38, 8, 14);
-          ctx.fillRect(bx + 14, by - 38, 8, 14);
-          // Leuchtende Drachen-Augen
-          ctx.fillStyle = g.enraged ? "#ef4444" : "#fde047";
-          ctx.fillRect(bx - 16, by - 12, 9, 6);
-          ctx.fillRect(bx + 7, by - 12, 9, 6);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(bx - 14, by - 10, 3, 3);
-          ctx.fillRect(bx + 9, by - 10, 3, 3);
-        }
+        const framePeriod = g.enraged ? 210 : 340;
+        const bossSprite =
+          g.bHitFlash > 0
+            ? sprites.bossFlash
+            : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
+              ? sprites.bossF1
+              : sprites.bossF2;
+        ctx.drawImage(bossSprite, bx - bossSprite.width / 2, by - bossSprite.height / 2);
 
-        // 7) Kreisende Klingen (echte rotierende Pixel-Schwerter!)
+        // 7) Kreisende Klingen (oder INFERNO-RING: riesige brennende Sensen!)
         const orbitLv = g.upgrades.orbit ?? 0;
+        const hasInfernoDraw = orbitLv > 0 && (g.upgrades.nova ?? 0) > 0;
         if (orbitLv > 0) {
-          const bladeCount = orbitLv * 2;
-          ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
-          ctx.lineWidth = 2;
+          const bladeCount = orbitLv * 2 + (hasInfernoDraw ? 1 : 0);
+          const orbitR = hasInfernoDraw ? 56 : 46;
+          ctx.strokeStyle = hasInfernoDraw ? "rgba(251, 146, 60, 0.28)" : "rgba(56, 189, 248, 0.18)";
+          ctx.lineWidth = hasInfernoDraw ? 3 : 2;
           ctx.beginPath();
-          ctx.arc(g.px, g.py, 46, 0, Math.PI * 2);
+          ctx.arc(g.px, g.py, orbitR, 0, Math.PI * 2);
           ctx.stroke();
           for (let i = 0; i < bladeCount; i++) {
             const a = g.orbitAngle + (Math.PI * 2 * i) / bladeCount;
-            const ox = g.px + Math.cos(a) * 46;
-            const oy = g.py + Math.sin(a) * 46;
+            const ox = g.px + Math.cos(a) * orbitR;
+            const oy = g.py + Math.sin(a) * orbitR;
             ctx.save();
             ctx.translate(ox, oy);
             ctx.rotate(a + Math.PI / 2);
-            ctx.fillStyle = "#bae6fd";
-            ctx.fillRect(-3, -10, 6, 14);
-            ctx.fillStyle = "#38bdf8";
-            ctx.fillRect(-2, -13, 4, 4);
-            ctx.fillStyle = "#fde047";
-            ctx.fillRect(-6, 3, 12, 3);
-            ctx.fillStyle = "#92400e";
-            ctx.fillRect(-2, 6, 4, 5);
+            if (hasInfernoDraw) {
+              // Brennende Inferno-Sense!
+              ctx.fillStyle = "#ef4444";
+              ctx.fillRect(-4, -14, 8, 18);
+              ctx.fillStyle = "#fde047";
+              ctx.fillRect(-2, -16, 4, 14);
+              ctx.fillStyle = "#fb923c";
+              ctx.fillRect(3, -14, 8, 5);
+              ctx.fillStyle = "#7c2d12";
+              ctx.fillRect(-2, 4, 4, 8);
+            } else {
+              ctx.fillStyle = "#bae6fd";
+              ctx.fillRect(-3, -10, 6, 14);
+              ctx.fillStyle = "#38bdf8";
+              ctx.fillRect(-2, -13, 4, 4);
+              ctx.fillStyle = "#fde047";
+              ctx.fillRect(-6, 3, 12, 3);
+              ctx.fillStyle = "#92400e";
+              ctx.fillRect(-2, 6, 4, 5);
+            }
             ctx.restore();
           }
         }
@@ -1466,7 +1501,15 @@ export function VampireBossArena({
           ctx.save();
           ctx.translate(b.x, b.y);
           ctx.rotate(ang);
-          if (b.style === "dagger") {
+          if (b.style === "plasma") {
+            // EVOLUTION: MASCHINEN-SALVE (goldener durchschlagender Plasma-Bolzen!)
+            ctx.fillStyle = "rgba(253,224,71,0.45)";
+            ctx.fillRect(-18, -4, 14, 8);
+            ctx.fillStyle = "#f59e0b";
+            ctx.fillRect(-6, -4, 14, 8);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-2, -2, 12, 4);
+          } else if (b.style === "dagger") {
             // Leuchtender Magie-Dolch mit Schweif
             ctx.fillStyle = `${b.color}55`;
             ctx.fillRect(-14, -2, 10, 4);
@@ -1596,13 +1639,20 @@ export function VampireBossArena({
   function pickUpgrade(u: UpgradeDef) {
     const g = gRef.current;
     if (!g) return;
+    const unlockedEv = evolutionUnlockedBy(g.upgrades, u.id);
     g.upgrades[u.id] = (g.upgrades[u.id] ?? 0) + 1;
     g.upgradesPicked.push(u.id);
     if (u.id === "shield_heal") {
       g.pHp = Math.min(g.pMaxHp, g.pHp + Math.round(g.pMaxHp * 0.35));
       g.shields += 1;
     }
-    sfx.coin();
+    if (unlockedEv) {
+      sfx.win();
+      g.floats.push({ x: g.px, y: g.py - 32, text: `★ ${unlockedEv.name}!`, color: unlockedEv.color, life: 1.2, big: true });
+      g.novas.push({ x: g.px, y: g.py, r: 10, maxR: 150, color: unlockedEv.color, life: 0.45, maxLife: 0.45 });
+    } else {
+      sfx.coin();
+    }
     setLevelChoices(null);
     g.paused = false;
   }
@@ -1622,6 +1672,7 @@ export function VampireBossArena({
   const bossPct = Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100));
   const xpPct = Math.min(100, Math.round((hud.xp / hud.xpNext) * 100));
   const activeUpgrades = ARENA_UPGRADES.filter((u) => (hud.upgrades[u.id] ?? 0) > 0);
+  const activeEvos = activeEvolutionsFor(hud.upgrades);
 
   return (
     <div className="va-wrap stack">
@@ -1671,29 +1722,40 @@ export function VampireBossArena({
         </div>
       </div>
 
-      {/* WAFFEN-SLOTS LEISTE (wie Vampire Survivors oben links!) */}
-      <div className="vs-weapon-tray">
-        {Array.from({ length: 6 }).map((_, i) => {
-          const u = activeUpgrades[i];
-          const lv = u ? hud.upgrades[u.id] ?? 1 : 0;
-          return (
-            <div
-              key={i}
-              className={`vs-weapon-slot ${u ? "filled" : ""}`}
-              style={u ? { borderColor: u.color } : undefined}
-              title={u ? `${u.name} (LV ${lv})` : "Leerer Waffen-Slot"}
-            >
-              {u ? (
-                <>
-                  <PixelIcon name={u.icon} size={18} />
-                  <span className="vs-slot-lv">{lv}</span>
-                </>
-              ) : (
-                <span className="vs-slot-empty">·</span>
-              )}
-            </div>
-          );
-        })}
+      {/* WAFFEN-SLOTS + AKTIVE SYNERGIE-EVOLUTIONEN */}
+      <div className="vs-weapon-row">
+        <div className="vs-weapon-tray">
+          {Array.from({ length: 6 }).map((_, i) => {
+            const u = activeUpgrades[i];
+            const lv = u ? hud.upgrades[u.id] ?? 1 : 0;
+            return (
+              <div
+                key={i}
+                className={`vs-weapon-slot ${u ? "filled" : ""}`}
+                style={u ? { borderColor: u.color } : undefined}
+                title={u ? `${u.name} (LV ${lv})` : "Leerer Waffen-Slot"}
+              >
+                {u ? (
+                  <>
+                    <PixelIcon name={u.icon} size={18} />
+                    <span className="vs-slot-lv">{lv}</span>
+                  </>
+                ) : (
+                  <span className="vs-slot-empty">·</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {activeEvos.length > 0 && (
+          <div className="vs-evo-chips">
+            {activeEvos.map((ev) => (
+              <span key={ev.id} className="vs-evo-chip" style={{ borderColor: ev.color, color: ev.color }} title={ev.desc}>
+                ★ {ev.name}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* CANVAS + GOTHIC LEVEL-UP OVERLAY */}
@@ -1724,12 +1786,13 @@ export function VampireBossArena({
                 {levelChoices.map((u) => {
                   const curLv = hud.upgrades[u.id] ?? 0;
                   const nextLv = curLv + 1;
+                  const evo = evolutionUnlockedBy(hud.upgrades, u.id);
                   return (
                     <button
                       key={u.id}
                       type="button"
-                      className="va-upgrade-card"
-                      style={{ "--up-col": u.color } as React.CSSProperties}
+                      className={`va-upgrade-card ${evo ? "is-evo" : ""}`}
+                      style={{ "--up-col": evo ? evo.color : u.color } as React.CSSProperties}
                       onClick={() => pickUpgrade(u)}
                     >
                       <div className="va-uc-top">
@@ -1737,15 +1800,20 @@ export function VampireBossArena({
                           {"★".repeat(nextLv)}
                           {"☆".repeat(Math.max(0, u.maxStacks - nextLv))}
                         </span>
-                        <span className={`va-uc-lv ${curLv === 0 ? "is-new" : ""}`}>
-                          {curLv === 0 ? "NEU!" : `LV ${curLv} → ${nextLv}`}
+                        <span className={`va-uc-lv ${evo ? "is-evo" : curLv === 0 ? "is-new" : ""}`}>
+                          {evo ? "EVOLUTION!" : curLv === 0 ? "NEU!" : `LV ${curLv} → ${nextLv}`}
                         </span>
                       </div>
-                      <div className="va-uc-emblem" style={{ borderColor: u.color }}>
+                      <div className="va-uc-emblem" style={{ borderColor: evo ? evo.color : u.color }}>
                         <PixelIcon name={u.icon} size={30} />
                       </div>
                       <strong className="va-uc-name">{u.name}</strong>
                       <span className="va-uc-desc">{u.desc}</span>
+                      {evo && (
+                        <span className="va-uc-evo-tag" style={{ color: evo.color }}>
+                          ★ KOMBO: {evo.name}!
+                        </span>
+                      )}
                     </button>
                   );
                 })}

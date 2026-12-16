@@ -71,20 +71,21 @@ function isAdj(a: HexCell, b: HexCell): boolean {
 }
 
 /**
- * Erzeugt deterministisch ein 100% loesbares Flow-Free-Hexes-Board (inkl. 100%-Flaechenabdeckung).
- * Alle Spieler im 1v1-Duell bekommen exakt dieselbe Board-Reihenfolge zum gemeinsamen Seed!
+ * Erzeugt deterministisch ein 100% loesbares Flow-Free-Hexes-Board (garantiert 100% Flaechenabdeckung!).
+ * Baut zuerst einen vollstaendigen Hamilton-Pfad ueber ALLE 19 (R=2) bzw. 37 (R=3) Sechsecke
+ * und schneidet ihn in zusammenhaengende Farb-Pfade ohne benachbarte Endpunkte.
  */
 function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
   const radius = boardIdx < 2 ? 2 : 3; // Board 1-2: 19 Felder, ab Board 3: 37 Felder!
   const hexSize = radius === 2 ? 32 : 24;
-  const rnd = mulberry32(hashSeed(`${seed}:hexflow:${boardIdx}`));
+  const rnd = mulberry32(hashSeed(`${seed}:hexflow2:${boardIdx}`));
 
   const cells: HexCell[] = [];
   const cellMap = new Map<string, HexCell>();
-  for (let q = -radius; q <= radius; q++) {
-    const r1 = Math.max(-radius, -q - radius);
-    const r2 = Math.min(radius, -q + radius);
-    for (let r = r1; r <= r2; r++) {
+  for (let r = -radius; r <= radius; r++) {
+    const q1 = Math.max(-radius, -r - radius);
+    const q2 = Math.min(radius, -r + radius);
+    for (let q = q1; q <= q2; q++) {
       const x = hexSize * Math.sqrt(3) * (q + r / 2);
       const y = hexSize * 1.5 * r;
       const c: HexCell = { key: ck(q, r), q, r, x, y };
@@ -102,83 +103,92 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     }
     neighbors.set(c.key, out);
   }
-  const neighborsOf = (k: string) => neighbors.get(k) ?? [];
 
-  let bestPaths: string[][] = [];
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const unvisited = new Set(cells.map((c) => c.key));
-    const paths: string[][] = [];
-    const targetLenMin = radius === 2 ? 4 : 5;
-    const targetLenMax = radius === 2 ? 6 : 8;
+  // Fallback-Schlangenpfad (garantiert immer ein gueltiger 100%-Hamilton-Pfad ueber alle Felder!)
+  const fallbackHam: string[] = [];
+  let rowFlip = false;
+  for (let r = -radius; r <= radius; r++) {
+    const q1 = Math.max(-radius, -r - radius);
+    const q2 = Math.min(radius, -r + radius);
+    const row: string[] = [];
+    for (let q = q1; q <= q2; q++) row.push(ck(q, r));
+    if (rowFlip) row.reverse();
+    fallbackHam.push(...row);
+    rowFlip = !rowFlip;
+  }
 
-    while (unvisited.size > 0) {
-      const candidates = [...unvisited];
-      candidates.sort((a, b) => {
-        const da = neighborsOf(a).filter((n) => unvisited.has(n)).length;
-        const db = neighborsOf(b).filter((n) => unvisited.has(n)).length;
-        return da - db + (rnd() - 0.5) * 0.6;
+  // Zufaelligen 100%-Hamilton-Pfad per Warnsdorff-Heuristik suchen + in nicht-benachbarte Farb-Segmente schneiden
+  const total = cells.length;
+  const targetSegments = radius === 2 ? 4 : 6;
+  let bestPaths: string[][] | null = null;
+
+  for (let attempt = 0; attempt < 90; attempt++) {
+    // 1) Hamilton-Pfad ueber alle `total` Zellen
+    const start = cells[Math.floor(rnd() * total)].key;
+    const ham = [start];
+    const visited = new Set<string>([start]);
+
+    while (ham.length < total) {
+      const cur = ham[ham.length - 1];
+      const nexts = (neighbors.get(cur) ?? []).filter((n) => !visited.has(n));
+      if (nexts.length === 0) break;
+      nexts.sort((a, b) => {
+        const da = (neighbors.get(a) ?? []).filter((n) => !visited.has(n)).length;
+        const db = (neighbors.get(b) ?? []).filter((n) => !visited.has(n)).length;
+        return da - db + (rnd() - 0.5) * 0.8;
       });
-      const start = candidates[0];
-      const path = [start];
-      unvisited.delete(start);
-      const maxLen = targetLenMin + Math.floor(rnd() * (targetLenMax - targetLenMin + 1));
-
-      while (path.length < maxLen) {
-        const cur = path[path.length - 1];
-        const nexts = neighborsOf(cur).filter((n) => unvisited.has(n));
-        if (nexts.length === 0) break;
-        nexts.sort((a, b) => {
-          const da = neighborsOf(a).filter((n) => unvisited.has(n)).length;
-          const db = neighborsOf(b).filter((n) => unvisited.has(n)).length;
-          return da - db + (rnd() - 0.5) * 0.8;
-        });
-        const pick = nexts[0];
-        path.push(pick);
-        unvisited.delete(pick);
-      }
-
-      if (path.length >= 3) {
-        paths.push(path);
-      } else {
-        let merged = false;
-        for (const p of paths) {
-          const head = p[0];
-          const tail = p[p.length - 1];
-          if (neighborsOf(tail).includes(path[0])) {
-            p.push(...path);
-            merged = true;
-            break;
-          }
-          if (neighborsOf(tail).includes(path[path.length - 1])) {
-            p.push(...[...path].reverse());
-            merged = true;
-            break;
-          }
-          if (neighborsOf(head).includes(path[path.length - 1])) {
-            p.unshift(...path);
-            merged = true;
-            break;
-          }
-          if (neighborsOf(head).includes(path[0])) {
-            p.unshift(...[...path].reverse());
-            merged = true;
-            break;
-          }
-        }
-        if (!merged && path.length >= 2) paths.push(path);
-      }
+      const pick = nexts[0];
+      ham.push(pick);
+      visited.add(pick);
     }
 
-    const validPairs = paths.filter((p) => p.length >= 3 && !isAdj(cellMap.get(p[0])!, cellMap.get(p[p.length - 1])!));
-    if (validPairs.length >= (radius === 2 ? 3 : 5) && validPairs.length <= PALETTE.length) {
-      bestPaths = validPairs;
+    const fullPath = ham.length === total ? ham : attempt === 89 ? fallbackHam : null;
+    if (!fullPath) continue;
+
+    // 2) Vollstaendigen Pfad in `targetSegments` lueckenlose Segmente (Laenge >= 3) zerschneiden
+    const segs: string[][] = [];
+    let pos = 0;
+    let ok = true;
+    for (let s = 0; s < targetSegments; s++) {
+      const remainingSegs = targetSegments - s;
+      const remainingCells = total - pos;
+      let len: number;
+      if (remainingSegs === 1) {
+        len = remainingCells;
+      } else {
+        const minLen = Math.max(3, remainingCells - (remainingSegs - 1) * (radius === 2 ? 6 : 8));
+        const maxLen = Math.min(radius === 2 ? 6 : 8, remainingCells - (remainingSegs - 1) * 3);
+        len = minLen + Math.floor(rnd() * Math.max(1, maxLen - minLen + 1));
+      }
+      const seg = fullPath.slice(pos, pos + len);
+      pos += len;
+      if (seg.length < 3 || isAdj(cellMap.get(seg[0])!, cellMap.get(seg[seg.length - 1])!)) {
+        ok = false;
+        break;
+      }
+      segs.push(seg);
+    }
+
+    if (ok && pos === total) {
+      bestPaths = segs;
       break;
     }
-    if (paths.length > bestPaths.length) bestPaths = paths.slice(0, PALETTE.length);
+  }
+
+  // Absolutes Fallback (falls extrem seltener Seed): Schlangenpfad sauber teilen
+  if (!bestPaths) {
+    bestPaths = [];
+    let pos = 0;
+    for (let s = 0; s < targetSegments; s++) {
+      const rem = targetSegments - s;
+      const len = Math.floor((total - pos) / rem);
+      bestPaths.push(fallbackHam.slice(pos, pos + len));
+      pos += len;
+    }
   }
 
   const endpoints = new Map<string, number>();
-  bestPaths.slice(0, PALETTE.length).forEach((p, idx) => {
+  bestPaths.forEach((p, idx) => {
     endpoints.set(p[0], idx);
     endpoints.set(p[p.length - 1], idx);
   });
@@ -190,7 +200,7 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     cellMap,
     neighbors,
     endpoints,
-    pairCount: Math.min(bestPaths.length, PALETTE.length),
+    pairCount: bestPaths.length,
   };
 }
 
@@ -318,13 +328,13 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
 
       if (transitioningRef.current || doneRef.current) return;
       const conn = countConnected(next);
-      if (conn === puzzle.pairCount && puzzle.pairCount > 0) {
+      const filled = countFilled(next);
+      // Echtes Flow Free: ALLE Farbpaare verbunden UND 100% aller Felder ausgefuellt!
+      if (conn === puzzle.pairCount && puzzle.pairCount > 0 && filled >= puzzle.cells.length) {
         transitioningRef.current = true;
         activeColorRef.current = null;
         setActiveColor(null);
-        const filled = countFilled(next);
-        const isFull = filled >= puzzle.cells.length;
-        const pts = (puzzle.radius === 2 ? 100 : 160) + (isFull ? 50 : 0);
+        const pts = puzzle.radius === 2 ? 150 : 220;
         sfx.win();
         setScore((s) => {
           const ns = s + pts;
@@ -332,7 +342,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
           return ns;
         });
         setSolvedCount((c) => c + 1);
-        setBanner(isFull ? `100% PERFEKT! +${pts} PKT` : `GELÖST! +${pts} PKT`);
+        setBanner(`100% GELÖST! +${pts} PKT`);
 
         nextBoardTimerRef.current = window.setTimeout(() => {
           if (doneRef.current) return;
@@ -604,7 +614,15 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
 
       <div className="hexflow-footer">
         <span className="muted" style={{ fontSize: 11 }}>
-          Verbinde alle Farbpaare ohne Kreuzung · Gelöst: <strong>{solvedCount}</strong>
+          {connectedCount === puzzle.pairCount && filledCells < puzzle.cells.length ? (
+            <strong style={{ color: "#fde047" }}>
+              Alle Paare verbunden — fülle noch {puzzle.cells.length - filledCells} freie Felder!
+            </strong>
+          ) : (
+            <>
+              Verbinde alle Farben & fülle 100% · Gelöst: <strong>{solvedCount}</strong>
+            </>
+          )}
         </span>
         <button
           type="button"
