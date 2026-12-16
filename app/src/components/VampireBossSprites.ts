@@ -2,7 +2,7 @@
 // + 4 Vampire-Survivors Waffen-Evolutionen (Synergie-Kombos beim Kombinieren von 2 Upgrades!)
 import type { UpgradeId } from "../../api/_battle";
 
-export type EvolutionId = "barrage" | "inferno_ring" | "blood_storm" | "phantom_dash";
+export type EvolutionId = "barrage" | "inferno_ring" | "blood_storm" | "phantom_dash" | "holy_storm" | "cataclysm";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -40,6 +40,20 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["boots", "shield_heal"],
     color: "#38bdf8",
     desc: "Jeder Dash zündet eine Explosions-Welle & lädt Schild!",
+  },
+  {
+    id: "holy_storm",
+    name: "HEILIGER STURM",
+    pair: ["boomerang", "whip"],
+    color: "#facc15",
+    desc: "Goldene Doppel-Peitschen & 2 Riesen-Bumerang-Kreuze!",
+  },
+  {
+    id: "cataclysm",
+    name: "KATAKLYSMUS",
+    pair: ["meteor", "frost_lance"],
+    color: "#38bdf8",
+    desc: "Eis- & Feuer-Meteore mit Frost-Lava & Eis-Verlangsamung!",
   },
 ];
 

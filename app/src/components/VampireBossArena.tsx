@@ -89,13 +89,36 @@ type Bullet = {
   y: number;
   vx: number;
   vy: number;
+  ax?: number;
+  ay?: number;
   r: number;
   dmg: number;
   fromBoss: boolean;
-  style: "dagger" | "plasma" | "slime" | "crystal" | "icicle";
+  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "slime" | "crystal" | "icicle";
   pierce?: boolean;
+  slowsBoss?: boolean;
   color: string;
   life: number;
+};
+
+type PlayerLava = {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  dps: number;
+  isFrost: boolean;
+};
+
+type WhipFx = {
+  x: number;
+  y: number;
+  dir: number; // 1 rechts, -1 links
+  len: number;
+  color: string;
+  life: number;
+  maxLife: number;
 };
 
 type Particle = {
@@ -280,7 +303,12 @@ export function VampireBossArena({
     orbitAngle: number;
     lightningCd: number;
     novaCd: number;
+    boomerangCd: number;
+    whipCd: number;
+    frostCd: number;
+    meteorCd: number;
     shieldRegenCd: number;
+    bossSlowLeft: number;
     level: number;
     xp: number;
     xpNext: number;
@@ -309,6 +337,8 @@ export function VampireBossArena({
     lightnings: LightningFx[];
     novas: NovaFx[];
     ghosts: DashGhost[];
+    lavas: PlayerLava[];
+    whips: WhipFx[];
     dmgDealt: number;
     kills: number;
     nextId: number;
@@ -365,7 +395,12 @@ export function VampireBossArena({
       orbitAngle: 0,
       lightningCd: 2.2,
       novaCd: 3.0,
+      boomerangCd: 1.5,
+      whipCd: 1.4,
+      frostCd: 1.8,
+      meteorCd: 2.8,
       shieldRegenCd: 12,
+      bossSlowLeft: 0,
       level: 1,
       xp: 0,
       xpNext: 45,
@@ -394,6 +429,8 @@ export function VampireBossArena({
       lightnings: [] as LightningFx[],
       novas: [] as NovaFx[],
       ghosts: [] as DashGhost[],
+      lavas: [] as PlayerLava[],
+      whips: [] as WhipFx[],
       dmgDealt: 0,
       kills: 0,
       nextId: 1,
@@ -1042,6 +1079,150 @@ export function VampireBossArena({
           }
         }
 
+        // === 4 NEUE VAMPIRE-SURVIVORS SPIELER-WAFFEN ===
+        const boomLv = g.upgrades.boomerang ?? 0;
+        const whipLv = g.upgrades.whip ?? 0;
+        const frostLv = g.upgrades.frost_lance ?? 0;
+        const meteorLv = g.upgrades.meteor ?? 0;
+        const hasHolyStorm = boomLv > 0 && whipLv > 0;
+        const hasCataclysm = meteorLv > 0 && frostLv > 0;
+        g.bossSlowLeft = Math.max(0, g.bossSlowLeft - dt);
+
+        // 3d) Heiliges Kreuz / Bumerang (fliegt raus & kurvt durch alles zurueck!)
+        if (boomLv > 0) {
+          g.boomerangCd -= dt;
+          if (g.boomerangCd <= 0) {
+            g.boomerangCd = Math.max(1.1, 2.1 - boomLv * 0.25);
+            const cnt = hasHolyStorm ? boomLv + 1 : boomLv;
+            const angToBoss = Math.atan2(g.by - g.py, g.bx - g.px);
+            const bDmg = (20 + str * 0.24 + agi * 0.16) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
+            for (let i = 0; i < cnt; i++) {
+              const a = angToBoss + (i - (cnt - 1) / 2) * 0.32;
+              const sp = 290;
+              g.bullets.push({
+                x: g.px,
+                y: g.py,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp,
+                ax: -Math.cos(a) * 340,
+                ay: -Math.sin(a) * 340,
+                r: hasHolyStorm ? 11 : 9,
+                dmg: bDmg,
+                fromBoss: false,
+                style: "boomerang",
+                pierce: true,
+                color: hasHolyStorm ? "#fde047" : "#38bdf8",
+                life: 2.1,
+              });
+            }
+            sfx.tap();
+          }
+        }
+
+        // 3e) Vampir-Peitsche (breite horizontale Lichtboegen!)
+        if (whipLv > 0) {
+          g.whipCd -= dt;
+          if (g.whipCd <= 0) {
+            g.whipCd = Math.max(0.95, 1.7 - whipLv * 0.2);
+            const len = (hasHolyStorm ? 145 : 105) + whipLv * 18;
+            const wDmg = (24 + str * 0.3) * (1 + (whipLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
+            const dirs = whipLv >= 2 || hasHolyStorm ? [1, -1] : [g.facingLeft ? -1 : 1];
+            const wCol = hasHolyStorm ? "#fde047" : "#e879f9";
+            for (const dir of dirs) {
+              g.whips.push({ x: g.px, y: g.py, dir, len, color: wCol, life: 0.24, maxLife: 0.24 });
+              // Treffer im Peitschen-Korridor
+              const inWhip = (tx: number, ty: number, tr: number) => {
+                const dx = (tx - g.px) * dir;
+                return dx >= -10 && dx <= len + tr && Math.abs(ty - g.py) <= 28 + tr;
+              };
+              if (inWhip(g.bx, g.by, g.bR)) damageBoss(wDmg, wCol, g.bx, g.by);
+              for (const m of g.minions) {
+                if (inWhip(m.x, m.y, m.r)) {
+                  m.hp -= wDmg;
+                  m.hitFlash = 0.12;
+                  spawnParticles(m.x, m.y, wCol, 5, 85, 2.5);
+                }
+              }
+            }
+            sfx.chop();
+          }
+        }
+
+        // 3f) Eis-Speer (durchschlagend + verlangsamt Boss!)
+        if (frostLv > 0) {
+          g.frostCd -= dt;
+          if (g.frostCd <= 0) {
+            g.frostCd = Math.max(1.0, 2.0 - frostLv * 0.28);
+            const a = Math.atan2(g.by - g.py, g.bx - g.px);
+            const fDmg = (26 + intel * 0.34) * (1 + (frostLv - 1) * 0.38) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
+            const cnt = hasCataclysm ? 3 : frostLv >= 3 ? 2 : 1;
+            for (let i = 0; i < cnt; i++) {
+              const aa = a + (i - (cnt - 1) / 2) * 0.18;
+              g.bullets.push({
+                x: g.px,
+                y: g.py,
+                vx: Math.cos(aa) * 370,
+                vy: Math.sin(aa) * 370,
+                r: 7,
+                dmg: fDmg,
+                fromBoss: false,
+                style: "frost_lance",
+                pierce: true,
+                slowsBoss: true,
+                color: "#38bdf8",
+                life: 1.7,
+              });
+            }
+            sfx.tap();
+          }
+        }
+
+        // 3g) Kometen-Regen (kracht vom Himmel & hinterlaesst brennende Lava-Zonen!)
+        if (meteorLv > 0) {
+          g.meteorCd -= dt;
+          if (g.meteorCd <= 0) {
+            g.meteorCd = Math.max(1.7, 3.1 - meteorLv * 0.35);
+            const cnt = hasCataclysm ? meteorLv + 1 : meteorLv;
+            const mDmg = (34 + intel * 0.35 + str * 0.2) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
+            for (let i = 0; i < cnt; i++) {
+              const tx = i === 0 ? g.bx : Math.max(WALL + 40, Math.min(W - WALL - 40, g.bx + (Math.random() - 0.5) * 140));
+              const ty = i === 0 ? g.by : Math.max(WALL + 40, Math.min(H - WALL - 40, g.by + (Math.random() - 0.5) * 110));
+              const isFrost = hasCataclysm && i % 2 === 1;
+              const col = isFrost ? "#38bdf8" : "#f97316";
+              g.novas.push({ x: tx, y: ty, r: 8, maxR: 58, color: col, life: 0.35, maxLife: 0.35 });
+              spawnParticles(tx, ty, col, 14, 130, 3.5);
+              if (Math.hypot(g.bx - tx, g.by - ty) < 58 + g.bR) {
+                damageBoss(mDmg, col, tx, ty);
+                if (isFrost) g.bossSlowLeft = Math.max(g.bossSlowLeft, 2.2);
+              }
+              for (const m of g.minions) {
+                if (Math.hypot(m.x - tx, m.y - ty) < 58 + m.r) m.hp -= mDmg;
+              }
+              g.lavas.push({ x: tx, y: ty, r: 36, life: 3.4, maxLife: 3.4, dps: 22 + meteorLv * 8, isFrost });
+            }
+            g.shake = Math.max(g.shake, 0.16);
+            sfx.punch();
+          }
+        }
+
+        // Brennende Lava-Zonen updaten
+        for (let i = g.lavas.length - 1; i >= 0; i--) {
+          const lv = g.lavas[i];
+          lv.life -= dt;
+          if (Math.hypot(g.bx - lv.x, g.by - lv.y) < lv.r + g.bR && Math.random() < dt * 4) {
+            damageBoss(lv.dps * 0.25, lv.isFrost ? "#38bdf8" : "#fb923c", g.bx, g.by);
+            if (lv.isFrost) g.bossSlowLeft = Math.max(g.bossSlowLeft, 1.0);
+          }
+          for (const m of g.minions) {
+            if (Math.hypot(m.x - lv.x, m.y - lv.y) < lv.r + m.r) m.hp -= lv.dps * dt;
+          }
+          if (lv.life <= 0) g.lavas.splice(i, 1);
+        }
+        for (let i = g.whips.length - 1; i >= 0; i--) {
+          g.whips[i].life -= dt;
+          if (g.whips[i].life <= 0) g.whips.splice(i, 1);
+        }
+
         // Boss-Bewegung
         if (g.bChargeWarn > 0) {
           g.bChargeWarn -= dt;
@@ -1057,7 +1238,10 @@ export function VampireBossArena({
           const dx = g.px - g.bx;
           const dy = g.py - g.by;
           const dist = Math.hypot(dx, dy) || 1;
-          const bossSpd = (difficulty === 0 ? 48 : difficulty === 1 ? 36 : 56) * (g.enraged ? 1.28 : 1);
+          const bossSpd =
+            (difficulty === 0 ? 48 : difficulty === 1 ? 36 : 56) *
+            (g.enraged ? 1.28 : 1) *
+            (g.bossSlowLeft > 0 ? 0.55 : 1);
           if (dist > 95) {
             g.bx += (dx / dist) * bossSpd * dt;
             g.by += (dy / dist) * bossSpd * dt;
@@ -1116,10 +1300,12 @@ export function VampireBossArena({
         // Projektile
         for (let i = g.bullets.length - 1; i >= 0; i--) {
           const b = g.bullets[i];
+          if (b.ax) b.vx += b.ax * dt;
+          if (b.ay) b.vy += b.ay * dt;
           b.x += b.vx * dt;
           b.y += b.vy * dt;
           b.life -= dt;
-          if (b.life <= 0 || b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL) {
+          if (b.life <= 0 || (!b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL))) {
             g.bullets.splice(i, 1);
             continue;
           }
@@ -1130,9 +1316,14 @@ export function VampireBossArena({
             }
           } else {
             if (Math.hypot(b.x - g.bx, b.y - g.by) < b.r + g.bR) {
-              damageBoss(b.dmg, b.color, b.x, b.y);
-              g.bullets.splice(i, 1);
-              continue;
+              if (!b.pierce || Math.random() < dt * 10) {
+                damageBoss(b.dmg, b.color, b.x, b.y);
+                if (b.slowsBoss) g.bossSlowLeft = Math.max(g.bossSlowLeft, 2.0);
+              }
+              if (!b.pierce) {
+                g.bullets.splice(i, 1);
+                continue;
+              }
             }
             let hitM = false;
             for (const m of g.minions) {
@@ -1382,6 +1573,49 @@ export function VampireBossArena({
           ctx.restore();
         }
 
+        // 2b) Spieler-Lava- & Frost-Zonen (von Kometen-Regen!)
+        for (const lv of g.lavas) {
+          const alpha = Math.min(1, lv.life / 0.8);
+          ctx.save();
+          ctx.globalAlpha = alpha * 0.7;
+          const grad = ctx.createRadialGradient(lv.x, lv.y, 4, lv.x, lv.y, lv.r);
+          if (lv.isFrost) {
+            grad.addColorStop(0, "rgba(224,242,254,0.85)");
+            grad.addColorStop(1, "rgba(14,165,233,0.15)");
+          } else {
+            grad.addColorStop(0, "rgba(253,224,71,0.85)");
+            grad.addColorStop(0.55, "rgba(249,115,22,0.55)");
+            grad.addColorStop(1, "rgba(220,38,38,0.1)");
+          }
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(lv.x, lv.y, lv.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 2c) Vampir-Peitschen-Lichtboegen!
+        for (const w of g.whips) {
+          const a = Math.max(0, w.life / w.maxLife);
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.translate(w.x, w.y);
+          ctx.scale(w.dir, 1);
+          ctx.strokeStyle = w.color;
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(6, 0);
+          ctx.quadraticCurveTo(w.len * 0.55, -26, w.len, -4);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(6, 0);
+          ctx.quadraticCurveTo(w.len * 0.55, -24, w.len, -4);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         // Sturzflug-Warnung (Eis-Drache)
         if (g.bChargeWarn > 0) {
           ctx.strokeStyle = "rgba(248,113,113,0.85)";
@@ -1596,7 +1830,29 @@ export function VampireBossArena({
           ctx.save();
           ctx.translate(b.x, b.y);
           ctx.rotate(ang);
-          if (b.style === "plasma") {
+          if (b.style === "boomerang") {
+            // Rotierendes Heiliges Kreuz / Bumerang!
+            ctx.rotate(g.elapsedMs * 0.022);
+            ctx.fillStyle = b.color;
+            ctx.fillRect(-b.r, -3, b.r * 2, 6);
+            ctx.fillRect(-3, -b.r, 6, b.r * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-2, -2, 4, 4);
+          } else if (b.style === "frost_lance") {
+            // Durchschlagender Eis-Speer!
+            ctx.fillStyle = "rgba(56,189,248,0.4)";
+            ctx.fillRect(-20, -3, 18, 6);
+            ctx.fillStyle = "#38bdf8";
+            ctx.beginPath();
+            ctx.moveTo(14, 0);
+            ctx.lineTo(-8, 6);
+            ctx.lineTo(-4, 0);
+            ctx.lineTo(-8, -6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-4, -1.5, 14, 3);
+          } else if (b.style === "plasma") {
             // EVOLUTION: MASCHINEN-SALVE (goldener durchschlagender Plasma-Bolzen!)
             ctx.fillStyle = "rgba(253,224,71,0.45)";
             ctx.fillRect(-18, -4, 14, 8);

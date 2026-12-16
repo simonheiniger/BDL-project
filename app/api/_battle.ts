@@ -62,7 +62,11 @@ export type UpgradeId =
   | "nova"
   | "vampiric"
   | "boots"
-  | "shield_heal";
+  | "shield_heal"
+  | "boomerang"
+  | "frost_lance"
+  | "meteor"
+  | "whip";
 
 export type UpgradeDef = {
   id: UpgradeId;
@@ -138,6 +142,38 @@ export const ARENA_UPGRADES: readonly UpgradeDef[] = [
     desc: "Heilt sofort +35% HP & gibt +1 Gratis-Schutzschild!",
     maxStacks: 3,
   },
+  {
+    id: "boomerang",
+    name: "Heiliges Kreuz",
+    icon: "star",
+    color: "#fde047",
+    desc: "Wirft rotierende Bumerang-Kreuze, die doppelt treffen!",
+    maxStacks: 3,
+  },
+  {
+    id: "whip",
+    name: "Vampir-Peitsche",
+    icon: "sword",
+    color: "#e879f9",
+    desc: "Peitscht links & rechts mit breiten Lichtbögen!",
+    maxStacks: 3,
+  },
+  {
+    id: "frost_lance",
+    name: "Eis-Speer",
+    icon: "bolt",
+    color: "#38bdf8",
+    desc: "Durchschlagender Frost-Speer verlangsamt den Boss!",
+    maxStacks: 3,
+  },
+  {
+    id: "meteor",
+    name: "Kometen-Regen",
+    icon: "flame",
+    color: "#f97316",
+    desc: "Lässt Kometen krachen & hinterlässt brennende Lava!",
+    maxStacks: 3,
+  },
 ];
 
 export type ArenaFinishPayload = {
@@ -199,9 +235,9 @@ export function computeArenaSummary(
   // Focus-Stat aus gewaehlten Upgrades ableiten
   const statVotes: [number, number, number, number] = [0, 0, 0, 0];
   for (const u of payload.upgradesPicked ?? []) {
-    if (u === "multishot" || u === "vampiric") statVotes[0]++;
-    else if (u === "firerate" || u === "boots") statVotes[1]++;
-    else if (u === "lightning" || u === "nova" || u === "orbit") statVotes[2]++;
+    if (u === "multishot" || u === "vampiric" || u === "whip") statVotes[0]++;
+    else if (u === "firerate" || u === "boots" || u === "boomerang") statVotes[1]++;
+    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor") statVotes[2]++;
     else if (u === "shield_heal") statVotes[3]++;
   }
   let focusStat: StatIdx = 0;

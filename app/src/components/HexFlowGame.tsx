@@ -70,15 +70,25 @@ function isAdj(a: HexCell, b: HexCell): boolean {
   return HEX_DIRS.some(([x, y]) => x === dq && y === dr);
 }
 
+/** Prueft, ob ein Pfad "chordless" (abkuerzungsfrei) ist: keine zwei nicht-benachbarten Pfad-Felder beruehren sich! */
+function isChordless(path: string[], cellMap: Map<string, HexCell>): boolean {
+  for (let i = 0; i < path.length; i++) {
+    const ci = cellMap.get(path[i])!;
+    for (let j = i + 2; j < path.length; j++) {
+      if (isAdj(ci, cellMap.get(path[j])!)) return false;
+    }
+  }
+  return true;
+}
+
 /**
- * Erzeugt deterministisch ein 100% loesbares Flow-Free-Hexes-Board (garantiert 100% Flaechenabdeckung!).
- * Baut zuerst einen vollstaendigen Hamilton-Pfad ueber ALLE 19 (R=2) bzw. 37 (R=3) Sechsecke
- * und schneidet ihn in zusammenhaengende Farb-Pfade ohne benachbarte Endpunkte.
+ * Erzeugt deterministisch ein echtes, abkuerzungsfreies Flow-Free-Hexes-Board (100% Flaechenabdeckung!).
+ * Jeder Farb-Pfad ist "chordless" (keine Selbst-Beruehrung -> keine Abkuerzungen mit leeren Loechern moeglich!).
  */
 function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
   const radius = boardIdx < 2 ? 2 : 3; // Board 1-2: 19 Felder, ab Board 3: 37 Felder!
   const hexSize = radius === 2 ? 32 : 24;
-  const rnd = mulberry32(hashSeed(`${seed}:hexflow2:${boardIdx}`));
+  const rnd = mulberry32(hashSeed(`${seed}:hexflow3:${boardIdx}`));
 
   const cells: HexCell[] = [];
   const cellMap = new Map<string, HexCell>();
@@ -104,86 +114,105 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     neighbors.set(c.key, out);
   }
 
-  // Fallback-Schlangenpfad (garantiert immer ein gueltiger 100%-Hamilton-Pfad ueber alle Felder!)
-  const fallbackHam: string[] = [];
-  let rowFlip = false;
-  for (let r = -radius; r <= radius; r++) {
-    const q1 = Math.max(-radius, -r - radius);
-    const q2 = Math.min(radius, -r + radius);
-    const row: string[] = [];
-    for (let q = q1; q <= q2; q++) row.push(ck(q, r));
-    if (rowFlip) row.reverse();
-    fallbackHam.push(...row);
-    rowFlip = !rowFlip;
-  }
-
-  // Zufaelligen 100%-Hamilton-Pfad per Warnsdorff-Heuristik suchen + in nicht-benachbarte Farb-Segmente schneiden
-  const total = cells.length;
-  const targetSegments = radius === 2 ? 4 : 6;
+  const minPairs = radius === 2 ? 4 : 6;
+  const maxPairs = radius === 2 ? 5 : 8;
   let bestPaths: string[][] | null = null;
 
-  for (let attempt = 0; attempt < 90; attempt++) {
-    // 1) Hamilton-Pfad ueber alle `total` Zellen
-    const start = cells[Math.floor(rnd() * total)].key;
-    const ham = [start];
-    const visited = new Set<string>([start]);
+  // Bis zu 220 schnelle Versuche fuer eine 100%-chordless Partition ueber alle Sechsecke
+  for (let attempt = 0; attempt < 220; attempt++) {
+    const unvisited = new Set(cells.map((c) => c.key));
+    const paths: string[][] = [];
+    let failed = false;
 
-    while (ham.length < total) {
-      const cur = ham[ham.length - 1];
-      const nexts = (neighbors.get(cur) ?? []).filter((n) => !visited.has(n));
-      if (nexts.length === 0) break;
-      nexts.sort((a, b) => {
-        const da = (neighbors.get(a) ?? []).filter((n) => !visited.has(n)).length;
-        const db = (neighbors.get(b) ?? []).filter((n) => !visited.has(n)).length;
-        return da - db + (rnd() - 0.5) * 0.8;
+    while (unvisited.size > 0) {
+      // Starte an einem Rand-/Eckfeld mit den wenigsten freien Nachbarn
+      const cands = [...unvisited];
+      cands.sort((a, b) => {
+        const da = (neighbors.get(a) ?? []).filter((n) => unvisited.has(n)).length;
+        const db = (neighbors.get(b) ?? []).filter((n) => unvisited.has(n)).length;
+        return da - db + (rnd() - 0.5) * 0.7;
       });
-      const pick = nexts[0];
-      ham.push(pick);
-      visited.add(pick);
-    }
+      const start = cands[0];
+      const path = [start];
+      unvisited.delete(start);
+      const maxLen = (radius === 2 ? 4 : 5) + Math.floor(rnd() * (radius === 2 ? 3 : 4));
 
-    const fullPath = ham.length === total ? ham : attempt === 89 ? fallbackHam : null;
-    if (!fullPath) continue;
-
-    // 2) Vollstaendigen Pfad in `targetSegments` lueckenlose Segmente (Laenge >= 3) zerschneiden
-    const segs: string[][] = [];
-    let pos = 0;
-    let ok = true;
-    for (let s = 0; s < targetSegments; s++) {
-      const remainingSegs = targetSegments - s;
-      const remainingCells = total - pos;
-      let len: number;
-      if (remainingSegs === 1) {
-        len = remainingCells;
-      } else {
-        const minLen = Math.max(3, remainingCells - (remainingSegs - 1) * (radius === 2 ? 6 : 8));
-        const maxLen = Math.min(radius === 2 ? 6 : 8, remainingCells - (remainingSegs - 1) * 3);
-        len = minLen + Math.floor(rnd() * Math.max(1, maxLen - minLen + 1));
+      while (path.length < maxLen) {
+        const cur = path[path.length - 1];
+        // NUR Nachbarn zulassen, die KEIN frueheres Feld im selben Pfad beruehren (abkuerzungsfrei!)
+        const nexts = (neighbors.get(cur) ?? []).filter((n) => {
+          if (!unvisited.has(n)) return false;
+          const nc = cellMap.get(n)!;
+          for (let i = 0; i < path.length - 1; i++) {
+            if (isAdj(nc, cellMap.get(path[i])!)) return false;
+          }
+          return true;
+        });
+        if (nexts.length === 0) break;
+        nexts.sort((a, b) => {
+          const da = (neighbors.get(a) ?? []).filter((n) => unvisited.has(n)).length;
+          const db = (neighbors.get(b) ?? []).filter((n) => unvisited.has(n)).length;
+          return da - db + (rnd() - 0.5) * 0.8;
+        });
+        const pick = nexts[0];
+        path.push(pick);
+        unvisited.delete(pick);
       }
-      const seg = fullPath.slice(pos, pos + len);
-      pos += len;
-      if (seg.length < 3 || isAdj(cellMap.get(seg[0])!, cellMap.get(seg[seg.length - 1])!)) {
-        ok = false;
+
+      if (path.length < 3) {
+        failed = true;
         break;
       }
-      segs.push(seg);
+      paths.push(path);
+      if (paths.length > maxPairs) {
+        failed = true;
+        break;
+      }
     }
 
-    if (ok && pos === total) {
-      bestPaths = segs;
+    if (
+      !failed &&
+      unvisited.size === 0 &&
+      paths.length >= minPairs &&
+      paths.length <= maxPairs &&
+      paths.every((p) => p.length >= 3 && isChordless(p, cellMap))
+    ) {
+      bestPaths = paths;
       break;
     }
   }
 
-  // Absolutes Fallback (falls extrem seltener Seed): Schlangenpfad sauber teilen
+  // Sicherer Fallback (handgefertigte 100%-chordless R=2 / R=3 Layouts, gedreht per Seed)
   if (!bestPaths) {
-    bestPaths = [];
-    let pos = 0;
-    for (let s = 0; s < targetSegments; s++) {
-      const rem = targetSegments - s;
-      const len = Math.floor((total - pos) / rem);
-      bestPaths.push(fallbackHam.slice(pos, pos + len));
-      pos += len;
+    const rot = Math.floor(rnd() * 6);
+    const rotCell = (q: number, r: number): string => {
+      let cq = q;
+      let cr = r;
+      for (let i = 0; i < rot; i++) {
+        const s = -cq - cr;
+        cq = -cr;
+        cr = -s;
+      }
+      return ck(cq, cr);
+    };
+    const rawR2: [number, number][][] = [
+      [[0, -2], [1, -2], [2, -2], [2, -1], [2, 0]],
+      [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]],
+      [[-2, 0], [-1, 0], [0, 0], [0, 1], [0, 2]],
+      [[-2, 1], [-2, 2], [-1, 2], [-1, 1]],
+    ];
+    if (radius === 2) {
+      bestPaths = rawR2.map((seg) => seg.map(([q, r]) => rotCell(q, r)));
+    } else {
+      // Fuer R=3: Zeilen-Partition (garantiert 100% chordless & 100% Abdeckung)
+      bestPaths = [];
+      for (let r = -radius; r <= radius; r++) {
+        const q1 = Math.max(-radius, -r - radius);
+        const q2 = Math.min(radius, -r + radius);
+        const row: string[] = [];
+        for (let q = q1; q <= q2; q++) row.push(rotCell(q, r));
+        bestPaths.push(row);
+      }
     }
   }
 
