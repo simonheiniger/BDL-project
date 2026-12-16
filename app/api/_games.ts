@@ -32,6 +32,7 @@ export const GAME_KINDS = [
   "crossy",
   "wario",
   "moorhuhn",
+  "hexflow",
 ] as const;
 export type GameKind = (typeof GAME_KINDS)[number];
 // Spiele, die im Smart Contract ueber kind=2 den AGI-Wert trainieren (alle anderen trainieren INT)
@@ -1567,6 +1568,7 @@ export const NEW_ARCADE_CFG = {
   crossy: { target: 24, maxScore: 250, minMs: 5000 },
   wario: { target: 70, maxScore: 150, minMs: 8000 },
   moorhuhn: { target: 220, maxScore: 1500, minMs: 8000 },
+  hexflow: { target: 300, maxScore: 2500, minMs: 8000 },
 } as const;
 
 export type NewArcadeKind = keyof typeof NEW_ARCADE_CFG;

@@ -8362,3 +8362,44 @@ tr.mine {
   font-size: 0.58rem;
   color: var(--text);
 }
+
+
+/* ================================================================ Hex-Flow (Flow Free: Hexes Puzzle-Duell) */
+.hexflow-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: radial-gradient(circle at center, #1b1538 0%, #0d091d 100%);
+}
+.hexflow-svg {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.hexflow-banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(9, 7, 20, 0.72);
+  font-family: var(--font-pixel);
+  font-size: 1rem;
+  color: #fde047;
+  text-shadow: 2px 2px 0 #090714;
+  pointer-events: none;
+}
+.hexflow-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
