@@ -181,12 +181,14 @@ function WelcomeScreen() {
 /** Pet-Karte mit integriertem Haus-Status, Laune und direktem Einziehen-Button */
 function PetEntry({
   view,
+  houses,
   freeHouses,
   onMoveIn,
   onHatch,
   busy,
 }: {
   view: PetView;
+  houses: HouseView[];
   freeHouses: HouseView[];
   onMoveIn: (pet: PetView) => void;
   onHatch: (pet: PetView) => void;
@@ -194,6 +196,10 @@ function PetEntry({
 }) {
   const { data: housing } = usePetHousing(view.id);
   const inHouse = !!housing && housing.houseId > 0n;
+  const myHouse = inHouse ? houses.find((h) => h.id === housing.houseId) : undefined;
+  const houseLabel = inHouse
+    ? `${myHouse ? tierInfo(myHouse.tier).name : "Haus"} #${housing.houseId.toString()}`
+    : "";
 
   return (
     <div className="petentry">
@@ -219,8 +225,13 @@ function PetEntry({
             {inHouse ? (
               <>
                 <div className="row between xs">
-                  <Link to={`/house/${housing.houseId}`} style={{ textDecoration: "none", fontWeight: 600 }}>
-                    Haus #{housing.houseId.toString()}
+                  <Link
+                    to={`/house/${housing.houseId}`}
+                    className="row"
+                    style={{ textDecoration: "none", fontWeight: 600, gap: 4 }}
+                  >
+                    {myHouse && <HouseSprite tier={myHouse.tier} size={14} />}
+                    <span>{houseLabel}</span>
                   </Link>
                   <span className={housing.mood < 50 ? "warn-text" : "muted"}>
                     {housing.mood === 0 ? "Hungert!" : housing.mood < 50 ? "Braucht Pflege!" : "Zuhause"}
@@ -313,7 +324,7 @@ export default function Home() {
   async function handleMoveInRequest(pet: PetView) {
     if (!c) return;
     if (freeHouses.length === 1) {
-      await tx.send(`${pet.name} zieht in Haus #${freeHouses[0].id} ein`, {
+      await tx.send(`${pet.name} zieht in ${tierInfo(freeHouses[0].tier).name} #${freeHouses[0].id} ein`, {
         ...c.PetHouse,
         functionName: "moveIn",
         args: [pet.id, freeHouses[0].id],
@@ -446,6 +457,7 @@ export default function Home() {
           <PetEntry
             key={v.id.toString()}
             view={v}
+            houses={houses ?? []}
             freeHouses={freeHouses}
             onMoveIn={handleMoveInRequest}
             onHatch={(p) => setHatchId(p.id)}
@@ -538,7 +550,7 @@ export default function Home() {
                   onClick={async () => {
                     const pet = movePet;
                     setMovePet(null);
-                    await tx.send(`${pet.name} zieht in Haus #${h.id} ein`, {
+                    await tx.send(`${pet.name} zieht in ${t.name} #${h.id} ein`, {
                       ...c.PetHouse,
                       functionName: "moveIn",
                       args: [pet.id, h.id],
