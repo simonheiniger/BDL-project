@@ -25,12 +25,14 @@ export function usePetProgression(view: PetView | null | undefined) {
     ["petProg", view?.id.toString() ?? ""],
     async (pc, ct) => {
       if (!ct.PetProgression || !view) return null;
-      const [st, cycles, lastDay, bXp, gXp, pve, pvp, pd, m0, m1, m2, m3] = await Promise.all([
+      const [st, cycles, lastDay, bXp, bDay, gXp, gDay, pve, pvp, pd, m0, m1, m2, m3] = await Promise.all([
         pc.readContract({ ...ct.PetProgression, functionName: "streak", args: [view.id] }) as Promise<number>,
         pc.readContract({ ...ct.PetProgression, functionName: "streakRewardedCycles", args: [view.id] }) as Promise<number>,
         pc.readContract({ ...ct.PetProgression, functionName: "lastActiveDay", args: [view.id] }) as Promise<number>,
         pc.readContract({ ...ct.PetProgression, functionName: "battleXpToday", args: [view.id] }) as Promise<bigint>,
+        pc.readContract({ ...ct.PetProgression, functionName: "battleDayOf", args: [view.id] }) as Promise<bigint>,
         pc.readContract({ ...ct.PetProgression, functionName: "xpToday", args: [view.id] }) as Promise<bigint>,
+        pc.readContract({ ...ct.PetProgression, functionName: "dayOf", args: [view.id] }) as Promise<bigint>,
         pc.readContract({ ...ct.PetProgression, functionName: "pveWins", args: [view.id] }) as Promise<number>,
         pc.readContract({ ...ct.PetProgression, functionName: "pvpWins", args: [view.id] }) as Promise<number>,
         pc.readContract({ ...ct.PetProgression, functionName: "playdateCount", args: [view.id] }) as Promise<number>,
@@ -44,7 +46,9 @@ export function usePetProgression(view: PetView | null | undefined) {
         cycles: Number(cycles),
         lastDay: Number(lastDay),
         battleXpToday: Number(bXp),
+        battleDay: Number(bDay),
         gameXpToday: Number(gXp),
+        gameDay: Number(gDay),
         pveWins: Number(pve),
         pvpWins: Number(pvp),
         playdates: Number(pd),
@@ -89,8 +93,11 @@ export function ProgressionWidgets({
   const todayUtc = Math.floor(Date.now() / 86400_000);
   const activeToday = !!prog && prog.lastDay >= todayUtc;
 
-  const caredToday = Number(view.pet.actionsToday) > 0;
-  const playedToday = (prog?.battleXpToday ?? 0) > 0 || (prog?.gameXpToday ?? 0) > 0;
+  const caredToday =
+    Number(view.pet.actionsToday) > 0 && Math.floor(Number(view.pet.lastAction) / 86400) === todayUtc;
+  const playedToday =
+    ((prog?.battleXpToday ?? 0) > 0 && (prog?.battleDay ?? 0) === todayUtc) ||
+    ((prog?.gameXpToday ?? 0) > 0 && (prog?.gameDay ?? 0) === todayUtc);
   const socialDone = (prog?.playdates ?? 0) > 0 || (prog?.pvpWins ?? 0) > 0;
   const questsDone = [caredToday, playedToday, socialDone].filter(Boolean).length;
 
@@ -285,6 +292,24 @@ export function ProgressionWidgets({
             Sei jeden Tag 1× aktiv (Pflege, Kampf, Minispiel oder Playdate) – an Tag 7 warten{" "}
             <strong>+50 Bonus-XP &amp; der seltene Streak-Anstecker</strong> für deinen Pet-Rucksack!
           </p>
+          {isOwner && c?.PetProgression && caredToday && !activeToday && (
+            <button
+              type="button"
+              className="btn secondary small"
+              disabled={!!tx.pending}
+              onClick={() =>
+                tx
+                  .send("Pflege-Streak bestätigen", {
+                    ...c.PetProgression!,
+                    functionName: "syncCareStreak",
+                    args: [view.id],
+                  })
+                  .then(() => refetch())
+              }
+            >
+              Pflege für Streak zählen
+            </button>
+          )}
           {isOwner && c?.PetProgression && canClaimStreak && (
             <button
               type="button"
