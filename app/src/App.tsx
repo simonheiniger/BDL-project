@@ -122,34 +122,81 @@ function ChainGuard() {
   const chainId = useChainId();
   const contracts = useContracts();
   const { chainId: walletChain, isConnected } = useAccount();
-  const { switchChain } = useSwitchChain();
+  const { switchChainAsync } = useSwitchChain();
+  const [err, setErr] = useState<string | null>(null);
   const appChain = config.chains.find((c) => c.id === chainId);
+
+  async function doSwitch(targetId: number) {
+    setErr(null);
+    const eth = (window as unknown as { ethereum?: { request: (a: unknown) => Promise<unknown> } }).ethereum;
+    const hexId = `0x${targetId.toString(16)}`;
+    try {
+      if (eth) {
+        try {
+          await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
+          return;
+        } catch (switchErr) {
+          const code = (switchErr as { code?: number; data?: { originalError?: { code?: number } } })?.code ??
+            (switchErr as { data?: { originalError?: { code?: number } } })?.data?.originalError?.code;
+          if (code === 4001) throw switchErr; // User hat abgelehnt
+          // Chain unbekannt (4902) -> automatisch hinzufuegen (mit HTTPS-Proxy auf Vercel!)
+          const target = config.chains.find((c) => c.id === targetId);
+          const rpcUrl =
+            targetId === 24888 && location.protocol === "https:"
+              ? `${location.origin}/api/rpc`
+              : target?.rpcUrls.default.http[0] ?? "http://185.48.228.49:8545";
+          await eth.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: hexId,
+                chainName: targetId === 24888 ? "BDL-Test" : target?.name ?? `Chain ${targetId}`,
+                nativeCurrency: { name: "Test-Ether", symbol: "ETH", decimals: 18 },
+                rpcUrls: [rpcUrl],
+              },
+            ],
+          });
+          return;
+        }
+      }
+      await switchChainAsync({ chainId: targetId as (typeof config.chains)[number]["id"] });
+    } catch (e) {
+      setErr((e as Error)?.message || "Netzwerkwechsel fehlgeschlagen – bitte direkt in MetaMask wechseln.");
+    }
+  }
+
   if (isConnected && walletChain !== chainId) {
     return (
-      <div className="card warn row between wrap">
-        <div className="grow">
-          <strong>Falsches Netzwerk in MetaMask</strong>
-          <div className="small">
-            Bitte wechsle zu <strong>{appChain?.name ?? `Chain ${chainId}`}</strong>, damit deine Aktionen ankommen.
+      <div className="card warn stack-sm">
+        <div className="row between wrap">
+          <div className="grow">
+            <strong>Falsches Netzwerk in MetaMask</strong>
+            <div className="small">
+              Bitte wechsle zu <strong>{appChain?.name ?? `Chain ${chainId}`}</strong>, damit deine Aktionen ankommen.
+            </div>
           </div>
+          <button className="btn primary small" onClick={() => doSwitch(chainId)}>
+            Jetzt wechseln
+          </button>
         </div>
-        <button className="btn primary small" onClick={() => switchChain({ chainId })}>
-          Jetzt wechseln
-        </button>
+        {err && <div className="xs warn-text">{err}</div>}
       </div>
     );
   }
   if (contracts) return null;
   return (
-    <div className="card warn row between wrap">
-      <span>Auf diesem Netzwerk läuft BDL Pets nicht. Bitte wechseln:</span>
-      <div className="row wrap">
-        {config.chains.map((c) => (
-          <button key={c.id} className="btn primary small" onClick={() => switchChain({ chainId: c.id })}>
-            {c.name}
-          </button>
-        ))}
+    <div className="card warn stack-sm">
+      <div className="row between wrap">
+        <span>Auf diesem Netzwerk läuft BDL Pets nicht. Bitte wechseln:</span>
+        <div className="row wrap">
+          {config.chains.map((c) => (
+            <button key={c.id} className="btn primary small" onClick={() => doSwitch(c.id)}>
+              {c.name}
+            </button>
+          ))}
+        </div>
       </div>
+      {err && <div className="xs warn-text">{err}</div>}
     </div>
   );
 }

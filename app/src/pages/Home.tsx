@@ -40,14 +40,16 @@ function WelcomeScreen() {
 
   async function addNetwork() {
     try {
+      const rpcUrl =
+        location.protocol === "https:" ? `${location.origin}/api/rpc` : bdl.rpcUrls.default.http[0];
       await eth!.request({
         method: "wallet_addEthereumChain",
         params: [
           {
             chainId: `0x${bdl.id.toString(16)}`,
             chainName: "BDL-Test",
-            nativeCurrency: { name: "Test-Ether", symbol: "TEST-ETH", decimals: 18 },
-            rpcUrls: bdl.rpcUrls.default.http,
+            nativeCurrency: { name: "Test-Ether", symbol: "ETH", decimals: 18 },
+            rpcUrls: [rpcUrl],
           },
         ],
       });

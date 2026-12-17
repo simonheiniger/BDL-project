@@ -30,9 +30,9 @@ const MAX_BATCH = 50;
 
 type RpcReq = { jsonrpc?: string; id?: unknown; method?: string; params?: unknown };
 
-// Handy-App (Capacitor, Android) hat die Origin https://localhost
+// CORS fuer MetaMask-Extension (chrome-extension://...) und Capacitor Android (https://localhost)
 const CORS = {
-  "access-control-allow-origin": "https://localhost",
+  "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, OPTIONS",
   "access-control-allow-headers": "content-type",
 };
