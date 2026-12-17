@@ -1983,7 +1983,7 @@ export function VampireBossArena({
                 dmg: 14,
                 fromBoss: true,
                 style: "crystal",
-                color: m.elite ? "#fde047" : "#e879f9",
+                color: m.elite ? "#ff2a55" : "#f43f5e",
                 life: 2.8,
               });
             }
@@ -2491,10 +2491,24 @@ export function VampireBossArena({
             ctx.fillRect(-1, 5, 2, 2);
             ctx.fillStyle = "#fecdd3";
             ctx.fillRect(-4, -3, 2, 2);
+          } else if (gem.kind === "gold") {
+            // Echte runde Gold-Muenze (klar unterscheidbar von feindlichen Projektilen!)
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#d97706";
+            ctx.beginPath();
+            ctx.arc(0, 0, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.arc(0, 0, 4.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fef9c3";
+            ctx.fillRect(-1.5, -3.5, 2, 7);
           } else {
-            // Rauten-Kristall (wie echte Vampire Survivors XP Gems!)
-            const col = gem.kind === "gold" ? "#facc15" : "#38bdf8";
-            const hi = gem.kind === "gold" ? "#fef08a" : "#bae6fd";
+            // Funkelnder blauer XP-Kristall mit weissem Glanz-Kreuz
             ctx.fillStyle = "#090714";
             ctx.beginPath();
             ctx.moveTo(0, -8);
@@ -2503,7 +2517,7 @@ export function VampireBossArena({
             ctx.lineTo(-6, 0);
             ctx.closePath();
             ctx.fill();
-            ctx.fillStyle = col;
+            ctx.fillStyle = "#38bdf8";
             ctx.beginPath();
             ctx.moveTo(0, -6);
             ctx.lineTo(4.5, 0);
@@ -2511,8 +2525,9 @@ export function VampireBossArena({
             ctx.lineTo(-4.5, 0);
             ctx.closePath();
             ctx.fill();
-            ctx.fillStyle = hi;
-            ctx.fillRect(-1.5, -3.5, 2.5, 2.5);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-3, -0.8, 6, 1.6);
+            ctx.fillRect(-0.8, -3, 1.6, 6);
           }
           ctx.restore();
         }
@@ -2766,38 +2781,72 @@ export function VampireBossArena({
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, -1.5, 8, 3);
           } else if (b.style === "slime") {
+            // Gefahren-Aura + Gift-Schleim-Kugel
+            ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 1.5, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = "#16a34a";
             ctx.beginPath();
-            ctx.arc(0, 0, b.r + 1, 0, Math.PI * 2);
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = b.color;
             ctx.beginPath();
-            ctx.arc(1, 0, b.r - 1, 0, Math.PI * 2);
+            ctx.arc(1, 0, Math.max(2, b.r - 2), 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = "#dcfce7";
             ctx.fillRect(-2, -3, 3, 2);
           } else if (b.style === "crystal") {
-            ctx.rotate(g.elapsedMs * 0.01);
-            ctx.fillStyle = b.color;
+            // Unverwechselbares feindliches Gefahren-Geschoss (roter Gefahren-Halo + dunkler Stachel-Orb!)
+            ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
             ctx.beginPath();
-            ctx.moveTo(8, 0);
-            ctx.lineTo(0, 5);
-            ctx.lineTo(-8, 0);
-            ctx.lineTo(0, -5);
+            ctx.arc(0, 0, b.r + 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(g.elapsedMs * 0.015);
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            for (let t = 0; t < 8; t++) {
+              const a = (Math.PI * 2 * t) / 8;
+              const rad = t % 2 === 0 ? b.r + 3 : b.r * 0.65;
+              if (t === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fecaca";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Feindlicher Spritzen-/Gefahren-Pfeil mit rotem Schweif (nie verwechselbar mit blauen XP-Gems!)
+            ctx.fillStyle = "rgba(239, 68, 68, 0.4)";
+            ctx.fillRect(-15, -3.5, 13, 7);
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.moveTo(12, 0);
+            ctx.lineTo(-8, 6.5);
+            ctx.lineTo(-5, 0);
+            ctx.lineTo(-8, -6.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#fb7185";
+            ctx.beginPath();
+            ctx.moveTo(10, 0);
+            ctx.lineTo(-6, 4.5);
+            ctx.lineTo(-3.5, 0);
+            ctx.lineTo(-6, -4.5);
             ctx.closePath();
             ctx.fill();
             ctx.fillStyle = "#ffffff";
-            ctx.fillRect(-2, -1, 4, 2);
-          } else {
-            // Spitzer Eiszapfen
-            ctx.fillStyle = "#0284c7";
-            ctx.beginPath();
-            ctx.moveTo(10, 0);
-            ctx.lineTo(-7, 5);
-            ctx.lineTo(-4, 0);
-            ctx.lineTo(-7, -5);
-            ctx.closePath();
-            ctx.fill();
+            ctx.fillRect(-2, -1, 8, 2);
             ctx.fillStyle = "#e0f2fe";
             ctx.fillRect(-3, -1.5, 9, 3);
           }
