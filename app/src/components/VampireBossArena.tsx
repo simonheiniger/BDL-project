@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PixelIcon } from "./PixelIcons";
-import { sfx } from "../sfx";
+import {
+  isSfxMuted,
+  setArenaMusicState,
+  sfx,
+  startArenaMusic,
+  stopArenaMusic,
+  toggleSfxMuted,
+} from "../sfx";
 import { isNative, setLandscapeMode } from "../native";
 import {
   ARENA_UPGRADES,
@@ -273,10 +280,24 @@ export function VampireBossArena({
   );
   const [countdown, setCountdown] = useState<"3" | "2" | "1" | "FIGHT!" | null>("3");
   const [bossIntroBanner, setBossIntroBanner] = useState(false);
-  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+  const [muted, setMuted] = useState(isSfxMuted);
+  const [joyState, setJoyState] = useState<{
+    active: boolean;
+    baseX: number;
+    baseY: number;
+    knobX: number;
+    knobY: number;
+  }>({ active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0 });
   const joyPointerIdRef = useRef<number | null>(null);
   const joyCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const joyVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const resetJoy = useCallback(() => {
+    joyPointerIdRef.current = null;
+    joyVecRef.current = { x: 0, y: 0 };
+    if (gRef.current) gRef.current.pointerActive = false;
+    setJoyState((prev) => (prev.active ? { active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0 } : prev));
+  }, []);
 
   const boss = BOSSES[difficulty];
 
@@ -314,6 +335,7 @@ export function VampireBossArena({
       sfx.win();
       setCountdown("FIGHT!");
       if (gRef.current) gRef.current.countdownActive = false;
+      startArenaMusic(difficulty, "mobs");
     }, 2700);
     const t4 = window.setTimeout(() => {
       setCountdown(null);
@@ -323,11 +345,38 @@ export function VampireBossArena({
       window.clearTimeout(t2);
       window.clearTimeout(t3);
       window.clearTimeout(t4);
+      stopArenaMusic();
     };
-  }, []);
+  }, [difficulty]);
 
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
   const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
+
+  // Joystick sicher zuruecksetzen bei Level-Up, Kampfende, Fenster-Blur oder globalem Pointer-Ende
+  useEffect(() => {
+    if (levelChoices || endOverlay) resetJoy();
+  }, [levelChoices, endOverlay, resetJoy]);
+
+  useEffect(() => {
+    const onGlobalPointerEnd = (e: PointerEvent) => {
+      if (joyPointerIdRef.current !== null && e.pointerId === joyPointerIdRef.current) {
+        resetJoy();
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) resetJoy();
+    };
+    window.addEventListener("pointerup", onGlobalPointerEnd);
+    window.addEventListener("pointercancel", onGlobalPointerEnd);
+    window.addEventListener("blur", resetJoy);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pointerup", onGlobalPointerEnd);
+      window.removeEventListener("pointercancel", onGlobalPointerEnd);
+      window.removeEventListener("blur", resetJoy);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [resetJoy]);
   const [hud, setHud] = useState<HudSnapshot>({
     phase: "mobs",
     mobsKilled: 0,
@@ -2487,11 +2536,13 @@ export function VampireBossArena({
     } else {
       sfx.coin();
     }
+    resetJoy();
     setLevelChoices(null);
     g.paused = false;
   }
 
   function updatePointer(clientX: number, clientY: number, active: boolean) {
+    if (isMobile) return;
     const g = gRef.current;
     const canvas = canvasRef.current;
     if (!g || !canvas) return;
@@ -2503,12 +2554,24 @@ export function VampireBossArena({
   }
 
   function handleJoyDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (joyPointerIdRef.current !== null) return;
     e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     joyPointerIdRef.current = e.pointerId;
-    joyCenterRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    updateJoy(e.clientX, e.clientY);
+    joyCenterRef.current = { x: e.clientX, y: e.clientY };
+    joyVecRef.current = { x: 0, y: 0 };
+    setJoyState({
+      active: true,
+      baseX: e.clientX - rect.left,
+      baseY: e.clientY - rect.top,
+      knobX: 0,
+      knobY: 0,
+    });
   }
 
   function handleJoyMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -2520,13 +2583,11 @@ export function VampireBossArena({
   function handleJoyUp(e: React.PointerEvent<HTMLDivElement>) {
     if (joyPointerIdRef.current !== e.pointerId) return;
     e.stopPropagation();
-    joyPointerIdRef.current = null;
-    joyVecRef.current = { x: 0, y: 0 };
-    setJoyKnob({ x: 0, y: 0, active: false });
+    resetJoy();
   }
 
   function updateJoy(clientX: number, clientY: number) {
-    const maxR = 38;
+    const maxR = 42;
     const dx = clientX - joyCenterRef.current.x;
     const dy = clientY - joyCenterRef.current.y;
     const dist = Math.hypot(dx, dy);
@@ -2536,7 +2597,7 @@ export function VampireBossArena({
     const ky = Math.sin(ang) * clamped;
     const mag = dist < 6 ? 0 : Math.min(1, dist / maxR);
     joyVecRef.current = mag === 0 ? { x: 0, y: 0 } : { x: Math.cos(ang) * mag, y: Math.sin(ang) * mag };
-    setJoyKnob({ x: kx, y: ky, active: true });
+    setJoyState((prev) => (prev.active ? { ...prev, knobX: kx, knobY: ky } : prev));
   }
 
   const petPct = Math.max(0, Math.round((hud.petHp / hud.petMaxHp) * 100));
@@ -2546,117 +2607,157 @@ export function VampireBossArena({
   const activeUpgrades = ARENA_UPGRADES.filter((u) => (hud.upgrades[u.id] ?? 0) > 0);
   const activeEvos = activeEvolutionsFor(hud.upgrades);
 
+  // Musik-Phase (Mob-Welle -> Boss -> Enrage), Level-Up-Dimming & sauberes Stoppen
+  useEffect(() => {
+    if (endOverlay) {
+      stopArenaMusic();
+      return;
+    }
+    setArenaMusicState({
+      mode: hud.phase === "mobs" ? "mobs" : "boss",
+      enraged: hud.enraged,
+      ducked: !!levelChoices,
+    });
+  }, [hud.phase, hud.enraged, levelChoices, endOverlay]);
+
+  useEffect(() => {
+    const onVisMusic = () => {
+      if (document.hidden) {
+        setArenaMusicState({ ducked: true });
+      } else if (!levelChoices) {
+        setArenaMusicState({ ducked: false });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisMusic);
+    return () => document.removeEventListener("visibilitychange", onVisMusic);
+  }, [levelChoices]);
+
   return (
     <div ref={wrapRef} className={`va-wrap stack ${isMobile ? "va-fullscreen" : ""}`}>
-      {/* VAMPIRE-SURVIVORS SIGNATURE TOP XP BAR (+ Exit-Button im Mobile-Vollbild) */}
-      <div className="va-top-strip">
-        <div className="va-xp-bar vs-xp" style={{ flex: 1 }} title="Sammle Kristall-Gems für Level-Up-Upgrades!">
-          <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
-          <span className="va-xp-text">
-            LV {hud.level} · {hud.xp}/{hud.xpNext} XP
-          </span>
-        </div>
-        {isMobile && onCancel && (
-          <button
-            type="button"
-            className="va-exit-btn"
-            onClick={() => {
-              setLandscapeMode(false);
-              onCancel();
-            }}
-            aria-label="Kampf verlassen"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
-      {/* GOTHIC TOP HUD */}
-      <div className="va-hud">
-        <div className="va-bar-col">
-          <div className="va-bar-label">
-            <strong>{petName}</strong>
-            <span>
-              {hud.petHp}/{hud.petMaxHp} {hud.shields > 0 ? `· 🛡×${hud.shields}` : ""}
+      {/* TOP HUD (auf Mobile als kompaktes Overlay im Vordergrund, auf Desktop ueber der Arena) */}
+      <div className="va-hud-overlay">
+        {/* VAMPIRE-SURVIVORS SIGNATURE TOP XP BAR (+ Pixel-Ton & Exit-Button) */}
+        <div className="va-top-strip">
+          <div className="va-xp-bar vs-xp" style={{ flex: 1 }} title="Sammle Kristall-Gems für Level-Up-Upgrades!">
+            <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
+            <span className="va-xp-text">
+              LV {hud.level} · {hud.xp}/{hud.xpNext} XP
             </span>
           </div>
-          <div className="rpg-hp-bar">
-            <div className="rpg-hp-fill pet-fill" style={{ width: `${petPct}%` }} />
+          <button
+            type="button"
+            className={`va-exit-btn va-mute-btn ${muted ? "muted" : ""}`}
+            onClick={() => setMuted(toggleSfxMuted())}
+            aria-label={muted ? "Ton einschalten" : "Ton ausschalten"}
+            title={muted ? "Ton einschalten" : "Ton ausschalten"}
+          >
+            <PixelIcon name={muted ? "soundOff" : "soundOn"} size={isMobile ? 13 : 15} />
+          </button>
+          {isMobile && onCancel && (
+            <button
+              type="button"
+              className="va-exit-btn"
+              onClick={() => {
+                resetJoy();
+                stopArenaMusic();
+                setLandscapeMode(false);
+                onCancel();
+              }}
+              aria-label="Kampf verlassen"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+
+        {/* GOTHIC TOP HUD */}
+        <div className="va-hud">
+          <div className="va-bar-col">
+            <div className="va-bar-label">
+              <strong>{petName}</strong>
+              <span>
+                {hud.petHp}/{hud.petMaxHp} {hud.shields > 0 ? `· 🛡×${hud.shields}` : ""}
+              </span>
+            </div>
+            <div className="rpg-hp-bar">
+              <div className="rpg-hp-fill pet-fill" style={{ width: `${petPct}%` }} />
+            </div>
+          </div>
+
+          <div className="va-center-lv">
+            <span className="va-timer-pill">
+              {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:{String(hud.elapsedSec % 60).padStart(2, "0")}
+            </span>
+            <span className="muted" style={{ fontSize: 10 }}>
+              ☠ {hud.kills}
+            </span>
+          </div>
+
+          <div className="va-bar-col">
+            {hud.phase === "boss" ? (
+              <>
+                <div className="va-bar-label">
+                  <strong>
+                    {boss.name} {hud.enraged ? "🔥" : ""}
+                  </strong>
+                  <span>
+                    {hud.bossHp}/{hud.bossMaxHp}
+                  </span>
+                </div>
+                <div className="rpg-hp-bar">
+                  <div className="rpg-hp-fill boss-fill" style={{ width: `${bossPct}%` }} />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="va-bar-label">
+                  <strong>MOB-WELLE</strong>
+                  <span>
+                    {hud.mobsKilled}/{hud.mobsTotal} besiegt
+                  </span>
+                </div>
+                <div className="rpg-hp-bar">
+                  <div className="rpg-hp-fill wave-fill" style={{ width: `${wavePct}%` }} />
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        <div className="va-center-lv">
-          <span className="va-timer-pill">
-            {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:{String(hud.elapsedSec % 60).padStart(2, "0")}
-          </span>
-          <span className="muted" style={{ fontSize: 10 }}>
-            ☠ {hud.kills}
-          </span>
-        </div>
-
-        <div className="va-bar-col">
-          {hud.phase === "boss" ? (
-            <>
-              <div className="va-bar-label">
-                <strong>
-                  {boss.name} {hud.enraged ? "🔥" : ""}
-                </strong>
-                <span>
-                  {hud.bossHp}/{hud.bossMaxHp}
-                </span>
+        {/* WAFFEN-SLOTS + AKTIVE SYNERGIE-EVOLUTIONEN */}
+        {(!isMobile || activeUpgrades.length > 0 || activeEvos.length > 0) && (
+          <div className="vs-weapon-row">
+            <div className="vs-weapon-tray">
+              {(isMobile ? activeUpgrades : Array.from({ length: 8 }, (_, i) => activeUpgrades[i])).map((u, i) => {
+                const lv = u ? hud.upgrades[u.id] ?? 1 : 0;
+                return (
+                  <div
+                    key={u ? u.id : i}
+                    className={`vs-weapon-slot ${u ? "filled" : ""}`}
+                    style={u ? { borderColor: u.color } : undefined}
+                    title={u ? `${u.name} (LV ${lv})` : "Leerer Waffen-Slot"}
+                  >
+                    {u ? (
+                      <>
+                        <PixelIcon name={u.icon} size={isMobile ? 14 : 18} />
+                        <span className="vs-slot-lv">{lv}</span>
+                      </>
+                    ) : (
+                      <span className="vs-slot-empty">·</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {activeEvos.length > 0 && (
+              <div className="vs-evo-chips">
+                {activeEvos.map((ev) => (
+                  <span key={ev.id} className="vs-evo-chip" style={{ borderColor: ev.color, color: ev.color }} title={ev.desc}>
+                    ★ {ev.name}
+                  </span>
+                ))}
               </div>
-              <div className="rpg-hp-bar">
-                <div className="rpg-hp-fill boss-fill" style={{ width: `${bossPct}%` }} />
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="va-bar-label">
-                <strong>MOB-WELLE</strong>
-                <span>
-                  {hud.mobsKilled}/{hud.mobsTotal} besiegt
-                </span>
-              </div>
-              <div className="rpg-hp-bar">
-                <div className="rpg-hp-fill wave-fill" style={{ width: `${wavePct}%` }} />
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* WAFFEN-SLOTS + AKTIVE SYNERGIE-EVOLUTIONEN */}
-      <div className="vs-weapon-row">
-        <div className="vs-weapon-tray">
-          {Array.from({ length: 8 }).map((_, i) => {
-            const u = activeUpgrades[i];
-            const lv = u ? hud.upgrades[u.id] ?? 1 : 0;
-            return (
-              <div
-                key={i}
-                className={`vs-weapon-slot ${u ? "filled" : ""}`}
-                style={u ? { borderColor: u.color } : undefined}
-                title={u ? `${u.name} (LV ${lv})` : "Leerer Waffen-Slot"}
-              >
-                {u ? (
-                  <>
-                    <PixelIcon name={u.icon} size={18} />
-                    <span className="vs-slot-lv">{lv}</span>
-                  </>
-                ) : (
-                  <span className="vs-slot-empty">·</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-        {activeEvos.length > 0 && (
-          <div className="vs-evo-chips">
-            {activeEvos.map((ev) => (
-              <span key={ev.id} className="vs-evo-chip" style={{ borderColor: ev.color, color: ev.color }} title={ev.desc}>
-                ★ {ev.name}
-              </span>
-            ))}
+            )}
           </div>
         )}
       </div>
@@ -2669,10 +2770,12 @@ export function VampireBossArena({
           height={H}
           className="va-canvas"
           onPointerDown={(e) => {
+            if (isMobile) return;
             e.currentTarget.setPointerCapture(e.pointerId);
             updatePointer(e.clientX, e.clientY, true);
           }}
           onPointerMove={(e) => {
+            if (isMobile) return;
             if (e.buttons > 0 || e.pointerType === "touch") updatePointer(e.clientX, e.clientY, true);
           }}
           onPointerUp={() => updatePointer(0, 0, false)}
@@ -2700,20 +2803,28 @@ export function VampireBossArena({
           </div>
         )}
 
-        {/* MOBILE MULTI-TOUCH JOYSTICK (LINKS) + GROSSE DAUMEN-BUTTONS (RECHTS) */}
+        {/* MOBILE MULTI-TOUCH FLOATING JOYSTICK (LINKE HAELFTE) + DAUMEN-BUTTONS (RECHTS) */}
         {isMobile && !levelChoices && !endOverlay && (
           <div className="va-touch-hud">
             <div
-              className={`va-joy-base ${joyKnob.active ? "active" : ""}`}
+              className="va-joy-zone"
               onPointerDown={handleJoyDown}
               onPointerMove={handleJoyMove}
               onPointerUp={handleJoyUp}
               onPointerCancel={handleJoyUp}
+              onLostPointerCapture={handleJoyUp}
             >
-              <div
-                className="va-joy-knob"
-                style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
-              />
+              {joyState.active && (
+                <div
+                  className="va-joy-base active"
+                  style={{ left: joyState.baseX, top: joyState.baseY }}
+                >
+                  <div
+                    className="va-joy-knob"
+                    style={{ transform: `translate(${joyState.knobX}px, ${joyState.knobY}px)` }}
+                  />
+                </div>
+              )}
             </div>
 
             <div className="va-touch-actions">

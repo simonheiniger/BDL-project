@@ -80,7 +80,9 @@ export type PixelIconName =
   | "frog"
   | "giraffe"
   | "elephant"
-  | "chicken";
+  | "chicken"
+  | "soundOn"
+  | "soundOff";
 
 const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readonly string[] }> = {
   sword: {
@@ -1388,6 +1390,36 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "#B#BBBB#..",
       "..##..##..",
       "..#Y..Y#..",
+    ],
+  },
+  soundOn: {
+    pal: { "#": "#141020", S: "#e2e8f0", D: "#94a3b8", C: "#38bdf8" },
+    rows: [
+      "....##..C.",
+      "...#S#...C",
+      ".###S#.C.C",
+      "#DD#S#..CC",
+      "#DS#S#..CC",
+      "#DD#S#..CC",
+      ".###S#.C.C",
+      "...#S#...C",
+      "....##..C.",
+      "..........",
+    ],
+  },
+  soundOff: {
+    pal: { "#": "#141020", S: "#94a3b8", D: "#64748b", R: "#f87171" },
+    rows: [
+      "....##....",
+      "...#S#....",
+      ".###S#R..R",
+      "#DD#S#.RR.",
+      "#DS#S#.RR.",
+      "#DD#S#.RR.",
+      ".###S#R..R",
+      "...#S#....",
+      "....##....",
+      "..........",
     ],
   },
 };

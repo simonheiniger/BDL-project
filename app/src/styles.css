@@ -8681,7 +8681,12 @@ tr.mine {
 }
 
 
-/* ================================================================ Mobile Fullscreen Landscape, Joystick, 3-2-1 & Boss-Warnung */
+/* ================================================================ Mobile Fullscreen Landscape, Floating Joystick, Foreground HUD, 3-2-1 & Boss-Warnung */
+.va-hud-overlay {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .va-top-strip {
   display: flex;
   align-items: center;
@@ -8700,12 +8705,17 @@ tr.mine {
   font-family: var(--font-pixel);
   font-size: 0.7rem;
   cursor: pointer;
+  padding: 0;
+}
+.va-mute-btn.muted {
+  opacity: 0.72;
+  border-color: rgba(248, 113, 113, 0.55);
 }
 .rpg-hp-fill.wave-fill {
   background: linear-gradient(90deg, #a855f7, #f59e0b);
 }
 
-/* Handy-Vollbild-Modus (Landscape!) */
+/* Handy-Vollbild-Modus (Landscape!): Canvas ueber vollen Screen, HUD kompakt & halbtransparent im Vordergrund */
 .va-wrap.va-fullscreen {
   position: fixed;
   inset: 0;
@@ -8713,16 +8723,90 @@ tr.mine {
   max-width: none;
   width: 100vw;
   height: 100dvh;
-  padding: 6px 10px;
+  padding: 0;
   background: #090714;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   overflow: hidden;
+}
+.va-wrap.va-fullscreen .va-hud-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 11;
+  pointer-events: none;
+  padding: 4px 10px 8px;
+  gap: 3px;
+  background: linear-gradient(180deg, rgba(9, 7, 20, 0.76) 0%, rgba(9, 7, 20, 0.36) 72%, rgba(9, 7, 20, 0) 100%);
+}
+.va-wrap.va-fullscreen .va-exit-btn {
+  pointer-events: auto;
+  width: 24px;
+  height: 20px;
+  font-size: 0.62rem;
+  background: rgba(27, 21, 54, 0.78);
+  border-color: rgba(124, 108, 184, 0.65);
+}
+.va-wrap.va-fullscreen .va-xp-bar.vs-xp {
+  height: 13px;
+  background: rgba(14, 11, 31, 0.6);
+  border-color: rgba(88, 76, 148, 0.6);
+}
+.va-wrap.va-fullscreen .va-xp-text {
+  font-size: 0.48rem;
+}
+.va-wrap.va-fullscreen .va-hud {
+  gap: 8px;
+}
+.va-wrap.va-fullscreen .va-bar-col {
+  gap: 2px;
+}
+.va-wrap.va-fullscreen .va-bar-label {
+  font-size: 0.62rem;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+.va-wrap.va-fullscreen .rpg-hp-bar {
+  height: 8px;
+  background: rgba(9, 7, 20, 0.62);
+}
+.va-wrap.va-fullscreen .va-center-lv {
+  flex-direction: row;
+  gap: 6px;
+}
+.va-wrap.va-fullscreen .va-timer-pill {
+  font-size: 0.62rem;
+  padding: 1px 6px;
+  background: rgba(15, 11, 32, 0.68);
+}
+.va-wrap.va-fullscreen .vs-weapon-row {
+  gap: 4px;
+}
+.va-wrap.va-fullscreen .vs-weapon-tray {
+  gap: 4px;
+}
+.va-wrap.va-fullscreen .vs-weapon-slot {
+  width: 22px;
+  height: 22px;
+  background: rgba(15, 11, 32, 0.65);
+}
+.va-wrap.va-fullscreen .vs-slot-lv {
+  font-size: 0.44rem;
+}
+.va-wrap.va-fullscreen .vs-evo-chip {
+  font-size: 0.48rem;
+  padding: 2px 5px;
+  background: rgba(15, 11, 32, 0.72);
 }
 .va-wrap.va-fullscreen .va-canvas-shell {
   flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
   min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -8732,10 +8816,6 @@ tr.mine {
   height: 100%;
   max-width: 100%;
   max-height: 100%;
-}
-.va-wrap.va-fullscreen .vs-weapon-slot {
-  width: 26px;
-  height: 26px;
 }
 
 /* 3, 2, 1, FIGHT! Countdown */
@@ -8795,33 +8875,41 @@ tr.mine {
   box-shadow: 0 0 28px rgba(239, 68, 68, 0.65);
 }
 
-/* Multi-Touch Virtueller Joystick (Links) + Daumen-Buttons (Rechts) */
+/* Multi-Touch Floating Joystick (Linke Haelfte) + Daumen-Buttons (Rechts) */
 .va-touch-hud {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  padding: 12px 16px;
   z-index: 9;
 }
-.va-joy-base {
+.va-joy-zone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 55%;
   pointer-events: auto;
-  width: 108px;
-  height: 108px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.va-joy-base {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
   border: 3px solid rgba(148, 163, 184, 0.45);
-  background: rgba(15, 11, 32, 0.48);
+  background: rgba(15, 11, 32, 0.42);
   display: flex;
   align-items: center;
   justify-content: center;
-  touch-action: none;
   box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.5);
 }
 .va-joy-base.active {
   border-color: rgba(56, 189, 248, 0.85);
-  background: rgba(15, 23, 42, 0.62);
+  background: rgba(15, 23, 42, 0.52);
 }
 .va-joy-knob {
   width: 44px;
@@ -8833,10 +8921,14 @@ tr.mine {
   pointer-events: none;
 }
 .va-touch-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
   pointer-events: auto;
   display: flex;
   align-items: flex-end;
   gap: 12px;
+  z-index: 2;
 }
 .va-thumb-btn {
   width: 72px;

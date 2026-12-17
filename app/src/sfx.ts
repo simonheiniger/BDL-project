@@ -20,6 +20,7 @@ export function isSfxMuted() {
 
 export function toggleSfxMuted(): boolean {
   muted = !muted;
+  syncMusicGain();
   return muted;
 }
 
@@ -106,3 +107,398 @@ export const sfx = {
     tone(1047, 0.18, "square", 0.07, undefined, 0.24);
   },
 };
+
+// ============================================================================
+// 8-Bit / 16-Bit Chiptune Musik-Sequencer fuer die Vampire-Boss-Arena
+// 4 Schwierigkeits-Themes (Wald-Schleim, Kristall-Golem, Eis-Drache, Blut-Fuerst)
+// jeweils mit Mob-Wellen-Track & intensiver Boss-Musik (+ Enrage-Tempo-Boost)
+// ============================================================================
+
+export type ArenaMusicMode = "mobs" | "boss";
+
+type TrackPattern = {
+  bpm: number;
+  leadWave: OscillatorType;
+  bassWave: OscillatorType;
+  arpWave: OscillatorType;
+  lead: readonly number[]; // 32 Schritte (16tel), 0 = Pause, MIDI-Notennummer
+  arp: readonly number[];  // 32 Schritte
+  bass: readonly number[]; // 32 Schritte
+  kick: readonly number[]; // 32 Schritte (0/1)
+  snare: readonly number[];
+  hat: readonly number[];
+};
+
+const ARENA_TRACKS: Record<number, Record<ArenaMusicMode, TrackPattern>> = {
+  // 0: Wald-Schleim — lockeres D-Dorian Abenteuer -> dringliche D-Moll Boss-Musik
+  0: {
+    mobs: {
+      bpm: 122,
+      leadWave: "square",
+      bassWave: "triangle",
+      arpWave: "triangle",
+      lead: [
+        62, 0, 65, 0, 69, 0, 67, 65, 62, 0, 60, 0, 62, 0, 0, 0,
+        65, 0, 69, 0, 72, 0, 71, 69, 67, 0, 65, 64, 62, 0, 0, 0,
+      ],
+      arp: [
+        74, 0, 77, 0, 81, 0, 77, 0, 72, 0, 76, 0, 79, 0, 76, 0,
+        77, 0, 81, 0, 84, 0, 81, 0, 79, 0, 77, 0, 74, 0, 77, 0,
+      ],
+      bass: [
+        50, 0, 0, 50, 57, 0, 50, 0, 48, 0, 0, 48, 55, 0, 48, 0,
+        53, 0, 0, 53, 57, 0, 53, 0, 55, 0, 57, 0, 50, 0, 50, 0,
+      ],
+      kick:  [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+      hat:   [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0],
+    },
+    boss: {
+      bpm: 146,
+      leadWave: "sawtooth",
+      bassWave: "sawtooth",
+      arpWave: "square",
+      lead: [
+        62, 62, 65, 0, 69, 0, 70, 69, 67, 65, 64, 0, 62, 0, 57, 0,
+        69, 0, 70, 72, 74, 0, 72, 70, 69, 67, 65, 64, 62, 0, 69, 0,
+      ],
+      arp: [
+        74, 77, 81, 77, 74, 77, 81, 77, 70, 74, 77, 74, 72, 76, 79, 76,
+        74, 77, 81, 86, 81, 77, 74, 77, 70, 74, 77, 74, 73, 76, 81, 76,
+      ],
+      bass: [
+        38, 50, 38, 50, 38, 50, 38, 50, 46, 58, 46, 58, 48, 60, 48, 60,
+        38, 50, 38, 50, 41, 53, 41, 53, 46, 58, 46, 58, 45, 57, 45, 57,
+      ],
+      kick:  [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1],
+      hat:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+  },
+
+  // 1: Kristall-Golem — mystischer C-Moll Synth-Arpeggio -> wuchtiger Kristall-Boss
+  1: {
+    mobs: {
+      bpm: 128,
+      leadWave: "square",
+      bassWave: "triangle",
+      arpWave: "square",
+      lead: [
+        72, 0, 75, 0, 79, 0, 75, 0, 74, 0, 72, 0, 70, 0, 67, 0,
+        68, 0, 72, 0, 75, 0, 74, 72, 74, 0, 79, 0, 74, 0, 0, 0,
+      ],
+      arp: [
+        60, 63, 67, 72, 67, 63, 60, 63, 58, 62, 65, 70, 65, 62, 58, 62,
+        56, 60, 63, 68, 63, 60, 56, 60, 55, 59, 62, 67, 62, 59, 55, 59,
+      ],
+      bass: [
+        48, 0, 48, 0, 48, 0, 55, 0, 46, 0, 46, 0, 46, 0, 53, 0,
+        44, 0, 44, 0, 44, 0, 51, 0, 43, 0, 43, 0, 43, 0, 50, 0,
+      ],
+      kick:  [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+      hat:   [0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1],
+    },
+    boss: {
+      bpm: 152,
+      leadWave: "sawtooth",
+      bassWave: "sawtooth",
+      arpWave: "square",
+      lead: [
+        72, 0, 72, 75, 79, 0, 78, 75, 72, 0, 70, 72, 75, 0, 74, 0,
+        79, 0, 80, 79, 75, 74, 72, 70, 68, 0, 70, 72, 74, 0, 79, 0,
+      ],
+      arp: [
+        60, 67, 72, 75, 60, 67, 72, 75, 58, 65, 70, 74, 58, 65, 70, 74,
+        56, 63, 68, 72, 56, 63, 68, 72, 55, 62, 67, 71, 55, 62, 67, 71,
+      ],
+      bass: [
+        36, 36, 48, 36, 36, 36, 48, 36, 34, 34, 46, 34, 34, 34, 46, 34,
+        32, 32, 44, 32, 32, 32, 44, 32, 31, 31, 43, 31, 43, 46, 47, 43,
+      ],
+      kick:  [1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1],
+      hat:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+  },
+
+  // 2: Eis-Drache — epischer, kuehler E-Moll Action-Track -> Drachenkampf-Hymne
+  2: {
+    mobs: {
+      bpm: 138,
+      leadWave: "square",
+      bassWave: "sawtooth",
+      arpWave: "triangle",
+      lead: [
+        76, 0, 79, 0, 78, 0, 74, 0, 76, 0, 71, 0, 72, 74, 71, 0,
+        76, 0, 79, 81, 83, 0, 81, 79, 78, 0, 76, 74, 76, 0, 0, 0,
+      ],
+      arp: [
+        64, 67, 71, 76, 71, 67, 64, 67, 60, 64, 67, 72, 67, 64, 60, 64,
+        62, 66, 69, 74, 69, 66, 62, 66, 59, 63, 66, 71, 66, 63, 59, 63,
+      ],
+      bass: [
+        40, 52, 40, 52, 40, 52, 40, 52, 48, 60, 48, 60, 48, 60, 48, 60,
+        50, 62, 50, 62, 50, 62, 50, 62, 47, 59, 47, 59, 47, 59, 47, 59,
+      ],
+      kick:  [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+      hat:   [1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1],
+    },
+    boss: {
+      bpm: 162,
+      leadWave: "sawtooth",
+      bassWave: "sawtooth",
+      arpWave: "square",
+      lead: [
+        76, 76, 79, 83, 81, 0, 79, 78, 76, 74, 72, 74, 76, 0, 71, 0,
+        83, 0, 84, 83, 81, 79, 78, 76, 78, 79, 81, 78, 76, 0, 83, 0,
+      ],
+      arp: [
+        64, 71, 76, 79, 64, 71, 76, 79, 60, 67, 72, 76, 62, 69, 74, 78,
+        64, 71, 76, 83, 60, 67, 72, 79, 62, 69, 74, 81, 59, 66, 71, 78,
+      ],
+      bass: [
+        40, 40, 52, 40, 40, 40, 52, 40, 48, 48, 60, 48, 50, 50, 62, 50,
+        40, 40, 52, 40, 48, 48, 60, 48, 50, 50, 62, 50, 47, 47, 59, 47,
+      ],
+      kick:  [1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1],
+      hat:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+  },
+
+  // 3: Blut-Fuerst — duesterer F#-Phrygisch/Harmonisch-Moll Vampire-Survivors-Nightmare!
+  3: {
+    mobs: {
+      bpm: 148,
+      leadWave: "sawtooth",
+      bassWave: "sawtooth",
+      arpWave: "square",
+      lead: [
+        66, 0, 67, 69, 73, 0, 74, 73, 71, 69, 67, 66, 65, 0, 66, 0,
+        73, 0, 74, 76, 78, 0, 77, 74, 73, 71, 69, 67, 66, 0, 73, 0,
+      ],
+      arp: [
+        66, 69, 73, 78, 73, 69, 66, 69, 62, 66, 69, 74, 69, 66, 62, 66,
+        61, 65, 68, 73, 68, 65, 61, 65, 66, 69, 73, 78, 73, 69, 66, 69,
+      ],
+      bass: [
+        42, 42, 54, 42, 42, 42, 54, 42, 38, 38, 50, 38, 38, 38, 50, 38,
+        37, 37, 49, 37, 37, 37, 49, 37, 42, 42, 54, 42, 43, 42, 40, 37,
+      ],
+      kick:  [1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0],
+      snare: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0],
+      hat:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+    boss: {
+      bpm: 170,
+      leadWave: "sawtooth",
+      bassWave: "sawtooth",
+      arpWave: "square",
+      lead: [
+        78, 77, 74, 73, 78, 0, 79, 78, 76, 74, 73, 71, 73, 0, 66, 0,
+        85, 84, 81, 79, 78, 76, 74, 73, 74, 76, 78, 79, 81, 78, 85, 0,
+      ],
+      arp: [
+        66, 73, 78, 81, 66, 73, 78, 81, 62, 69, 74, 78, 61, 68, 73, 77,
+        66, 73, 78, 85, 62, 69, 74, 81, 64, 71, 76, 83, 61, 68, 73, 80,
+      ],
+      bass: [
+        42, 54, 42, 54, 43, 55, 42, 54, 38, 50, 38, 50, 37, 49, 37, 49,
+        42, 54, 42, 54, 38, 50, 38, 50, 40, 52, 40, 52, 37, 49, 43, 49,
+      ],
+      kick:  [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1],
+      snare: [0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 1, 0, 1],
+      hat:   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+  },
+};
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+let musicBus: GainNode | null = null;
+let musicNoiseBuf: AudioBuffer | null = null;
+let musicTimer: number | null = null;
+let musicRunning = false;
+let musicDiff = 0;
+let musicMode: ArenaMusicMode = "mobs";
+let musicEnraged = false;
+let musicDucked = false;
+let musicStep = 0;
+let musicNextTime = 0;
+
+function ensureMusicNodes(c: AudioContext) {
+  if (!musicBus || musicBus.context !== c) {
+    musicBus = c.createGain();
+    musicBus.gain.setValueAtTime(muted ? 0.0001 : musicDucked ? 0.28 : 1, c.currentTime);
+    musicBus.connect(c.destination);
+  }
+  if (!musicNoiseBuf || musicNoiseBuf.sampleRate !== c.sampleRate) {
+    const len = Math.floor(c.sampleRate * 0.2);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    musicNoiseBuf = buf;
+  }
+}
+
+function syncMusicGain() {
+  if (!ctx || !musicBus) return;
+  const target = muted ? 0.0001 : musicDucked ? 0.28 : 1;
+  musicBus.gain.setTargetAtTime(target, ctx.currentTime, 0.04);
+}
+
+function scheduleNote(
+  c: AudioContext,
+  when: number,
+  freq: number,
+  dur: number,
+  wave: OscillatorType,
+  vol: number,
+  filterHz?: number,
+) {
+  if (!musicBus) return;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(freq, when);
+
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.linearRampToValueAtTime(vol, when + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0008, when + dur);
+
+  if (filterHz) {
+    const f = c.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(filterHz, when);
+    osc.connect(f);
+    f.connect(g);
+  } else {
+    osc.connect(g);
+  }
+  g.connect(musicBus);
+  osc.start(when);
+  osc.stop(when + dur + 0.02);
+}
+
+function scheduleKick(c: AudioContext, when: number, vol: number) {
+  if (!musicBus) return;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(135, when);
+  osc.frequency.exponentialRampToValueAtTime(42, when + 0.09);
+  g.gain.setValueAtTime(vol, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + 0.11);
+  osc.connect(g);
+  g.connect(musicBus);
+  osc.start(when);
+  osc.stop(when + 0.12);
+}
+
+function scheduleDrumNoise(c: AudioContext, when: number, dur: number, vol: number, type: BiquadFilterType, freq: number) {
+  if (!musicBus || !musicNoiseBuf) return;
+  const src = c.createBufferSource();
+  src.buffer = musicNoiseBuf;
+  const f = c.createBiquadFilter();
+  f.type = type;
+  f.frequency.setValueAtTime(freq, when);
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, when);
+  g.gain.exponentialRampToValueAtTime(0.001, when + dur);
+  src.connect(f);
+  f.connect(g);
+  g.connect(musicBus);
+  src.start(when);
+  src.stop(when + dur + 0.01);
+}
+
+function pumpArenaMusic() {
+  if (!musicRunning) return;
+  const c = getCtx();
+  if (!c || c.state !== "running") return;
+  ensureMusicNodes(c);
+
+  const track = (ARENA_TRACKS[musicDiff] ?? ARENA_TRACKS[0])[musicMode];
+  const effBpm = track.bpm * (musicMode === "boss" && musicEnraged ? 1.08 : 1);
+  const stepDur = 60 / effBpm / 4; // 16tel
+
+  if (musicNextTime < c.currentTime - 0.15) {
+    musicNextTime = c.currentTime + 0.02;
+  }
+
+  while (musicNextTime < c.currentTime + 0.14) {
+    const i = musicStep % 32;
+    const t = musicNextTime;
+
+    const leadMidi = track.lead[i];
+    if (leadMidi > 0) {
+      scheduleNote(c, t, midiToFreq(leadMidi), stepDur * 1.45, track.leadWave, 0.042, 2600);
+    }
+
+    const arpMidi = track.arp[i];
+    if (arpMidi > 0) {
+      scheduleNote(c, t, midiToFreq(arpMidi), stepDur * 0.85, track.arpWave, 0.02, 2200);
+    }
+
+    const bassMidi = track.bass[i];
+    if (bassMidi > 0) {
+      scheduleNote(c, t, midiToFreq(bassMidi), stepDur * 1.15, track.bassWave, 0.055, 780);
+    }
+
+    if (track.kick[i]) scheduleKick(c, t, 0.085);
+    if (track.snare[i]) scheduleDrumNoise(c, t, 0.09, 0.042, "bandpass", 1500);
+    if (track.hat[i]) scheduleDrumNoise(c, t, 0.028, 0.016, "highpass", 6500);
+
+    musicNextTime += stepDur;
+    musicStep = (musicStep + 1) % 32;
+  }
+}
+
+export function startArenaMusic(difficulty: number, mode: ArenaMusicMode = "mobs") {
+  musicDiff = Math.max(0, Math.min(3, Math.floor(difficulty)));
+  musicMode = mode;
+  musicEnraged = false;
+  musicDucked = false;
+  musicStep = 0;
+  musicRunning = true;
+
+  const c = getCtx();
+  if (c) {
+    ensureMusicNodes(c);
+    syncMusicGain();
+    musicNextTime = c.currentTime + 0.03;
+  }
+
+  if (musicTimer !== null) window.clearInterval(musicTimer);
+  musicTimer = window.setInterval(pumpArenaMusic, 40);
+  pumpArenaMusic();
+}
+
+export function setArenaMusicState(opts: { mode?: ArenaMusicMode; enraged?: boolean; ducked?: boolean }) {
+  const modeChanged = opts.mode !== undefined && opts.mode !== musicMode;
+  if (opts.mode !== undefined) musicMode = opts.mode;
+  if (opts.enraged !== undefined) musicEnraged = opts.enraged;
+  if (opts.ducked !== undefined) {
+    musicDucked = opts.ducked;
+    syncMusicGain();
+  }
+  if (modeChanged) {
+    musicStep = 0;
+    if (ctx) musicNextTime = Math.max(musicNextTime, ctx.currentTime + 0.02);
+  }
+}
+
+export function stopArenaMusic() {
+  musicRunning = false;
+  if (musicTimer !== null) {
+    window.clearInterval(musicTimer);
+    musicTimer = null;
+  }
+  if (ctx && musicBus) {
+    musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
+  }
+}
