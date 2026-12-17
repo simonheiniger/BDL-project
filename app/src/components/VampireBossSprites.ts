@@ -181,108 +181,111 @@ const SLIME_F2 = [
   ".....kkkkkkkk.....",
 ];
 
-const GOLEM_PAL: Record<string, string> = {
+const VACUUM_PAL: Record<string, string> = {
   ".": "",
   "k": "#090714",
-  "s": "#2e2445", // Dark obsidian stone
-  "m": "#4c3b73", // Mid stone
-  "l": "#7a66a8", // Light stone highlight
-  "p": "#9333ea", // Deep crystal purple
-  "c": "#c084fc", // Bright amethyst
-  "h": "#f5d0fe", // Crystal shine
-  "y": "#fde047", // Glowing eyes
-  "w": "#ffffff",
+  "d": "#991b1b", // Deep red body
+  "r": "#ef4444", // Bright retro vacuum red
+  "l": "#fca5a5", // Red highlight
+  "s": "#94a3b8", // Steel hose / chrome
+  "w": "#e2e8f0", // Bright chrome glint
+  "g": "#334155", // Dark rubber / wheels
+  "y": "#fde047", // Evil glowing eyes
+  "c": "#38bdf8", // Suction spark
 };
 
-const GOLEM_F1 = [
-  ".......kk.........",
-  "......kchkk.......",
-  ".....kpcchpk......",
-  "....kkmmmmkk......",
-  "..kkllmmmmllkk....",
-  ".ksmmmkkkkmmmsk...",
-  "kssmmkykkkykmmssk.",
-  "kssmmkkkkkkkkmmssk",
-  "ksssmmmmmmmmmmsssk",
-  "ksssmmmkcpkmmmsssk",
-  "ksssmmkchwckmmsssk",
-  "ksssmmmkcpkmmmsssk",
-  ".kssmmmmmmmmmmssk.",
-  "..kkssmmkkmmsskk..",
-  "...ksssk..ksssk...",
-  "...ksssk..ksssk...",
-  "...kkkkk..kkkkk...",
+// 18x17 Giga-Staubsauger (boeser Retro-Bodenstaubsauger mit Schlauch, Saugduese & gluehenden Augen!)
+const VACUUM_F1 = [
+  "..........kkkkkk..",
+  ".........ksswwssk.",
+  "...kkkkkkks....ksk",
+  "..krrllrrrk....ksk",
+  ".krrrllrrrrk..kssk",
+  "krrrkkykkykrkkssck",
+  "krrrkkykkykrkkcswk",
+  "krrrrrrrrrrrk.kssk",
+  "kddrrrrrrrrddk.kk.",
+  "kddrssssssrddk....",
+  "kddrswwwwsrddk....",
+  "kddrrrrrrrrddk....",
+  ".kddddddddddk.....",
+  "..kggkdddkggk.....",
+  ".kgwgk...kgwgk....",
+  ".kgggk...kgggk....",
+  "..kkk.....kkk.....",
 ];
 
-const GOLEM_F2 = [
-  "......kk..........",
-  ".....kchkk........",
-  ".....kpcchpk......",
-  "....kkmmmmkk......",
-  "..kkllmmmmllkk....",
-  ".ksmmmkkkkmmmsk...",
-  "kssmmkykkkykmmssk.",
-  "kssmmkkkkkkkkmmssk",
-  "ksssmmmmmmmmmmsssk",
-  "ksssmmkcwhckmmsssk",
-  "ksssmmkchpckmmsssk",
-  "ksssmmmkcpkmmmsssk",
-  ".kssmmmmmmmmmmssk.",
-  "..kkssmmkkmmsskk..",
-  "..ksssk....ksssk..",
-  "..ksssk....ksssk..",
-  "..kkkkk....kkkkk..",
+const VACUUM_F2 = [
+  ".........kkkkkk...",
+  "........ksswwssk..",
+  "...kkkkkkks....ksk",
+  "..krrllrrrk....ksk",
+  ".krrrllrrrrk.kssck",
+  "krrrkkykkykrkkcswk",
+  "krrrkkykkykrkkssck",
+  "krrrrrrrrrrrk.kkk.",
+  "kddrrrrrrrrddk....",
+  "kddrswwwwsrddk....",
+  "kddrssssssrddk....",
+  "kddrrrrrrrrddk....",
+  ".kddddddddddk.....",
+  "..kggkdddkggk.....",
+  ".kgggk...kgggk....",
+  ".kgwgk...kgwgk....",
+  "..kkk.....kkk.....",
 ];
 
-const DRAGON_PAL: Record<string, string> = {
+const DOCTOR_PAL: Record<string, string> = {
   ".": "",
   "k": "#090714",
-  "d": "#0c4a6e", // Deep ice blue
-  "b": "#0284c7", // Wing / scale blue
-  "c": "#38bdf8", // Bright ice cyan
-  "l": "#bae6fd", // Frost highlight
-  "w": "#ffffff", // Horns / glint
-  "y": "#fde047", // Dragon eyes
-  "r": "#ef4444", // Rage pupil
+  "w": "#f8fafc", // White lab coat
+  "s": "#cbd5e1", // Coat shadow / head mirror
+  "t": "#0d9488", // Teal medical scrubs
+  "m": "#2dd4bf", // Bright mint syringe serum
+  "g": "#5eead4", // Serum glow
+  "p": "#fde68a", // Skin / face
+  "r": "#ef4444", // Red cross / pill half
+  "c": "#38bdf8", // Spooky cyan glasses/eyes
 };
 
-const DRAGON_F1 = [
-  "....kk......kk....",
-  "...kwwk....kwwk...",
-  "k..kdwk.kk.kwdk..k",
-  "kbk.kdkcccckdk.kbk",
-  "kbbkkcccccccckkbbk",
-  "kdbbbkcccccckbbbdk",
-  "kddbbkcykkcykbbddk",
-  ".kddbkcrkkcrkbddk.",
-  "..kddkcccccckddk..",
-  "...kkkccllcckkk...",
-  "....kccclllcck....",
-  "....kdcclllcdk....",
-  ".....kddllldk.....",
-  ".....kddkkddk.....",
-  "....kddk..kddk....",
-  "....kwwk..kwwk....",
+// 18x17 Dr. Pieks (Grusel-Tierarzt mit Stirnspiegel, Arztkittel & riesiger Spritze!)
+const DOCTOR_F1 = [
+  "......kkkkkk......",
+  ".....ksswwssk.....",
+  "....ksswrrwssk....",
+  "....kppppppppk....",
+  "....kpckppckpk....",
+  "....kppppppppk....",
+  ".....kppkkppk.....",
+  "...kkkttttttkkk...",
+  "..kwwkttmmttkwwk..",
+  ".kwwwkttttttkwwwk.",
+  "kwwwskttmmttkswwwk",
+  "ksswkttttttttkwssk",
+  ".kkk.kwwwwwwk.kkk.",
+  "....kwwwkkwwwk.kmg",
+  "....kwwk..kwwkkmmk",
+  "....kttk..kttkss..",
   "....kkkk..kkkk....",
 ];
 
-const DRAGON_F2 = [
-  "....kk......kk....",
-  "...kwwk....kwwk...",
-  "...kdwk.kk.kwdk...",
-  "....kdkcccckdk....",
-  "..kkkcclllccckkk..",
-  ".kbbbkcccccckbbbk.",
-  "kdbbbkcykkcykbbbdk",
-  "kddbbkcrkkcrkbbddk",
-  "kdddbkcccccckbdddk",
-  "kddd.kccllcck.dddk",
-  ".kk..kccclllck..kk",
-  ".....kdcclllcdk...",
-  ".....kddllldk.....",
-  ".....kddkkddk.....",
-  "....kddk..kddk....",
-  "....kwwk..kwwk....",
+const DOCTOR_F2 = [
+  "......kkkkkk......",
+  ".....ksswwssk.....",
+  "....ksswrrwssk....",
+  "....kppppppppk....",
+  "....kpcgppcgpk....",
+  "....kppppppppk....",
+  ".....kppkkppk.....",
+  "...kkkttttttkkk...",
+  ".kwwwkttmmttkwwwk.",
+  "kwwwskttttttkswwwk",
+  "ksswktttmmtttkwssk",
+  ".kkk.kttttttk.kkk.",
+  "....kwwwwwwwwk.kmg",
+  "....kwwwkkwwwkkmmk",
+  "....kwwk..kwwkss..",
+  "....kttk..kttk....",
   "....kkkk..kkkk....",
 ];
 
@@ -295,23 +298,25 @@ const MINION_SLIME = [
   ".kkkkkk.",
 ];
 
-const MINION_CRYSTAL = [
-  "...kk...",
-  "..kchk..",
-  ".kpcwpk.",
-  "kppyyppk",
-  ".kppppk.",
-  "..kppk..",
-  "...kk...",
+// 8x7 Staub-Fluse (Dust Bunny mit gluehenden roten Augen)
+const MINION_DUST = [
+  "..kkkk..",
+  ".kssssk.",
+  "ksrksrsk",
+  "kssssssk",
+  "kgssssgk",
+  ".kggggk.",
+  "..kkkk..",
 ];
 
-const MINION_WISP = [
+// 8x6 Pillen-Drohne (zweifarbige Kapsel)
+const MINION_PILL = [
   "..kkkk..",
-  ".kcllck.",
-  "kcwkkwck",
-  "kcccccck",
-  ".kbbcbk.",
-  "..k..k..",
+  ".krrwwk.",
+  "krrkkwwk",
+  "krrrwwwk",
+  ".krrwwk.",
+  "..kkkk..",
 ];
 
 const HUNTER_PAL: Record<string, string> = {
@@ -423,19 +428,19 @@ export function getBossSprites(difficulty: BossDifficulty): BossSpritePack {
     };
   } else if (difficulty === 1) {
     pack = {
-      bossF1: renderMatrix(GOLEM_F1, GOLEM_PAL, 4),
-      bossF2: renderMatrix(GOLEM_F2, GOLEM_PAL, 4),
-      bossFlash: renderMatrix(GOLEM_F1, GOLEM_PAL, 4, true),
-      minion: renderMatrix(MINION_CRYSTAL, GOLEM_PAL, 3),
-      minionFlash: renderMatrix(MINION_CRYSTAL, GOLEM_PAL, 3, true),
+      bossF1: renderMatrix(VACUUM_F1, VACUUM_PAL, 4),
+      bossF2: renderMatrix(VACUUM_F2, VACUUM_PAL, 4),
+      bossFlash: renderMatrix(VACUUM_F1, VACUUM_PAL, 4, true),
+      minion: renderMatrix(MINION_DUST, VACUUM_PAL, 3),
+      minionFlash: renderMatrix(MINION_DUST, VACUUM_PAL, 3, true),
     };
   } else if (difficulty === 2) {
     pack = {
-      bossF1: renderMatrix(DRAGON_F1, DRAGON_PAL, 4),
-      bossF2: renderMatrix(DRAGON_F2, DRAGON_PAL, 4),
-      bossFlash: renderMatrix(DRAGON_F1, DRAGON_PAL, 4, true),
-      minion: renderMatrix(MINION_WISP, DRAGON_PAL, 3),
-      minionFlash: renderMatrix(MINION_WISP, DRAGON_PAL, 3, true),
+      bossF1: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4),
+      bossF2: renderMatrix(DOCTOR_F2, DOCTOR_PAL, 4),
+      bossFlash: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4, true),
+      minion: renderMatrix(MINION_PILL, DOCTOR_PAL, 3),
+      minionFlash: renderMatrix(MINION_PILL, DOCTOR_PAL, 3, true),
     };
   } else {
     pack = {

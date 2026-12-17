@@ -924,10 +924,10 @@ export function VampireBossArena({
           }
           sfx.rotate();
         } else {
-          // Magnet-Gravitations-Welle: zieht das Pet kurz an & feuert Prisma-Salve!
+          // Saug-Sog-Welle: zieht das Pet kurz Richtung Staubsauger & feuert Staub-Salve!
           g.magnetPullLeft = rage ? 1.05 : 0.8;
-          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 155, color: "#c084fc", life: 0.45, maxLife: 0.45 });
-          addFloat(g.bx, g.by - 32, "MAGNET-SOG!", "#e879f9", true);
+          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 155, color: "#ef4444", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - 32, "SAUG-SOG!", "#fca5a5", true);
           const cnt = rage ? 8 : 6;
           for (let i = 0; i < cnt; i++) {
             const a = angToPet - 0.55 + (1.1 * i) / (cnt - 1);
@@ -996,10 +996,10 @@ export function VampireBossArena({
               homing: rage ? 2.2 : 1.7,
             });
           }
-          addFloat(g.bx, g.by - 32, "EIS-GEISTER!", "#7dd3fc", true);
+          addFloat(g.bx, g.by - 32, "PILLEN-SCHWARM!", "#5eead4", true);
           sfx.spring();
         } else {
-          // Blizzard-Eishagel: diagonaler Schneesturm ueber die ganze Arena + Eis-Einschlaege!
+          // Spritzen-Hagel: diagonaler Spritzen-Sturm ueber die ganze Arena + Medizin-Wolken!
           const cnt = rage ? 14 : 10;
           for (let i = 0; i < cnt; i++) {
             const fromTop = i % 2 === 0;
@@ -1030,7 +1030,7 @@ export function VampireBossArena({
               dmg: baseDmg + 6,
             });
           }
-          addFloat(g.bx, g.by - 32, "BLIZZARD!", "#38bdf8", true);
+          addFloat(g.bx, g.by - 32, "SPRITZEN-HAGEL!", "#2dd4bf", true);
           sfx.punch();
         }
         g.bAttackCd = rage ? 1.28 : 1.72;

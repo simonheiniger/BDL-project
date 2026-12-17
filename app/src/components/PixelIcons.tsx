@@ -82,7 +82,9 @@ export type PixelIconName =
   | "elephant"
   | "chicken"
   | "soundOn"
-  | "soundOff";
+  | "soundOff"
+  | "vacuum"
+  | "syringe";
 
 const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readonly string[] }> = {
   sword: {
@@ -1418,6 +1420,36 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "...#S#....",
       "....##....",
       "..........",
+    ],
+  },
+  vacuum: {
+    pal: { "#": "#141020", R: "#ef4444", L: "#fca5a5", S: "#cbd5e1", D: "#475569", Y: "#fde047" },
+    rows: [
+      "......###.",
+      ".....#SS#.",
+      "..####.#S#",
+      ".#RLLR#.#S",
+      "#RRYYRR###",
+      "#RRRRRR#D#",
+      "#RRRRRR#D#",
+      ".#DDDD###.",
+      ".#S##S#...",
+      "..#..#....",
+    ],
+  },
+  syringe: {
+    pal: { "#": "#141020", S: "#e2e8f0", T: "#2dd4bf", G: "#5eead4", R: "#ef4444", D: "#64748b" },
+    rows: [
+      "........#.",
+      ".......#S#",
+      ".....##S#.",
+      "....#TGS#.",
+      "...#TT#...",
+      "..#TT#....",
+      ".#SS#.....",
+      "#DR#......",
+      ".#D#......",
+      "..#.......",
     ],
   },
 };

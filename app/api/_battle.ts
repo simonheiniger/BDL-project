@@ -6,7 +6,7 @@ export type BossDifficulty = 0 | 1 | 2 | 3;
 
 export type BossSpec = {
   difficulty: BossDifficulty;
-  id: "slime" | "golem" | "dragon" | "hunter";
+  id: "slime" | "vacuum" | "doctor" | "hunter";
   name: string;
   desc: string;
   attacks: string;
@@ -34,10 +34,10 @@ export const BOSSES: readonly BossSpec[] = [
   },
   {
     difficulty: 1,
-    id: "golem",
-    name: "Kristall-Golem",
-    desc: "Prisma-Laser, Kristall-Mauer, Abprall-Splitter & Magnet-Sog!",
-    attacks: "Prisma-Laser · Kristall-Mauer · Abprall-Splitter · Magnet-Sog",
+    id: "vacuum",
+    name: "Giga-Staubsauger",
+    desc: "Der Erzfeind jedes Haustiers: Saug-Sog, Staub-Mauer, Kabel-Laser & Staub-Flusen!",
+    attacks: "Kabel-Laser · Staub-Mauer · Staub-Bälle · Saug-Sog",
     feeEth: "0.001",
     baseHp: 8600,
     mobWaveCount: 36,
@@ -47,10 +47,10 @@ export const BOSSES: readonly BossSpec[] = [
   },
   {
     difficulty: 2,
-    id: "dragon",
-    name: "Eis-Drache",
-    desc: "Frost-Sturzflug, Eisatem-Kegel, Zielsuchende Eis-Geister & Blizzard!",
-    attacks: "Frost-Sturzflug · Eisatem · Eis-Geister · Blizzard",
+    id: "doctor",
+    name: "Dr. Pieks",
+    desc: "Grusel-Tierarzt mit Spritzen-Sturzflug, Medizin-Nebel, Pillen-Schwarm & Spritzen-Hagel!",
+    attacks: "Spritzen-Sturzflug · Medizin-Nebel · Pillen-Schwarm · Spritzen-Hagel",
     feeEth: "0.002",
     baseHp: 12600,
     mobWaveCount: 46,

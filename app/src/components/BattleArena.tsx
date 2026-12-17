@@ -20,7 +20,7 @@ import {
   type BossDifficulty,
 } from "../../api/_battle";
 
-const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon", "target"];
+const BOSS_ICON: readonly PixelIconName[] = ["slime", "vacuum", "syringe", "target"];
 
 type BattleClaim = {
   result: {
