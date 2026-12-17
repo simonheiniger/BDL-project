@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
-import { formatEther, parseEther, type Address } from "viem";
+import { formatEther, parseEther, parseEventLogs, type Address, type TransactionReceipt } from "viem";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
@@ -240,40 +240,101 @@ export function DuelPanel({
   const qc = useQueryClient();
   const tx = useTx();
 
+  const [flowStep, setFlowStep] = useState<"hub" | "game" | "stake">(initialTarget ? "game" : "hub");
   const [targetAddress, setTargetAddress] = useState(initialTarget);
   const [targetName, setTargetName] = useState(initialTargetName);
+  const [targetImage, setTargetImage] = useState<string>("");
+  const [targetLevel, setTargetLevel] = useState<number | null>(null);
   const [gameKind, setGameKind] = useState<number>(0);
   const [stakeStr, setStakeStr] = useState("0.001");
   const [listFilter, setListFilter] = useState<"open" | "all">("open");
   const [busy, setBusy] = useState<string | null>(null);
   const [info, setInfo] = useState<{ kind: "ok" | "err" | "info"; text: string } | null>(null);
+
+  // Pre-fetched seed fuer 0ms Start-Verzoegerung bei Schritt 2
+  const prefetchedSeedRef = useRef<{ seed: string; seedHash: `0x${string}` } | null>(null);
+  // Hintergrund-Tx-Promise (im Handy/Caretaker-Modus laeuft createDuel/joinDuel waehrend man schon spielt!)
+  const bgTxRef = useRef<Promise<TransactionReceipt | null> | null>(null);
+
   const [playModal, setPlayModal] = useState<{
     role: "creator" | "challenger";
-    duelId: bigint;
+    duelId: bigint | null;
     seed: string;
     seedHash: `0x${string}`;
     gameKind: number;
     petId: bigint;
+    stakeEth: string;
+    opponentName?: string;
+    opponentImage?: string;
+    opponentLevel?: number | null;
   } | null>(null);
 
-  const { data: opponents } = useChainQuery<{ owner: Address; petName: string; level: number; petId: bigint }[]>(
+  const [resultModal, setResultModal] = useState<{
+    role: "creator" | "challenger";
+    duelId: string;
+    gameKind: number;
+    myScore: number;
+    oppScore?: number;
+    won?: boolean;
+    xp?: number;
+    stakeEth: string;
+    opponentName?: string;
+    opponentImage?: string;
+    pushSent?: boolean;
+  } | null>(null);
+
+  type OpponentView = { owner: Address; petName: string; level: number; petId: bigint; image: string };
+
+  const { data: opponents } = useChainQuery<OpponentView[]>(
     ["duelOpponents", owner],
     async (client, ct) => {
       const total = Number((await client.readContract({ ...ct.PetNFT, functionName: "totalMinted" })) as bigint);
       const ids = Array.from({ length: total }, (_, i) => BigInt(i + 1));
-      const out: { owner: Address; petName: string; level: number; petId: bigint }[] = [];
+      const out: OpponentView[] = [];
       for (let i = 0; i < ids.length; i += 20) {
         const chunk = await Promise.all(ids.slice(i, i + 20).map((id) => loadPet(client, ct, id)));
         for (const p of chunk) {
           if (!p || p.egg || p.dead) continue;
           if (p.owner.toLowerCase() === owner.toLowerCase()) continue;
-          out.push({ owner: p.owner, petName: p.name, level: Number(p.pet.level), petId: p.id });
+          out.push({ owner: p.owner, petName: p.name, level: Number(p.pet.level), petId: p.id, image: p.image });
         }
       }
       return out.sort((a, b) => b.level - a.level);
     },
     !!c,
   );
+
+  // Wenn initialTarget gesetzt war, Bild & Level des Gegners automatisch ergaenzen
+  useEffect(() => {
+    if (!targetAddress || !opponents?.length) return;
+    const match = opponents.find((o) => o.owner.toLowerCase() === targetAddress.toLowerCase());
+    if (match) {
+      if (!targetName) setTargetName(match.petName);
+      if (!targetImage) setTargetImage(match.image);
+      if (targetLevel === null) setTargetLevel(match.level);
+    }
+  }, [opponents, targetAddress, targetName, targetImage, targetLevel]);
+
+  // Seed vorab laden sobald Schritt 2 ("Einsatz & Gegner") geoeffnet ist
+  useEffect(() => {
+    if (flowStep !== "stake" || prefetchedSeedRef.current) return;
+    let cancelled = false;
+    fetch(`${API_BASE}/api/duel`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "prepare" }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((pj) => {
+        if (!cancelled && pj?.seed && pj?.seedHash) {
+          prefetchedSeedRef.current = { seed: pj.seed, seedHash: pj.seedHash };
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [flowStep]);
 
   const { data: duelData, refetch: refetchDuels } = useChainQuery(
     ["duelsList", owner],
@@ -283,80 +344,112 @@ export function DuelPanel({
           list: [] as DuelRow[],
           pending: 0n,
           meta: {} as Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }>,
-          petNames: {} as Record<string, string>,
+          petsById: {} as Record<string, { name: string; image: string; level: number }>,
         };
       const count = Number((await client.readContract({ ...ct.PetProgression, functionName: "duelCount" })) as bigint);
-      const list: DuelRow[] = [];
-      for (let i = count; i >= Math.max(1, count - 29); i--) {
-        const d = (await client.readContract({
-          ...ct.PetProgression,
-          functionName: "duels",
-          args: [BigInt(i)],
-        })) as readonly [Address, bigint, Address, bigint, number, bigint, bigint, `0x${string}`, number, bigint];
-        list.push({
-          id: BigInt(i),
-          creator: d[0],
-          creatorPet: d[1],
-          challenger: d[2],
-          challengerPet: d[3],
-          gameKind: Number(d[4]),
-          stake: d[5],
-          createdAt: Number(d[6]),
-          seedHash: d[7],
-          status: Number(d[8]),
-          winnerPet: d[9],
-        });
+      const ids: bigint[] = [];
+      for (let i = count; i >= Math.max(1, count - 29); i--) ids.push(BigInt(i));
+
+      // Alle Duelle & Pending-Balance parallel laden (10-20x schneller als sequenziell!)
+      const [rawDuels, pend] = await Promise.all([
+        Promise.all(
+          ids.map((id) =>
+            client.readContract({
+              ...ct.PetProgression!,
+              functionName: "duels",
+              args: [id],
+            }) as Promise<readonly [Address, bigint, Address, bigint, number, bigint, bigint, `0x${string}`, number, bigint]>,
+          ),
+        ),
+        client.readContract({ ...ct.PetProgression, functionName: "pending", args: [owner] }) as Promise<bigint>,
+      ]);
+
+      const list: DuelRow[] = rawDuels.map((d, idx) => ({
+        id: ids[idx],
+        creator: d[0],
+        creatorPet: d[1],
+        challenger: d[2],
+        challengerPet: d[3],
+        gameKind: Number(d[4]),
+        stake: d[5],
+        createdAt: Number(d[6]),
+        seedHash: d[7],
+        status: Number(d[8]),
+        winnerPet: d[9],
+      }));
+
+      // Meta + alle beteiligten Pet-Sprites (Herausforderer & Sieger) parallel laden
+      const petIdSet = new Set<string>();
+      for (const x of list) {
+        if (x.creatorPet > 0n) petIdSet.add(x.creatorPet.toString());
+        if (x.winnerPet > 0n) petIdSet.add(x.winnerPet.toString());
       }
-      const pend = (await client.readContract({ ...ct.PetProgression, functionName: "pending", args: [owner] })) as bigint;
-      let meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> = {};
-      if (list.length > 0) {
-        const mr = await fetch(`${API_BASE}/api/duel`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ op: "meta", chainId, duelIds: list.map((x) => x.id.toString()) }),
-        })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null);
-        if (mr?.meta) meta = mr.meta;
-      }
-      // Namen der Sieger-Pets fuer abgeschlossene Duelle laden (gecached ueber loadPet)
-      const winnerIds = [...new Set(list.filter((x) => x.status === 3 && x.winnerPet > 0n).map((x) => x.winnerPet.toString()))];
-      const petNames: Record<string, string> = {};
-      if (winnerIds.length > 0) {
-        const loaded = await Promise.all(winnerIds.map((id) => loadPet(client, ct, BigInt(id)).catch(() => null)));
-        loaded.forEach((p, idx) => {
-          if (p?.name) petNames[winnerIds[idx]] = p.name;
-        });
-      }
-      return { list, pending: pend, meta, petNames };
+      const uniquePetIds = [...petIdSet];
+
+      const [mr, loadedPets] = await Promise.all([
+        list.length > 0
+          ? fetch(`${API_BASE}/api/duel`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ op: "meta", chainId, duelIds: list.map((x) => x.id.toString()) }),
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+        Promise.all(uniquePetIds.map((id) => loadPet(client, ct, BigInt(id)).catch(() => null))),
+      ]);
+
+      const meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> =
+        mr?.meta ?? {};
+      const petsById: Record<string, { name: string; image: string; level: number }> = {};
+      loadedPets.forEach((p, idx) => {
+        if (p) petsById[uniquePetIds[idx]] = { name: p.name, image: p.image, level: Number(p.pet.level) };
+      });
+      return { list, pending: pend, meta, petsById };
     },
     !!c,
   );
+
+  function extractCreatedDuelId(rc: TransactionReceipt | null): bigint | null {
+    if (!rc || !c?.PetProgression) return null;
+    try {
+      const logs = parseEventLogs({
+        abi: c.PetProgression.abi,
+        eventName: "DuelCreated",
+        logs: rc.logs,
+      });
+      const first = logs[0] as unknown as { args?: { duelId?: bigint } } | undefined;
+      if (first?.args?.duelId !== undefined) return first.args.duelId;
+    } catch {
+      // Fallback ueber duelCount
+    }
+    return null;
+  }
 
   async function execWrite(
     label: string,
     functionName: "createDuel" | "joinDuel" | "settleDuel" | "cancelDuel",
     args: readonly unknown[],
     value?: bigint,
-  ): Promise<boolean> {
-    if (!c?.PetProgression || !pc) return false;
+    skipInvalidate = false,
+  ): Promise<TransactionReceipt | null> {
+    if (!c?.PetProgression || !pc) return null;
     if (mode === "caretaker") {
       setBusy(label);
       try {
         const chain = config.chains.find((x) => x.id === chainId)!;
-        await sendAsCaretaker({ pc, chain, target: c.PetProgression, functionName, args, value });
-        await qc.invalidateQueries();
-        return true;
+        const rc = await sendAsCaretaker({ pc, chain, target: c.PetProgression, functionName, args, value });
+        if (!skipInvalidate) void qc.invalidateQueries();
+        return rc;
       } finally {
         setBusy(null);
       }
     }
-    const rc = await tx.send(label, { ...c.PetProgression, functionName, args, ...(value ? { value } : {}) });
-    return !!rc;
+    return tx.send(label, { ...c.PetProgression, functionName, args, ...(value ? { value } : {}) });
   }
 
   async function createNewDuel() {
-    if (!c?.PetProgression) return;
+    if (!c?.PetProgression || !pc) return;
     setInfo(null);
     let stakeWei: bigint;
     try {
@@ -370,29 +463,86 @@ export function DuelPanel({
       return;
     }
     try {
-      const prep = await fetch(`${API_BASE}/api/duel`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op: "prepare" }),
+      // Vorab geladenen Seed nutzen (0ms) oder kurz holen
+      let pj = prefetchedSeedRef.current;
+      prefetchedSeedRef.current = null;
+      if (!pj) {
+        const prep = await fetch(`${API_BASE}/api/duel`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ op: "prepare" }),
+        });
+        const j = await prep.json();
+        if (!prep.ok) throw new Error(j.error);
+        pj = { seed: j.seed, seedHash: j.seedHash };
+      }
+
+      const oppName = targetName || (targetAddress ? short(targetAddress) : undefined);
+
+      if (mode === "caretaker") {
+        // SOFORT-START auf dem Handy: Tx laeuft lautlos im Hintergrund waehrend das Spiel schon offen ist!
+        const chain = config.chains.find((x) => x.id === chainId)!;
+        const txPromise = sendAsCaretaker({
+          pc,
+          chain,
+          target: c.PetProgression,
+          functionName: "createDuel",
+          args: [pet.id, gameKind, pj.seedHash],
+          value: stakeWei,
+        }).catch((err) => {
+          setPlayModal(null);
+          setInfo({ kind: "err", text: (err as Error).message || "Duell konnte nicht erstellt werden." });
+          return null;
+        });
+        bgTxRef.current = txPromise;
+        setFlowStep("hub");
+        setPlayModal({
+          role: "creator",
+          duelId: null,
+          seed: pj.seed,
+          seedHash: pj.seedHash,
+          gameKind,
+          petId: pet.id,
+          stakeEth: stakeStr || "0",
+          opponentName: oppName,
+          opponentImage: targetImage || undefined,
+          opponentLevel: targetLevel,
+        });
+        return;
+      }
+
+      // PC (MetaMask): erst signieren, dann direkt starten (ohne 30-RPC refetchDuels!)
+      const rc = await execWrite("1v1-Duell erstellen", "createDuel", [pet.id, gameKind, pj.seedHash], stakeWei, true);
+      if (!rc) return;
+      const duelId =
+        extractCreatedDuelId(rc) ??
+        ((await pc.readContract({ ...c.PetProgression, functionName: "duelCount" })) as bigint);
+      setFlowStep("hub");
+      setPlayModal({
+        role: "creator",
+        duelId,
+        seed: pj.seed,
+        seedHash: pj.seedHash,
+        gameKind,
+        petId: pet.id,
+        stakeEth: stakeStr || "0",
+        opponentName: oppName,
+        opponentImage: targetImage || undefined,
+        opponentLevel: targetLevel,
       });
-      const pj = await prep.json();
-      if (!prep.ok) throw new Error(pj.error);
-
-      const ok = await execWrite("1v1-Duell erstellen", "createDuel", [pet.id, gameKind, pj.seedHash], stakeWei);
-      if (!ok) return;
-
-      const updated = await refetchDuels();
-      const newest = updated.data?.list.find((x) => x.seedHash === pj.seedHash);
-      const duelId = newest?.id ?? (updated.data?.list[0]?.id ?? 1n);
-      setPlayModal({ role: "creator", duelId, seed: pj.seed, seedHash: pj.seedHash, gameKind, petId: pet.id });
+      void refetchDuels();
     } catch (e) {
       setInfo({ kind: "err", text: (e as Error).message });
     }
   }
 
   async function joinExistingDuel(d: DuelRow) {
-    if (!c?.PetProgression) return;
+    if (!c?.PetProgression || !pc) return;
     setInfo(null);
+    const creatorInfo = duelData?.petsById[d.creatorPet.toString()];
+    const m = duelData?.meta[d.id.toString()];
+    const oppName = creatorInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+    const stakeEth = formatEther(d.stake);
     try {
       const seedRes = await fetch(`${API_BASE}/api/duel`, {
         method: "POST",
@@ -402,8 +552,39 @@ export function DuelPanel({
       const sj = await seedRes.json();
       if (!seedRes.ok) throw new Error(sj.error);
 
-      const ok = await execWrite(`Duell #${d.id} annehmen`, "joinDuel", [d.id, pet.id], d.stake);
-      if (!ok) return;
+      if (mode === "caretaker") {
+        // SOFORT-START auf dem Handy: joinDuel laeuft im Hintergrund waehrend das Spiel schon offen ist!
+        const chain = config.chains.find((x) => x.id === chainId)!;
+        const txPromise = sendAsCaretaker({
+          pc,
+          chain,
+          target: c.PetProgression,
+          functionName: "joinDuel",
+          args: [d.id, pet.id],
+          value: d.stake,
+        }).catch((err) => {
+          setPlayModal(null);
+          setInfo({ kind: "err", text: (err as Error).message || "Duell konnte nicht angenommen werden." });
+          return null;
+        });
+        bgTxRef.current = txPromise;
+        setPlayModal({
+          role: "challenger",
+          duelId: d.id,
+          seed: sj.seed,
+          seedHash: d.seedHash,
+          gameKind: d.gameKind,
+          petId: pet.id,
+          stakeEth,
+          opponentName: oppName,
+          opponentImage: creatorInfo?.image,
+          opponentLevel: creatorInfo?.level ?? null,
+        });
+        return;
+      }
+
+      const rc = await execWrite(`Duell #${d.id} annehmen`, "joinDuel", [d.id, pet.id], d.stake, true);
+      if (!rc) return;
 
       setPlayModal({
         role: "challenger",
@@ -412,6 +593,10 @@ export function DuelPanel({
         seedHash: d.seedHash,
         gameKind: d.gameKind,
         petId: pet.id,
+        stakeEth,
+        opponentName: oppName,
+        opponentImage: creatorInfo?.image,
+        opponentLevel: creatorInfo?.level ?? null,
       });
     } catch (e) {
       setInfo({ kind: "err", text: (e as Error).message });
@@ -419,18 +604,35 @@ export function DuelPanel({
   }
 
   async function onPlayDone(score: number) {
-    if (!playModal || !c?.PetProgression) return;
+    if (!playModal || !c?.PetProgression || !pc) return;
     const pm = playModal;
     setPlayModal(null);
+    const pendingBg = bgTxRef.current;
+    bgTxRef.current = null;
     try {
+      let duelId = pm.duelId;
+      if (pendingBg) {
+        setBusy("Ergebnis wird gespeichert…");
+        const rc = await pendingBg;
+        setBusy(null);
+        if (!rc) return;
+        if (duelId === null) {
+          duelId =
+            extractCreatedDuelId(rc) ??
+            ((await pc.readContract({ ...c.PetProgression, functionName: "duelCount" })) as bigint);
+        }
+      }
+      if (duelId === null) throw new Error("Duell-ID konnte nicht ermittelt werden.");
+
       if (pm.role === "creator") {
+        setBusy("Herausforderung wird gesendet…");
         const res = await fetch(`${API_BASE}/api/duel`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             op: "submitCreator",
             chainId,
-            duelId: pm.duelId.toString(),
+            duelId: duelId.toString(),
             seedHash: pm.seedHash,
             gameKind: pm.gameKind,
             creatorPet: pm.petId.toString(),
@@ -438,34 +640,42 @@ export function DuelPanel({
             creatorName: pet.name,
             targetAddress: targetAddress.trim() || null,
             targetName: targetName.trim() || null,
-            stakeEth: stakeStr || "0",
+            stakeEth: pm.stakeEth || "0",
             score,
           }),
         });
+        setBusy(null);
         if (!res.ok) throw new Error((await res.json()).error);
-        setInfo({
-          kind: "ok",
-          text: targetAddress.trim()
-            ? `Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert & ${targetName || short(targetAddress)} wurde per Push benachrichtigt!`
-            : `Dein Lauf für Duell #${pm.duelId} (Score: ${score}) wurde gespeichert! Jetzt kann ein Gegner antreten.`,
+        sfx.win();
+        setResultModal({
+          role: "creator",
+          duelId: duelId.toString(),
+          gameKind: pm.gameKind,
+          myScore: score,
+          stakeEth: pm.stakeEth,
+          opponentName: pm.opponentName,
+          opponentImage: pm.opponentImage,
+          pushSent: !!targetAddress.trim(),
         });
       } else {
+        setBusy("Duell wird ausgewertet…");
         const res = await fetch(`${API_BASE}/api/duel`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             op: "finishChallenger",
             chainId,
-            duelId: pm.duelId.toString(),
+            duelId: duelId.toString(),
             challengerPet: pm.petId.toString(),
             score,
           }),
         });
         const j = await res.json();
+        setBusy(null);
         if (!res.ok) throw new Error(j.error);
         if (j.settlement) {
           const p = j.settlement.payload;
-          await execWrite(`Duell #${pm.duelId} auswerten`, "settleDuel", [
+          await execWrite(`Duell #${duelId} auswerten`, "settleDuel", [
             BigInt(p.duelId),
             BigInt(p.winnerPet),
             p.winnerXp,
@@ -476,15 +686,25 @@ export function DuelPanel({
           ]);
         }
         const iWon = j.winnerPet === pm.petId.toString();
-        setInfo({
-          kind: iWon ? "ok" : "info",
-          text: iWon
-            ? `Du hast Duell #${pm.duelId} gewonnen! (${j.challengerScore} vs. ${j.creatorScore}) · +${j.winnerXp} XP & Pot!`
-            : `Duell #${pm.duelId} beendet (${j.challengerScore} vs. ${j.creatorScore}). Du erhältst +${j.loserXp} Trainings-XP!`,
+        if (iWon) sfx.win();
+        else sfx.miss();
+        setResultModal({
+          role: "challenger",
+          duelId: duelId.toString(),
+          gameKind: pm.gameKind,
+          myScore: j.challengerScore ?? score,
+          oppScore: j.creatorScore,
+          won: iWon,
+          xp: iWon ? j.winnerXp : j.loserXp,
+          stakeEth: pm.stakeEth,
+          opponentName: pm.opponentName,
+          opponentImage: pm.opponentImage,
         });
       }
-      refetchDuels();
+      void qc.invalidateQueries();
+      void refetchDuels();
     } catch (e) {
+      setBusy(null);
       setInfo({ kind: "err", text: (e as Error).message });
     }
   }
@@ -501,6 +721,9 @@ export function DuelPanel({
   const openDuels = allDuels.filter((d) => d.status === 1 || d.status === 2);
   const shownDuels = listFilter === "open" ? openDuels : allDuels;
   const working = !!busy || !!tx.pending;
+  const selectedGame = DUEL_GAMES[gameKind] ?? DUEL_GAMES[0];
+  const parsedStakeNum = Number.parseFloat(stakeStr || "0");
+  const potLabel = !parsedStakeNum || Number.isNaN(parsedStakeNum) ? "Gratis (nur XP)" : `${(parsedStakeNum * 2).toFixed(parsedStakeNum < 0.01 ? 3 : 2)} ETH Pot`;
 
   return (
     <div className="stack">
@@ -536,183 +759,289 @@ export function DuelPanel({
         </StatusBanner>
       )}
 
-      {/* Aktives Duell-Pet immer klar sichtbar */}
-      <div className="duel-pet-banner">
-        <div className="row" style={{ gap: 10 }}>
-          <img src={pet.image} alt={pet.name} className="duel-pet-thumb pixel" />
-          <div>
-            <div className="xs muted">Du trittst im 1v1 an mit:</div>
-            <div className="row" style={{ gap: 6 }}>
-              <strong className="pixel-font" style={{ fontSize: "0.8rem" }}>
-                {pet.name}
+      {/* ==================== HAUPTANSICHT (HUB): SAUBER & AUFGERAEUMT ==================== */}
+      {flowStep === "hub" && (
+        <>
+          {/* Hero-Karte: Aktives Pet + Grosser Herausfordern-Button */}
+          <div className="duel-hub-hero">
+            <div className="duel-hub-pet">
+              <img src={pet.image} alt={pet.name} className="duel-pet-thumb lg pixel" />
+              <div>
+                <div className="xs muted">Dein Kämpfer</div>
+                <div className="row" style={{ gap: 6 }}>
+                  <strong className="pixel-font" style={{ fontSize: "0.88rem" }}>
+                    {pet.name}
+                  </strong>
+                  <span className="badge gold">Lv {Number(pet.pet.level)}</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="btn primary duel-cta-btn"
+              disabled={working}
+              onClick={() => {
+                sfx.tap();
+                setFlowStep("game");
+              }}
+            >
+              <PixelIcon name="duel" size={20} />
+              <span>Herausfordern</span>
+            </button>
+
+            {pets && pets.length > 1 && onSelectPet && (
+              <div className="duel-hub-petswitch">
+                {pets.map((p) => (
+                  <button
+                    key={p.id.toString()}
+                    type="button"
+                    className={`duel-pet-pill ${p.id === pet.id ? "active" : ""}`}
+                    onClick={() => onSelectPet(p.id.toString())}
+                  >
+                    <img src={p.image} alt={p.name} className="pixel" width={18} height={18} />
+                    <span>{p.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Offene Herausforderungen mit Pet-Sprites */}
+          <div className="stack-sm">
+            <div className="row between wrap">
+              <strong className="small row">
+                <PixelIcon name="scroll" size={16} /> Herausforderungen
               </strong>
-              <span className="badge gold">Lv {Number(pet.pet.level)}</span>
+              <div className="row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className={`chip small ${listFilter === "open" ? "active" : ""}`}
+                  onClick={() => setListFilter("open")}
+                >
+                  Offen ({openDuels.length})
+                </button>
+                <button
+                  type="button"
+                  className={`chip small ${listFilter === "all" ? "active" : ""}`}
+                  onClick={() => setListFilter("all")}
+                >
+                  Verlauf ({allDuels.length})
+                </button>
+              </div>
+            </div>
+
+            {shownDuels.length === 0 ? (
+              <div className="duel-empty">
+                {listFilter === "open"
+                  ? "Gerade keine offenen Duelle – tippe oben auf „Herausfordern“!"
+                  : "Noch keine Duelle gespielt."}
+              </div>
+            ) : (
+              <div className="duel-list">
+                {shownDuels.map((d) => {
+                  const mine = owner.toLowerCase() === d.creator.toLowerCase();
+                  const g = DUEL_GAMES[d.gameKind] ?? DUEL_GAMES[0];
+                  const m = duelData?.meta[d.id.toString()];
+                  const creatorPetInfo = duelData?.petsById[d.creatorPet.toString()];
+                  const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
+                  const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
+                  const creatorLabel = creatorPetInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+                  return (
+                    <div
+                      key={d.id.toString()}
+                      className={`duel-row-card ${targetedToMe && d.status === 1 ? "targeted" : ""}`}
+                    >
+                      <div className="row" style={{ gap: 10 }}>
+                        {creatorPetInfo?.image ? (
+                          <img src={creatorPetInfo.image} alt={creatorLabel} className="duel-row-avatar pixel" />
+                        ) : (
+                          <span className="duel-game-ico">
+                            <PixelIcon name={g.icon} size={22} />
+                          </span>
+                        )}
+                        <div>
+                          <div className="row wrap" style={{ gap: 6 }}>
+                            <PixelIcon name={g.icon} size={14} />
+                            <strong className="small">{g.title}</strong>
+                            <span className="badge gold">
+                              {d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}
+                            </span>
+                            {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
+                            {m?.targetAddress && mine && d.status === 1 && (
+                              <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
+                            )}
+                          </div>
+                          <div className="xs muted">
+                            <strong>{creatorLabel}</strong>
+                            {creatorPetInfo ? ` (Lv ${creatorPetInfo.level})` : ""} · #{d.id.toString()}
+                          </div>
+                        </div>
+                      </div>
+                      {d.status === 1 ? (
+                        mine ? (
+                          <button
+                            type="button"
+                            className="btn ghost small"
+                            disabled={working}
+                            onClick={() => execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels())}
+                          >
+                            Abbrechen
+                          </button>
+                        ) : targetedToOther ? (
+                          <span className="badge">Für {m?.targetName || short(m!.targetAddress!)}</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn primary small duel-accept-btn"
+                            disabled={working}
+                            onClick={() => joinExistingDuel(d)}
+                          >
+                            <PixelIcon name="play" size={14} />
+                            <span>Spielen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})</span>
+                          </button>
+                        )
+                      ) : d.status === 3 ? (
+                        (() => {
+                          const wId = d.winnerPet.toString();
+                          const winnerOwner =
+                            d.winnerPet === d.creatorPet
+                              ? d.creator
+                              : d.winnerPet === d.challengerPet
+                                ? d.challenger
+                                : null;
+                          const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
+                          const wName = duelData?.petsById[wId]?.name;
+                          const wLabel = wName ?? `Pet #${wId}`;
+                          return <span className={`badge ${iWon ? "ok" : "danger"}`}>Sieger: {wLabel}</span>;
+                        })()
+                      ) : d.status === 4 ? (
+                        <span className="badge">Abgebrochen</span>
+                      ) : (
+                        <span className="badge cyan">Läuft…</span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* ==================== SCHRITT 1: SPIEL WAEHLEN ==================== */}
+      {flowStep === "game" && (
+        <div className="duel-wizard stack-sm">
+          <div className="duel-wizard-head">
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                sfx.tap();
+                setFlowStep("hub");
+              }}
+            >
+              ← Zurück
+            </button>
+            <div className="duel-steps">
+              <span className="duel-step active">1. Spiel</span>
+              <span className="duel-step-sep">›</span>
+              <span className="duel-step">2. Einsatz &amp; Start</span>
             </div>
           </div>
-        </div>
-        {pets && pets.length > 1 && onSelectPet && (
-          <div className="row wrap" style={{ gap: 6 }}>
-            {pets.map((p) => (
+
+          <div className="duel-wizard-title">Welches Spiel willst du spielen?</div>
+
+          <div className="duel-game-grid">
+            {DUEL_GAMES.map((g) => (
               <button
-                key={p.id.toString()}
+                key={g.id}
                 type="button"
-                className={`duel-pet-pill ${p.id === pet.id ? "active" : ""}`}
-                onClick={() => onSelectPet(p.id.toString())}
+                className={`duel-game-tile ${gameKind === g.id ? "active" : ""}`}
+                onClick={() => {
+                  sfx.tap();
+                  setGameKind(g.id);
+                  setFlowStep("stake");
+                }}
               >
-                <img src={p.image} alt={p.name} className="pixel" width={20} height={20} />
-                <span>{p.name}</span>
+                <div className="row between" style={{ width: "100%" }}>
+                  <PixelIcon name={g.icon} size={22} />
+                  <span className="duel-game-tile-stat">+{g.stat}</span>
+                </div>
+                <span className="duel-game-tile-name">{g.title}</span>
+                <span className="duel-game-tile-desc">{g.desc}</span>
               </button>
             ))}
           </div>
-        )}
-      </div>
-
-      {/* Offene Herausforderungen direkt sichtbar */}
-      <div className="stack-sm">
-        <div className="row between wrap">
-          <strong className="small row">
-            <PixelIcon name="scroll" size={16} /> Offene 1v1-Herausforderungen
-          </strong>
-          <div className="row" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className={`chip small ${listFilter === "open" ? "active" : ""}`}
-              onClick={() => setListFilter("open")}
-            >
-              Offen ({openDuels.length})
-            </button>
-            <button
-              type="button"
-              className={`chip small ${listFilter === "all" ? "active" : ""}`}
-              onClick={() => setListFilter("all")}
-            >
-              Alle ({allDuels.length})
-            </button>
-          </div>
         </div>
+      )}
 
-        {shownDuels.length === 0 ? (
-          <div className="duel-empty">
-            {listFilter === "open" ? "Gerade keine offenen Duelle – starte einfach unten eine neue Herausforderung!" : "Noch keine Duelle."}
+      {/* ==================== SCHRITT 2: EINSATZ & GEGNER + VS-BUEHNE ==================== */}
+      {flowStep === "stake" && (
+        <div className="duel-wizard stack">
+          <div className="duel-wizard-head">
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                sfx.tap();
+                setFlowStep("game");
+              }}
+            >
+              ← Spiel ändern
+            </button>
+            <div className="duel-steps">
+              <span className="duel-step done">1. {selectedGame.title}</span>
+              <span className="duel-step-sep">›</span>
+              <span className="duel-step active">2. Einsatz &amp; Start</span>
+            </div>
           </div>
-        ) : (
-          <div className="duel-list">
-            {shownDuels.map((d) => {
-              const mine = owner.toLowerCase() === d.creator.toLowerCase();
-              const g = DUEL_GAMES[d.gameKind] ?? DUEL_GAMES[0];
-              const m = duelData?.meta[d.id.toString()];
-              const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
-              const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
-              return (
-                <div
-                  key={d.id.toString()}
-                  className={`duel-row-card ${targetedToMe && d.status === 1 ? "targeted" : ""}`}
-                >
-                  <div className="row" style={{ gap: 10 }}>
-                    <span className="duel-game-ico">
-                      <PixelIcon name={g.icon} size={22} />
-                    </span>
-                    <div>
-                      <div className="row wrap" style={{ gap: 6 }}>
-                        <strong className="small">
-                          {g.title} <span className="muted xs">#{d.id.toString()}</span>
-                        </strong>
-                        <span className="badge gold">{d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}</span>
-                        {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
-                        {m?.targetAddress && mine && d.status === 1 && (
-                          <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
-                        )}
-                      </div>
-                      <div className="xs muted">
-                        Herausforderer: <strong>{m?.creatorName ?? `Pet #${d.creatorPet.toString()}`}</strong> ({short(d.creator)})
-                      </div>
-                    </div>
-                  </div>
-                  {d.status === 1 ? (
-                    mine ? (
-                      <button
-                        type="button"
-                        className="btn ghost small"
-                        disabled={working}
-                        onClick={() => execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels())}
-                      >
-                        Abbrechen
-                      </button>
-                    ) : targetedToOther ? (
-                      <span className="badge">Reserviert für {m?.targetName || short(m!.targetAddress!)}</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn primary small duel-accept-btn"
-                        disabled={working}
-                        onClick={() => joinExistingDuel(d)}
-                      >
-                        <img src={pet.image} alt="" className="pixel" width={20} height={20} />
-                        <span>
-                          Mit {pet.name} annehmen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})
-                        </span>
-                      </button>
-                    )
-                  ) : d.status === 3 ? (
-                    (() => {
-                      const wId = d.winnerPet.toString();
-                      const winnerOwner =
-                        d.winnerPet === d.creatorPet
-                          ? d.creator
-                          : d.winnerPet === d.challengerPet
-                            ? d.challenger
-                            : null;
-                      const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
-                      const wName = duelData?.petNames[wId];
-                      const wLabel = wName ? (wName.includes(`#${wId}`) ? wName : `${wName} #${wId}`) : `Pet #${wId}`;
-                      return <span className={`badge ${iWon ? "ok" : "danger"}`}>Sieger: {wLabel}</span>;
-                    })()
-                  ) : d.status === 4 ? (
-                    <span className="badge">Abgebrochen</span>
-                  ) : (
-                    <span className="badge cyan">Läuft…</span>
-                  )}
+
+          {/* Visuelle VS-Matchup-Buehne */}
+          <div className="duel-vs-stage">
+            <div className="duel-vs-fighter">
+              <img src={pet.image} alt={pet.name} className="duel-vs-sprite pixel" />
+              <strong className="duel-vs-name">{pet.name}</strong>
+              <span className="xs muted">Lv {Number(pet.pet.level)}</span>
+            </div>
+
+            <div className="duel-vs-center">
+              <span className="duel-vs-badge">VS</span>
+              <div className="duel-vs-game">
+                <PixelIcon name={selectedGame.icon} size={16} />
+                <span>{selectedGame.title}</span>
+              </div>
+              <span className="badge gold">{potLabel}</span>
+            </div>
+
+            <div className="duel-vs-fighter">
+              {targetImage ? (
+                <img src={targetImage} alt={targetName || "Gegner"} className="duel-vs-sprite pixel" />
+              ) : (
+                <div className="duel-vs-unknown">
+                  <PixelIcon name="question" size={28} />
                 </div>
-              );
-            })}
+              )}
+              <strong className="duel-vs-name">
+                {targetName || (targetAddress ? short(targetAddress) : "Alle Spieler")}
+              </strong>
+              <span className="xs muted">{targetLevel !== null ? `Lv ${targetLevel}` : "Offenes Duell"}</span>
+            </div>
           </div>
-        )}
-      </div>
 
-      {/* Neues 1v1-Duell erstellen */}
-      <div className="duel-create-box stack-sm">
-        <div className="row between wrap">
-          <strong className="small row">
-            <PixelIcon name="duel" size={18} /> Neues 1v1-Duell starten
-          </strong>
-          <span className="xs muted">{DUEL_GAMES[gameKind].desc}</span>
-        </div>
-
-        <div className="duel-game-grid">
-          {DUEL_GAMES.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              className={`duel-game-tile ${gameKind === g.id ? "active" : ""}`}
-              onClick={() => setGameKind(g.id)}
-            >
-              <PixelIcon name={g.icon} size={20} />
-              <span className="duel-game-tile-name">{g.title}</span>
-              <span className="duel-game-tile-stat">+{g.stat}</span>
-            </button>
-          ))}
-        </div>
-
-        <div className="duel-form-grid">
+          {/* Einsatz waehlen */}
           <div className="duel-form-field">
-            <span className="xs muted">Einsatz</span>
-            <div className="row wrap" style={{ gap: 6 }}>
+            <span className="duel-section-label">Wie viel Einsatz?</span>
+            <div className="duel-stake-row">
               {STAKE_PRESETS.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  className={`chip small ${stakeStr === s ? "active" : ""}`}
-                  onClick={() => setStakeStr(s)}
+                  className={`duel-stake-chip ${stakeStr === s ? "active" : ""}`}
+                  onClick={() => {
+                    sfx.tap();
+                    setStakeStr(s);
+                  }}
                 >
                   {s === "0" ? "Gratis" : `${s} ETH`}
                 </button>
@@ -720,82 +1049,103 @@ export function DuelPanel({
               <input
                 value={stakeStr}
                 onChange={(e) => setStakeStr(e.target.value)}
-                style={{ width: "5.2rem" }}
+                className="duel-stake-input"
                 inputMode="decimal"
+                placeholder="ETH"
                 aria-label="Eigener Einsatz in ETH"
               />
             </div>
           </div>
 
+          {/* Gegner visuell mit Pet-Sprites waehlen */}
           <div className="duel-form-field">
-            <span className="xs muted">Gegner</span>
-            <div className="row wrap" style={{ gap: 6 }}>
-              <select
-                value={
-                  opponents?.some((o) => o.owner.toLowerCase() === targetAddress.toLowerCase())
-                    ? `${targetAddress.toLowerCase()}|${targetName}`
-                    : ""
-                }
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (!v) {
-                    setTargetAddress("");
-                    setTargetName("");
-                  } else {
-                    const [addr, nm] = v.split("|");
-                    setTargetAddress(addr);
-                    setTargetName(nm ?? "");
-                  }
+            <span className="duel-section-label">Wen herausfordern? (optional)</span>
+            <div className="duel-opp-strip">
+              <button
+                type="button"
+                className={`duel-opp-card ${!targetAddress ? "active" : ""}`}
+                onClick={() => {
+                  sfx.tap();
+                  setTargetAddress("");
+                  setTargetName("");
+                  setTargetImage("");
+                  setTargetLevel(null);
                 }}
-                style={{ minWidth: 180, flex: "1 1 180px" }}
               >
-                <option value="">Offen für alle Spieler</option>
-                {opponents?.map((o) => (
-                  <option key={`${o.petId}`} value={`${o.owner.toLowerCase()}|${o.petName}`}>
-                    {o.petName} (Lv {o.level} · {short(o.owner)})
-                  </option>
-                ))}
-              </select>
-              {mode === "wallet" && (
-                <input
-                  value={targetAddress}
-                  onChange={(e) => {
-                    setTargetAddress(e.target.value);
-                    setTargetName("");
-                  }}
-                  placeholder="oder 0x… Adresse"
-                  style={{ flex: "1 1 150px" }}
-                />
-              )}
+                <div className="duel-opp-avatar-any">
+                  <PixelIcon name="question" size={20} />
+                </div>
+                <span className="duel-opp-name">Offen für alle</span>
+              </button>
+              {opponents?.map((o) => {
+                const selected = targetAddress.toLowerCase() === o.owner.toLowerCase() && targetName === o.petName;
+                return (
+                  <button
+                    key={o.petId.toString()}
+                    type="button"
+                    className={`duel-opp-card ${selected ? "active" : ""}`}
+                    onClick={() => {
+                      sfx.tap();
+                      setTargetAddress(o.owner);
+                      setTargetName(o.petName);
+                      setTargetImage(o.image);
+                      setTargetLevel(o.level);
+                    }}
+                  >
+                    <img src={o.image} alt={o.petName} className="duel-opp-avatar pixel" />
+                    <span className="duel-opp-name">{o.petName}</span>
+                    <span className="duel-opp-lv">Lv {o.level}</span>
+                  </button>
+                );
+              })}
             </div>
+            {mode === "wallet" && (
+              <input
+                value={targetAddress}
+                onChange={(e) => {
+                  setTargetAddress(e.target.value);
+                  setTargetName("");
+                  setTargetImage("");
+                  setTargetLevel(null);
+                }}
+                placeholder="oder 0x… Wallet-Adresse eingeben"
+                style={{ marginTop: 4 }}
+              />
+            )}
           </div>
+
+          <button type="button" className="btn primary full duel-start-btn lg" disabled={working} onClick={createNewDuel}>
+            <PixelIcon name="play" size={18} />
+            <span>
+              Jetzt spielen &amp; herausfordern ({stakeStr === "0" || !stakeStr ? "Gratis" : `${stakeStr} ETH`})
+            </span>
+          </button>
         </div>
+      )}
 
-        {targetAddress.trim() && (
-          <div className="xs" style={{ color: "var(--accent)" }}>
-            Gezielte Herausforderung an <strong>{targetName || short(targetAddress)}</strong> (Push aufs Handy!)
-          </div>
-        )}
-
-        <button type="button" className="btn primary full duel-start-btn" disabled={working} onClick={createNewDuel}>
-          <img src={pet.image} alt="" className="pixel" width={22} height={22} />
-          <span>
-            Mit {pet.name} herausfordern &amp; spielen ({stakeStr === "0" || !stakeStr ? "Gratis" : `${stakeStr} ETH`})
-          </span>
-        </button>
-      </div>
-
+      {/* ==================== SPIEL-MODAL MIT VS-LEISTE ==================== */}
       <Modal
         open={!!playModal}
         title={`1v1-Duell: ${playModal ? (DUEL_GAMES[playModal.gameKind]?.title ?? "Dein Lauf") : ""}`}
         onClose={() => setPlayModal(null)}
       >
-        <div className="duel-modal-pet">
-          <img src={pet.image} alt={pet.name} className="pixel" width={28} height={28} />
-          <span className="xs">
-            Dein Kämpfer: <strong>{pet.name}</strong> (Lv {Number(pet.pet.level)})
-          </span>
-        </div>
+        {playModal && (
+          <div className="duel-modal-vs">
+            <div className="row" style={{ gap: 6 }}>
+              <img src={pet.image} alt={pet.name} className="pixel" width={28} height={28} />
+              <strong className="xs">{pet.name}</strong>
+            </div>
+            <span className="duel-modal-vs-tag">VS</span>
+            <div className="row" style={{ gap: 6 }}>
+              <strong className="xs">{playModal.opponentName ?? "Offener Gegner"}</strong>
+              {playModal.opponentImage ? (
+                <img src={playModal.opponentImage} alt="" className="pixel" width={28} height={28} />
+              ) : (
+                <PixelIcon name="question" size={20} />
+              )}
+            </div>
+          </div>
+        )}
         {playModal &&
           (playModal.gameKind === 1 ? (
             <CodeDuelGame seed={playModal.seed} onDone={onPlayDone} />
@@ -820,6 +1170,78 @@ export function DuelPanel({
           ) : (
             <ReflexDuelGame seed={playModal.seed} onDone={onPlayDone} />
           ))}
+      </Modal>
+
+      {/* ==================== VISUELLES VS-ERGEBNIS-MODAL ==================== */}
+      <Modal
+        open={!!resultModal}
+        title={
+          resultModal?.role === "creator"
+            ? "Herausforderung gestartet!"
+            : resultModal?.won
+              ? "Duell gewonnen!"
+              : "Duell beendet"
+        }
+        onClose={() => setResultModal(null)}
+      >
+        {resultModal && (
+          <div className={`duel-result-card ${resultModal.role === "challenger" ? (resultModal.won ? "win" : "lose") : "sent"}`}>
+            <div className="duel-result-title">
+              <PixelIcon
+                name={resultModal.role === "creator" ? "duel" : resultModal.won ? "trophy" : "sword"}
+                size={28}
+              />
+              <span>
+                {resultModal.role === "creator"
+                  ? "SCORE GESETZT!"
+                  : resultModal.won
+                    ? "★ SIEG! ★"
+                    : "KNAPP VERLOREN"}
+              </span>
+            </div>
+
+            <div className="duel-vs-stage compact">
+              <div className="duel-vs-fighter">
+                <img src={pet.image} alt={pet.name} className="duel-vs-sprite pixel" />
+                <strong className="duel-vs-name">{pet.name}</strong>
+                <span className="duel-result-score">{resultModal.myScore}</span>
+              </div>
+
+              <div className="duel-vs-center">
+                <span className="duel-vs-badge">VS</span>
+                <span className="xs muted">{DUEL_GAMES[resultModal.gameKind]?.title}</span>
+              </div>
+
+              <div className="duel-vs-fighter">
+                {resultModal.opponentImage ? (
+                  <img src={resultModal.opponentImage} alt="" className="duel-vs-sprite pixel" />
+                ) : (
+                  <div className="duel-vs-unknown">
+                    <PixelIcon name="question" size={26} />
+                  </div>
+                )}
+                <strong className="duel-vs-name">{resultModal.opponentName ?? "Offener Gegner"}</strong>
+                <span className="duel-result-score opp">
+                  {resultModal.oppScore !== undefined ? resultModal.oppScore : "…"}
+                </span>
+              </div>
+            </div>
+
+            <p className="small muted" style={{ textAlign: "center", margin: 0 }}>
+              {resultModal.role === "creator"
+                ? resultModal.pushSent
+                  ? `Duell #${resultModal.duelId} ist live – ${resultModal.opponentName} wurde per Push herausgefordert!`
+                  : `Duell #${resultModal.duelId} ist offen – jetzt kann jeder deinen Score von ${resultModal.myScore} angreifen!`
+                : resultModal.won
+                  ? `Stark! Du holst +${resultModal.xp ?? 0} XP${resultModal.stakeEth !== "0" ? ` & den ETH-Pot!` : "!"}`
+                  : `Guter Versuch! Du bekommst +${resultModal.xp ?? 0} Trainings-XP.`}
+            </p>
+
+            <button type="button" className="btn primary full" onClick={() => setResultModal(null)}>
+              Weiter
+            </button>
+          </div>
+        )}
       </Modal>
     </div>
   );

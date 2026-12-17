@@ -15,6 +15,7 @@ import Galerie from "./pages/Galerie";
 import Spiele from "./pages/Spiele";
 import Ranking from "./pages/Ranking";
 import Duelle from "./pages/Duelle";
+import SeasonPass from "./pages/SeasonPass";
 import HousePage from "./pages/House";
 import NfcSetup from "./pages/NfcSetup";
 import Admin from "./pages/Admin";
@@ -251,6 +252,9 @@ function Shell() {
         <NavLink to="/duelle">
           <PixelIcon name="sword" size={14} /> Kämpfe
         </NavLink>
+        <NavLink to="/season-pass">
+          <PixelIcon name="star" size={14} /> Season Pass
+        </NavLink>
         <NavLink to="/ranking">
           <PixelIcon name="trophy" size={14} /> Rangliste
         </NavLink>
@@ -280,6 +284,7 @@ function Shell() {
           <Route path="/boxen" element={<Boxen />} />
           <Route path="/arena" element={<Arena />} />
           <Route path="/duelle" element={<Duelle />} />
+          <Route path="/season-pass" element={<SeasonPass />} />
           <Route path="/ranking" element={<Ranking />} />
           <Route path="/galerie" element={<Galerie />} />
           <Route path="/spiele" element={<Spiele />} />

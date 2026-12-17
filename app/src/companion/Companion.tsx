@@ -737,6 +737,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
     !!ids,
   );
   const [selectedId, setSelectedId] = useState<string>("");
+  const [subTab, setSubTab] = useState<"duels" | "bosses">("bosses");
   const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
 
   if (!pets) return <p className="muted small">Lade deine Pets…</p>;
@@ -744,30 +745,55 @@ function OwnerBattleView({ owner }: { owner: Address }) {
 
   return (
     <div className="stack">
-      <section className="card stack-sm">
-        <div className="row between wrap">
-          <h3 style={{ margin: 0 }} className="row">
-            <PixelIcon name="sword" size={18} /> KI-Boss-Kämpfe
-          </h3>
-          {pets.length > 1 && (
-            <select value={active.id.toString()} onChange={(e) => setSelectedId(e.target.value)} style={{ maxWidth: 160 }}>
-              {pets.map((p) => (
-                <option key={p.id.toString()} value={p.id.toString()}>
-                  {p.name} (Lv {Number(p.pet.level)})
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        <BattleArena pet={active} owner={owner} mode="caretaker" />
-      </section>
+      {/* Sauberer Modus-Umschalter + Pixel-Pet-Auswahl ohne natives Dropdown */}
+      <div className="arena-tabs" role="tablist" aria-label="Kampf-Modus">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "bosses"}
+          className={`arena-tab ${subTab === "bosses" ? "active" : ""}`}
+          onClick={() => setSubTab("bosses")}
+        >
+          <PixelIcon name="sword" size={16} />
+          <span>KI-Bosse</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "duels"}
+          className={`arena-tab ${subTab === "duels" ? "active" : ""}`}
+          onClick={() => setSubTab("duels")}
+        >
+          <PixelIcon name="duel" size={16} />
+          <span>1v1-Duelle</span>
+        </button>
+      </div>
 
-      <section className="card stack-sm">
-        <h3 style={{ margin: 0 }} className="row">
-          <PixelIcon name="duel" size={18} /> 1v1-Skill-Duelle
-        </h3>
-        <DuelPanel pet={active} owner={owner} mode="caretaker" />
-      </section>
+      {subTab === "bosses" ? (
+        <section className="card stack-sm">
+          {pets.length > 1 && (
+            <div className="row wrap" style={{ gap: 6 }}>
+              {pets.map((p) => (
+                <button
+                  key={p.id.toString()}
+                  type="button"
+                  className={`duel-pet-pill ${p.id === active.id ? "active" : ""}`}
+                  onClick={() => setSelectedId(p.id.toString())}
+                >
+                  <img src={p.image} alt={p.name} className="pixel" width={20} height={20} />
+                  <span>{p.name}</span>
+                  <span className="xs muted">Lv {Number(p.pet.level)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <BattleArena pet={active} owner={owner} mode="caretaker" />
+        </section>
+      ) : (
+        <section className="card stack-sm">
+          <DuelPanel pet={active} pets={pets} onSelectPet={setSelectedId} owner={owner} mode="caretaker" />
+        </section>
+      )}
     </div>
   );
 }
