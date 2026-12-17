@@ -283,6 +283,8 @@ export function DuelPanel({
     pushSent?: boolean;
   } | null>(null);
 
+  const [highStakeConfirm, setHighStakeConfirm] = useState<DuelRow | null>(null);
+
   type OpponentView = { owner: Address; petName: string; level: number; petId: bigint; image: string };
 
   const { data: opponents } = useChainQuery<OpponentView[]>(
@@ -867,6 +869,9 @@ export function DuelPanel({
                             <span className="badge gold">
                               {d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}
                             </span>
+                            {d.stake > parseEther("0.05") && d.status === 1 && (
+                              <span className="badge danger">Hoher Einsatz!</span>
+                            )}
                             {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
                             {m?.targetAddress && mine && d.status === 1 && (
                               <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
@@ -895,7 +900,14 @@ export function DuelPanel({
                             type="button"
                             className="btn primary small duel-accept-btn"
                             disabled={working}
-                            onClick={() => joinExistingDuel(d)}
+                            onClick={() => {
+                              if (d.stake > parseEther("0.05")) {
+                                sfx.tap();
+                                setHighStakeConfirm(d);
+                              } else {
+                                void joinExistingDuel(d);
+                              }
+                            }}
                           >
                             <PixelIcon name="play" size={14} />
                             <span>Spielen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})</span>
@@ -1255,6 +1267,49 @@ export function DuelPanel({
             <button type="button" className="btn primary full" onClick={() => setResultModal(null)}>
               Weiter
             </button>
+          </div>
+        )}
+      </Modal>
+
+      {/* ==================== WARNUNG BEI HOHEM EINSATZ (> 0.05 ETH) ==================== */}
+      <Modal
+        open={!!highStakeConfirm}
+        title="Achtung: Hoher Einsatz!"
+        onClose={() => setHighStakeConfirm(null)}
+      >
+        {highStakeConfirm && (
+          <div className="stack" style={{ textAlign: "center" }}>
+            <div className="row" style={{ justifyContent: "center", gap: 10 }}>
+              <PixelIcon name="warn" size={28} />
+              <strong className="pixel-font" style={{ color: "#fde047", fontSize: "0.95rem" }}>
+                {formatEther(highStakeConfirm.stake)} ETH Einsatz
+              </strong>
+            </div>
+            <p className="small muted mb-0">
+              Diese Herausforderung ({DUEL_GAMES[highStakeConfirm.gameKind]?.title ?? "1v1-Duell"}) hat einen{" "}
+              <strong>hohen Einsatz über 0.05 ETH</strong>. Bist du sicher, dass du sie mit{" "}
+              <strong>{pet.name}</strong> annehmen möchtest?
+            </p>
+            <div className="row" style={{ gap: 10 }}>
+              <button
+                type="button"
+                className="btn ghost full"
+                onClick={() => setHighStakeConfirm(null)}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                className="btn primary full"
+                onClick={() => {
+                  const target = highStakeConfirm;
+                  setHighStakeConfirm(null);
+                  void joinExistingDuel(target);
+                }}
+              >
+                Ja, annehmen &amp; spielen
+              </button>
+            </div>
           </div>
         )}
       </Modal>
