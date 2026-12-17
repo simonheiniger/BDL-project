@@ -42,7 +42,12 @@ async function main() {
     console.log("PetNFT.setGames ->", progAddr);
     d.PetGames = progAddr;
   } else {
-    console.log("PetNFT.games bereits gesetzt:", currentGames, "(bleibt aktiv fuer bestehende Minispiele)");
+    try {
+      await (await petNft.setGameContract(progAddr, true)).wait();
+      console.log("PetNFT.setGameContract ->", progAddr, "freigeschaltet (zusätzlich zu", currentGames + ")");
+    } catch {
+      console.log("PetNFT.games bereits gesetzt:", currentGames, "(altes PetNFT ohne setGameContract)");
+    }
   }
 
   if (cosmetics2Addr !== ethers.ZeroAddress) {

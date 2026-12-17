@@ -84,6 +84,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     IPetHouse public houses;
     /// @notice Minispiele (PetGames): darf XP aus eingeloesten Spiel-Gutscheinen gutschreiben.
     address public games;
+    /// @notice Weitere berechtigte Spiel-/Progression-Contracts (z.B. PetProgression), vom Owner jederzeit anpassbar.
+    mapping(address => bool) public gameContracts;
     address public wardrobe;
 
     /// @notice Maximal erreichbares Level (vom Owner spaeter ohne Migration anpassbar, Standard: 50)
@@ -126,6 +128,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     event Revived(uint256 indexed petId, address indexed owner);
     event RevivePriceChanged(uint256 price);
     event MaxLevelChanged(uint16 newMaxLevel);
+    event GameContractSet(address indexed gameContract, bool allowed);
 
     error WrongPayment();
     error NotPetOwner();
@@ -175,6 +178,13 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function setGames(address games_) external onlyOwner {
         if (games != address(0)) revert AlreadyConfigured();
         games = games_;
+        gameContracts[games_] = true;
+    }
+
+    /// @notice Spiel-/Progression-Contracts (z.B. PetProgression) fuer gameXp freischalten oder sperren.
+    function setGameContract(address gameContract, bool allowed) external onlyOwner {
+        gameContracts[gameContract] = allowed;
+        emit GameContractSet(gameContract, allowed);
     }
 
     function setHouses(address houses_) external onlyOwner {
@@ -492,7 +502,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     /// @notice XP aus Minispielen (nur PetGames, nach Pruefung von Signatur, Einmaligkeit und Tageslimit).
     /// @param focusStat Stat, auf den das Spiel einzahlt (Memory/Quiz -> INT, Rennen -> AGI)
     function gameXp(uint256 petId, uint256 amount, uint8 focusStat) external {
-        if (msg.sender != games) revert NotGames();
+        if (msg.sender != games && !gameContracts[msg.sender]) revert NotGames();
         _requireOwned(petId);
         if (eggBlock[petId] != 0) revert NotHatched();
         _requireAlive(petId);

@@ -1958,15 +1958,36 @@ export function VampireBossArena({
           }
         }
 
-        // Minions
+        // Minions (mit gegenseitiger Abstossung, damit Hunde/Mobs sich wie ein Rudel auffaechern)
         for (let i = g.minions.length - 1; i >= 0; i--) {
           const m = g.minions[i];
           m.hitFlash = Math.max(0, m.hitFlash - dt);
           const dx = g.px - m.x;
           const dy = g.py - m.y;
           const d = Math.hypot(dx, dy) || 1;
-          m.x += (dx / d) * m.speed * dt;
-          m.y += (dy / d) * m.speed * dt;
+          let sepX = 0;
+          let sepY = 0;
+          for (let j = 0; j < g.minions.length; j++) {
+            if (j === i) continue;
+            const o = g.minions[j];
+            const rx = m.x - o.x;
+            const ry = m.y - o.y;
+            const rd = Math.hypot(rx, ry);
+            const minSep = m.r + o.r + 14;
+            if (rd < minSep) {
+              const push = (minSep - rd) / minSep;
+              if (rd > 0.01) {
+                sepX += (rx / rd) * push;
+                sepY += (ry / rd) * push;
+              } else {
+                const a = (m.id * 2.399) % (Math.PI * 2);
+                sepX += Math.cos(a);
+                sepY += Math.sin(a);
+              }
+            }
+          }
+          m.x += ((dx / d) * m.speed + sepX * 95) * dt;
+          m.y += ((dy / d) * m.speed + sepY * 95) * dt;
           if (d < m.r + 12) damagePet(10 + difficulty * 3);
 
           const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
