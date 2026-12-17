@@ -89,7 +89,7 @@ type Bullet = {
   r: number;
   dmg: number;
   fromBoss: boolean;
-  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "sawblade" | "missile" | "slime" | "crystal" | "icicle";
+  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "sawblade" | "missile" | "slime" | "crystal" | "icicle" | "bone";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -767,7 +767,7 @@ export function VampireBossArena({
         r: elite ? 16 : 12,
         speed: (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) * (elite ? 0.9 : 1),
         color: elite ? "#fde047" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444",
-        shootCd: difficulty === 1 || elite ? 1.9 : 99,
+        shootCd: difficulty === 1 || difficulty === 3 || elite ? 1.9 : 99,
         hitFlash: 0,
         elite,
       });
@@ -1970,20 +1970,21 @@ export function VampireBossArena({
           if (d < m.r + 12) damagePet(10 + difficulty * 3);
 
           const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
-          if ((difficulty === 1 || m.elite) && inArena) {
+          if ((difficulty === 1 || difficulty === 3 || m.elite) && inArena) {
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
-              m.shootCd = 2.4;
+              m.shootCd = difficulty === 3 ? (m.elite ? 1.85 : 2.25) : 2.4;
+              const isHound = difficulty === 3;
               g.bullets.push({
                 x: m.x,
                 y: m.y,
-                vx: (dx / d) * 130,
-                vy: (dy / d) * 130,
-                r: 5,
+                vx: (dx / d) * (isHound ? 145 : 130),
+                vy: (dy / d) * (isHound ? 145 : 130),
+                r: isHound ? 6 : 5,
                 dmg: 14,
                 fromBoss: true,
-                style: "crystal",
-                color: m.elite ? "#ff2a55" : "#f43f5e",
+                style: isHound ? "bone" : "crystal",
+                color: m.elite ? "#ff2a55" : isHound ? "#ef4444" : "#f43f5e",
                 life: 2.8,
               });
             }
@@ -2902,6 +2903,46 @@ export function VampireBossArena({
             ctx.fill();
             ctx.fillStyle = "#dcfce7";
             ctx.fillRect(-2, -3, 3, 2);
+          } else if (b.style === "bone") {
+            // Rotierender roter Jagdhund-Knochen mit Gefahren-Aura & dunkler Outline
+            ctx.fillStyle = "rgba(239, 68, 68, 0.36)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(g.elapsedMs * 0.016 + b.x * 0.05);
+            const len = b.r + 2;
+            const knob = 3.2;
+            // Dunkle Outline (Schaft + 4 Knochen-Enden)
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-len - 1, -3, (len + 1) * 2, 6);
+            for (const [kx, ky] of [
+              [-len, -2.6],
+              [-len, 2.6],
+              [len, -2.6],
+              [len, 2.6],
+            ]) {
+              ctx.beginPath();
+              ctx.arc(kx, ky, knob + 1.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // Roter Knochen-Koerper
+            ctx.fillStyle = b.color || "#ef4444";
+            ctx.fillRect(-len, -1.8, len * 2, 3.6);
+            for (const [kx, ky] of [
+              [-len, -2.6],
+              [-len, 2.6],
+              [len, -2.6],
+              [len, 2.6],
+            ]) {
+              ctx.beginPath();
+              ctx.arc(kx, ky, knob, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // Heller Glanz auf Schaft & Enden
+            ctx.fillStyle = "#fecaca";
+            ctx.fillRect(-len + 2, -1.2, len * 2 - 4, 1.2);
+            ctx.fillRect(-len - 1, -3.5, 2, 1.5);
+            ctx.fillRect(len - 1, -3.5, 2, 1.5);
           } else if (b.style === "crystal") {
             // Unverwechselbares feindliches Gefahren-Geschoss (roter Gefahren-Halo + dunkler Stachel-Orb!)
             ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
