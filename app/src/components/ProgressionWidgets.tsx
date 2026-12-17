@@ -282,8 +282,8 @@ export function ProgressionWidgets({
 
         <div className="row between wrap" style={{ gap: 8 }}>
           <p className="xs muted mb-0">
-            Jeden Tag 1× aktiv sein (NFC-Pflege, KI-Kampf, Spiel oder Playdate) → an Tag 7 gibt&apos;s{" "}
-            <strong>+50 Bonus-XP &amp; den seltenen Streak-Anstecker</strong> ins TBA!
+            Sei jeden Tag 1× aktiv (Pflege, Kampf, Minispiel oder Playdate) – an Tag 7 warten{" "}
+            <strong>+50 Bonus-XP &amp; der seltene Streak-Anstecker</strong> für deinen Pet-Rucksack!
           </p>
           {isOwner && c?.PetProgression && canClaimStreak && (
             <button

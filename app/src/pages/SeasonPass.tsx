@@ -31,7 +31,7 @@ export default function SeasonPass() {
               <PixelIcon name="star" size={22} /> Season Pass
             </h2>
             <p className="small muted mb-0">
-              Level-Meilensteine, 7-Tage-Pflege-Streak und tägliche Quests für deine Pets.
+              Schalte Meilenstein-Belohnungen frei, halte deine 7-Tage-Streak am Leben und meistere tägliche Quests mit deinen Pets.
             </p>
           </div>
           {isConnected && myPets && myPets.length > 1 && activePet && (

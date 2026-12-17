@@ -5577,9 +5577,10 @@ tr.mine {
   justify-content: center;
 }
 .sp-streak-reward {
-  font-size: 0.68rem;
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  letter-spacing: 0.02em;
   color: var(--muted);
-  font-weight: 600;
 }
 .sp-streak-node.done .sp-streak-reward {
   color: var(--ok);
@@ -7215,20 +7216,26 @@ tr.mine {
 .duel-pet-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
+  gap: 7px;
+  padding: 5px 11px 5px 7px;
   border-radius: 999px;
   border: 1px solid var(--line-bright);
   background: #141028;
   color: var(--muted);
-  font-size: 0.76rem;
+  font-family: var(--font-pixel);
+  font-size: 0.6rem;
+  letter-spacing: 0.03em;
   cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+.duel-pet-pill:hover {
+  border-color: rgba(246, 193, 119, 0.55);
+  color: var(--text);
 }
 .duel-pet-pill.active {
   border-color: var(--accent);
   background: rgba(246, 193, 119, 0.16);
   color: var(--text);
-  font-weight: 700;
 }
 .duel-empty {
   padding: 18px 14px;
