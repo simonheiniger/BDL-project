@@ -465,6 +465,7 @@ export function VampireBossArena({
     lightnings: LightningFx[];
     novas: NovaFx[];
     ghosts: DashGhost[];
+    teleportTrails: { x1: number; y1: number; x2: number; y2: number; life: number; maxLife: number }[];
     lavas: PlayerLava[];
     whips: WhipFx[];
     pBeams: PlayerBeamFx[];
@@ -568,6 +569,7 @@ export function VampireBossArena({
       lightnings: [] as LightningFx[],
       novas: [] as NovaFx[],
       ghosts: [] as DashGhost[],
+      teleportTrails: [] as { x1: number; y1: number; x2: number; y2: number; life: number; maxLife: number }[],
       lavas: [] as PlayerLava[],
       whips: [] as WhipFx[],
       pBeams: [] as PlayerBeamFx[],
@@ -988,18 +990,26 @@ export function VampireBossArena({
       } else {
         // 4. BOSS: BLUT-FUERST (ALPTRAUM!)
         if (p === 0) {
-          // Teleportiert ans andere Ende & startet Blut-Sturzflug!
+          // Teleportiert ans andere Ende mit sichtbarem Portal-Vortex & Schatten-Spur -> startet Blut-Sturzflug!
+          const oldX = g.bx;
+          const oldY = g.by;
           const tx = g.px > W / 2 ? WALL + 65 : W - WALL - 65;
           const ty = WALL + 60 + Math.random() * (H - WALL * 2 - 120);
-          spawnParticles(g.bx, g.by, "#dc2626", 16, 130, 3.5);
+          g.teleportTrails.push({ x1: oldX, y1: oldY, x2: tx, y2: ty, life: 0.72, maxLife: 0.72 });
+          g.novas.push({ x: oldX, y: oldY, r: 10, maxR: 62, color: "#a855f7", life: 0.36, maxLife: 0.36 });
+          spawnParticles(oldX, oldY, "#a855f7", 14, 130, 3.5);
+          spawnParticles(oldX, oldY, "#dc2626", 12, 110, 3);
           g.bx = tx;
           g.by = ty;
-          spawnParticles(g.bx, g.by, "#f87171", 16, 130, 3.5);
-          g.bChargeWarn = 0.56;
+          g.novas.push({ x: tx, y: ty, r: 10, maxR: 72, color: "#f43f5e", life: 0.42, maxLife: 0.42 });
+          spawnParticles(tx, ty, "#f87171", 16, 145, 3.8);
+          spawnParticles(tx, ty, "#c084fc", 10, 115, 3);
+          addFloat(tx, ty - 34, "TELEPORT!", "#f43f5e", true);
+          g.bChargeWarn = 0.62;
           g.bChargeLeft = 0.48;
           g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
           g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
-          sfx.tap();
+          sfx.teleport();
         } else if (p === 1) {
           // Fledermaus-Schwarm + Scharlach-Faecher!
           spawnMinion(g.bx - 30, g.by - 35);
@@ -1888,6 +1898,10 @@ export function VampireBossArena({
           g.ghosts[i].life -= dt;
           if (g.ghosts[i].life <= 0) g.ghosts.splice(i, 1);
         }
+        for (let i = g.teleportTrails.length - 1; i >= 0; i--) {
+          g.teleportTrails[i].life -= dt;
+          if (g.teleportTrails[i].life <= 0) g.teleportTrails.splice(i, 1);
+        }
 
         hudTimer += dt;
         if (hudTimer >= 0.08) {
@@ -2437,6 +2451,60 @@ export function VampireBossArena({
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 10b) Vampir-Teleport-Portale & Schatten-Spur (klar als Teleport erkennbar!)
+        for (const tp of g.teleportTrails) {
+          const a = Math.max(0, tp.life / tp.maxLife);
+          ctx.save();
+          // Leuchtender Warp-Strahl zwischen Abflug- und Zielportal
+          ctx.globalAlpha = a * 0.72;
+          ctx.strokeStyle = "#c084fc";
+          ctx.lineWidth = 8 * a + 2;
+          ctx.setLineDash([12, 8]);
+          ctx.beginPath();
+          ctx.moveTo(tp.x1, tp.y1);
+          ctx.lineTo(tp.x2, tp.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.strokeStyle = "#f43f5e";
+          ctx.lineWidth = 3 * a + 1;
+          ctx.beginPath();
+          ctx.moveTo(tp.x1, tp.y1);
+          ctx.lineTo(tp.x2, tp.y2);
+          ctx.stroke();
+
+          // Schatten-Nachbilder entlang der Flugbahn
+          for (let k = 1; k <= 5; k++) {
+            const frac = k / 6;
+            const px = tp.x1 + (tp.x2 - tp.x1) * frac;
+            const py = tp.y1 + (tp.y2 - tp.y1) * frac;
+            ctx.globalAlpha = a * (0.22 + frac * 0.35);
+            ctx.fillStyle = k % 2 === 0 ? "#f43f5e" : "#a855f7";
+            ctx.beginPath();
+            ctx.arc(px, py, 10 + frac * 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Abflug-Portal (schrumpfender violetter Wirbel)
+          ctx.globalAlpha = a * 0.9;
+          ctx.fillStyle = "rgba(88, 28, 135, 0.55)";
+          ctx.strokeStyle = "#c084fc";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(tp.x1, tp.y1, 22 * a + 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Ziel-Portal (pulsierender blutroter Wirbel)
+          ctx.fillStyle = "rgba(159, 18, 57, 0.45)";
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(tp.x2, tp.y2, 26 * a + 6, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
