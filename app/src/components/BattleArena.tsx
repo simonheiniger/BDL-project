@@ -46,6 +46,8 @@ type ActiveRun = {
   difficulty: BossDifficulty;
   petMaxHp: number;
   bossMaxHp: number;
+  stats: [number, number, number, number];
+  equipCount: number;
 };
 
 /**
@@ -78,12 +80,11 @@ export function BattleArena({
   const [ok, setOk] = useState<string | null>(null);
 
   const boss = BOSSES[difficulty];
-  const statsTuple: [number, number, number, number] = [
-    Number(pet.pet.stats[0]),
-    Number(pet.pet.stats[1]),
-    Number(pet.pet.stats[2]),
-    Number(pet.pet.stats[3]),
-  ];
+  const s0 = Number(pet.pet.stats[0]);
+  const s1 = Number(pet.pet.stats[1]);
+  const s2 = Number(pet.pet.stats[2]);
+  const s3 = Number(pet.pet.stats[3]);
+  const statsTuple = useMemo<[number, number, number, number]>(() => [s0, s1, s2, s3], [s0, s1, s2, s3]);
 
   const equipCount = useMemo(() => {
     let n = 0;
@@ -122,6 +123,8 @@ export function BattleArena({
         difficulty: diff,
         petMaxHp: j.petMaxHp ?? 110,
         bossMaxHp: j.bossMaxHp ?? bossMaxHpFor(diff, statsTuple),
+        stats: [...statsTuple] as [number, number, number, number],
+        equipCount,
       });
     } catch (e) {
       setErr((e as Error).message);
@@ -329,14 +332,16 @@ export function BattleArena({
       {/* 2) AKTIVE LIVE BOSS-ARENA */}
       {run && (
         <VampireBossArena
+          key={run.token}
           difficulty={run.difficulty}
           petName={pet.name}
           petImage={pet.image}
-          petStats={statsTuple}
+          petStats={run.stats}
           petMaxHp={run.petMaxHp}
           bossMaxHp={run.bossMaxHp}
-          equipCount={equipCount}
+          equipCount={run.equipCount}
           onFinish={handleArenaFinish}
+          onCancel={() => setRun(null)}
         />
       )}
 

@@ -4,6 +4,27 @@ import { App as CapApp } from "@capacitor/app";
 /** Laeuft die Web-App gerade in der Handy-App (Capacitor)? */
 export const isNative = Capacitor.isNativePlatform();
 
+/** Schaltet auf dem Handy (Android-APK oder Browser-Fullscreen) ins Querformat und danach wieder zurueck */
+export function setLandscapeMode(enable: boolean): void {
+  const bdlOri = (window as unknown as { BdlOrientation?: { setLandscape: () => void; setAuto: () => void } }).BdlOrientation;
+  if (bdlOri) {
+    try {
+      if (enable) bdlOri.setLandscape();
+      else bdlOri.setAuto();
+      return;
+    } catch {
+      /* Fallback */
+    }
+  }
+  try {
+    const ori = screen.orientation as unknown as { lock?: (m: string) => Promise<void>; unlock?: () => void };
+    if (enable) ori?.lock?.("landscape")?.catch(() => {});
+    else ori?.unlock?.();
+  } catch {
+    /* Nicht von allen Browsern unterstuetzt */
+  }
+}
+
 /**
  * iPhone/iPad ohne Wallet-Browser: Es gibt keine iOS-App, darum laeuft der Handy-Teil (Companion) direkt in Safari.
  * Das iPhone liest den NFC-Chip selbst und oeffnet dessen URL in Safari -> Companion wertet sie aus.

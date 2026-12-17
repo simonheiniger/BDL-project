@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PixelIcon } from "./PixelIcons";
 import { sfx } from "../sfx";
+import { isNative, setLandscapeMode } from "../native";
 import {
   ARENA_UPGRADES,
   BOSSES,
@@ -141,6 +142,7 @@ type Minion = {
   color: string;
   shootCd: number;
   hitFlash: number;
+  elite?: boolean;
 };
 
 type HazardZone = {
@@ -199,6 +201,9 @@ type NovaFx = {
 type DashGhost = { x: number; y: number; facingLeft: boolean; life: number };
 
 type HudSnapshot = {
+  phase: "mobs" | "boss_intro" | "boss";
+  mobsKilled: number;
+  mobsTotal: number;
   petHp: number;
   petMaxHp: number;
   shields: number;
@@ -240,6 +245,7 @@ export function VampireBossArena({
   bossMaxHp,
   equipCount,
   onFinish,
+  onCancel,
 }: {
   difficulty: BossDifficulty;
   petName: string;
@@ -249,6 +255,7 @@ export function VampireBossArena({
   bossMaxHp: number;
   equipCount: number;
   onFinish: (payload: ArenaFinishPayload) => void;
+  onCancel?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -256,14 +263,75 @@ export function VampireBossArena({
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
-  // Arena beim Start direkt sauber ins Sichtfeld scrollen
+  const isMobile =
+    isNative ||
+    (typeof window !== "undefined" &&
+      (window.matchMedia?.("(pointer: coarse)").matches || window.innerWidth <= 920));
+
+  const [isPortrait, setIsPortrait] = useState(
+    () => typeof window !== "undefined" && window.innerHeight > window.innerWidth,
+  );
+  const [countdown, setCountdown] = useState<"3" | "2" | "1" | "FIGHT!" | null>("3");
+  const [bossIntroBanner, setBossIntroBanner] = useState(false);
+  const [joyKnob, setJoyKnob] = useState<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+  const joyPointerIdRef = useRef<number | null>(null);
+  const joyCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joyVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const boss = BOSSES[difficulty];
+
+  // Landscape-Vollbild auf Handy aktivieren + Orientierung ueberwachen
   useEffect(() => {
-    wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const onResize = () => setIsPortrait(window.innerHeight > window.innerWidth);
+    window.addEventListener("resize", onResize);
+    if (isMobile) {
+      setLandscapeMode(true);
+      document.body.style.overflow = "hidden";
+    } else {
+      wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (isMobile) {
+        setLandscapeMode(false);
+        document.body.style.overflow = "";
+      }
+    };
+  }, [isMobile]);
+
+  // 3, 2, 1, FIGHT! Countdown beim Kampfstart (genug Zeit zum Handy-Drehen!)
+  useEffect(() => {
+    sfx.tap();
+    const t1 = window.setTimeout(() => {
+      sfx.tap();
+      setCountdown("2");
+    }, 900);
+    const t2 = window.setTimeout(() => {
+      sfx.tap();
+      setCountdown("1");
+    }, 1800);
+    const t3 = window.setTimeout(() => {
+      sfx.win();
+      setCountdown("FIGHT!");
+      if (gRef.current) gRef.current.countdownActive = false;
+    }, 2700);
+    const t4 = window.setTimeout(() => {
+      setCountdown(null);
+    }, 3300);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
+    };
   }, []);
 
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
   const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
   const [hud, setHud] = useState<HudSnapshot>({
+    phase: "mobs",
+    mobsKilled: 0,
+    mobsTotal: boss.mobWaveCount,
     petHp: petMaxHp,
     petMaxHp,
     shields: equipCount >= 3 ? 1 : 0,
@@ -282,7 +350,14 @@ export function VampireBossArena({
 
   const gRef = useRef<{
     paused: boolean;
+    countdownActive: boolean;
     ended: boolean;
+    phase: "mobs" | "boss_intro" | "boss";
+    mobsSpawned: number;
+    mobsKilled: number;
+    mobsTotal: number;
+    mobSpawnCd: number;
+    bossIntroLeft: number;
     elapsedMs: number;
     px: number;
     py: number;
@@ -372,15 +447,20 @@ export function VampireBossArena({
     };
   }, [petImage]);
 
-  const boss = BOSSES[difficulty];
-
   useEffect(() => {
     const [str, agi, intel] = petStats;
     const baseDashCd = Math.max(1.3, 2.5 - agi * 0.008);
 
     const g = {
       paused: false,
+      countdownActive: true,
       ended: false,
+      phase: "mobs" as "mobs" | "boss_intro" | "boss",
+      mobsSpawned: 0,
+      mobsKilled: 0,
+      mobsTotal: boss.mobWaveCount,
+      mobSpawnCd: 0.4,
+      bossIntroLeft: 0,
       elapsedMs: 0,
       px: W * 0.25,
       py: H * 0.5,
@@ -503,7 +583,7 @@ export function VampireBossArena({
     }
 
     function damageBoss(amount: number, color = "#fde047", hitX = g.bx, hitY = g.by) {
-      if (g.ended || g.bHp <= 0) return;
+      if (g.ended || g.phase !== "boss" || g.bHp <= 0) return;
       const dmg = Math.max(1, Math.round(amount));
       g.bHp = Math.max(0, g.bHp - dmg);
       g.dmgDealt += dmg;
@@ -597,21 +677,39 @@ export function VampireBossArena({
       setLevelChoices(shuffled.slice(0, 3));
     }
 
-    function spawnMinion(x: number, y: number) {
-      if (g.minions.length >= 6) return;
-      const hp = 32 + difficulty * 18 + Math.round(str * 0.25);
+    function spawnMinion(x: number, y: number, elite = false) {
+      const cap = g.phase === "mobs" ? 9 : 6;
+      if (g.minions.length >= cap) return;
+      const baseHp = 34 + difficulty * 20 + Math.round(str * 0.28);
+      const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
       g.minions.push({
         id: g.nextId++,
         x: Math.max(WALL + 16, Math.min(W - WALL - 16, x)),
         y: Math.max(WALL + 16, Math.min(H - WALL - 16, y)),
         hp,
         maxHp: hp,
-        r: 12,
-        speed: difficulty === 0 ? 54 : difficulty === 1 ? 46 : 66,
-        color: difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : "#38bdf8",
-        shootCd: difficulty === 1 ? 1.8 : 99,
+        r: elite ? 16 : 12,
+        speed: (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) * (elite ? 0.9 : 1),
+        color: elite ? "#fde047" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444",
+        shootCd: difficulty === 1 || elite ? 1.9 : 99,
         hitFlash: 0,
+        elite,
       });
+    }
+
+    /** Liefert das aktuelle Hauptziel fuer Spieler-Waffen (Boss in Phase 2, naechster Mob in Phase 1) */
+    function primaryTarget(): { x: number; y: number } {
+      if (g.phase === "boss") return { x: g.bx, y: g.by };
+      let best: { x: number; y: number } | null = null;
+      let bestD = Infinity;
+      for (const m of g.minions) {
+        const d = Math.hypot(m.x - g.px, m.y - g.py);
+        if (d < bestD) {
+          bestD = d;
+          best = { x: m.x, y: m.y };
+        }
+      }
+      return best ?? { x: W * 0.72, y: H * 0.5 };
     }
 
     function fireBossPattern() {
@@ -929,13 +1027,56 @@ export function VampireBossArena({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (!g.paused && !g.ended) {
+      if (!g.paused && !g.countdownActive && !g.ended) {
         g.elapsedMs += dt * 1000;
         g.invuln = Math.max(0, g.invuln - dt);
         g.bHitFlash = Math.max(0, g.bHitFlash - dt);
         g.shake = Math.max(0, g.shake - dt);
         g.screenFlash = Math.max(0, g.screenFlash - dt);
         g.dashCd = Math.max(0, g.dashCd - dt);
+
+        // Phase 1: Mob-Welle spawnen bis alle Mobs besiegt sind -> danach Boss-Auftritt!
+        if (g.phase === "mobs") {
+          if (g.mobsSpawned < g.mobsTotal) {
+            g.mobSpawnCd -= dt;
+            if (g.mobSpawnCd <= 0 && g.minions.length < 8) {
+              g.mobSpawnCd = Math.max(0.55, 1.05 - difficulty * 0.12);
+              const batch = Math.min(2, g.mobsTotal - g.mobsSpawned);
+              for (let k = 0; k < batch; k++) {
+                const side = Math.floor(Math.random() * 4);
+                let sx = W - WALL - 24;
+                let sy = H / 2;
+                if (side === 0) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = WALL + 20; }
+                else if (side === 1) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = H - WALL - 20; }
+                else if (side === 2) { sx = WALL + 20; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+                else { sx = W - WALL - 20; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+                g.mobsSpawned++;
+                const isElite = g.mobsSpawned % 5 === 0;
+                spawnMinion(sx, sy, isElite);
+              }
+            }
+          } else if (g.minions.length === 0) {
+            // Alle Mobs besiegt -> dramatische Boss-Ankuendigung!
+            g.phase = "boss_intro";
+            g.bossIntroLeft = 1.45;
+            g.shake = 0.45;
+            g.screenFlash = 0.35;
+            g.screenFlashCol = "#ef4444";
+            sfx.miss();
+            setBossIntroBanner(true);
+          }
+        } else if (g.phase === "boss_intro") {
+          g.bossIntroLeft -= dt;
+          if (g.bossIntroLeft <= 0) {
+            g.phase = "boss";
+            g.bx = g.px > W / 2 ? WALL + 68 : W - WALL - 68;
+            g.by = H * 0.5;
+            g.bAttackCd = 1.1;
+            g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 150, color: "#ef4444", life: 0.45, maxLife: 0.45 });
+            spawnParticles(g.bx, g.by, "#fde047", 22, 160, 4);
+            setBossIntroBanner(false);
+          }
+        }
         for (const a of g.ambient) {
           a.x += a.vx * dt;
           a.y += a.vy * dt;
@@ -957,7 +1098,10 @@ export function VampireBossArena({
         if (g.keys.has("arrowup") || g.keys.has("w")) my -= 1;
         if (g.keys.has("arrowdown") || g.keys.has("s")) my += 1;
 
-        if (mx === 0 && my === 0 && g.pointerActive) {
+        if (mx === 0 && my === 0 && (joyVecRef.current.x !== 0 || joyVecRef.current.y !== 0)) {
+          mx = joyVecRef.current.x;
+          my = joyVecRef.current.y;
+        } else if (mx === 0 && my === 0 && g.pointerActive) {
           const dx = g.pointerX - g.px;
           const dy = g.pointerY - g.py;
           const dist = Math.hypot(dx, dy);
@@ -1055,14 +1199,15 @@ export function VampireBossArena({
         const shotDmg = (14 + str * 0.22) * (1 + vampLv * 0.28) * equipDmgBonus * (hasBarrage ? 1.15 : 1);
 
         g.fireCd -= dt;
-        if (g.fireCd <= 0) {
+        if (g.fireCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
           g.fireCd = fireInterval;
-          let tx = g.bx;
-          let ty = g.by;
-          let bestD = Math.hypot(g.bx - g.px, g.by - g.py);
+          const pt = primaryTarget();
+          let tx = pt.x;
+          let ty = pt.y;
+          let bestD = Math.hypot(tx - g.px, ty - g.py);
           for (const m of g.minions) {
             const d = Math.hypot(m.x - g.px, m.y - g.py);
-            if (d < bestD * 0.85) {
+            if (d < bestD * (g.phase === "boss" ? 0.85 : 1)) {
               bestD = d;
               tx = m.x;
               ty = m.y;
@@ -1122,21 +1267,22 @@ export function VampireBossArena({
         const hasBloodStorm = lightLv > 0 && vampLv > 0;
         if (lightLv > 0) {
           g.lightningCd -= dt;
-          if (g.lightningCd <= 0) {
+          if (g.lightningCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
             g.lightningCd = Math.max(1.0, (2.3 - lightLv * 0.35) * (hasBloodStorm ? 0.82 : 1));
             const lDmg = (28 + intel * 0.38) * (1 + (lightLv - 1) * 0.45) * (1 + vampLv * 0.28) * (hasBloodStorm ? 1.35 : 1);
-            const segs = makeJaggedBolt(g.bx, WALL, g.bx, g.by);
+            const pt = primaryTarget();
+            const segs = makeJaggedBolt(pt.x, WALL, pt.x, pt.y);
             if (hasBloodStorm) {
-              segs.push(...makeJaggedBolt(g.bx - 22, WALL, g.bx - 6, g.by));
-              segs.push(...makeJaggedBolt(g.bx + 22, WALL, g.bx + 6, g.by));
+              segs.push(...makeJaggedBolt(pt.x - 22, WALL, pt.x - 6, pt.y));
+              segs.push(...makeJaggedBolt(pt.x + 22, WALL, pt.x + 6, pt.y));
               g.pHp = Math.min(g.pMaxHp, g.pHp + 6);
               addFloat(g.px, g.py - 20, "+6 HP", "#f43f5e");
             }
-            const hits = [{ x: g.bx, y: g.by }];
-            damageBoss(lDmg, hasBloodStorm ? "#f43f5e" : "#e879f9", g.bx, g.by);
-            let lastX = g.bx;
-            let lastY = g.by;
-            for (const m of g.minions.slice(0, lightLv + (hasBloodStorm ? 3 : 1))) {
+            const hits = [{ x: pt.x, y: pt.y }];
+            if (g.phase === "boss") damageBoss(lDmg, hasBloodStorm ? "#f43f5e" : "#e879f9", g.bx, g.by);
+            let lastX = pt.x;
+            let lastY = pt.y;
+            for (const m of g.minions.slice(0, lightLv + (hasBloodStorm ? 3 : 2))) {
               m.hp -= lDmg;
               m.hitFlash = 0.12;
               segs.push(...makeJaggedBolt(lastX, lastY, m.x, m.y));
@@ -1187,7 +1333,8 @@ export function VampireBossArena({
           if (g.boomerangCd <= 0) {
             g.boomerangCd = Math.max(1.1, 2.1 - boomLv * 0.25);
             const cnt = hasHolyStorm ? boomLv + 1 : boomLv;
-            const angToBoss = Math.atan2(g.by - g.py, g.bx - g.px);
+            const pt = primaryTarget();
+            const angToBoss = Math.atan2(pt.y - g.py, pt.x - g.px);
             const bDmg = (20 + str * 0.24 + agi * 0.16) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
             for (let i = 0; i < cnt; i++) {
               const a = angToBoss + (i - (cnt - 1) / 2) * 0.32;
@@ -1246,7 +1393,8 @@ export function VampireBossArena({
           g.frostCd -= dt;
           if (g.frostCd <= 0) {
             g.frostCd = Math.max(1.0, 2.0 - frostLv * 0.28);
-            const a = Math.atan2(g.by - g.py, g.bx - g.px);
+            const pt = primaryTarget();
+            const a = Math.atan2(pt.y - g.py, pt.x - g.px);
             const fDmg = (26 + intel * 0.34) * (1 + (frostLv - 1) * 0.38) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
             const cnt = hasCataclysm ? 3 : frostLv >= 3 ? 2 : 1;
             for (let i = 0; i < cnt; i++) {
@@ -1276,10 +1424,11 @@ export function VampireBossArena({
           if (g.meteorCd <= 0) {
             g.meteorCd = Math.max(1.7, 3.1 - meteorLv * 0.35);
             const cnt = hasCataclysm ? meteorLv + 1 : meteorLv;
+            const pt = primaryTarget();
             const mDmg = (34 + intel * 0.35 + str * 0.2) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
             for (let i = 0; i < cnt; i++) {
-              const tx = i === 0 ? g.bx : Math.max(WALL + 40, Math.min(W - WALL - 40, g.bx + (Math.random() - 0.5) * 140));
-              const ty = i === 0 ? g.by : Math.max(WALL + 40, Math.min(H - WALL - 40, g.by + (Math.random() - 0.5) * 110));
+              const tx = i === 0 ? pt.x : Math.max(WALL + 40, Math.min(W - WALL - 40, pt.x + (Math.random() - 0.5) * 140));
+              const ty = i === 0 ? pt.y : Math.max(WALL + 40, Math.min(H - WALL - 40, pt.y + (Math.random() - 0.5) * 110));
               const isFrost = hasCataclysm && i % 2 === 1;
               const col = isFrost ? "#38bdf8" : "#f97316";
               g.novas.push({ x: tx, y: ty, r: 8, maxR: 58, color: col, life: 0.35, maxLife: 0.35 });
@@ -1344,7 +1493,8 @@ export function VampireBossArena({
           g.beamCd -= dt;
           if (g.beamCd <= 0) {
             g.beamCd = Math.max(1.5, 2.7 - beamLv * 0.3);
-            const ang = Math.atan2(g.by - g.py, g.bx - g.px);
+            const pt = primaryTarget();
+            const ang = Math.atan2(pt.y - g.py, pt.x - g.px);
             const bDmg = (38 + intel * 0.42) * (1 + (beamLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasSkyCannon ? 1.45 : 1);
             const angles = hasSkyCannon ? [ang - 0.1, ang + 0.1] : [ang];
             const col = hasSkyCannon ? "#fde047" : "#2dd4bf";
@@ -1380,11 +1530,12 @@ export function VampireBossArena({
             g.droneCd = hasSwarmFleet ? 0.36 : Math.max(0.45, 0.72 - droneLv * 0.08);
             const dCount = hasSwarmFleet ? 4 : droneLv;
             const dDmg = (11 + agi * 0.16 + str * 0.1) * (1 + vampLv * 0.28);
+            const pt = primaryTarget();
             for (let i = 0; i < dCount; i++) {
               const a = g.droneAngle + (Math.PI * 2 * i) / dCount;
               const dx = g.px + Math.cos(a) * 34;
               const dy = g.py + Math.sin(a) * 34;
-              const aim = Math.atan2(g.by - dy, g.bx - dx);
+              const aim = Math.atan2(pt.y - dy, pt.x - dx);
               const shots = hasSwarmFleet ? [-0.14, 0.14] : [0];
               for (const off of shots) {
                 g.bullets.push({
@@ -1410,9 +1561,10 @@ export function VampireBossArena({
           if (g.poisonCd <= 0) {
             g.poisonCd = Math.max(1.5, 2.5 - poisonLv * 0.25);
             const cnt = hasPlagueInferno ? poisonLv + 1 : poisonLv;
+            const pt = primaryTarget();
             for (let i = 0; i < cnt; i++) {
-              const tx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.bx + (Math.random() - 0.5) * 110));
-              const ty = Math.max(WALL + 40, Math.min(H - WALL - 40, g.by + (Math.random() - 0.5) * 90));
+              const tx = Math.max(WALL + 40, Math.min(W - WALL - 40, pt.x + (Math.random() - 0.5) * 110));
+              const ty = Math.max(WALL + 40, Math.min(H - WALL - 40, pt.y + (Math.random() - 0.5) * 90));
               const rad = hasPlagueInferno ? 56 : 42;
               g.lavas.push({
                 x: tx,
@@ -1455,40 +1607,42 @@ export function VampireBossArena({
           if (g.pBeams[i].life <= 0) g.pBeams.splice(i, 1);
         }
 
-        // Boss-Bewegung
-        if (g.bChargeWarn > 0) {
-          g.bChargeWarn -= dt;
-        } else if (g.bChargeLeft > 0) {
-          g.bChargeLeft -= dt;
-          const dx = g.bChargeTx - g.bx;
-          const dy = g.bChargeTy - g.by;
-          const dist = Math.hypot(dx, dy) || 1;
-          g.bx += (dx / dist) * 390 * dt;
-          g.by += (dy / dist) * 390 * dt;
-          spawnParticles(g.bx, g.by, "#7dd3fc", 1, 50, 3);
-        } else {
-          const dx = g.px - g.bx;
-          const dy = g.py - g.by;
-          const dist = Math.hypot(dx, dy) || 1;
-          const bossSpd =
-            (difficulty === 0 ? 48 : difficulty === 1 ? 36 : 56) *
-            (g.enraged ? 1.28 : 1) *
-            (g.bossSlowLeft > 0 ? 0.55 : 1);
-          if (dist > 95) {
-            g.bx += (dx / dist) * bossSpd * dt;
-            g.by += (dy / dist) * bossSpd * dt;
+        // Boss-Bewegung & Kontakt-Schaden (NUR in Phase 2 "boss"!)
+        if (g.phase === "boss") {
+          if (g.bChargeWarn > 0) {
+            g.bChargeWarn -= dt;
+          } else if (g.bChargeLeft > 0) {
+            g.bChargeLeft -= dt;
+            const dx = g.bChargeTx - g.bx;
+            const dy = g.bChargeTy - g.by;
+            const dist = Math.hypot(dx, dy) || 1;
+            g.bx += (dx / dist) * 390 * dt;
+            g.by += (dy / dist) * 390 * dt;
+            spawnParticles(g.bx, g.by, "#7dd3fc", 1, 50, 3);
           } else {
-            g.bx += (-dy / dist) * bossSpd * 0.8 * dt;
-            g.by += (dx / dist) * bossSpd * 0.8 * dt;
+            const dx = g.px - g.bx;
+            const dy = g.py - g.by;
+            const dist = Math.hypot(dx, dy) || 1;
+            const bossSpd =
+              (difficulty === 0 ? 48 : difficulty === 1 ? 36 : 56) *
+              (g.enraged ? 1.28 : 1) *
+              (g.bossSlowLeft > 0 ? 0.55 : 1);
+            if (dist > 95) {
+              g.bx += (dx / dist) * bossSpd * dt;
+              g.by += (dy / dist) * bossSpd * dt;
+            } else {
+              g.bx += (-dy / dist) * bossSpd * 0.8 * dt;
+              g.by += (dx / dist) * bossSpd * 0.8 * dt;
+            }
+            g.bAttackCd -= dt;
+            if (g.bAttackCd <= 0) fireBossPattern();
           }
-          g.bAttackCd -= dt;
-          if (g.bAttackCd <= 0) fireBossPattern();
-        }
-        g.bx = Math.max(WALL + g.bR, Math.min(W - WALL - g.bR, g.bx));
-        g.by = Math.max(WALL + g.bR, Math.min(H - WALL - g.bR, g.by));
+          g.bx = Math.max(WALL + g.bR, Math.min(W - WALL - g.bR, g.bx));
+          g.by = Math.max(WALL + g.bR, Math.min(H - WALL - g.bR, g.by));
 
-        if (Math.hypot(g.px - g.bx, g.py - g.by) < g.bR + 12) {
-          damagePet(16 + difficulty * 5);
+          if (Math.hypot(g.px - g.bx, g.py - g.by) < g.bR + 12) {
+            damagePet(16 + difficulty * 5);
+          }
         }
 
         // Minions
@@ -1502,7 +1656,7 @@ export function VampireBossArena({
           m.y += (dy / d) * m.speed * dt;
           if (d < m.r + 12) damagePet(10 + difficulty * 3);
 
-          if (difficulty === 1) {
+          if (difficulty === 1 || m.elite) {
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
               m.shootCd = 2.4;
@@ -1515,7 +1669,7 @@ export function VampireBossArena({
                 dmg: 14,
                 fromBoss: true,
                 style: "crystal",
-                color: "#e879f9",
+                color: m.elite ? "#fde047" : "#e879f9",
                 life: 2.8,
               });
             }
@@ -1523,8 +1677,12 @@ export function VampireBossArena({
 
           if (m.hp <= 0) {
             g.kills++;
-            spawnParticles(m.x, m.y, m.color, 10, 95, 3);
-            g.gems.push({ x: m.x, y: m.y, val: 18, kind: Math.random() < 0.2 ? "heart" : "gold", phase: Math.random() * 6 });
+            if (g.phase === "mobs") g.mobsKilled++;
+            spawnParticles(m.x, m.y, m.color, m.elite ? 16 : 10, 100, 3);
+            g.gems.push({ x: m.x, y: m.y, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
+            if (m.elite || Math.random() < 0.16) {
+              g.gems.push({ x: m.x + 8, y: m.y - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
+            }
             g.minions.splice(i, 1);
           }
         }
@@ -1547,7 +1705,7 @@ export function VampireBossArena({
               g.bullets.splice(i, 1);
             }
           } else {
-            if (Math.hypot(b.x - g.bx, b.y - g.by) < b.r + g.bR) {
+            if (g.phase === "boss" && Math.hypot(b.x - g.bx, b.y - g.by) < b.r + g.bR) {
               if (!b.pierce || Math.random() < dt * 10) {
                 damageBoss(b.dmg, b.color, b.x, b.y);
                 if (b.slowsBoss) g.bossSlowLeft = Math.max(g.bossSlowLeft, 2.0);
@@ -1682,6 +1840,9 @@ export function VampireBossArena({
         if (hudTimer >= 0.08) {
           hudTimer = 0;
           setHud({
+            phase: g.phase,
+            mobsKilled: g.mobsKilled,
+            mobsTotal: g.mobsTotal,
             petHp: Math.round(g.pHp),
             petMaxHp: g.pMaxHp,
             shields: g.shields,
@@ -1984,43 +2145,53 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // 5) 16-Bit Pixel-Art Minions
+        // 5) 16-Bit Pixel-Art Minions (inkl. goldener Elite-Aura!)
         const sprites = getBossSprites(difficulty);
         for (const m of g.minions) {
           ctx.fillStyle = "rgba(0,0,0,0.45)";
           ctx.beginPath();
           ctx.ellipse(m.x, m.y + m.r, m.r * 0.9, 4, 0, 0, Math.PI * 2);
           ctx.fill();
+          if (m.elite) {
+            ctx.strokeStyle = "#fde047";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r + 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
           const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
-          ctx.drawImage(sp, m.x - sp.width / 2, m.y - sp.height / 2);
+          const sc = m.elite ? 1.35 : 1;
+          ctx.drawImage(sp, m.x - (sp.width * sc) / 2, m.y - (sp.height * sc) / 2, sp.width * sc, sp.height * sc);
         }
 
-        // 6) 16-Bit Gothic Pixel-Art Boss (2-Frame Animation + Hit-Flash!)
-        const bob = Math.sin(g.elapsedMs * 0.007) * 3;
-        const bx = g.bx;
-        const by = g.by + bob;
-        if (g.enraged) {
-          const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 22);
-          aura.addColorStop(0, "rgba(239,68,68,0.5)");
-          aura.addColorStop(1, "rgba(239,68,68,0)");
-          ctx.fillStyle = aura;
+        // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen ist!)
+        if (g.phase === "boss") {
+          const bob = Math.sin(g.elapsedMs * 0.007) * 3;
+          const bx = g.bx;
+          const by = g.by + bob;
+          if (g.enraged) {
+            const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 22);
+            aura.addColorStop(0, "rgba(239,68,68,0.5)");
+            aura.addColorStop(1, "rgba(239,68,68,0)");
+            ctx.fillStyle = aura;
+            ctx.beginPath();
+            ctx.arc(bx, by, g.bR + 22, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = "rgba(0,0,0,0.48)";
           ctx.beginPath();
-          ctx.arc(bx, by, g.bR + 22, 0, Math.PI * 2);
+          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05, 9, 0, 0, Math.PI * 2);
           ctx.fill();
-        }
-        ctx.fillStyle = "rgba(0,0,0,0.48)";
-        ctx.beginPath();
-        ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05, 9, 0, 0, Math.PI * 2);
-        ctx.fill();
 
-        const framePeriod = g.enraged ? 210 : 340;
-        const bossSprite =
-          g.bHitFlash > 0
-            ? sprites.bossFlash
-            : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
-              ? sprites.bossF1
-              : sprites.bossF2;
-        ctx.drawImage(bossSprite, bx - bossSprite.width / 2, by - bossSprite.height / 2);
+          const framePeriod = g.enraged ? 210 : 340;
+          const bossSprite =
+            g.bHitFlash > 0
+              ? sprites.bossFlash
+              : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
+                ? sprites.bossF1
+                : sprites.bossF2;
+          ctx.drawImage(bossSprite, bx - bossSprite.width / 2, by - bossSprite.height / 2);
+        }
 
         // 7) Kreisende Klingen (oder INFERNO-RING: riesige brennende Sensen!)
         const orbitLv = g.upgrades.orbit ?? 0;
@@ -2296,7 +2467,8 @@ export function VampireBossArena({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [difficulty, petStats, petMaxHp, bossMaxHp, equipCount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function pickUpgrade(u: UpgradeDef) {
     const g = gRef.current;
@@ -2330,20 +2502,73 @@ export function VampireBossArena({
     g.pointerY = ((clientY - rect.top) / rect.height) * H;
   }
 
+  function handleJoyDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = e.currentTarget.getBoundingClientRect();
+    joyPointerIdRef.current = e.pointerId;
+    joyCenterRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    updateJoy(e.clientX, e.clientY);
+  }
+
+  function handleJoyMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    updateJoy(e.clientX, e.clientY);
+  }
+
+  function handleJoyUp(e: React.PointerEvent<HTMLDivElement>) {
+    if (joyPointerIdRef.current !== e.pointerId) return;
+    e.stopPropagation();
+    joyPointerIdRef.current = null;
+    joyVecRef.current = { x: 0, y: 0 };
+    setJoyKnob({ x: 0, y: 0, active: false });
+  }
+
+  function updateJoy(clientX: number, clientY: number) {
+    const maxR = 38;
+    const dx = clientX - joyCenterRef.current.x;
+    const dy = clientY - joyCenterRef.current.y;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(maxR, dist);
+    const ang = Math.atan2(dy, dx);
+    const kx = Math.cos(ang) * clamped;
+    const ky = Math.sin(ang) * clamped;
+    const mag = dist < 6 ? 0 : Math.min(1, dist / maxR);
+    joyVecRef.current = mag === 0 ? { x: 0, y: 0 } : { x: Math.cos(ang) * mag, y: Math.sin(ang) * mag };
+    setJoyKnob({ x: kx, y: ky, active: true });
+  }
+
   const petPct = Math.max(0, Math.round((hud.petHp / hud.petMaxHp) * 100));
   const bossPct = Math.max(0, Math.round((hud.bossHp / hud.bossMaxHp) * 100));
+  const wavePct = Math.min(100, Math.round((hud.mobsKilled / Math.max(1, hud.mobsTotal)) * 100));
   const xpPct = Math.min(100, Math.round((hud.xp / hud.xpNext) * 100));
   const activeUpgrades = ARENA_UPGRADES.filter((u) => (hud.upgrades[u.id] ?? 0) > 0);
   const activeEvos = activeEvolutionsFor(hud.upgrades);
 
   return (
-    <div ref={wrapRef} className="va-wrap stack">
-      {/* VAMPIRE-SURVIVORS SIGNATURE TOP XP BAR */}
-      <div className="va-xp-bar vs-xp" title="Sammle Kristall-Gems für Level-Up-Upgrades!">
-        <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
-        <span className="va-xp-text">
-          LV {hud.level} · {hud.xp}/{hud.xpNext} XP
-        </span>
+    <div ref={wrapRef} className={`va-wrap stack ${isMobile ? "va-fullscreen" : ""}`}>
+      {/* VAMPIRE-SURVIVORS SIGNATURE TOP XP BAR (+ Exit-Button im Mobile-Vollbild) */}
+      <div className="va-top-strip">
+        <div className="va-xp-bar vs-xp" style={{ flex: 1 }} title="Sammle Kristall-Gems für Level-Up-Upgrades!">
+          <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
+          <span className="va-xp-text">
+            LV {hud.level} · {hud.xp}/{hud.xpNext} XP
+          </span>
+        </div>
+        {isMobile && onCancel && (
+          <button
+            type="button"
+            className="va-exit-btn"
+            onClick={() => {
+              setLandscapeMode(false);
+              onCancel();
+            }}
+            aria-label="Kampf verlassen"
+          >
+            ✕
+          </button>
+        )}
       </div>
 
       {/* GOTHIC TOP HUD */}
@@ -2370,17 +2595,33 @@ export function VampireBossArena({
         </div>
 
         <div className="va-bar-col">
-          <div className="va-bar-label">
-            <strong>
-              {boss.name} {hud.enraged ? "🔥" : ""}
-            </strong>
-            <span>
-              {hud.bossHp}/{hud.bossMaxHp}
-            </span>
-          </div>
-          <div className="rpg-hp-bar">
-            <div className="rpg-hp-fill boss-fill" style={{ width: `${bossPct}%` }} />
-          </div>
+          {hud.phase === "boss" ? (
+            <>
+              <div className="va-bar-label">
+                <strong>
+                  {boss.name} {hud.enraged ? "🔥" : ""}
+                </strong>
+                <span>
+                  {hud.bossHp}/{hud.bossMaxHp}
+                </span>
+              </div>
+              <div className="rpg-hp-bar">
+                <div className="rpg-hp-fill boss-fill" style={{ width: `${bossPct}%` }} />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="va-bar-label">
+                <strong>MOB-WELLE</strong>
+                <span>
+                  {hud.mobsKilled}/{hud.mobsTotal} besiegt
+                </span>
+              </div>
+              <div className="rpg-hp-bar">
+                <div className="rpg-hp-fill wave-fill" style={{ width: `${wavePct}%` }} />
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -2437,6 +2678,72 @@ export function VampireBossArena({
           onPointerUp={() => updatePointer(0, 0, false)}
           onPointerCancel={() => updatePointer(0, 0, false)}
         />
+
+        {/* 3, 2, 1, FIGHT! COUNTDOWN OVERLAY */}
+        {countdown && (
+          <div className="va-countdown-overlay">
+            <div className={`va-countdown-num ${countdown === "FIGHT!" ? "go" : ""}`}>{countdown}</div>
+            {isMobile && isPortrait && (
+              <div className="va-rotate-hint">Handy quer drehen für Vollbild!</div>
+            )}
+          </div>
+        )}
+
+        {/* BOSS ERWACHT! WARNUNG */}
+        {bossIntroBanner && !endOverlay && (
+          <div className="va-boss-warn-overlay">
+            <div className="va-boss-warn-box">
+              <PixelIcon name="warn" size={24} />
+              <span>ACHTUNG: {boss.name.toUpperCase()} ERWACHT!</span>
+              <PixelIcon name="warn" size={24} />
+            </div>
+          </div>
+        )}
+
+        {/* MOBILE MULTI-TOUCH JOYSTICK (LINKS) + GROSSE DAUMEN-BUTTONS (RECHTS) */}
+        {isMobile && !levelChoices && !endOverlay && (
+          <div className="va-touch-hud">
+            <div
+              className={`va-joy-base ${joyKnob.active ? "active" : ""}`}
+              onPointerDown={handleJoyDown}
+              onPointerMove={handleJoyMove}
+              onPointerUp={handleJoyUp}
+              onPointerCancel={handleJoyUp}
+            >
+              <div
+                className="va-joy-knob"
+                style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
+              />
+            </div>
+
+            <div className="va-touch-actions">
+              <button
+                type="button"
+                className={`va-thumb-btn dash ${hud.dashReadyPct >= 100 ? "ready" : ""}`}
+                disabled={hud.dashReadyPct < 100}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (gRef.current) gRef.current.wantDash = true;
+                }}
+              >
+                <PixelIcon name="wing" size={22} />
+                <span>{hud.dashReadyPct >= 100 ? "DASH" : `${hud.dashReadyPct}%`}</span>
+              </button>
+              <button
+                type="button"
+                className={`va-thumb-btn ult ${hud.ultPct >= 100 ? "ready" : ""}`}
+                disabled={hud.ultPct < 100}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  if (gRef.current) gRef.current.wantUlt = true;
+                }}
+              >
+                <PixelIcon name="flame" size={22} />
+                <span>{hud.ultPct >= 100 ? "ULT!" : `${hud.ultPct}%`}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {levelChoices && (
           <div className="va-upgrade-overlay">
@@ -2511,36 +2818,39 @@ export function VampireBossArena({
           </div>
         )}
       </div>
-      <div className="va-controls">
-        <button
-          type="button"
-          className={`va-action-btn dash ${hud.dashReadyPct >= 100 ? "ready" : ""}`}
-          disabled={hud.dashReadyPct < 100 || !!levelChoices}
-          onPointerDown={() => {
-            if (gRef.current) gRef.current.wantDash = true;
-          }}
-        >
-          <PixelIcon name="wing" size={18} />
-          <span>{hud.dashReadyPct >= 100 ? "DASH! (Leertaste)" : `Dash ${hud.dashReadyPct}%`}</span>
-        </button>
+      {!isMobile && (
+        <>
+          <div className="va-controls">
+            <button
+              type="button"
+              className={`va-action-btn dash ${hud.dashReadyPct >= 100 ? "ready" : ""}`}
+              disabled={hud.dashReadyPct < 100 || !!levelChoices}
+              onPointerDown={() => {
+                if (gRef.current) gRef.current.wantDash = true;
+              }}
+            >
+              <PixelIcon name="wing" size={18} />
+              <span>{hud.dashReadyPct >= 100 ? "DASH! (Leertaste)" : `Dash ${hud.dashReadyPct}%`}</span>
+            </button>
 
-        <button
-          type="button"
-          className={`va-action-btn ult ${hud.ultPct >= 100 ? "ready" : ""}`}
-          disabled={hud.ultPct < 100 || !!levelChoices}
-          onPointerDown={() => {
-            if (gRef.current) gRef.current.wantUlt = true;
-          }}
-        >
-          <PixelIcon name="flame" size={18} />
-          <span>{hud.ultPct >= 100 ? "SUPER-ULT! (E)" : `ULT ${hud.ultPct}%`}</span>
-        </button>
-      </div>
+            <button
+              type="button"
+              className={`va-action-btn ult ${hud.ultPct >= 100 ? "ready" : ""}`}
+              disabled={hud.ultPct < 100 || !!levelChoices}
+              onPointerDown={() => {
+                if (gRef.current) gRef.current.wantUlt = true;
+              }}
+            >
+              <PixelIcon name="flame" size={18} />
+              <span>{hud.ultPct >= 100 ? "SUPER-ULT! (E)" : `ULT ${hud.ultPct}%`}</span>
+            </button>
+          </div>
 
-      <div className="muted" style={{ fontSize: 11, textAlign: "center" }}>
-        Steuerung: Finger/Maus in der Arena ziehen oder WASD/Pfeile · <strong>Leertaste</strong> = Dash ·{" "}
-        <strong>E</strong> = Super-ULT
-      </div>
+          <div className="muted" style={{ fontSize: 11, textAlign: "center" }}>
+            Steuerung: WASD / Pfeiltasten oder Maus ziehen · <strong>Leertaste</strong> = Dash · <strong>E</strong> = Super-ULT
+          </div>
+        </>
+      )}
     </div>
   );
 }

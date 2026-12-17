@@ -12,6 +12,7 @@ export type BossSpec = {
   attacks: string;
   feeEth: string;
   baseHp: number;
+  mobWaveCount: number; // Anzahl Mob-Gegner vor dem Boss-Auftritt
   baseWinXp: number;
   loseXp: number;
   minWinMs: number; // Anti-Cheat Mindestdauer fuer einen plausiblen Sieg
@@ -26,6 +27,7 @@ export const BOSSES: readonly BossSpec[] = [
     attacks: "Gift-Pfützen · Schleim-Fächer · Mini-Schleime",
     feeEth: "0.0005",
     baseHp: 2200,
+    mobWaveCount: 12,
     baseWinXp: 40,
     loseXp: 12,
     minWinMs: 12000,
@@ -38,6 +40,7 @@ export const BOSSES: readonly BossSpec[] = [
     attacks: "Dreh-Laser · Kristall-Säulen · Drohnen · Magnet-Welle",
     feeEth: "0.001",
     baseHp: 3400,
+    mobWaveCount: 16,
     baseWinXp: 68,
     loseXp: 18,
     minWinMs: 16000,
@@ -50,6 +53,7 @@ export const BOSSES: readonly BossSpec[] = [
     attacks: "Frost-Spirale · Sturzflug · Eis-Meteore · Eis-Geister",
     feeEth: "0.002",
     baseHp: 5000,
+    mobWaveCount: 20,
     baseWinXp: 95,
     loseXp: 25,
     minWinMs: 20000,
@@ -62,6 +66,7 @@ export const BOSSES: readonly BossSpec[] = [
     attacks: "Fledermäuse · Blut-Laser · Teleport-Charge · Blut-Meteore",
     feeEth: "0.002",
     baseHp: 7200,
+    mobWaveCount: 26,
     baseWinXp: 120,
     loseXp: 35,
     minWinMs: 24000,
