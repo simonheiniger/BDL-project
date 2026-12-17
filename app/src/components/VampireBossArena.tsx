@@ -23,7 +23,7 @@ import {
   getBossSprites,
 } from "./VampireBossSprites";
 
-const W = 560;
+const W = 680;
 const H = 360;
 const WALL = 22;
 
@@ -462,6 +462,12 @@ export function VampireBossArena({
     bChargeLeft: number;
     bChargeTx: number;
     bChargeTy: number;
+    bTpLeft: number;
+    bTpMoved: boolean;
+    bTpFromX: number;
+    bTpFromY: number;
+    bTpToX: number;
+    bTpToY: number;
     magnetPullLeft: number;
     bullets: Bullet[];
     particles: Particle[];
@@ -571,6 +577,12 @@ export function VampireBossArena({
       bChargeLeft: 0,
       bChargeTx: 0,
       bChargeTy: 0,
+      bTpLeft: 0,
+      bTpMoved: false,
+      bTpFromX: 0,
+      bTpFromY: 0,
+      bTpToX: 0,
+      bTpToY: 0,
       magnetPullLeft: 0,
       bullets: [] as Bullet[],
       particles: [] as Particle[],
@@ -1025,25 +1037,19 @@ export function VampireBossArena({
       } else {
         // 4. BOSS: BLUT-FUERST (ALPTRAUM!) — Vampir-Teleport, Zielsuchender Fledermaus-Schwarm, Blut-Falle & Doppel-Spirale!
         if (p === 0) {
-          // Teleportiert ans andere Ende mit sichtbarem Portal-Vortex & Schatten-Spur -> startet Blut-Sturzflug!
-          const oldX = g.bx;
-          const oldY = g.by;
-          const tx = g.px > W / 2 ? WALL + 65 : W - WALL - 65;
+          // 2-Phasen Vampir-Teleport: erst im Portal aufloesen (0.36s), dann am Zielportal materialisieren (0.24s) -> Sturzflug!
+          const tx = g.px > W / 2 ? WALL + 70 : W - WALL - 70;
           const ty = WALL + 60 + Math.random() * (H - WALL * 2 - 120);
-          g.teleportTrails.push({ x1: oldX, y1: oldY, x2: tx, y2: ty, life: 0.72, maxLife: 0.72 });
-          g.novas.push({ x: oldX, y: oldY, r: 10, maxR: 62, color: "#a855f7", life: 0.36, maxLife: 0.36 });
-          spawnParticles(oldX, oldY, "#a855f7", 14, 130, 3.5);
-          spawnParticles(oldX, oldY, "#dc2626", 12, 110, 3);
-          g.bx = tx;
-          g.by = ty;
-          g.novas.push({ x: tx, y: ty, r: 10, maxR: 72, color: "#f43f5e", life: 0.42, maxLife: 0.42 });
-          spawnParticles(tx, ty, "#f87171", 16, 145, 3.8);
-          spawnParticles(tx, ty, "#c084fc", 10, 115, 3);
+          g.bTpLeft = 0.6;
+          g.bTpMoved = false;
+          g.bTpFromX = g.bx;
+          g.bTpFromY = g.by;
+          g.bTpToX = tx;
+          g.bTpToY = ty;
+          g.teleportTrails.push({ x1: g.bx, y1: g.by, x2: tx, y2: ty, life: 0.95, maxLife: 0.95 });
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 62, color: "#a855f7", life: 0.36, maxLife: 0.36 });
+          spawnParticles(g.bx, g.by, "#a855f7", 14, 130, 3.5);
           addFloat(tx, ty - 34, "TELEPORT!", "#f43f5e", true);
-          g.bChargeWarn = 0.62;
-          g.bChargeLeft = 0.48;
-          g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
-          g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
           sfx.teleport();
         } else if (p === 1) {
           // Zielsuchender Fledermaus-Schwarm!
@@ -1871,7 +1877,21 @@ export function VampireBossArena({
             }
           }
 
-          if (g.bChargeWarn > 0) {
+          if (g.bTpLeft > 0) {
+            g.bTpLeft -= dt;
+            if (!g.bTpMoved && g.bTpLeft <= 0.24) {
+              g.bTpMoved = true;
+              g.bx = g.bTpToX;
+              g.by = g.bTpToY;
+              g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 76, color: "#f43f5e", life: 0.42, maxLife: 0.42 });
+              spawnParticles(g.bx, g.by, "#f87171", 18, 150, 3.8);
+              spawnParticles(g.bx, g.by, "#c084fc", 10, 115, 3);
+              g.bChargeWarn = 0.56;
+              g.bChargeLeft = 0.48;
+              g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
+              g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
+            }
+          } else if (g.bChargeWarn > 0) {
             g.bChargeWarn -= dt;
           } else if (g.bChargeLeft > 0) {
             g.bChargeLeft -= dt;
@@ -2531,6 +2551,20 @@ export function VampireBossArena({
           const bob = Math.sin(g.elapsedMs * 0.007) * 3;
           const bx = g.bx;
           const by = g.by + bob;
+          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Vampir-Teleport!
+          let tpScale = 1;
+          let tpAlpha = 1;
+          if (g.bTpLeft > 0) {
+            if (!g.bTpMoved) {
+              const t = Math.max(0, (g.bTpLeft - 0.24) / 0.36);
+              tpScale = 0.1 + 0.9 * t;
+              tpAlpha = 0.12 + 0.88 * t;
+            } else {
+              const t = 1 - Math.max(0, g.bTpLeft / 0.24);
+              tpScale = 0.15 + 0.85 * t;
+              tpAlpha = 0.2 + 0.8 * t;
+            }
+          }
           if (g.enraged) {
             const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 22);
             aura.addColorStop(0, "rgba(239,68,68,0.5)");
@@ -2542,7 +2576,7 @@ export function VampireBossArena({
           }
           ctx.fillStyle = "rgba(0,0,0,0.48)";
           ctx.beginPath();
-          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05, 9, 0, 0, Math.PI * 2);
+          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05 * tpScale, 9 * tpScale, 0, 0, Math.PI * 2);
           ctx.fill();
 
           const framePeriod = g.enraged ? 210 : 340;
@@ -2552,7 +2586,12 @@ export function VampireBossArena({
               : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
                 ? sprites.bossF1
                 : sprites.bossF2;
-          ctx.drawImage(bossSprite, bx - bossSprite.width / 2, by - bossSprite.height / 2);
+          ctx.save();
+          ctx.globalAlpha = tpAlpha;
+          ctx.translate(bx, by);
+          ctx.scale(tpScale, tpScale);
+          ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
+          ctx.restore();
         }
 
         // 7) Kreisende Klingen (oder INFERNO-RING: riesige brennende Sensen!)
