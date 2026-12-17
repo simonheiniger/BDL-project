@@ -92,6 +92,9 @@ type Bullet = {
   style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "slime" | "crystal" | "icicle";
   pierce?: boolean;
   slowsBoss?: boolean;
+  bounces?: number;
+  homing?: number;
+  splitOnExpire?: boolean;
   color: string;
   life: number;
 };
@@ -455,6 +458,7 @@ export function VampireBossArena({
     bChargeLeft: number;
     bChargeTx: number;
     bChargeTy: number;
+    magnetPullLeft: number;
     bullets: Bullet[];
     particles: Particle[];
     minions: Minion[];
@@ -559,6 +563,7 @@ export function VampireBossArena({
       bChargeLeft: 0,
       bChargeTx: 0,
       bChargeTy: 0,
+      magnetPullLeft: 0,
       bullets: [] as Bullet[],
       particles: [] as Particle[],
       minions: [] as Minion[],
@@ -770,73 +775,82 @@ export function VampireBossArena({
       const baseDmg = difficulty === 0 ? 16 : difficulty === 1 ? 22 : difficulty === 2 ? 28 : 32;
 
       if (difficulty === 0) {
+        // 1. BOSS: WALD-SCHLEIM — Spalt-Schleim, Gift-Pfuetzen-Spur, Abprall-Schleime & Schleim-Sprung!
         if (p === 0) {
-          const count = rage ? 10 : 7;
-          const spread = rage ? 1.75 : 1.25;
+          // Spalt-Schleimkugeln: grosse gruene Kugeln, die nach 1.05s in je 5 Gift-Tropfen zerplatzen!
+          const count = rage ? 4 : 3;
+          const spread = 0.95;
           for (let i = 0; i < count; i++) {
-            const a = angToPet - spread / 2 + (spread * i) / (count - 1);
+            const a = angToPet - spread / 2 + (spread * i) / Math.max(1, count - 1);
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * (rage ? 175 : 145),
-              vy: Math.sin(a) * (rage ? 175 : 145),
-              r: 6.5,
-              dmg: baseDmg,
+              vx: Math.cos(a) * (rage ? 135 : 115),
+              vy: Math.sin(a) * (rage ? 135 : 115),
+              r: 11.5,
+              dmg: baseDmg + 3,
               fromBoss: true,
               style: "slime",
-              color: "#4ade80",
-              life: 3.5,
+              color: "#22c55e",
+              life: 1.05,
+              splitOnExpire: true,
             });
           }
           sfx.chop();
         } else if (p === 1) {
-          const n = rage ? 4 : 3;
+          // Gift-Pfuetzen-Spur direkt Richtung Pet (blubbernde Saeure-Flaechen)
+          const n = rage ? 5 : 4;
           for (let i = 0; i < n; i++) {
-            const ox = i === 0 ? 0 : (Math.random() - 0.5) * 165;
-            const oy = i === 0 ? 0 : (Math.random() - 0.5) * 125;
+            const frac = (i + 1) / n;
+            const px = g.bx + (g.px - g.bx) * frac + (Math.random() - 0.5) * 44;
+            const py = g.by + (g.py - g.by) * frac + (Math.random() - 0.5) * 44;
             g.zones.push({
-              x: Math.max(WALL + 36, Math.min(W - WALL - 36, g.px + ox)),
-              y: Math.max(WALL + 36, Math.min(H - WALL - 36, g.py + oy)),
+              x: Math.max(WALL + 36, Math.min(W - WALL - 36, px)),
+              y: Math.max(WALL + 36, Math.min(H - WALL - 36, py)),
               r: 38,
-              warnLeft: 0.72,
-              warnTotal: 0.72,
-              activeLeft: 3.6,
+              warnLeft: 0.65 + i * 0.08,
+              warnTotal: 0.65 + i * 0.08,
+              activeLeft: 4.2,
               kind: "puddle",
               dmg: 14,
             });
           }
           sfx.tap();
         } else if (p === 2) {
+          // Schleim-Teilung (Mini-Schleime) + abprallende Huepf-Schleimbaelle!
           spawnMinion(g.bx - 35, g.by - 28);
           spawnMinion(g.bx - 35, g.by + 28);
           if (rage) spawnMinion(g.bx + 35, g.by);
-          const ringCnt = rage ? 12 : 8;
-          for (let i = 0; i < ringCnt; i++) {
-            const a = (Math.PI * 2 * i) / ringCnt;
+          const cnt = rage ? 8 : 6;
+          for (let i = 0; i < cnt; i++) {
+            const a = angToPet + (Math.PI * 2 * i) / cnt;
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * 130,
-              vy: Math.sin(a) * 130,
-              r: 6,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              r: 7.5,
               dmg: baseDmg,
               fromBoss: true,
               style: "slime",
               color: "#86efac",
-              life: 3.5,
+              life: 4.4,
+              bounces: 2,
             });
           }
+          sfx.hop();
         } else {
-          // NEU: Schleim-Sprung-Beben!
+          // Mega-Schleim-Sprung-Beben (hinterlaesst beim Aufprall eine Gift-Pfuetze + Schockwelle!)
           g.bChargeWarn = 0.65;
           g.bChargeLeft = 0.45;
           g.bChargeTx = Math.max(WALL + 44, Math.min(W - WALL - 44, g.px));
           g.bChargeTy = Math.max(WALL + 44, Math.min(H - WALL - 44, g.py));
-          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 120, color: "#4ade80", life: 0.4, maxLife: 0.4 });
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 110, color: "#4ade80", life: 0.38, maxLife: 0.38 });
           sfx.punch();
         }
-        g.bAttackCd = rage ? 1.35 : 1.85;
+        g.bAttackCd = rage ? 1.38 : 1.85;
       } else if (difficulty === 1) {
+        // 2. BOSS: KRISTALL-GOLEM — Prisma-Laser, Kristall-Mauer, Billard-Splitter & Magnet-Sog!
         if (p === 0) {
           g.lasers.push({
             angle: angToPet - 0.55,
@@ -847,47 +861,56 @@ export function VampireBossArena({
           });
           sfx.tap();
         } else if (p === 1) {
+          // Geometrische Kristall-Saeulen-Mauer (Linie durch die Spieler-Position!)
           const n = rage ? 7 : 5;
+          const horiz = Math.random() < 0.5;
           for (let i = 0; i < n; i++) {
-            const tx = i === 0 ? g.px : WALL + 40 + Math.random() * (W - WALL * 2 - 80);
-            const ty = i === 0 ? g.py : WALL + 40 + Math.random() * (H - WALL * 2 - 80);
+            const offset = (i - Math.floor(n / 2)) * 56;
+            const tx = horiz ? g.px + offset : g.px;
+            const ty = horiz ? g.py : g.py + offset;
+            if (tx < WALL + 24 || tx > W - WALL - 24 || ty < WALL + 24 || ty > H - WALL - 24) continue;
             g.zones.push({
               x: tx,
               y: ty,
-              r: 34,
-              warnLeft: 0.74,
-              warnTotal: 0.74,
-              activeLeft: 0.35,
+              r: 32,
+              warnLeft: 0.72,
+              warnTotal: 0.72,
+              activeLeft: 0.42,
               kind: "pillar",
               dmg: baseDmg + 5,
             });
           }
           sfx.chop();
         } else if (p === 2) {
+          // Kristall-Drohnen + abprallende Prisma-Splitter (Billard-Winkel!)
           spawnMinion(g.bx, g.by - 45);
           spawnMinion(g.bx, g.by + 45);
-          const cnt = rage ? 14 : 10;
+          const cnt = rage ? 10 : 7;
           for (let i = 0; i < cnt; i++) {
-            const a = angToPet + (Math.PI * 2 * i) / cnt;
+            const a = angToPet - 0.95 + (1.9 * i) / (cnt - 1);
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * 160,
-              vy: Math.sin(a) * 160,
+              vx: Math.cos(a) * 185,
+              vy: Math.sin(a) * 185,
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
               style: "crystal",
               color: "#c084fc",
-              life: 3.4,
+              life: 4.5,
+              bounces: 2,
             });
           }
+          sfx.rotate();
         } else {
-          // NEU: Magnet-Kristall-Welle (schnelle 5-fach Lanzen + Schockwelle!)
-          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 150, color: "#c084fc", life: 0.42, maxLife: 0.42 });
-          const cnt = rage ? 7 : 5;
+          // Magnet-Gravitations-Welle: zieht das Pet kurz an & feuert Prisma-Salve!
+          g.magnetPullLeft = rage ? 1.05 : 0.8;
+          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 155, color: "#c084fc", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - 32, "MAGNET-SOG!", "#e879f9", true);
+          const cnt = rage ? 8 : 6;
           for (let i = 0; i < cnt; i++) {
-            const a = angToPet - 0.6 + (1.2 * i) / (cnt - 1);
+            const a = angToPet - 0.55 + (1.1 * i) / (cnt - 1);
             g.bullets.push({
               x: g.bx,
               y: g.by,
@@ -905,90 +928,94 @@ export function VampireBossArena({
         }
         g.bAttackCd = rage ? 1.48 : 1.98;
       } else if (difficulty === 2) {
+        // 3. BOSS: EIS-DRACHE — Frost-Sturzflug mit Eis-Spur, Drachen-Eisatem, Zielsuchende Eis-Geister & Blizzard!
         if (p === 0) {
           g.bChargeWarn = 0.62;
-          g.bChargeLeft = 0.5;
+          g.bChargeLeft = 0.52;
           g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
           g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
           sfx.tap();
         } else if (p === 1) {
-          const n = rage ? 6 : 4;
-          for (let i = 0; i < n; i++) {
-            const tx = i === 0 ? g.px : WALL + 45 + Math.random() * (W - WALL * 2 - 90);
-            const ty = i === 0 ? g.py : WALL + 45 + Math.random() * (H - WALL * 2 - 90);
-            g.zones.push({
-              x: tx,
-              y: ty,
-              r: 42,
-              warnLeft: 0.66,
-              warnTotal: 0.66,
-              activeLeft: 0.4,
-              kind: "ice",
-              dmg: baseDmg + 6,
-            });
-          }
-          const cnt = rage ? 13 : 9;
+          // Drachen-Eisatem: dichter Kegel aus Eiszapfen mit gestaffelten Geschwindigkeiten!
+          const cnt = rage ? 18 : 13;
           for (let i = 0; i < cnt; i++) {
-            const a = angToPet - 1.25 + (2.5 * i) / (cnt - 1);
+            const a = angToPet - 0.55 + (1.1 * i) / (cnt - 1) + (Math.random() - 0.5) * 0.08;
+            const spd = (rage ? 165 : 140) + (i % 3) * 34;
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * (rage ? 205 : 175),
-              vy: Math.sin(a) * (rage ? 205 : 175),
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
               style: "icicle",
-              color: "#38bdf8",
-              life: 3.2,
+              color: i % 2 === 0 ? "#38bdf8" : "#bae6fd",
+              life: 2.9,
             });
           }
           sfx.chop();
         } else if (p === 2) {
+          // Zielsuchende Eis-Geister (Homing Frost Wisps) + Eis-Minions!
           spawnMinion(g.bx - 30, g.by - 40);
           spawnMinion(g.bx - 30, g.by + 40);
-          const cnt = rage ? 18 : 14;
+          const cnt = rage ? 6 : 4;
           for (let i = 0; i < cnt; i++) {
-            const a = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.001;
+            const a = (Math.PI * 2 * i) / cnt;
             g.bullets.push({
-              x: g.bx,
-              y: g.by,
-              vx: Math.cos(a) * 165,
-              vy: Math.sin(a) * 165,
-              r: 6,
+              x: g.bx + Math.cos(a) * 20,
+              y: g.by + Math.sin(a) * 20,
+              vx: Math.cos(a) * 125,
+              vy: Math.sin(a) * 125,
+              r: 8,
               dmg: baseDmg,
               fromBoss: true,
               style: "icicle",
               color: "#7dd3fc",
+              life: 2.6,
+              homing: rage ? 2.2 : 1.7,
+            });
+          }
+          addFloat(g.bx, g.by - 32, "EIS-GEISTER!", "#7dd3fc", true);
+          sfx.spring();
+        } else {
+          // Blizzard-Eishagel: diagonaler Schneesturm ueber die ganze Arena + Eis-Einschlaege!
+          const cnt = rage ? 14 : 10;
+          for (let i = 0; i < cnt; i++) {
+            const fromTop = i % 2 === 0;
+            const sx = fromTop ? WALL + 30 + Math.random() * (W - WALL * 2 - 40) : W - WALL - 12;
+            const sy = fromTop ? WALL + 12 : WALL + 30 + Math.random() * (H - WALL * 2 - 40);
+            g.bullets.push({
+              x: sx,
+              y: sy,
+              vx: -(rage ? 210 : 175),
+              vy: rage ? 135 : 115,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "icicle",
+              color: "#e0f2fe",
               life: 3.4,
             });
           }
-        } else {
-          // NEU: Gletscher-Meteor-Hagel + Frost-Laser!
-          g.lasers.push({
-            angle: angToPet - 0.4,
-            rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (rage ? 0.92 : 0.72),
-            warnLeft: 0.75,
-            activeLeft: 2.0,
-            double: true,
-          });
           for (let i = 0; i < (rage ? 5 : 3); i++) {
             g.zones.push({
-              x: WALL + 45 + Math.random() * (W - WALL * 2 - 90),
-              y: WALL + 45 + Math.random() * (H - WALL * 2 - 90),
-              r: 44,
-              warnLeft: 0.75,
-              warnTotal: 0.75,
+              x: i === 0 ? g.px : WALL + 45 + Math.random() * (W - WALL * 2 - 90),
+              y: i === 0 ? g.py : WALL + 45 + Math.random() * (H - WALL * 2 - 90),
+              r: 42,
+              warnLeft: 0.72,
+              warnTotal: 0.72,
               activeLeft: 0.4,
               kind: "ice",
               dmg: baseDmg + 6,
             });
           }
+          addFloat(g.bx, g.by - 32, "BLIZZARD!", "#38bdf8", true);
           sfx.punch();
         }
         g.bAttackCd = rage ? 1.28 : 1.72;
       } else {
-        // 4. BOSS: BLUT-FUERST (ALPTRAUM!)
+        // 4. BOSS: BLUT-FUERST (ALPTRAUM!) — Vampir-Teleport, Zielsuchender Fledermaus-Schwarm, Blut-Falle & Doppel-Spirale!
         if (p === 0) {
           // Teleportiert ans andere Ende mit sichtbarem Portal-Vortex & Schatten-Spur -> startet Blut-Sturzflug!
           const oldX = g.bx;
@@ -1011,29 +1038,30 @@ export function VampireBossArena({
           g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
           sfx.teleport();
         } else if (p === 1) {
-          // Fledermaus-Schwarm + Scharlach-Faecher!
+          // Zielsuchender Fledermaus-Schwarm!
           spawnMinion(g.bx - 30, g.by - 35);
           spawnMinion(g.bx - 30, g.by + 35);
           if (rage) spawnMinion(g.bx + 30, g.by);
-          const cnt = rage ? 14 : 10;
+          const cnt = rage ? 9 : 6;
           for (let i = 0; i < cnt; i++) {
-            const a = angToPet - 1.35 + (2.7 * i) / (cnt - 1);
+            const a = angToPet - 1.1 + (2.2 * i) / (cnt - 1);
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * (rage ? 220 : 190),
-              vy: Math.sin(a) * (rage ? 220 : 190),
-              r: 6.5,
+              vx: Math.cos(a) * (rage ? 175 : 150),
+              vy: Math.sin(a) * (rage ? 175 : 150),
+              r: 7,
               dmg: baseDmg,
               fromBoss: true,
               style: "crystal",
               color: "#ef4444",
-              life: 3.3,
+              life: 2.8,
+              homing: rage ? 1.7 : 1.25,
             });
           }
           sfx.chop();
         } else if (p === 2) {
-          // Scharlach-Kreuz-Laser + Blut-Meteore!
+          // Scharlach-Kreuz-Laser + Blut-Saeulen-Ring um das Pet (Falle!)
           g.lasers.push({
             angle: angToPet - 0.35,
             rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (rage ? 1.0 : 0.78),
@@ -1041,37 +1069,55 @@ export function VampireBossArena({
             activeLeft: 2.3,
             double: true,
           });
-          for (let i = 0; i < (rage ? 6 : 4); i++) {
+          const ringN = rage ? 6 : 5;
+          for (let i = 0; i < ringN; i++) {
+            const a = (Math.PI * 2 * i) / ringN + 0.3;
+            const zx = Math.max(WALL + 36, Math.min(W - WALL - 36, g.px + Math.cos(a) * 68));
+            const zy = Math.max(WALL + 36, Math.min(H - WALL - 36, g.py + Math.sin(a) * 68));
             g.zones.push({
-              x: WALL + 45 + Math.random() * (W - WALL * 2 - 90),
-              y: WALL + 45 + Math.random() * (H - WALL * 2 - 90),
-              r: 42,
-              warnLeft: 0.68,
-              warnTotal: 0.68,
-              activeLeft: 0.4,
+              x: zx,
+              y: zy,
+              r: 34,
+              warnLeft: 0.74,
+              warnTotal: 0.74,
+              activeLeft: 0.45,
               kind: "pillar",
               dmg: baseDmg + 6,
             });
           }
           sfx.punch();
         } else {
-          // 20-Kugel Blut-Spirale!
-          const cnt = rage ? 22 : 16;
+          // Gegenlaeufige Doppel-Blutspirale (Bullet-Hell!)
+          const cnt = rage ? 16 : 12;
           for (let i = 0; i < cnt; i++) {
-            const a = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.0012;
+            const a1 = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.002;
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * (rage ? 190 : 168),
-              vy: Math.sin(a) * (rage ? 190 : 168),
-              r: 6,
+              vx: Math.cos(a1) * 195,
+              vy: Math.sin(a1) * 195,
+              r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
               style: "crystal",
-              color: "#f87171",
+              color: "#f43f5e",
               life: 3.4,
             });
+            const a2 = (Math.PI * 2 * i) / cnt - g.elapsedMs * 0.002 + 0.16;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a2) * 135,
+              vy: Math.sin(a2) * 135,
+              r: 5.5,
+              dmg: baseDmg - 3,
+              fromBoss: true,
+              style: "crystal",
+              color: "#a855f7",
+              life: 3.6,
+            });
           }
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 135, color: "#ef4444", life: 0.42, maxLife: 0.42 });
           sfx.chop();
         }
         g.bAttackCd = rage ? 1.15 : 1.52;
@@ -1669,6 +1715,18 @@ export function VampireBossArena({
 
         // Boss-Bewegung & Kontakt-Schaden (NUR in Phase 2 "boss"!)
         if (g.phase === "boss") {
+          // Kristall-Golem Magnet-Sog zieht das Pet kurz Richtung Boss!
+          if (g.magnetPullLeft > 0) {
+            g.magnetPullLeft -= dt;
+            const mdx = g.bx - g.px;
+            const mdy = g.by - g.py;
+            const md = Math.hypot(mdx, mdy) || 1;
+            if (md > g.bR + 28) {
+              g.px = Math.max(WALL + 16, Math.min(W - WALL - 16, g.px + (mdx / md) * 82 * dt));
+              g.py = Math.max(WALL + 16, Math.min(H - WALL - 16, g.py + (mdy / md) * 82 * dt));
+            }
+          }
+
           if (g.bChargeWarn > 0) {
             g.bChargeWarn -= dt;
           } else if (g.bChargeLeft > 0) {
@@ -1678,7 +1736,36 @@ export function VampireBossArena({
             const dist = Math.hypot(dx, dy) || 1;
             g.bx += (dx / dist) * 390 * dt;
             g.by += (dy / dist) * 390 * dt;
-            spawnParticles(g.bx, g.by, "#7dd3fc", 1, 50, 3);
+            const chargeCol = difficulty === 0 ? "#4ade80" : difficulty === 2 ? "#7dd3fc" : "#ef4444";
+            spawnParticles(g.bx, g.by, chargeCol, 1, 55, 3);
+            // Eis-Drache hinterlaesst Frost-Felder beim Sturzflug!
+            if (difficulty === 2 && Math.random() < dt * 4.5) {
+              g.zones.push({
+                x: g.bx,
+                y: g.by,
+                r: 34,
+                warnLeft: 0.5,
+                warnTotal: 0.5,
+                activeLeft: 0.35,
+                kind: "ice",
+                dmg: 26,
+              });
+            }
+            // Wald-Schleim landet mit Gift-Pfuetze & gruener Schockwelle!
+            if (difficulty === 0 && g.bChargeLeft <= 0) {
+              g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 115, color: "#4ade80", life: 0.4, maxLife: 0.4 });
+              g.zones.push({
+                x: g.bx,
+                y: g.by,
+                r: 44,
+                warnLeft: 0.15,
+                warnTotal: 0.15,
+                activeLeft: 3.8,
+                kind: "puddle",
+                dmg: 14,
+              });
+              sfx.punch();
+            }
           } else {
             const dx = g.px - g.bx;
             const dy = g.py - g.by;
@@ -1755,10 +1842,54 @@ export function VampireBossArena({
           const b = g.bullets[i];
           if (b.ax) b.vx += b.ax * dt;
           if (b.ay) b.vy += b.ay * dt;
+          // Zielsuchende Boss-Projektile (Eis-Geister & Vampir-Fledermaeuse)
+          if (b.fromBoss && b.homing) {
+            const desired = Math.atan2(g.py - b.y, g.px - b.x);
+            const cur = Math.atan2(b.vy, b.vx);
+            const spd = Math.hypot(b.vx, b.vy) || 120;
+            let diff = desired - cur;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            const next = cur + Math.max(-b.homing * dt, Math.min(b.homing * dt, diff));
+            b.vx = Math.cos(next) * spd;
+            b.vy = Math.sin(next) * spd;
+          }
           b.x += b.vx * dt;
           b.y += b.vy * dt;
           b.life -= dt;
-          if (b.life <= 0 || (!b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL))) {
+          // Wand-Abpraller (Huepf-Schleime & Kristall-Splitter)
+          if (b.bounces && b.bounces > 0) {
+            let bounced = false;
+            if (b.x < WALL + b.r) { b.x = WALL + b.r; b.vx = Math.abs(b.vx); bounced = true; }
+            else if (b.x > W - WALL - b.r) { b.x = W - WALL - b.r; b.vx = -Math.abs(b.vx); bounced = true; }
+            if (b.y < WALL + b.r) { b.y = WALL + b.r; b.vy = Math.abs(b.vy); bounced = true; }
+            else if (b.y > H - WALL - b.r) { b.y = H - WALL - b.r; b.vy = -Math.abs(b.vy); bounced = true; }
+            if (bounced) {
+              b.bounces--;
+              spawnParticles(b.x, b.y, b.color, 4, 65, 2);
+            }
+          }
+          const outOfBounds = !b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL);
+          if (b.life <= 0 || outOfBounds) {
+            // Spalt-Schleimkugeln zerplatzen in 5 kleine Gift-Tropfen!
+            if (b.splitOnExpire && b.life <= 0) {
+              spawnParticles(b.x, b.y, "#4ade80", 10, 95, 3);
+              for (let k = 0; k < 5; k++) {
+                const a = (Math.PI * 2 * k) / 5 + Math.random() * 0.3;
+                g.bullets.push({
+                  x: b.x,
+                  y: b.y,
+                  vx: Math.cos(a) * 140,
+                  vy: Math.sin(a) * 140,
+                  r: 5.5,
+                  dmg: Math.max(10, b.dmg - 4),
+                  fromBoss: true,
+                  style: "slime",
+                  color: "#86efac",
+                  life: 2.2,
+                });
+              }
+            }
             g.bullets.splice(i, 1);
             continue;
           }
