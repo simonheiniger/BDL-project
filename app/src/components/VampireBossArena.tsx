@@ -3075,7 +3075,7 @@ export function VampireBossArena({
   }
 
   function updateJoy(clientX: number, clientY: number) {
-    const maxR = 42;
+    const maxR = 52;
     const dx = clientX - joyCenterRef.current.x;
     const dy = clientY - joyCenterRef.current.y;
     const dist = Math.hypot(dx, dy);
@@ -3325,7 +3325,7 @@ export function VampireBossArena({
                   if (gRef.current) gRef.current.wantDash = true;
                 }}
               >
-                <PixelIcon name="wing" size={28} />
+                <PixelIcon name="wing" size={34} />
                 <span>{hud.dashReadyPct >= 100 ? "DASH" : `${hud.dashReadyPct}%`}</span>
               </button>
               <button
@@ -3337,7 +3337,7 @@ export function VampireBossArena({
                   if (gRef.current) gRef.current.wantUlt = true;
                 }}
               >
-                <PixelIcon name="flame" size={28} />
+                <PixelIcon name="flame" size={34} />
                 <span>{hud.ultPct >= 100 ? "ULT!" : `${hud.ultPct}%`}</span>
               </button>
             </div>

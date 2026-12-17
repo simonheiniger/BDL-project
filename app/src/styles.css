@@ -9182,8 +9182,8 @@ tr.mine {
   position: absolute;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  width: 112px;
-  height: 112px;
+  width: 136px;
+  height: 136px;
   border-radius: 50%;
   border: 3px solid rgba(148, 163, 184, 0.45);
   background: rgba(15, 11, 32, 0.42);
@@ -9197,8 +9197,8 @@ tr.mine {
   background: rgba(15, 23, 42, 0.52);
 }
 .va-joy-knob {
-  width: 44px;
-  height: 44px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #bae6fd 0%, #38bdf8 60%, #0284c7 100%);
   border: 2px solid #ffffff;
@@ -9207,17 +9207,17 @@ tr.mine {
 }
 .va-touch-actions {
   position: absolute;
-  right: 16px;
-  bottom: 14px;
+  right: 18px;
+  bottom: 16px;
   pointer-events: auto;
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  gap: 16px;
   z-index: 2;
 }
 .va-thumb-btn {
-  width: 90px;
-  height: 90px;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
   border: 3px solid #493d78;
   background: rgba(20, 15, 42, 0.75);
@@ -9226,9 +9226,9 @@ tr.mine {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 5px;
   font-family: var(--font-pixel);
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   touch-action: manipulation;
   cursor: pointer;
 }
