@@ -71,10 +71,23 @@ function IosHints() {
     <section className="card subtle stack-sm">
       <strong className="small">BDL Pets auf dem iPhone</strong>
       {inSafariTab() && (
-        <p className="xs mb-0">
-          <strong>Wie eine App:</strong> Tippe unten in Safari auf <strong>Teilen </strong> →{" "}
-          <strong>„Zum Home-Bildschirm“</strong>.
-        </p>
+        <div className="stack-sm">
+          <p className="xs mb-0">
+            <strong>App-Icon &amp; Push-Nachrichten einrichten (3 Schritte):</strong>
+          </p>
+          <ol className="xs mb-0" style={{ paddingLeft: 18, margin: 0, display: "grid", gap: 3 }}>
+            <li>
+              Tippe unten in Safari auf <strong>Teilen</strong> (Viereck mit Pfeil nach oben).
+            </li>
+            <li>
+              Wähle <strong>„Zum Home-Bildschirm“</strong> und tippe auf <strong>Hinzufügen</strong>.
+            </li>
+            <li>
+              Öffne BDL Pets über das neue <strong>App-Icon</strong> und aktiviere unter{" "}
+              <strong>Handy → Gerät &amp; Push</strong> die Benachrichtigungen.
+            </li>
+          </ol>
+        </div>
       )}
       <p className="xs mb-0">
         <strong>NFC:</strong> Entsperre dein iPhone und halte den <strong>oberen Rand</strong> an den Chip. Es erscheint
@@ -511,8 +524,20 @@ function TurnierAlarmCard({ owners }: { owners: string[] }) {
       <h3>Benachrichtigungen</h3>
       {iosNeedsInstall ? (
         <StatusBanner kind="info">
-          <strong>Auf dem iPhone:</strong> Für Push-Nachrichten zuerst in Safari auf{" "}
-          <strong>Teilen → „Zum Home-Bildschirm“</strong> tippen und BDL Pets über das App-Icon öffnen.
+          <div className="stack-sm">
+            <strong>Push-Nachrichten auf dem iPhone aktivieren:</strong>
+            <ol className="xs mb-0" style={{ paddingLeft: 18, margin: 0, display: "grid", gap: 3 }}>
+              <li>
+                Tippe unten in Safari auf <strong>Teilen</strong> (Viereck mit Pfeil nach oben).
+              </li>
+              <li>
+                Wähle <strong>„Zum Home-Bildschirm“</strong> → <strong>Hinzufügen</strong>.
+              </li>
+              <li>
+                Öffne BDL Pets über das neue <strong>App-Icon</strong> und tippe hier auf <strong>„Alle“</strong>.
+              </li>
+            </ol>
+          </div>
         </StatusBanner>
       ) : webUnsupported ? (
         <p className="xs muted mb-0">

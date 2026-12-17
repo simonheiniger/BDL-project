@@ -329,6 +329,9 @@ const HUNTER_PAL: Record<string, string> = {
   "y": "#fde047", // Bright lantern / eyes
   "s": "#cbd5e1", // Silver capture net / metal
   "c": "#38bdf8", // Cyan net energy glint
+  "f": "#94a3b8", // Bright wolf/hound fur (high contrast vs dark arena)
+  "l": "#f8fafc", // White fangs & belly highlight
+  "r": "#ef4444", // Red spiked hound collar
 };
 
 // 18x17 Schatten-Jaeger (Meister-Tierfaenger mit Schlapphut, Laterne links & Fangnetz rechts)
@@ -372,14 +375,18 @@ const HUNTER_F2 = [
   ".....kkk..kkk.....",
 ];
 
-// 8x6 Spuer-Drohne / Jagd-Hund des Tierfaengers
+// 13x10 Jagdhund des Tierfaengers (helles Wolfsfell, spitze Ohren, rotes Halsband, gelbes Auge)
 const MINION_HOUND = [
-  "..kkkk..",
-  ".khhhhk.",
-  "kshyyhsk",
-  "khhhhhhk",
-  ".kakkak.",
-  "..k..k..",
+  "........kk.k.",
+  "k......kffkk.",
+  ".kk...kffyffk",
+  "..k..kkfffflk",
+  "..kkkkfrrffkk",
+  "..kfffkrafkk.",
+  "..kffllfffk..",
+  "..kfk..kkfk..",
+  ".kfk....kfk..",
+  ".kk......kk..",
 ];
 
 function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {

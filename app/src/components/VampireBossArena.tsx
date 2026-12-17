@@ -162,7 +162,7 @@ type HazardZone = {
   warnLeft: number;
   warnTotal: number;
   activeLeft: number;
-  kind: "puddle" | "pillar" | "ice";
+  kind: "puddle" | "pillar" | "ice" | "net";
   dmg: number;
   exploded?: boolean;
 };
@@ -1092,11 +1092,11 @@ export function VampireBossArena({
             g.zones.push({
               x: zx,
               y: zy,
-              r: 34,
-              warnLeft: 0.74,
-              warnTotal: 0.74,
-              activeLeft: 0.45,
-              kind: "pillar",
+              r: 36,
+              warnLeft: 0.78,
+              warnTotal: 0.78,
+              activeLeft: 0.82,
+              kind: "net",
               dmg: baseDmg + 6,
             });
           }
@@ -2308,11 +2308,107 @@ export function VampireBossArena({
           ctx.fillRect(tx - 1, ty - 4, 2, 3);
         }
 
-        // 2) Gefahren-Zonen (Magische Runen-Kreise + Explosion)
+        // 2) Gefahren-Zonen (Magische Runen-Kreise, Fangnetze + Explosion)
         for (const z of g.zones) {
           ctx.save();
           ctx.translate(z.x, z.y);
-          if (z.warnLeft > 0) {
+          if (z.kind === "net") {
+            if (z.warnLeft > 0) {
+              const p = 1 - z.warnLeft / z.warnTotal;
+              // Zielkreis am Boden (gestricheltes Fangseil)
+              ctx.strokeStyle = "#38bdf8";
+              ctx.lineWidth = 2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Herabfallendes Fangnetz: schrumpft von aussen auf Zielgroesse zu
+              const dropR = z.r * (1.45 - 0.45 * p);
+              ctx.strokeStyle = `rgba(226, 232, 240, ${0.3 + 0.55 * p})`;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(0, 0, dropR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // 4 goldene Netz-Gewichte ziehen sich von aussen zusammen
+              for (let k = 0; k < 4; k++) {
+                const a = (Math.PI / 2) * k + Math.PI / 4 + p * 0.6;
+                const wx = Math.cos(a) * dropR;
+                const wy = Math.sin(a) * dropR;
+                ctx.fillStyle = "#f59e0b";
+                ctx.beginPath();
+                ctx.arc(wx, wy, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              // Dezente rote Gefahren-Fuellung in der Mitte
+              ctx.fillStyle = `rgba(239, 68, 68, ${0.12 + 0.2 * p})`;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r * p, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Aktives Fangnetz: dunkler Fang-Schatten + gekreuztes Maschengitter + Randseil & Gewichte!
+              ctx.fillStyle = "rgba(15, 23, 42, 0.52)";
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Gekreuzte Rauten-Maschen sauber im Netz-Kreis geclippt
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r - 1, 0, Math.PI * 2);
+              ctx.clip();
+              const step = 11;
+              ctx.strokeStyle = "#e2e8f0";
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              for (let d = -z.r * 2; d <= z.r * 2; d += step) {
+                ctx.moveTo(d - z.r, -z.r);
+                ctx.lineTo(d + z.r, z.r);
+                ctx.moveTo(d + z.r, -z.r);
+                ctx.lineTo(d - z.r, z.r);
+              }
+              ctx.stroke();
+              // Cyanfarbener Energie-Glanz auf den Seilen
+              ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              for (let d = -z.r * 2 + 1; d <= z.r * 2; d += step) {
+                ctx.moveTo(d - z.r, -z.r);
+                ctx.lineTo(d + z.r, z.r);
+              }
+              ctx.stroke();
+              ctx.restore();
+
+              // Dickes Randseil
+              ctx.strokeStyle = "#38bdf8";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.strokeStyle = "#f8fafc";
+              ctx.lineWidth = 1.2;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // 6 goldene Metall-Gewichte am Netzrand
+              for (let k = 0; k < 6; k++) {
+                const a = (Math.PI * 2 * k) / 6;
+                const wx = Math.cos(a) * z.r;
+                const wy = Math.sin(a) * z.r;
+                ctx.fillStyle = "#f59e0b";
+                ctx.beginPath();
+                ctx.arc(wx, wy, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#fde047";
+                ctx.beginPath();
+                ctx.arc(wx - 1, wy - 1, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          } else if (z.warnLeft > 0) {
             const p = 1 - z.warnLeft / z.warnTotal;
             ctx.rotate(g.elapsedMs * 0.002);
             ctx.strokeStyle = z.kind === "puddle" ? "#4ade80" : z.kind === "pillar" ? "#c084fc" : "#38bdf8";
@@ -2560,7 +2656,13 @@ export function VampireBossArena({
           }
           const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
           const sc = m.elite ? 1.35 : 1;
-          ctx.drawImage(sp, m.x - (sp.width * sc) / 2, m.y - (sp.height * sc) / 2, sp.width * sc, sp.height * sc);
+          const drawW = sp.width * sc;
+          const drawH = sp.height * sc;
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          if (g.px < m.x) ctx.scale(-1, 1);
+          ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+          ctx.restore();
         }
 
         // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen ist!)

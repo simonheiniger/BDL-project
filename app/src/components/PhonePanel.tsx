@@ -355,7 +355,8 @@ export function PhoneWizard({ houseId }: { houseId?: bigint }) {
             </div>
             <p className="xs muted mb-0">
               Kein Download nötig – BDL Pets läuft direkt in Safari. Geh gleich weiter zu Schritt 2 und scanne den
-              Kopplungs-QR mit der iPhone-Kamera.
+              Kopplungs-QR mit der iPhone-Kamera. Für App-Icon &amp; Push-Nachrichten danach in Safari auf{" "}
+              <strong>Teilen → „Zum Home-Bildschirm“</strong> tippen.
             </p>
           </div>
           <div className="modal-section">
