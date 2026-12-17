@@ -726,15 +726,15 @@ export function VampireBossArena({
       setLevelChoices(shuffled.slice(0, 3));
     }
 
-    function spawnMinion(x: number, y: number, elite = false) {
+    function spawnMinion(x: number, y: number, elite = false, fromOutside = false) {
       const cap = g.phase === "mobs" ? 9 : 6;
       if (g.minions.length >= cap) return;
       const baseHp = 34 + difficulty * 20 + Math.round(str * 0.28);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
       g.minions.push({
         id: g.nextId++,
-        x: Math.max(WALL + 16, Math.min(W - WALL - 16, x)),
-        y: Math.max(WALL + 16, Math.min(H - WALL - 16, y)),
+        x: fromOutside ? x : Math.max(WALL + 16, Math.min(W - WALL - 16, x)),
+        y: fromOutside ? y : Math.max(WALL + 16, Math.min(H - WALL - 16, y)),
         hp,
         maxHp: hp,
         r: elite ? 16 : 12,
@@ -1093,15 +1093,16 @@ export function VampireBossArena({
               const batch = Math.min(2, g.mobsTotal - g.mobsSpawned);
               for (let k = 0; k < batch; k++) {
                 const side = Math.floor(Math.random() * 4);
-                let sx = W - WALL - 24;
+                const off = 22;
+                let sx = W + off;
                 let sy = H / 2;
-                if (side === 0) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = WALL + 20; }
-                else if (side === 1) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = H - WALL - 20; }
-                else if (side === 2) { sx = WALL + 20; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
-                else { sx = W - WALL - 20; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+                if (side === 0) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = -off; }
+                else if (side === 1) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = H + off; }
+                else if (side === 2) { sx = -off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+                else { sx = W + off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
                 g.mobsSpawned++;
                 const isElite = g.mobsSpawned % 5 === 0;
-                spawnMinion(sx, sy, isElite);
+                spawnMinion(sx, sy, isElite, true);
               }
             }
           } else if (g.minions.length === 0) {
@@ -1705,7 +1706,8 @@ export function VampireBossArena({
           m.y += (dy / d) * m.speed * dt;
           if (d < m.r + 12) damagePet(10 + difficulty * 3);
 
-          if (difficulty === 1 || m.elite) {
+          const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
+          if ((difficulty === 1 || m.elite) && inArena) {
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
               m.shootCd = 2.4;
@@ -1727,10 +1729,12 @@ export function VampireBossArena({
           if (m.hp <= 0) {
             g.kills++;
             if (g.phase === "mobs") g.mobsKilled++;
-            spawnParticles(m.x, m.y, m.color, m.elite ? 16 : 10, 100, 3);
-            g.gems.push({ x: m.x, y: m.y, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
+            const gx = Math.max(WALL + 14, Math.min(W - WALL - 14, m.x));
+            const gy = Math.max(WALL + 14, Math.min(H - WALL - 14, m.y));
+            spawnParticles(gx, gy, m.color, m.elite ? 16 : 10, 100, 3);
+            g.gems.push({ x: gx, y: gy, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
             if (m.elite || Math.random() < 0.16) {
-              g.gems.push({ x: m.x + 8, y: m.y - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
+              g.gems.push({ x: gx + 8, y: gy - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
             }
             g.minions.splice(i, 1);
           }
@@ -2837,7 +2841,7 @@ export function VampireBossArena({
                   if (gRef.current) gRef.current.wantDash = true;
                 }}
               >
-                <PixelIcon name="wing" size={22} />
+                <PixelIcon name="wing" size={28} />
                 <span>{hud.dashReadyPct >= 100 ? "DASH" : `${hud.dashReadyPct}%`}</span>
               </button>
               <button
@@ -2849,7 +2853,7 @@ export function VampireBossArena({
                   if (gRef.current) gRef.current.wantUlt = true;
                 }}
               >
-                <PixelIcon name="flame" size={22} />
+                <PixelIcon name="flame" size={28} />
                 <span>{hud.ultPct >= 100 ? "ULT!" : `${hud.ultPct}%`}</span>
               </button>
             </div>

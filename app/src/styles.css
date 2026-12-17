@@ -8927,12 +8927,12 @@ tr.mine {
   pointer-events: auto;
   display: flex;
   align-items: flex-end;
-  gap: 12px;
+  gap: 14px;
   z-index: 2;
 }
 .va-thumb-btn {
-  width: 72px;
-  height: 72px;
+  width: 90px;
+  height: 90px;
   border-radius: 50%;
   border: 3px solid #493d78;
   background: rgba(20, 15, 42, 0.75);
@@ -8941,9 +8941,9 @@ tr.mine {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   font-family: var(--font-pixel);
-  font-size: 0.54rem;
+  font-size: 0.62rem;
   touch-action: manipulation;
   cursor: pointer;
 }
