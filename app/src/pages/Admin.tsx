@@ -5,7 +5,7 @@ import { useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Address, Hex } from "viem";
 import { isAddress, parseEventLogs } from "viem";
 import { HOUSE_TIERS, useContracts } from "../contracts";
-import { loadHouse, useChainQuery, useTx } from "../hooks";
+import { loadHouse, useChainQuery, useMaxLevel, useTx } from "../hooks";
 import { SlotPips, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
 import { HouseSprite } from "../components/HouseSprites";
 import { chipUrl, newChip, writeLink } from "../nfc";
@@ -134,6 +134,10 @@ export default function Admin() {
     return [...state].filter(([, on]) => on).map(([a]) => a as Address);
   });
   const [newAdmin, setNewAdmin] = useState("");
+  const { data: maxLevelInfo } = useMaxLevel();
+  const [maxLevelInput, setMaxLevelInput] = useState("");
+  const parsedMaxLevel = Number(maxLevelInput);
+  const maxLevelValid = Number.isInteger(parsedMaxLevel) && parsedMaxLevel >= 2 && parsedMaxLevel <= 500;
   const recipient = (to || address || "") as string;
   const recipientOk = isAddress(recipient);
   const mine = pending.filter((p) => p.chain === chainId);
@@ -279,6 +283,48 @@ export default function Admin() {
               }}
             />
           ))}
+        </section>
+      )}
+
+      {isOwner && (
+        <section className="card stack-sm">
+          <h3 style={{ margin: 0 }}>Max-Level einstellen</h3>
+          <p className="muted xs mb-0">
+            Aktuelles Max-Level: <strong>Level {maxLevelInfo?.maxLevel ?? 50}</strong>.
+            {maxLevelInfo?.configurable
+              ? " Kann jederzeit ohne Migration angepasst werden (2–500)."
+              : " Hinweis: Auf dem aktuell deployten PetNFT-Contract ist noch Level 50 fest eincompiliert – nach dem einmaligen PetNFT-Upgrade kann es hier jederzeit geändert werden."}
+          </p>
+          {maxLevelInfo?.configurable && (
+            <div className="row wrap mt-1">
+              <input
+                type="number"
+                min={2}
+                max={500}
+                value={maxLevelInput}
+                onChange={(e) => setMaxLevelInput(e.target.value)}
+                placeholder={String(maxLevelInfo.maxLevel)}
+                style={{ width: "7rem" }}
+              />
+              <button
+                className="btn secondary"
+                disabled={!!tx.pending || !maxLevelValid || parsedMaxLevel === maxLevelInfo.maxLevel}
+                onClick={async () => {
+                  if (
+                    await tx.send(`Max-Level auf ${parsedMaxLevel} gesetzt`, {
+                      ...c.PetNFT,
+                      functionName: "setMaxLevel",
+                      args: [parsedMaxLevel],
+                    })
+                  ) {
+                    setMaxLevelInput("");
+                  }
+                }}
+              >
+                Max-Level speichern
+              </button>
+            </div>
+          )}
         </section>
       )}
 

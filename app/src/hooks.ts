@@ -280,6 +280,18 @@ export function useHousePets(houseId: bigint | undefined) {
   );
 }
 
+/** Aktuelles Max-Level aus PetNFT (Fallback 50 auf aelteren Deployments ohne maxLevel()) */
+export function useMaxLevel() {
+  return useChainQuery(["petMaxLevel"], async (pc, c) => {
+    try {
+      const lv = await read<number | bigint>(pc, c.PetNFT.address, c.PetNFT.abi, "maxLevel");
+      return { maxLevel: Number(lv) || 50, configurable: true };
+    } catch {
+      return { maxLevel: 50, configurable: false };
+    }
+  });
+}
+
 export type Item = {
   /** ID im jeweiligen Cosmetics-Contract */
   id: number;

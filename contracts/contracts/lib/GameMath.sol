@@ -72,20 +72,29 @@ library GameMath {
         total += xp;
     }
 
-    /// @notice Umkehrung von totalXp: (Level, Rest-XP) aus Gesamt-XP.
-    function levelFromXp(uint256 total) internal pure returns (uint256 level, uint256 rem) {
+    /// @notice Umkehrung von totalXp: (Level, Rest-XP) aus Gesamt-XP mit konfigurierbarem Max-Level.
+    function levelFromXp(uint256 total, uint256 maxLvl) internal pure returns (uint256 level, uint256 rem) {
         level = 1;
-        while (level < MAX_LEVEL && total >= xpToNext(level)) {
+        while (level < maxLvl && total >= xpToNext(level)) {
             total -= xpToNext(level);
             ++level;
         }
-        rem = level == MAX_LEVEL ? 0 : total;
+        rem = level == maxLvl ? 0 : total;
+    }
+
+    /// @notice Umkehrung von totalXp mit Standard-MAX_LEVEL.
+    function levelFromXp(uint256 total) internal pure returns (uint256 level, uint256 rem) {
+        return levelFromXp(total, MAX_LEVEL);
     }
 
     /// @notice Level-Vererbung ueber XP (nicht ueber Level!): XP' = XP_keep + 50 % * XP_burn.
     /// @dev Erste Version "max(L) + min(L)/4" war ausnutzbar: Lv20 + billiges Lv5-Pet ergab +11 % XP-Wert
     ///      (siehe sim/). Ueber XP gerechnet wird bei JEDER Fusion Wert vernichtet -> echter Token-Sink.
+    function fuseXp(uint256 keepTotal, uint256 burnTotal, uint256 maxLvl) internal pure returns (uint256 level, uint256 rem) {
+        return levelFromXp(keepTotal + (burnTotal * FUSION_XP_BP) / 10_000, maxLvl);
+    }
+
     function fuseXp(uint256 keepTotal, uint256 burnTotal) internal pure returns (uint256 level, uint256 rem) {
-        return levelFromXp(keepTotal + (burnTotal * FUSION_XP_BP) / 10_000);
+        return fuseXp(keepTotal, burnTotal, MAX_LEVEL);
     }
 }

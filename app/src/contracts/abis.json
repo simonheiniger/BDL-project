@@ -645,6 +645,11 @@
     },
     {
       "inputs": [],
+      "name": "InvalidMaxLevel",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "ItemNotOwned",
       "type": "error"
     },
@@ -1017,6 +1022,19 @@
         }
       ],
       "name": "LevelUp",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint16",
+          "name": "newMaxLevel",
+          "type": "uint16"
+        }
+      ],
+      "name": "MaxLevelChanged",
       "type": "event"
     },
     {
@@ -1971,6 +1989,19 @@
     },
     {
       "inputs": [],
+      "name": "maxLevel",
+      "outputs": [
+        {
+          "internalType": "uint16",
+          "name": "",
+          "type": "uint16"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
       "name": "migrationClosed",
       "outputs": [
         {
@@ -2284,6 +2315,19 @@
         }
       ],
       "name": "setHouses",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint16",
+          "name": "newMaxLevel",
+          "type": "uint16"
+        }
+      ],
+      "name": "setMaxLevel",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

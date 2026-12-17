@@ -209,6 +209,8 @@ export default function HousePage() {
   const isPhone = !!usePair("phone");
   const [scanMsg, setScanMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [disposeOpen, setDisposeOpen] = useState(false);
+  const [giftTo, setGiftTo] = useState("");
+  const [giftOpen, setGiftOpen] = useState(false);
   const navigate = useNavigate();
 
   // NFC-Scan: URL-Fragment #k=<Chip-Schluessel> pruefen, merken, aus der Adressleiste entfernen
@@ -395,6 +397,47 @@ export default function HousePage() {
         </details>
       )}
 
+      {/* Haus verschenken / uebertragen (nur leer moeglich) */}
+      {isOwner && (
+        <section className="card stack-sm">
+          <h3 style={{ margin: 0 }}>Haus verschenken / übertragen</h3>
+          <p className="xs muted mb-0">
+            Übertrage dieses Haus direkt an eine andere Wallet-Adresse. Das Haus muss dafür leer sein (erst alle
+            Bewohner ausziehen lassen). Der neue Besitzer kann danach unten unter „NFC-Chip-Einstellungen“ einen neuen
+            Chip programmieren.
+          </p>
+          <div className="row wrap mt-1">
+            <input
+              className="grow"
+              value={giftTo}
+              onChange={(e) => setGiftTo(e.target.value.trim())}
+              placeholder="0x… Empfänger-Wallet-Adresse"
+              disabled={!!tx.pending || house.occupants > 0}
+            />
+            <button
+              className="btn secondary small"
+              disabled={
+                !!tx.pending ||
+                house.occupants > 0 ||
+                !isAddress(giftTo) ||
+                (!!address && giftTo.toLowerCase() === address.toLowerCase())
+              }
+              title={house.occupants > 0 ? "Erst alle Bewohner ausziehen lassen" : undefined}
+              onClick={() => setGiftOpen(true)}
+            >
+              Haus übertragen
+            </button>
+          </div>
+          {house.occupants > 0 && (
+            <p className="xs warn-text mb-0">Erst alle Bewohner ausziehen lassen, bevor du das Haus überträgst.</p>
+          )}
+          {giftTo && !isAddress(giftTo) && <p className="xs warn-text mb-0">Bitte eine gültige 0x-Wallet-Adresse eingeben.</p>}
+          {giftTo && address && giftTo.toLowerCase() === address.toLowerCase() && (
+            <p className="xs warn-text mb-0">Das Haus gehört bereits dieser Adresse.</p>
+          )}
+        </section>
+      )}
+
       {/* Haus entsorgen: es gibt keine Burn-Funktion, darum an die Burn-Adresse uebertragen (nur leer moeglich) */}
       {isOwner && (
         <section className="card danger-zone">
@@ -413,6 +456,37 @@ export default function HousePage() {
           </button>
         </section>
       )}
+
+      <Modal open={giftOpen} title="Haus wirklich übertragen?" onClose={() => setGiftOpen(false)}>
+        <div className="stack">
+          <p className="small mb-0">
+            <strong>
+              {t.name} #{id.toString()}
+            </strong>{" "}
+            wird an <code>{giftTo}</code> übertragen. Du bist danach nicht mehr Besitzer dieses Hauses.
+          </p>
+          <div className="row wrap">
+            <button className="btn ghost" onClick={() => setGiftOpen(false)}>
+              Abbrechen
+            </button>
+            <button
+              className="btn primary"
+              disabled={!!tx.pending || !isAddress(giftTo)}
+              onClick={async () => {
+                setGiftOpen(false);
+                const rc = await tx.send(`${t.name} #${id} übertragen`, {
+                  ...c.PetHouse,
+                  functionName: "transferFrom",
+                  args: [address, giftTo as `0x${string}`, id],
+                });
+                if (rc) navigate("/");
+              }}
+            >
+              Ja, jetzt übertragen
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal open={disposeOpen} title="Haus wirklich entsorgen?" onClose={() => setDisposeOpen(false)}>
         <div className="stack">

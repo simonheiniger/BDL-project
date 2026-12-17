@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { HOUSE_TIERS, STAT_NAMES, type Pet } from "../contracts";
 import { xpToNext, MAX_LEVEL } from "../gamemath";
-import type { PetView } from "../hooks";
+import { useMaxLevel, type PetView } from "../hooks";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
 
 const tierClass = (v: PetView) => (v.egg ? "tier-egg" : `tier-${String(v.attrs.Seltenheit ?? "Common").toLowerCase()}`);
@@ -121,13 +121,15 @@ export function StatBars({ stats, compare }: { stats: readonly number[]; compare
 }
 
 export function XpBar({ pet }: { pet: Pet }) {
+  const { data: maxInfo } = useMaxLevel();
+  const maxLv = maxInfo?.maxLevel ?? MAX_LEVEL;
   const level = Number(pet.level);
-  if (level >= MAX_LEVEL) {
+  if (level >= maxLv) {
     return (
       <div className="xp">
         <div className="xp-head small">
           <span className="pixel-font xs" style={{ color: "var(--accent)" }}>
-            MAX LEVEL ({MAX_LEVEL})
+            MAX LEVEL ({maxLv})
           </span>
         </div>
         <div className="bar">

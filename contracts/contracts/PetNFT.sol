@@ -86,6 +86,9 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     address public games;
     address public wardrobe;
 
+    /// @notice Maximal erreichbares Level (vom Owner spaeter ohne Migration anpassbar, Standard: 50)
+    uint16 public maxLevel = uint16(GameMath.MAX_LEVEL);
+
     /// @notice Laengste Laufzeit einer Caretaker-Berechtigung
     uint256 public constant MAX_CARETAKER_TTL = 90 days;
     /// @notice owner -> caretaker -> Ablaufzeit. Der Caretaker (z.B. Handy-App-Schluessel) darf NUR `interact` aufrufen.
@@ -122,6 +125,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     event Died(uint256 indexed petId);
     event Revived(uint256 indexed petId, address indexed owner);
     event RevivePriceChanged(uint256 price);
+    event MaxLevelChanged(uint16 newMaxLevel);
 
     error WrongPayment();
     error NotPetOwner();
@@ -143,6 +147,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     error MigrationClosed();
     error PetDead();
     error NotDead();
+    error InvalidMaxLevel();
 
     constructor(
         IERC6551Registry registry_,
@@ -186,6 +191,13 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function setRenderer(IPetRenderer renderer_) external onlyOwner {
         renderer = renderer_;
         emit RendererChanged(address(renderer_));
+    }
+
+    /// @notice Maximal erreichbares Pet-Level anpassen (2..500), ohne bestehende Pets zu migrieren.
+    function setMaxLevel(uint16 newMaxLevel) external onlyOwner {
+        if (newMaxLevel < 2 || newMaxLevel > 500) revert InvalidMaxLevel();
+        maxLevel = newMaxLevel;
+        emit MaxLevelChanged(newMaxLevel);
     }
 
     // ------------------------------------------------------------------ Mint
@@ -398,8 +410,9 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function cooldownFor(uint256 level) public view returns (uint256) {
         if (cooldown == 0) return 0;
         uint256 max = cooldown > MIN_COOLDOWN ? cooldown : MIN_COOLDOWN;
-        uint256 l = level < 1 ? 1 : level;
-        return MIN_COOLDOWN + (max - MIN_COOLDOWN) * (l - 1) / (GameMath.MAX_LEVEL - 1);
+        uint256 cap = maxLevel > 1 ? maxLevel : 2;
+        uint256 l = level < 1 ? 1 : (level > cap ? cap : level);
+        return MIN_COOLDOWN + (max - MIN_COOLDOWN) * (l - 1) / (cap - 1);
     }
 
     /// @notice Pflegeprodukte kaufen: jedes verkuerzt den Cooldown einer Pflege (wird automatisch verbraucht, wenn es hilft).
@@ -464,15 +477,16 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     /// @dev XP gutschreiben + Level-Ups (gemeinsam fuer Pflege und Minispiele)
     function _addXp(uint256 petId, Pet storage p, uint256 gain) internal {
+        uint256 cap = maxLevel;
         uint256 xp = p.xp + gain;
         uint256 level = p.level;
-        while (level < GameMath.MAX_LEVEL && xp >= GameMath.xpToNext(level)) {
+        while (level < cap && xp >= GameMath.xpToNext(level)) {
             xp -= GameMath.xpToNext(level);
             level++;
             _levelUp(petId, p, level);
         }
         p.level = uint16(level);
-        p.xp = uint32(level == GameMath.MAX_LEVEL ? 0 : xp);
+        p.xp = uint32(level >= cap ? 0 : xp);
     }
 
     /// @notice XP aus Minispielen (nur PetGames, nach Pruefung von Signatur, Einmaligkeit und Tageslimit).
@@ -483,7 +497,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         if (eggBlock[petId] != 0) revert NotHatched();
         _requireAlive(petId);
         Pet storage p = _pets[petId];
-        if (p.level >= GameMath.MAX_LEVEL || amount == 0) return;
+        if (p.level >= maxLevel || amount == 0) return;
         p.focus[focusStat]++;
         _addXp(petId, p, amount);
         emit GameXp(petId, amount, p.level, p.xp);
@@ -576,7 +590,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         uint256 fc = k.fusionCount > b.fusionCount ? k.fusionCount : b.fusionCount;
         k.stats = GameMath.fuseStats(k.stats, b.stats, fc);
         (uint256 lvl, uint256 rem) =
-            GameMath.fuseXp(GameMath.totalXp(k.level, k.xp), GameMath.totalXp(b.level, b.xp));
+            GameMath.fuseXp(GameMath.totalXp(k.level, k.xp), GameMath.totalXp(b.level, b.xp), maxLevel);
         k.level = uint16(lvl);
         k.xp = uint32(rem);
         k.fusionCount = uint8(fc + 1);
