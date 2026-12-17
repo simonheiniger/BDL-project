@@ -303,6 +303,31 @@ function buildArrowTrack(arrow: Arrow, extraDist: number): { track: Pt[]; bodyLe
   return { track: pts, bodyLen };
 }
 
+/** Kuerzester Abstand von Punkt (px, py) zum Liniensegment (ax, ay)-(bx, by) */
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const len2 = vx * vx + vy * vy;
+  if (len2 <= 0.0001) return Math.hypot(px - ax, py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / len2));
+  return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+}
+
+/** Kuerzester Abstand von Punkt (px, py) zu einem aktiven Pfeil in SVG-Koordinaten */
+function distToArrow(px: number, py: number, arrow: Arrow): number {
+  const pts = arrow.cells.map(cellCenter);
+  let best = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const d = Math.hypot(px - pts[i].x, py - pts[i].y);
+    if (d < best) best = d;
+    if (i > 0) {
+      const sd = distToSegment(px, py, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+      if (sd < best) best = sd;
+    }
+  }
+  return best;
+}
+
 export function ArrowEscapeGame({ seed, onDone }: NewGameProps) {
   const [boardIdx, setBoardIdx] = useState(0);
   const board = useMemo(() => generateArrowBoard(seed, boardIdx), [seed, boardIdx]);
@@ -417,6 +442,47 @@ export function ArrowEscapeGame({ seed, onDone }: NewGameProps) {
   const svgW = PAD_PX * 2 + board.cols * CELL_PX;
   const svgH = PAD_PX * 2 + board.rows * CELL_PX;
 
+  /**
+   * Zuverlaessiges Touch- & Maus-Hit-Testing ueber das gesamte Spielfeld:
+   * 1) Exakte Grid-Zelle unter dem Finger pruefen (immer 100 % praezise, keine SVG-Ueberlappung)
+   * 2) Falls knapp daneben / auf freier Zelle: naechsten Pfeil im grosszuegigen Fangradius waehlen
+   */
+  function handleBoardPointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    if (doneRef.current || left <= 0 || lives <= 0) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+
+    const svg = e.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const sx = ((e.clientX - rect.left) / rect.width) * svgW;
+    const sy = ((e.clientY - rect.top) / rect.height) * svgH;
+
+    // 1) Direkter Treffer in einer Grid-Zelle
+    const col = Math.floor((sx - PAD_PX) / CELL_PX);
+    const row = Math.floor((sy - PAD_PX) / CELL_PX);
+    if (row >= 0 && row < board.rows && col >= 0 && col < board.cols) {
+      for (const a of activeArrows) {
+        if (a.cells.some((c) => c.r === row && c.c === col)) {
+          tapArrow(a);
+          return;
+        }
+      }
+    }
+
+    // 2) Naechstgelegener Pfeil per Segment-Abstand (fuer schnelles Tippen am Handy)
+    let bestArrow: Arrow | null = null;
+    let bestDist = CELL_PX * 0.9;
+    for (const a of activeArrows) {
+      const d = distToArrow(sx, sy, a);
+      if (d < bestDist) {
+        bestDist = d;
+        bestArrow = a;
+      }
+    }
+    if (bestArrow) tapArrow(bestArrow);
+  }
+
   return (
     <div className="arc-cabinet arrow-cabinet">
       <ArcadeHud
@@ -439,8 +505,10 @@ export function ArrowEscapeGame({ seed, onDone }: NewGameProps) {
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
           className="arrow-svg"
+          style={{ touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}
           role="application"
           aria-label="Pfeil-Flucht Spielfeld"
+          onPointerDown={handleBoardPointerDown}
         >
           <defs>
             <clipPath id="arrow-board-clip">
@@ -494,20 +562,8 @@ export function ArrowEscapeGame({ seed, onDone }: NewGameProps) {
                 <g
                   key={arrow.id}
                   className="arrow-piece"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    tapArrow(arrow);
-                  }}
+                  pointerEvents="none"
                 >
-                  {/* Breite unsichtbare Touch-Flaeche fuer einfaches Tippen am Handy */}
-                  <path
-                    d={dStr}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth={24}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
                   {/* Scharfe, aufgeraeumte Pfeil-Linie */}
                   <path
                     d={dStr}
