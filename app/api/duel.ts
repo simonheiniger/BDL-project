@@ -82,6 +82,11 @@ async function sendPlayerPush(wallet: string | null | undefined, title: string, 
           topic: `player-${wallet.toLowerCase()}`,
           notification: { title, body },
           android: { priority: "high", notification: { tag, channel_id: "turniere" } },
+          webpush: {
+            headers: { Urgency: "high" },
+            notification: { title, body, icon: "/apple-touch-icon.png", badge: "/apple-touch-icon.png", tag },
+            fcm_options: { link: "/" },
+          },
         },
       }),
     });

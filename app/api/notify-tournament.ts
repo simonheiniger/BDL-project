@@ -62,10 +62,46 @@ async function send(sa: ServiceAccount, token: string, target: { topic: string }
         notification: { title, body },
         // gleicher Tag -> doppelte Aufrufe ersetzen die Meldung statt eine zweite anzuzeigen
         android: { priority: "high", notification: { tag, channel_id: "turniere" } },
+        webpush: {
+          headers: { Urgency: "high" },
+          notification: { title, body, icon: "/apple-touch-icon.png", badge: "/apple-touch-icon.png", tag },
+          fcm_options: { link: "/" },
+        },
       },
     }),
   });
   if (!res.ok) throw new Error(`FCM ${res.status}: ${await res.text()}`);
+}
+
+const ALLOWED_TOPIC = /^(turniere-alle|zone-[0-9b-hjkmnp-z]{2,4}|player-0x[0-9a-f]{40})$/;
+
+/** Web-FCM-Token (iOS Safari PWA & Browser) bei einem oder mehreren FCM-Topics an-/abmelden */
+async function manageWebTopics(
+  oauthToken: string,
+  op: "subscribe" | "unsubscribe",
+  fcmToken: string,
+  topics: string[],
+) {
+  const url =
+    op === "subscribe"
+      ? "https://iid.googleapis.com/iid/v1:batchAdd"
+      : "https://iid.googleapis.com/iid/v1:batchRemove";
+  const validTopics = topics.filter((t) => ALLOWED_TOPIC.test(t)).slice(0, 10);
+  for (const topic of validTopics) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${oauthToken}`,
+        access_token_auth: "true",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        to: `/topics/${topic}`,
+        registration_tokens: [fcmToken],
+      }),
+    });
+    if (!res.ok) throw new Error(`IID ${op} ${topic} (${res.status}): ${await res.text()}`);
+  }
 }
 
 const fmt = (sec: number) =>
@@ -82,12 +118,28 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "FIREBASE_SERVICE_ACCOUNT ist kein gueltiges JSON" }, 500);
   }
 
-  let txHash: string | undefined;
+  let payload: { txHash?: string; op?: string; fcmToken?: string; topics?: string[] };
   try {
-    txHash = ((await request.json()) as { txHash?: string }).txHash;
+    payload = (await request.json()) as typeof payload;
   } catch {
     return json({ error: "invalid json" }, 400);
   }
+
+  // Web-Push (iOS Safari PWA / Browser): Topic-Abo fuer Web-FCM-Token verwalten
+  if (payload.op === "subscribe" || payload.op === "unsubscribe") {
+    const fcmToken = typeof payload.fcmToken === "string" ? payload.fcmToken.trim() : "";
+    const topics = Array.isArray(payload.topics) ? payload.topics.filter((x): x is string => typeof x === "string") : [];
+    if (fcmToken.length < 20 || topics.length === 0) return json({ error: "fcmToken und topics erforderlich" }, 400);
+    try {
+      const oauth = await accessToken(sa);
+      await manageWebTopics(oauth, payload.op, fcmToken, topics);
+      return json({ ok: true });
+    } catch (e) {
+      return json({ error: (e as Error).message }, 502);
+    }
+  }
+
+  const txHash = payload.txHash;
   if (!txHash || !isHash(txHash)) return json({ error: "txHash erforderlich" }, 400);
 
   const client = createPublicClient({ transport: http(RPC_URL) });

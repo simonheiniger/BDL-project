@@ -41,7 +41,17 @@ import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
 import { PixelIcon } from "../components/PixelIcons";
-import { applyAlertMode, getAlertMode, getAlertZone, refreshAlerts, subscribePlayerTopics, type AlertMode } from "./turnierPush";
+import {
+  applyAlertMode,
+  getAlertMode,
+  getAlertZone,
+  isIosDevice,
+  isStandalonePwa,
+  isWebPushSupported,
+  refreshAlerts,
+  subscribePlayerTopics,
+  type AlertMode,
+} from "./turnierPush";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
 const inSafariTab = () =>
@@ -466,12 +476,15 @@ const ALERT_OPTIONS: { mode: AlertMode; label: string }[] = [
   { mode: "off", label: "Aus" },
 ];
 
-/** Turnier-Benachrichtigungen (Push ueber Firebase, nur Android-App) */
-function TurnierAlarmCard() {
+/** Turnier- & Duell-Benachrichtigungen (Android Native Push + iOS Home-Screen PWA / Web Push) */
+function TurnierAlarmCard({ owners }: { owners: string[] }) {
   const [mode, setMode] = useState<AlertMode>(getAlertMode);
   const [zone, setZone] = useState<string | null>(getAlertZone);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "warn" | "err"; text: string } | null>(null);
+
+  const iosNeedsInstall = !isNative && isIosDevice() && !isStandalonePwa();
+  const webUnsupported = !isNative && !iosNeedsInstall && !isWebPushSupported();
 
   async function choose(next: AlertMode) {
     setBusy(true);
@@ -480,9 +493,12 @@ function TurnierAlarmCard() {
       const z = await applyAlertMode(next);
       setMode(next);
       setZone(z);
-      if (next === "off") setMsg({ kind: "ok", text: "Turnier-Benachrichtigungen ausgeschaltet." });
+      if (next !== "off" && owners.length > 0) {
+        subscribePlayerTopics(owners);
+      }
+      if (next === "off") setMsg({ kind: "ok", text: "Benachrichtigungen ausgeschaltet." });
       else if (!z && next === "near") setMsg({ kind: "warn", text: "Standort nicht verfügbar – ohne Standort gibt es keine Meldungen „in der Nähe“. Erlaube den Standort oder wähle „Alle“." });
-      else setMsg({ kind: "ok", text: next === "all" ? "Du wirst bei jedem neuen Turnier benachrichtigt." : `Du wirst bei Turnieren in deiner Zone ${z} benachrichtigt.` });
+      else setMsg({ kind: "ok", text: next === "all" ? "Du wirst bei jedem neuen Turnier & 1v1-Duell benachrichtigt." : `Du wirst bei Turnieren in deiner Zone ${z} & bei 1v1-Duellen benachrichtigt.` });
     } catch (e) {
       setMsg({ kind: "err", text: (e as Error).message });
     } finally {
@@ -492,23 +508,36 @@ function TurnierAlarmCard() {
 
   return (
     <section className="card">
-      <h3>Turnier-Benachrichtigungen</h3>
-      <div className="row wrap">
-        {ALERT_OPTIONS.map((o) => (
-          <button
-            key={o.mode}
-            className={`btn small ${mode === o.mode ? "" : "ghost"}`}
-            disabled={busy}
-            onClick={() => choose(o.mode)}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
-      <p className="xs muted mt-1 mb-0">
-        Neues Turnier in der Arena → Nachricht aufs Handy, auch wenn die App zu ist.
-        {zone ? ` „In der Nähe“ = deine Zone ${zone} (ca. 20–40 km), aktualisiert bei jedem Öffnen der App.` : ""}
-      </p>
+      <h3>Benachrichtigungen</h3>
+      {iosNeedsInstall ? (
+        <StatusBanner kind="info">
+          <strong>Auf dem iPhone:</strong> Für Push-Nachrichten zuerst in Safari auf{" "}
+          <strong>Teilen → „Zum Home-Bildschirm“</strong> tippen und BDL Pets über das App-Icon öffnen.
+        </StatusBanner>
+      ) : webUnsupported ? (
+        <p className="xs muted mb-0">
+          Dieser Browser unterstützt keine Push-Benachrichtigungen.
+        </p>
+      ) : (
+        <>
+          <div className="row wrap">
+            {ALERT_OPTIONS.map((o) => (
+              <button
+                key={o.mode}
+                className={`btn small ${mode === o.mode ? "" : "ghost"}`}
+                disabled={busy}
+                onClick={() => choose(o.mode)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <p className="xs muted mt-1 mb-0">
+            Neues Turnier oder 1v1-Duell-Herausforderung → Nachricht aufs Handy, auch wenn die App zu ist.
+            {zone ? ` „In der Nähe“ = deine Zone ${zone} (ca. 20–40 km), aktualisiert bei jedem Öffnen der App.` : ""}
+          </p>
+        </>
+      )}
       {msg && (
         <div className="mt-1">
           <StatusBanner kind={msg.kind} onClose={() => setMsg(null)}>
@@ -1228,7 +1257,7 @@ export default function Companion() {
                       </p>
                     </section>
 
-                    {isNative && <TurnierAlarmCard />}
+                    <TurnierAlarmCard owners={grants.map((g) => g.owner)} />
 
                     <section className="card">
                       <h3>Dieses Gerät</h3>
