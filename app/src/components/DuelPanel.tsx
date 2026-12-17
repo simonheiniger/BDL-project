@@ -22,6 +22,7 @@ import {
 } from "./NewMiniGames";
 import { MoorhuhnGame } from "./MoorhuhnGame";
 import { HexFlowGame } from "./HexFlowGame";
+import { ArrowEscapeGame } from "./ArrowEscapeGame";
 
 type DuelRow = {
   id: bigint;
@@ -50,6 +51,7 @@ const DUEL_GAMES: { id: number; icon: PixelIconName; title: string; stat: string
   { id: 8, icon: "brain", title: "Wario-Blitz", stat: "INT", desc: "10 blitzschnelle Mikrospiele aus 8 Variationen auf demselben Seed!" },
   { id: 9, icon: "chicken", title: "Moorhuhn-Jagd", stat: "AGI", desc: "60s schottische Moorhuhn-Jagd auf identischem Seed – wer trifft mehr?" },
   { id: 10, icon: "puzzle", title: "Hex-Flow", stat: "INT", desc: "60s Flow-Free-Hexes auf identischen Sechseck-Boards – verbinde alle Farben ohne Kreuzung!" },
+  { id: 11, icon: "arrowRight", title: "Pfeil-Flucht", stat: "INT", desc: "60s Arrow-Escape auf identischen Pfeil-Rätseln – befreie alle Pfeile ohne Herzen zu verlieren!" },
 ];
 
 function hashStr(s: string): number {
@@ -1194,6 +1196,8 @@ export function DuelPanel({
             <MoorhuhnGame seed={playModal.seed} onDone={onPlayDone} />
           ) : playModal.gameKind === 10 ? (
             <HexFlowGame seed={playModal.seed} onDone={onPlayDone} />
+          ) : playModal.gameKind === 11 ? (
+            <ArrowEscapeGame seed={playModal.seed} onDone={onPlayDone} />
           ) : (
             <ReflexDuelGame seed={playModal.seed} onDone={onPlayDone} />
           ))}

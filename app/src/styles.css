@@ -9264,3 +9264,48 @@ tr.mine {
     font-size: 0.62rem;
   }
 }
+
+
+/* ================================================================ Arrow Escape (Pfeil-Flucht Puzzle & 1v1-Duell) */
+.arrow-hearts-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.arrow-heart {
+  display: inline-flex;
+  transition: transform 0.15s, opacity 0.15s;
+}
+.arrow-heart.lost {
+  opacity: 0.2;
+  filter: grayscale(1);
+  transform: scale(0.82);
+}
+.arrow-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: radial-gradient(circle at 50% 45%, #161130 0%, #0b0818 100%);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arrow-svg {
+  width: 100%;
+  max-width: 390px;
+  max-height: 54vh;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.arrow-piece {
+  cursor: pointer;
+  transition: transform 0.11s ease-out;
+}
+.arrow-piece:hover {
+  filter: brightness(1.18);
+}
