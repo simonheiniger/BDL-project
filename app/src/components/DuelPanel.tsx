@@ -539,6 +539,13 @@ export function DuelPanel({
   async function joinExistingDuel(d: DuelRow) {
     if (!c?.PetProgression || !pc) return;
     setInfo(null);
+    if (mode === "caretaker" && d.stake > parseEther("0.05")) {
+      setInfo({
+        kind: "err",
+        text: `Dieser Einsatz (${formatEther(d.stake)} ETH) liegt über dem Handy-Sicherheitslimit von 0.05 ETH – bitte am PC annehmen.`,
+      });
+      return;
+    }
     const creatorInfo = duelData?.petsById[d.creatorPet.toString()];
     const m = duelData?.meta[d.id.toString()];
     const oppName = creatorInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;

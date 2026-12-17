@@ -9021,7 +9021,7 @@ tr.mine {
   right: 0;
   z-index: 11;
   pointer-events: none;
-  padding: 4px 10px 8px;
+  padding: 4px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
   gap: 3px;
   background: linear-gradient(180deg, rgba(9, 7, 20, 0.76) 0%, rgba(9, 7, 20, 0.36) 72%, rgba(9, 7, 20, 0) 100%);
 }

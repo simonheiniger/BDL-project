@@ -737,7 +737,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
     !!ids,
   );
   const [selectedId, setSelectedId] = useState<string>("");
-  const [subTab, setSubTab] = useState<"duels" | "bosses">("bosses");
+  const [subTab, setSubTab] = useState<"duels" | "bosses">("duels");
   const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
 
   if (!pets) return <p className="muted small">Lade deine Pets…</p>;
@@ -745,18 +745,8 @@ function OwnerBattleView({ owner }: { owner: Address }) {
 
   return (
     <div className="stack">
-      {/* Sauberer Modus-Umschalter + Pixel-Pet-Auswahl ohne natives Dropdown */}
+      {/* Sauberer Modus-Umschalter: 1v1-Duelle zuerst, dann KI-Bosse */}
       <div className="arena-tabs" role="tablist" aria-label="Kampf-Modus">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={subTab === "bosses"}
-          className={`arena-tab ${subTab === "bosses" ? "active" : ""}`}
-          onClick={() => setSubTab("bosses")}
-        >
-          <PixelIcon name="sword" size={16} />
-          <span>KI-Bosse</span>
-        </button>
         <button
           type="button"
           role="tab"
@@ -766,6 +756,16 @@ function OwnerBattleView({ owner }: { owner: Address }) {
         >
           <PixelIcon name="duel" size={16} />
           <span>1v1-Duelle</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "bosses"}
+          className={`arena-tab ${subTab === "bosses" ? "active" : ""}`}
+          onClick={() => setSubTab("bosses")}
+        >
+          <PixelIcon name="sword" size={16} />
+          <span>KI-Bosse</span>
         </button>
       </div>
 
