@@ -339,7 +339,6 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
         if (d.status != 1) revert WrongStatus();
         if (msg.value != d.stake) revert WrongPayment();
         address petOwner = _ownerOrCaretaker(petId);
-        if (msg.sender != petOwner && msg.value > MAX_CARETAKER_STAKE) revert WrongPayment();
         if (petOwner == d.creator) revert SameOwner();
         d.challenger = petOwner;
         d.challengerPet = petId;

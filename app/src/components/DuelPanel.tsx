@@ -539,13 +539,6 @@ export function DuelPanel({
   async function joinExistingDuel(d: DuelRow) {
     if (!c?.PetProgression || !pc) return;
     setInfo(null);
-    if (mode === "caretaker" && d.stake > parseEther("0.05")) {
-      setInfo({
-        kind: "err",
-        text: `Dieser Einsatz (${formatEther(d.stake)} ETH) liegt über dem Handy-Sicherheitslimit von 0.05 ETH – bitte am PC annehmen.`,
-      });
-      return;
-    }
     const creatorInfo = duelData?.petsById[d.creatorPet.toString()];
     const m = duelData?.meta[d.id.toString()];
     const oppName = creatorInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
@@ -1038,7 +1031,12 @@ export function DuelPanel({
 
           {/* Einsatz waehlen */}
           <div className="duel-form-field">
-            <span className="duel-section-label">Wie viel Einsatz?</span>
+            <div className="row between wrap" style={{ gap: 6 }}>
+              <span className="duel-section-label">Wie viel Einsatz?</span>
+              {mode === "caretaker" && (
+                <span className="xs muted">Max. 0.05 ETH auf dem Handy</span>
+              )}
+            </div>
             <div className="duel-stake-row">
               {STAKE_PRESETS.map((s) => (
                 <button
@@ -1062,6 +1060,11 @@ export function DuelPanel({
                 aria-label="Eigener Einsatz in ETH"
               />
             </div>
+            {mode === "caretaker" && parsedStakeNum > 0.05 && (
+              <div className="xs" style={{ color: "var(--danger, #f87171)" }}>
+                Auf dem Handy sind beim Herausfordern maximal <strong>0.05 ETH</strong> erlaubt (höhere Herausforderungen kannst du aber annehmen!).
+              </div>
+            )}
           </div>
 
           {/* Gegner visuell mit Pet-Sprites waehlen */}
@@ -1121,7 +1124,12 @@ export function DuelPanel({
             )}
           </div>
 
-          <button type="button" className="btn primary full duel-start-btn lg" disabled={working} onClick={createNewDuel}>
+          <button
+            type="button"
+            className="btn primary full duel-start-btn lg"
+            disabled={working || (mode === "caretaker" && parsedStakeNum > 0.05)}
+            onClick={createNewDuel}
+          >
             <PixelIcon name="play" size={18} />
             <span>
               Jetzt spielen &amp; herausfordern ({stakeStr === "0" || !stakeStr ? "Gratis" : `${stakeStr} ETH`})
