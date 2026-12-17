@@ -6,7 +6,7 @@ export type BossDifficulty = 0 | 1 | 2 | 3;
 
 export type BossSpec = {
   difficulty: BossDifficulty;
-  id: "slime" | "golem" | "dragon" | "vampire";
+  id: "slime" | "golem" | "dragon" | "hunter";
   name: string;
   desc: string;
   attacks: string;
@@ -60,10 +60,10 @@ export const BOSSES: readonly BossSpec[] = [
   },
   {
     difficulty: 3,
-    id: "vampire",
-    name: "Blut-Fürst",
-    desc: "ALPTRAUM-BOSS: Vampir-Teleport, Fledermaus-Schwarm, Blut-Falle & bis zu 300 XP!",
-    attacks: "Vampir-Teleport · Fledermäuse · Blut-Falle · Doppel-Spirale",
+    id: "hunter",
+    name: "Schatten-Jäger",
+    desc: "ALPTRAUM-BOSS: Meister-Tierfänger mit Rauchbombe, Fangnetz-Falle, Spür-Drohnen & bis zu 300 XP!",
+    attacks: "Rauchbomben-Sprung · Spür-Drohnen · Fangnetz-Falle · Bola-Wirbel",
     feeEth: "0.002",
     baseHp: 17500,
     mobWaveCount: 58,

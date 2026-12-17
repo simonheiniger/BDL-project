@@ -20,7 +20,7 @@ import {
   type BossDifficulty,
 } from "../../api/_battle";
 
-const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon", "flame"];
+const BOSS_ICON: readonly PixelIconName[] = ["slime", "golem", "dragon", "target"];
 
 type BattleClaim = {
   result: {
@@ -294,7 +294,7 @@ export function BattleArena({
                       : "ALPTRAUM";
               const stars =
                 b.difficulty === 3 ? "★★★★" : "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
-              const maxWinXp = Math.min(120, b.baseWinXp + 15 + b.difficulty * 6);
+              const maxWinXp = Math.min(300, b.baseWinXp + 20 + b.difficulty * 8);
               return (
                 <button
                   key={b.difficulty}

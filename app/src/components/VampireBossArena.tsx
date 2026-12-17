@@ -1035,9 +1035,9 @@ export function VampireBossArena({
         }
         g.bAttackCd = rage ? 1.28 : 1.72;
       } else {
-        // 4. BOSS: BLUT-FUERST (ALPTRAUM!) — Vampir-Teleport, Zielsuchender Fledermaus-Schwarm, Blut-Falle & Doppel-Spirale!
+        // 4. BOSS: SCHATTEN-JAEGER (MEISTER-TIERFAENGER!) — Rauchbombe, Spuer-Drohnen, Fangnetz-Falle & Bola-Wirbel!
         if (p === 0) {
-          // 2-Phasen Vampir-Teleport: erst im Portal aufloesen (0.36s), dann am Zielportal materialisieren (0.24s) -> Sturzflug!
+          // 2-Phasen Rauchbomben-Sprung: loest sich in Rauchwolke auf (0.36s), erscheint am Ziel (0.24s) -> Jagd-Sprint!
           const tx = g.px > W / 2 ? WALL + 70 : W - WALL - 70;
           const ty = WALL + 60 + Math.random() * (H - WALL * 2 - 120);
           g.bTpLeft = 0.6;
@@ -1047,12 +1047,13 @@ export function VampireBossArena({
           g.bTpToX = tx;
           g.bTpToY = ty;
           g.teleportTrails.push({ x1: g.bx, y1: g.by, x2: tx, y2: ty, life: 0.95, maxLife: 0.95 });
-          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 62, color: "#a855f7", life: 0.36, maxLife: 0.36 });
-          spawnParticles(g.bx, g.by, "#a855f7", 14, 130, 3.5);
-          addFloat(tx, ty - 34, "TELEPORT!", "#f43f5e", true);
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 64, color: "#94a3b8", life: 0.38, maxLife: 0.38 });
+          spawnParticles(g.bx, g.by, "#94a3b8", 16, 130, 4);
+          spawnParticles(g.bx, g.by, "#f59e0b", 10, 110, 3);
+          addFloat(tx, ty - 34, "RAUCHBOMBE!", "#fbbf24", true);
           sfx.teleport();
         } else if (p === 1) {
-          // Zielsuchender Fledermaus-Schwarm!
+          // Spuer-Drohnen-Schwarm + zielsuchende Jagd-Pfeile!
           spawnMinion(g.bx - 30, g.by - 35);
           spawnMinion(g.bx - 30, g.by + 35);
           if (rage) spawnMinion(g.bx + 30, g.by);
@@ -1068,14 +1069,14 @@ export function VampireBossArena({
               dmg: baseDmg,
               fromBoss: true,
               style: "crystal",
-              color: "#ef4444",
+              color: "#f59e0b",
               life: 2.8,
               homing: rage ? 1.7 : 1.25,
             });
           }
           sfx.chop();
         } else if (p === 2) {
-          // Scharlach-Kreuz-Laser + Blut-Saeulen-Ring um das Pet (Falle!)
+          // Suchscheinwerfer-Kreuz + Fangnetz-Falle um das Pet!
           g.lasers.push({
             angle: angToPet - 0.35,
             rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (rage ? 1.0 : 0.78),
@@ -1099,9 +1100,10 @@ export function VampireBossArena({
               dmg: baseDmg + 6,
             });
           }
+          addFloat(g.px, g.py - 30, "FANGNETZ!", "#38bdf8", true);
           sfx.punch();
         } else {
-          // Gegenlaeufige Doppel-Blutspirale (Bullet-Hell!)
+          // Gegenlaeufiger Bola-Wirbel (Doppel-Spirale aus Stahl & Bernstein!)
           const cnt = rage ? 16 : 12;
           for (let i = 0; i < cnt; i++) {
             const a1 = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.002;
@@ -1114,7 +1116,7 @@ export function VampireBossArena({
               dmg: baseDmg,
               fromBoss: true,
               style: "crystal",
-              color: "#f43f5e",
+              color: "#f59e0b",
               life: 3.4,
             });
             const a2 = (Math.PI * 2 * i) / cnt - g.elapsedMs * 0.002 + 0.16;
@@ -1127,11 +1129,11 @@ export function VampireBossArena({
               dmg: baseDmg - 3,
               fromBoss: true,
               style: "crystal",
-              color: "#a855f7",
+              color: "#94a3b8",
               life: 3.6,
             });
           }
-          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 135, color: "#ef4444", life: 0.42, maxLife: 0.42 });
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 135, color: "#f59e0b", life: 0.42, maxLife: 0.42 });
           sfx.chop();
         }
         g.bAttackCd = rage ? 1.15 : 1.52;

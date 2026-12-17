@@ -314,65 +314,67 @@ const MINION_WISP = [
   "..k..k..",
 ];
 
-const VAMPIRE_PAL: Record<string, string> = {
+const HUNTER_PAL: Record<string, string> = {
   ".": "",
-  "k": "#090714",
-  "c": "#1e162e", // Dark obsidian cape
-  "d": "#7f1d1d", // Deep blood red
-  "r": "#dc2626", // Crimson cape/eyes
-  "b": "#f87171", // Bright blood glint
-  "p": "#e2d9f3", // Pale vampire skin
-  "g": "#facc15", // Gold clasp / crown
-  "w": "#ffffff", // Fangs / glint
+  "k": "#090714", // Deep outline
+  "h": "#1e293b", // Dark slate hunter hat & coat
+  "m": "#334155", // Mid slate cloth highlight
+  "b": "#78350f", // Leather belt & boots
+  "a": "#f59e0b", // Amber hatband / lantern glow
+  "y": "#fde047", // Bright lantern / eyes
+  "s": "#cbd5e1", // Silver capture net / metal
+  "c": "#38bdf8", // Cyan net energy glint
 };
 
-const VAMPIRE_F1 = [
+// 18x17 Schatten-Jaeger (Meister-Tierfaenger mit Schlapphut, Laterne links & Fangnetz rechts)
+const HUNTER_F1 = [
   "......kkkkkk......",
-  ".....kggggggk.....",
-  "....kccppppcck....",
-  "...kccprppprcck...",
-  "...kccppppppcck...",
-  "..kddcpwppwpcdkk..",
-  ".kdrddkggggkddrk..",
-  "kddrrddccccddrrddk",
-  "kdrbrddccgcddbrdrk",
-  "kddrrddccccddrrddk",
-  "kdddrrccccccrrdddk",
-  ".kddddccccccddddk.",
-  "..kdddcckkccdddk..",
-  "...kddcc..ccddk...",
-  "...kddck..kcddk...",
-  "....kkck..kckk....",
-  ".....kk....kk.....",
+  ".....khhhhhhk.....",
+  "....khhhhhhhhk....",
+  "..kkkaaaaaaaakkk..",
+  ".khhhhhhhhhhhhhhk.",
+  "...khhkkkkkkhhk...",
+  "...khkykhhkykhk...",
+  "....khhhhhhhhk....",
+  "..kkhmmbbbbmmhkk..",
+  ".kmykhhmbbmhhkssk.",
+  "kyaakhhmbbmhhkscsk",
+  "kyyakhhmbbmhhksssk",
+  ".kaakhhmmmmhhkssk.",
+  "..kk.khhkkhhk.kk..",
+  ".....khh..hhk.....",
+  ".....kbb..bbk.....",
+  ".....kkk..kkk.....",
 ];
 
-const VAMPIRE_F2 = [
+const HUNTER_F2 = [
   "......kkkkkk......",
-  ".....kggggggk.....",
-  "....kccppppcck....",
-  "...kccpbpppbcck...",
-  "...kccppppppcck...",
-  ".kddccpwppwpccddk.",
-  "kdrdddkggggkdddrdk",
-  "kdrrrddccccddrrrdk",
-  "kdbrrddccgcddrrbdk",
-  "kdrrrddccccddrrrdk",
-  ".kdddrrccccrrdddk.",
-  "..kdddccccccdddk..",
-  "...kddcckkccddk...",
-  "...kddcc..ccddk...",
-  "...kddck..kcddk...",
-  "....kkck..kckk....",
-  ".....kk....kk.....",
+  ".....khhhhhhk.....",
+  "....khhhhhhhhk....",
+  "..kkkaaaaaaaakkk..",
+  ".khhhhhhhhhhhhhhk.",
+  "...khhkkkkkkhhk...",
+  "...khkakhhkakhk...",
+  "....khhhhhhhhk....",
+  ".kkhhmmbbbbmmhhkk.",
+  "kmyakhhmbbmhhkcssk",
+  "kyyakhhmbbmhhkscsk",
+  "kyaakhhmbbmhhkssck",
+  ".kk.khhmmmmhhk.kk.",
+  "....khhhkkhhhk....",
+  ".....khh..hhk.....",
+  ".....kbb..bbk.....",
+  ".....kkk..kkk.....",
 ];
 
-const MINION_BAT = [
-  "k......k",
-  "kdk..kdk",
-  "kddkkddk",
-  ".kdrkrk.",
-  "..kddk..",
-  "...kk...",
+// 8x6 Spuer-Drohne / Jagd-Hund des Tierfaengers
+const MINION_HOUND = [
+  "..kkkk..",
+  ".khhhhk.",
+  "kshyyhsk",
+  "khhhhhhk",
+  ".kakkak.",
+  "..k..k..",
 ];
 
 function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {
@@ -437,11 +439,11 @@ export function getBossSprites(difficulty: BossDifficulty): BossSpritePack {
     };
   } else {
     pack = {
-      bossF1: renderMatrix(VAMPIRE_F1, VAMPIRE_PAL, 4),
-      bossF2: renderMatrix(VAMPIRE_F2, VAMPIRE_PAL, 4),
-      bossFlash: renderMatrix(VAMPIRE_F1, VAMPIRE_PAL, 4, true),
-      minion: renderMatrix(MINION_BAT, VAMPIRE_PAL, 3),
-      minionFlash: renderMatrix(MINION_BAT, VAMPIRE_PAL, 3, true),
+      bossF1: renderMatrix(HUNTER_F1, HUNTER_PAL, 4),
+      bossF2: renderMatrix(HUNTER_F2, HUNTER_PAL, 4),
+      bossFlash: renderMatrix(HUNTER_F1, HUNTER_PAL, 4, true),
+      minion: renderMatrix(MINION_HOUND, HUNTER_PAL, 3),
+      minionFlash: renderMatrix(MINION_HOUND, HUNTER_PAL, 3, true),
     };
   }
   spriteCache.set(difficulty, pack);
