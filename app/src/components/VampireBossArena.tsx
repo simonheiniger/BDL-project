@@ -389,7 +389,7 @@ export function VampireBossArena({
     enraged: false,
     level: 1,
     xp: 0,
-    xpNext: 45,
+    xpNext: 85,
     ultPct: 0,
     dashReadyPct: 100,
     elapsedSec: 0,
@@ -542,7 +542,7 @@ export function VampireBossArena({
       bossSlowLeft: 0,
       level: 1,
       xp: 0,
-      xpNext: 45,
+      xpNext: 85,
       upgrades: {} as Partial<Record<UpgradeId, number>>,
       upgradesPicked: [] as UpgradeId[],
       bx: W * 0.75,
@@ -642,12 +642,12 @@ export function VampireBossArena({
       if (Math.random() < 0.6) {
         addFloat(g.bx + (Math.random() - 0.5) * 30, g.by - g.bR - 4, `${dmg}`, color);
       }
-      if (Math.random() < 0.3) {
+      if (Math.random() < 0.18) {
         const ang = Math.random() * Math.PI * 2;
         g.gems.push({
           x: Math.max(WALL + 14, Math.min(W - WALL - 14, g.bx + Math.cos(ang) * (g.bR + 20))),
           y: Math.max(WALL + 14, Math.min(H - WALL - 14, g.by + Math.sin(ang) * (g.bR + 20))),
-          val: 11,
+          val: 10,
           kind: "xp",
           phase: Math.random() * 6,
         });
@@ -717,7 +717,7 @@ export function VampireBossArena({
     function triggerLevelUp() {
       g.level++;
       g.xp -= g.xpNext;
-      g.xpNext = Math.round(g.xpNext * 1.28 + 14);
+      g.xpNext = Math.round(g.xpNext * 1.42 + 28);
       const pool = ARENA_UPGRADES.filter((u) => (g.upgrades[u.id] ?? 0) < u.maxStacks);
       if (pool.length === 0) return;
       const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -727,9 +727,9 @@ export function VampireBossArena({
     }
 
     function spawnMinion(x: number, y: number, elite = false, fromOutside = false) {
-      const cap = g.phase === "mobs" ? 9 : 6;
+      const cap = g.phase === "mobs" ? 10 : 6;
       if (g.minions.length >= cap) return;
-      const baseHp = 34 + difficulty * 20 + Math.round(str * 0.28);
+      const baseHp = 42 + difficulty * 24 + Math.round(str * 0.32);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
       g.minions.push({
         id: g.nextId++,

@@ -26,11 +26,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Schleim-Sprünge, Gift-Pfützen & Mini-Schleime",
     attacks: "Gift-Pfützen · Schleim-Fächer · Mini-Schleime",
     feeEth: "0.0005",
-    baseHp: 2200,
-    mobWaveCount: 12,
-    baseWinXp: 40,
-    loseXp: 12,
-    minWinMs: 12000,
+    baseHp: 3800,
+    mobWaveCount: 20,
+    baseWinXp: 65,
+    loseXp: 22,
+    minWinMs: 16000,
   },
   {
     difficulty: 1,
@@ -39,11 +39,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Dreh-Laser, Kristall-Säulen, Drohnen & Magnet-Welle!",
     attacks: "Dreh-Laser · Kristall-Säulen · Drohnen · Magnet-Welle",
     feeEth: "0.001",
-    baseHp: 3400,
-    mobWaveCount: 16,
-    baseWinXp: 68,
-    loseXp: 18,
-    minWinMs: 16000,
+    baseHp: 5800,
+    mobWaveCount: 26,
+    baseWinXp: 90,
+    loseXp: 30,
+    minWinMs: 22000,
   },
   {
     difficulty: 2,
@@ -52,11 +52,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Frost-Spiralen, Sturzflug, Eis-Meteore & Eis-Wut!",
     attacks: "Frost-Spirale · Sturzflug · Eis-Meteore · Eis-Geister",
     feeEth: "0.002",
-    baseHp: 5000,
-    mobWaveCount: 20,
-    baseWinXp: 95,
-    loseXp: 25,
-    minWinMs: 20000,
+    baseHp: 8500,
+    mobWaveCount: 34,
+    baseWinXp: 110,
+    loseXp: 40,
+    minWinMs: 28000,
   },
   {
     difficulty: 3,
@@ -65,11 +65,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "ALPTRAUM-BOSS: Fledermaus-Schwarm, Blut-Laser & volle 120 XP!",
     attacks: "Fledermäuse · Blut-Laser · Teleport-Charge · Blut-Meteore",
     feeEth: "0.002",
-    baseHp: 7200,
-    mobWaveCount: 26,
+    baseHp: 12000,
+    mobWaveCount: 44,
     baseWinXp: 120,
-    loseXp: 35,
-    minWinMs: 24000,
+    loseXp: 55,
+    minWinMs: 32000,
   },
 ];
 
@@ -268,7 +268,7 @@ export function petMaxHpFor(petStats: readonly [number, number, number, number])
 export function bossMaxHpFor(difficulty: BossDifficulty, petStats: readonly [number, number, number, number]): number {
   const base = BOSSES[difficulty].baseHp;
   const avg = avgPetStat(petStats);
-  const scale = difficulty === 0 ? 5.5 : difficulty === 1 ? 8.5 : difficulty === 2 ? 12.0 : 15.5;
+  const scale = difficulty === 0 ? 8.0 : difficulty === 1 ? 12.5 : difficulty === 2 ? 17.5 : 22.0;
   return base + Math.round(avg * scale);
 }
 
