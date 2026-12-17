@@ -2797,7 +2797,7 @@ export function VampireBossArena({
         )}
 
         {/* BOSS ERWACHT! WARNUNG */}
-        {bossIntroBanner && !endOverlay && (
+        {bossIntroBanner && !levelChoices && !endOverlay && (
           <div className="va-boss-warn-overlay">
             <div className="va-boss-warn-box">
               <PixelIcon name="warn" size={24} />
