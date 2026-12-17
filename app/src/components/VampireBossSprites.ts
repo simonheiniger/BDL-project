@@ -12,7 +12,9 @@ export type EvolutionId =
   | "soul_eater"
   | "sky_cannon"
   | "swarm_fleet"
-  | "plague_inferno";
+  | "plague_inferno"
+  | "turbo_saw"
+  | "star_singularity";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -92,6 +94,20 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["poison_flask", "nova"],
     color: "#a3e635",
     desc: "Riesige toxische Feuer-Wolken verbrennen die ganze Arena!",
+  },
+  {
+    id: "turbo_saw",
+    name: "TURBO-KREISSÄGE",
+    pair: ["sawblade", "boots"],
+    color: "#38bdf8",
+    desc: "Riesige Doppel-Sägeblätter prallen 6× ultraschnell ab!",
+  },
+  {
+    id: "star_singularity",
+    name: "STERNEN-SINGULARITÄT",
+    pair: ["black_hole", "holy_rain"],
+    color: "#c084fc",
+    desc: "Schwarze Löcher ziehen Gegner direkt unter den Sternen-Hagel!",
   },
 ];
 

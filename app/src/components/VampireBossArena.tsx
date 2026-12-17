@@ -89,7 +89,7 @@ type Bullet = {
   r: number;
   dmg: number;
   fromBoss: boolean;
-  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "slime" | "crystal" | "icicle";
+  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "sawblade" | "missile" | "slime" | "crystal" | "icicle";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -106,7 +106,7 @@ type PlayerLava = {
   life: number;
   maxLife: number;
   dps: number;
-  kind: "fire" | "frost" | "poison";
+  kind: "fire" | "frost" | "poison" | "vortex";
 };
 
 type PlayerBeamFx = {
@@ -392,7 +392,7 @@ export function VampireBossArena({
     enraged: false,
     level: 1,
     xp: 0,
-    xpNext: 85,
+    xpNext: 95,
     ultPct: 0,
     dashReadyPct: 100,
     elapsedSec: 0,
@@ -436,6 +436,10 @@ export function VampireBossArena({
     beamCd: number;
     droneCd: number;
     poisonCd: number;
+    sawCd: number;
+    missileCd: number;
+    holeCd: number;
+    rainCd: number;
     garlicTickCd: number;
     droneAngle: number;
     shieldRegenCd: number;
@@ -541,13 +545,17 @@ export function VampireBossArena({
       beamCd: 2.4,
       droneCd: 0.65,
       poisonCd: 2.3,
+      sawCd: 1.8,
+      missileCd: 1.6,
+      holeCd: 3.4,
+      rainCd: 2.1,
       garlicTickCd: 0.35,
       droneAngle: 0,
       shieldRegenCd: 12,
       bossSlowLeft: 0,
       level: 1,
       xp: 0,
-      xpNext: 85,
+      xpNext: 95,
       upgrades: {} as Partial<Record<UpgradeId, number>>,
       upgradesPicked: [] as UpgradeId[],
       bx: W * 0.75,
@@ -724,7 +732,7 @@ export function VampireBossArena({
     function triggerLevelUp() {
       g.level++;
       g.xp -= g.xpNext;
-      g.xpNext = Math.round(g.xpNext * 1.42 + 28);
+      g.xpNext = Math.round(g.xpNext * 1.45 + 32);
       const pool = ARENA_UPGRADES.filter((u) => (g.upgrades[u.id] ?? 0) < u.maxStacks);
       if (pool.length === 0) return;
       const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -1690,17 +1698,153 @@ export function VampireBossArena({
           }
         }
 
-        // Brennende Lava-, Frost- & Gift-Zonen updaten
+        // === 4 NEUE SPIELER-WAFFEN + 2 EVOLUTIONEN ===
+        const sawLv = g.upgrades.sawblade ?? 0;
+        const missileLv = g.upgrades.homing_missiles ?? 0;
+        const holeLv = g.upgrades.black_hole ?? 0;
+        const rainLv = g.upgrades.holy_rain ?? 0;
+        const hasTurboSaw = sawLv > 0 && bootsLv > 0;
+        const hasStarSingularity = holeLv > 0 && rainLv > 0;
+
+        // 3l) Saegeblatt / TURBO-KREISSAEGE (abprallende, durchschlagende Metall-Saegeblaetter!)
+        if (sawLv > 0) {
+          g.sawCd -= dt;
+          if (g.sawCd <= 0) {
+            g.sawCd = hasTurboSaw ? 1.35 : Math.max(1.5, 2.35 - sawLv * 0.25);
+            const cnt = hasTurboSaw ? sawLv + 1 : sawLv;
+            const sDmg = (24 + str * 0.26 + agi * 0.14) * (1 + vampLv * 0.28) * (hasTurboSaw ? 1.3 : 1);
+            const pt = primaryTarget();
+            const baseAng = Math.atan2(pt.y - g.py, pt.x - g.px);
+            for (let i = 0; i < cnt; i++) {
+              const a = baseAng + (i - (cnt - 1) / 2) * 0.42;
+              const spd = hasTurboSaw ? 320 : 255;
+              g.bullets.push({
+                x: g.px,
+                y: g.py,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: hasTurboSaw ? 12 : 10,
+                dmg: sDmg,
+                fromBoss: false,
+                style: "sawblade",
+                pierce: true,
+                bounces: hasTurboSaw ? 6 : 4,
+                color: hasTurboSaw ? "#38bdf8" : "#cbd5e1",
+                life: hasTurboSaw ? 4.2 : 3.2,
+              });
+            }
+            sfx.rotate();
+          }
+        }
+
+        // 3m) Seelen-Raketen (zielsuchende Energie-Raketen jagen automatisch Boss & Mobs!)
+        if (missileLv > 0) {
+          g.missileCd -= dt;
+          if (g.missileCd <= 0) {
+            g.missileCd = Math.max(1.05, 1.85 - missileLv * 0.22);
+            const cnt = missileLv + 1;
+            const mDmg = (26 + intel * 0.26 + agi * 0.14) * (1 + vampLv * 0.28);
+            for (let i = 0; i < cnt; i++) {
+              const a = -Math.PI / 2 + (i - (cnt - 1) / 2) * 0.65;
+              g.bullets.push({
+                x: g.px,
+                y: g.py,
+                vx: Math.cos(a) * 245,
+                vy: Math.sin(a) * 245,
+                r: 6.5,
+                dmg: mDmg,
+                fromBoss: false,
+                style: "missile",
+                homing: 5.2,
+                color: "#f472b6",
+                life: 2.8,
+              });
+            }
+            sfx.tap();
+          }
+        }
+
+        // 3n) Schatten-Strudel / STERNEN-SINGULARITAET (Schwarzes Loch saugt Mobs an & zerquetscht sie!)
+        if (holeLv > 0) {
+          g.holeCd -= dt;
+          if (g.holeCd <= 0) {
+            g.holeCd = Math.max(2.9, 4.3 - holeLv * 0.35);
+            const pt = primaryTarget();
+            const rad = hasStarSingularity ? 68 : 48 + holeLv * 6;
+            const hx = Math.max(WALL + 48, Math.min(W - WALL - 48, pt.x));
+            const hy = Math.max(WALL + 48, Math.min(H - WALL - 48, pt.y));
+            g.lavas.push({
+              x: hx,
+              y: hy,
+              r: rad,
+              life: 3.6,
+              maxLife: 3.6,
+              dps: (32 + intel * 0.3) * (1 + vampLv * 0.28) * (hasStarSingularity ? 1.45 : 1),
+              kind: "vortex",
+            });
+            g.novas.push({ x: hx, y: hy, r: 8, maxR: rad + 18, color: "#a855f7", life: 0.38, maxLife: 0.38 });
+            sfx.teleport();
+          }
+        }
+
+        // 3o) Sternen-Hagel / STERNEN-SINGULARITAET (goldene Sternschnuppen krachen vom Himmel!)
+        if (rainLv > 0) {
+          g.rainCd -= dt;
+          if (g.rainCd <= 0) {
+            g.rainCd = Math.max(1.45, 2.35 - rainLv * 0.22);
+            const cnt = hasStarSingularity ? rainLv + 4 : rainLv + 2;
+            const rDmg = (34 + intel * 0.34 + str * 0.14) * (1 + vampLv * 0.28);
+            const activeHole = g.lavas.find((l) => l.kind === "vortex");
+            for (let i = 0; i < cnt; i++) {
+              let sx: number;
+              let sy: number;
+              if (hasStarSingularity && activeHole && i < 2) {
+                sx = activeHole.x + (Math.random() - 0.5) * 32;
+                sy = activeHole.y + (Math.random() - 0.5) * 32;
+              } else if (g.minions.length > 0 && (g.phase !== "boss" || i % 2 === 1)) {
+                const m = g.minions[Math.floor(Math.random() * g.minions.length)];
+                sx = m.x;
+                sy = m.y;
+              } else if (g.phase === "boss") {
+                sx = g.bx + (Math.random() - 0.5) * 30;
+                sy = g.by + (Math.random() - 0.5) * 30;
+              } else {
+                sx = WALL + 50 + Math.random() * (W - WALL * 2 - 100);
+                sy = WALL + 50 + Math.random() * (H - WALL * 2 - 100);
+              }
+              g.novas.push({ x: sx, y: sy, r: 6, maxR: 48, color: "#fde047", life: 0.32, maxLife: 0.32 });
+              spawnParticles(sx, sy, "#fde047", 10, 110, 3);
+              if (g.phase === "boss" && Math.hypot(g.bx - sx, g.by - sy) < 48 + g.bR) {
+                damageBoss(rDmg, "#fde047", g.bx, g.by);
+              }
+              for (const m of g.minions) {
+                if (Math.hypot(m.x - sx, m.y - sy) < 48 + m.r) {
+                  m.hp -= rDmg;
+                  m.hitFlash = 0.12;
+                }
+              }
+            }
+            sfx.coin();
+          }
+        }
+
+        // Brennende Lava-, Frost-, Gift- & Schwarzes-Loch-Zonen updaten
         for (let i = g.lavas.length - 1; i >= 0; i--) {
           const lv = g.lavas[i];
           lv.life -= dt;
-          if (Math.hypot(g.bx - lv.x, g.by - lv.y) < lv.r + g.bR && Math.random() < dt * 4) {
-            const col = lv.kind === "frost" ? "#38bdf8" : lv.kind === "poison" ? "#a3e635" : "#fb923c";
+          if (g.phase === "boss" && Math.hypot(g.bx - lv.x, g.by - lv.y) < lv.r + g.bR && Math.random() < dt * 4) {
+            const col = lv.kind === "frost" ? "#38bdf8" : lv.kind === "poison" ? "#a3e635" : lv.kind === "vortex" ? "#c084fc" : "#fb923c";
             damageBoss(lv.dps * 0.25, col, g.bx, g.by);
             if (lv.kind === "frost") g.bossSlowLeft = Math.max(g.bossSlowLeft, 1.0);
           }
           for (const m of g.minions) {
-            if (Math.hypot(m.x - lv.x, m.y - lv.y) < lv.r + m.r) m.hp -= lv.dps * dt;
+            const md = Math.hypot(m.x - lv.x, m.y - lv.y);
+            if (lv.kind === "vortex" && md < lv.r * 1.9 && md > 6) {
+              // Schwarzes Loch zieht nahe Mobs stark ins Zentrum!
+              m.x += ((lv.x - m.x) / md) * 125 * dt;
+              m.y += ((lv.y - m.y) / md) * 125 * dt;
+            }
+            if (md < lv.r + m.r) m.hp -= lv.dps * dt;
           }
           if (lv.life <= 0) g.lavas.splice(i, 1);
         }
@@ -1842,17 +1986,33 @@ export function VampireBossArena({
           const b = g.bullets[i];
           if (b.ax) b.vx += b.ax * dt;
           if (b.ay) b.vy += b.ay * dt;
-          // Zielsuchende Boss-Projektile (Eis-Geister & Vampir-Fledermaeuse)
-          if (b.fromBoss && b.homing) {
-            const desired = Math.atan2(g.py - b.y, g.px - b.x);
-            const cur = Math.atan2(b.vy, b.vx);
-            const spd = Math.hypot(b.vx, b.vy) || 120;
-            let diff = desired - cur;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            const next = cur + Math.max(-b.homing * dt, Math.min(b.homing * dt, diff));
-            b.vx = Math.cos(next) * spd;
-            b.vy = Math.sin(next) * spd;
+          // Zielsuchende Boss- & Spieler-Projektile (Eis-Geister, Fledermaeuse & Seelen-Raketen)
+          if (b.homing) {
+            let tx = g.px;
+            let ty = g.py;
+            let hasTarget = b.fromBoss;
+            if (!b.fromBoss) {
+              let bestD = Infinity;
+              for (const m of g.minions) {
+                const d = Math.hypot(m.x - b.x, m.y - b.y);
+                if (d < bestD) { bestD = d; tx = m.x; ty = m.y; hasTarget = true; }
+              }
+              if (g.phase === "boss") {
+                const db = Math.hypot(g.bx - b.x, g.by - b.y);
+                if (db < bestD * 1.15) { tx = g.bx; ty = g.by; hasTarget = true; }
+              }
+            }
+            if (hasTarget) {
+              const desired = Math.atan2(ty - b.y, tx - b.x);
+              const cur = Math.atan2(b.vy, b.vx);
+              const spd = Math.hypot(b.vx, b.vy) || 120;
+              let diff = desired - cur;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              const next = cur + Math.max(-b.homing * dt, Math.min(b.homing * dt, diff));
+              b.vx = Math.cos(next) * spd;
+              b.vy = Math.sin(next) * spd;
+            }
           }
           b.x += b.vx * dt;
           b.y += b.vy * dt;
@@ -2177,6 +2337,10 @@ export function VampireBossArena({
             grad.addColorStop(0, "rgba(190,242,100,0.85)");
             grad.addColorStop(0.55, "rgba(101,163,13,0.5)");
             grad.addColorStop(1, "rgba(54,83,20,0.1)");
+          } else if (lv.kind === "vortex") {
+            grad.addColorStop(0, "rgba(15,5,30,0.95)");
+            grad.addColorStop(0.55, "rgba(147,51,234,0.65)");
+            grad.addColorStop(1, "rgba(88,28,135,0.08)");
           } else {
             grad.addColorStop(0, "rgba(253,224,71,0.85)");
             grad.addColorStop(0.55, "rgba(249,115,22,0.55)");
@@ -2499,6 +2663,37 @@ export function VampireBossArena({
             ctx.fillRect(-3, -b.r, 6, b.r * 2);
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(-2, -2, 4, 4);
+          } else if (b.style === "sawblade") {
+            // Rotierendes Metall-Saegeblatt!
+            ctx.rotate(g.elapsedMs * 0.032);
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            for (let t = 0; t < 16; t++) {
+              const ang = (Math.PI * 2 * t) / 16;
+              const rad = t % 2 === 0 ? b.r : b.r * 0.62;
+              if (t === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+              else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "missile") {
+            // Zielsuchende Seelen-Rakete mit Leuchtspur!
+            ctx.fillStyle = "rgba(244,114,182,0.45)";
+            ctx.fillRect(-14, -3, 12, 6);
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(10, 0);
+            ctx.lineTo(-6, 5);
+            ctx.lineTo(-4, 0);
+            ctx.lineTo(-6, -5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-2, -1.5, 7, 3);
           } else if (b.style === "frost_lance") {
             // Durchschlagender Eis-Speer!
             ctx.fillStyle = "rgba(56,189,248,0.4)";

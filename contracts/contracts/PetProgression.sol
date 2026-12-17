@@ -86,8 +86,8 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
 
     uint256 public constant MAX_XP_PER_VOUCHER = 40;
     uint256 public constant MAX_XP_PER_DAY = 200;
-    uint256 public constant MAX_BATTLE_XP = 120;
-    uint256 public constant MAX_BATTLE_XP_PER_DAY = 300;
+    uint256 public constant MAX_BATTLE_XP = 300;
+    uint256 public constant MAX_BATTLE_XP_PER_DAY = 900;
     uint256 public constant PLAYDATE_XP = 30;
     uint256 public constant STREAK_BONUS_XP = 50;
     uint256 public constant DUEL_FEE_BP = 500; // 5 % Plattform-Fee bei bezahlten Duellen

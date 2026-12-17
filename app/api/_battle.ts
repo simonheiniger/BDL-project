@@ -26,11 +26,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Spalt-Schleime, Gift-Pfützen, Hüpf-Bälle & Schleim-Beben",
     attacks: "Spalt-Schleime · Gift-Pfützen · Hüpf-Bälle · Sprung-Beben",
     feeEth: "0.0005",
-    baseHp: 3800,
-    mobWaveCount: 20,
-    baseWinXp: 65,
-    loseXp: 22,
-    minWinMs: 16000,
+    baseHp: 5600,
+    mobWaveCount: 28,
+    baseWinXp: 100,
+    loseXp: 35,
+    minWinMs: 18000,
   },
   {
     difficulty: 1,
@@ -39,11 +39,11 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Prisma-Laser, Kristall-Mauer, Abprall-Splitter & Magnet-Sog!",
     attacks: "Prisma-Laser · Kristall-Mauer · Abprall-Splitter · Magnet-Sog",
     feeEth: "0.001",
-    baseHp: 5800,
-    mobWaveCount: 26,
-    baseWinXp: 90,
-    loseXp: 30,
-    minWinMs: 22000,
+    baseHp: 8600,
+    mobWaveCount: 36,
+    baseWinXp: 150,
+    loseXp: 55,
+    minWinMs: 24000,
   },
   {
     difficulty: 2,
@@ -52,24 +52,24 @@ export const BOSSES: readonly BossSpec[] = [
     desc: "Frost-Sturzflug, Eisatem-Kegel, Zielsuchende Eis-Geister & Blizzard!",
     attacks: "Frost-Sturzflug · Eisatem · Eis-Geister · Blizzard",
     feeEth: "0.002",
-    baseHp: 8500,
-    mobWaveCount: 34,
-    baseWinXp: 110,
-    loseXp: 40,
-    minWinMs: 28000,
+    baseHp: 12600,
+    mobWaveCount: 46,
+    baseWinXp: 205,
+    loseXp: 75,
+    minWinMs: 30000,
   },
   {
     difficulty: 3,
     id: "vampire",
     name: "Blut-Fürst",
-    desc: "ALPTRAUM-BOSS: Vampir-Teleport, Fledermaus-Schwarm, Blut-Falle & Doppel-Spirale!",
+    desc: "ALPTRAUM-BOSS: Vampir-Teleport, Fledermaus-Schwarm, Blut-Falle & bis zu 300 XP!",
     attacks: "Vampir-Teleport · Fledermäuse · Blut-Falle · Doppel-Spirale",
     feeEth: "0.002",
-    baseHp: 12000,
-    mobWaveCount: 44,
-    baseWinXp: 120,
-    loseXp: 55,
-    minWinMs: 32000,
+    baseHp: 17500,
+    mobWaveCount: 58,
+    baseWinXp: 260,
+    loseXp: 100,
+    minWinMs: 36000,
   },
 ];
 
@@ -89,7 +89,11 @@ export type UpgradeId =
   | "garlic"
   | "beam"
   | "drone"
-  | "poison_flask";
+  | "poison_flask"
+  | "sawblade"
+  | "homing_missiles"
+  | "black_hole"
+  | "holy_rain";
 
 export type UpgradeDef = {
   id: UpgradeId;
@@ -229,6 +233,38 @@ export const ARENA_UPGRADES: readonly UpgradeDef[] = [
     desc: "Wirft Säure-Flaschen, die riesige Gift-Wolken bilden!",
     maxStacks: 3,
   },
+  {
+    id: "sawblade",
+    name: "Sägeblatt",
+    icon: "star",
+    color: "#94a3b8",
+    desc: "Abprallende Metall-Sägeblätter schneiden durch alle Gegner!",
+    maxStacks: 3,
+  },
+  {
+    id: "homing_missiles",
+    name: "Seelen-Raketen",
+    icon: "flame",
+    color: "#f472b6",
+    desc: "Zielsuchende Energie-Raketen jagen automatisch Boss & Mobs!",
+    maxStacks: 3,
+  },
+  {
+    id: "black_hole",
+    name: "Schatten-Strudel",
+    icon: "crown",
+    color: "#a855f7",
+    desc: "Beschwört ein Schwarzes Loch, das Mobs ansaugt & zerquetscht!",
+    maxStacks: 3,
+  },
+  {
+    id: "holy_rain",
+    name: "Sternen-Hagel",
+    icon: "star",
+    color: "#fde047",
+    desc: "Lässt goldene Sternschnuppen direkt auf Gegner krachen!",
+    maxStacks: 3,
+  },
 ];
 
 export type ArenaFinishPayload = {
@@ -284,15 +320,15 @@ export function computeArenaSummary(
   const petHp = won ? Math.max(1, Math.min(petMaxHp, Math.round(payload.petHpLeft))) : 0;
   const bossHp = won ? 0 : Math.max(1, Math.min(bossMaxHp, Math.round(payload.bossHpLeft)));
 
-  const hpBonus = won ? Math.round((petHp / petMaxHp) * (15 + difficulty * 6)) : 0;
-  const xp = Math.min(120, won ? boss.baseWinXp + hpBonus : boss.loseXp);
+  const hpBonus = won ? Math.round((petHp / petMaxHp) * (20 + difficulty * 8)) : 0;
+  const xp = Math.min(300, won ? boss.baseWinXp + hpBonus : boss.loseXp);
 
   // Focus-Stat aus gewaehlten Upgrades ableiten
   const statVotes: [number, number, number, number] = [0, 0, 0, 0];
   for (const u of payload.upgradesPicked ?? []) {
-    if (u === "multishot" || u === "vampiric" || u === "whip") statVotes[0]++;
-    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone") statVotes[1]++;
-    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask") statVotes[2]++;
+    if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade") statVotes[0]++;
+    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles") statVotes[1]++;
+    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain") statVotes[2]++;
     else if (u === "shield_heal" || u === "garlic") statVotes[3]++;
   }
   let focusStat: StatIdx = 0;
