@@ -2,9 +2,49 @@
 
 let ctx: AudioContext | null = null;
 let muted = false;
+let iosAudioUnlocked = false;
+
+// 1-Sample stilles WAV (46 Bytes) zum Umschalten der iOS-Audio-Session auf "playback"
+const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function unlockIosAudio() {
+  if (iosAudioUnlocked || typeof window === "undefined") return;
+  iosAudioUnlocked = true;
+  // iOS 17+: offizielle AudioSession-API -> Sound spielt auch bei aktivem Stumm-Schalter
+  const nav = navigator as unknown as { audioSession?: { type: string } };
+  if (nav.audioSession) {
+    try {
+      nav.audioSession.type = "playback";
+    } catch {
+      /* nicht unterstuetzt */
+    }
+  }
+  // iOS < 17 Fallback: kurzes stilles <audio playsinline> schaltet ebenfalls in den Playback-Kanal
+  try {
+    const a = document.createElement("audio");
+    a.setAttribute("playsinline", "");
+    a.src = SILENT_WAV;
+    a.volume = 0.001;
+    const p = a.play();
+    if (p) p.catch(() => { iosAudioUnlocked = false; });
+  } catch {
+    /* ignorieren */
+  }
+}
+
+if (typeof window !== "undefined") {
+  const onGesture = () => {
+    unlockIosAudio();
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+  };
+  window.addEventListener("pointerdown", onGesture, { passive: true });
+  window.addEventListener("touchstart", onGesture, { passive: true });
+  window.addEventListener("keydown", onGesture, { passive: true });
+}
 
 function getCtx(): AudioContext | null {
   if (muted || typeof window === "undefined") return null;
+  unlockIosAudio();
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
