@@ -86,6 +86,8 @@ export function ProgressionWidgets({
   const streakDays = prog?.streak ?? 0;
   const cyclePos = streakDays === 0 ? 0 : ((streakDays - 1) % 7) + 1;
   const canClaimStreak = !!prog && prog.streak >= (prog.cycles + 1) * 7;
+  const todayUtc = Math.floor(Date.now() / 86400_000);
+  const activeToday = !!prog && prog.lastDay >= todayUtc;
 
   const caredToday = Number(view.pet.actionsToday) > 0;
   const playedToday = (prog?.battleXpToday ?? 0) > 0 || (prog?.gameXpToday ?? 0) > 0;
@@ -230,9 +232,14 @@ export function ProgressionWidgets({
           <h3 style={{ margin: 0 }} className="row">
             <PixelIcon name="flame" size={18} /> 7-Tage-Streak-Bonus
           </h3>
-          <span className="badge gold">
-            {streakDays} {streakDays === 1 ? "Tag" : "Tage"} in Folge
-          </span>
+          <div className="row" style={{ gap: 6 }}>
+            <span className={`badge ${activeToday ? "ok" : ""}`}>
+              {activeToday ? "Heute erledigt ✓" : "Heute noch offen"}
+            </span>
+            <span className="badge gold">
+              {streakDays} {streakDays === 1 ? "Tag" : "Tage"} in Folge
+            </span>
+          </div>
         </div>
 
         <div className="sp-streak-grid" aria-label={`Streak ${cyclePos} von 7 Tagen`}>
@@ -240,6 +247,18 @@ export function ProgressionWidgets({
             const done = i < cyclePos;
             const isGrand = i === 6;
             const isNext = i === cyclePos;
+            const isTodayDone = done && activeToday && i === cyclePos - 1;
+            const label = isGrand
+              ? "+50 XP & Pin"
+              : isTodayDone
+                ? "Heute ✓"
+                : done
+                  ? "✓"
+                  : isNext
+                    ? activeToday
+                      ? "Morgen"
+                      : "Heute!"
+                    : "Offen";
             return (
               <div
                 key={i}
@@ -255,7 +274,7 @@ export function ProgressionWidgets({
                     <span className="muted">·</span>
                   )}
                 </div>
-                <span className="sp-streak-reward">{isGrand ? "+50 XP & Pin" : done ? "✓" : "Aktiv"}</span>
+                <span className="sp-streak-reward">{label}</span>
               </div>
             );
           })}
