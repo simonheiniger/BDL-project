@@ -5,11 +5,24 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!api/|assets/|firebase-messaging-sw\\.js).*)",
+      "source": "/((?!api/|assets/|gallery/|firebase-messaging-sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|icon\\.svg|bdl-pets\\.apk).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
     {
       "source": "/firebase-messaging-sw.js",
       "headers": [
