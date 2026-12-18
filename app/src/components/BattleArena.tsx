@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEther, type Address } from "viem";
@@ -8,9 +8,10 @@ import { useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
-import { PixelIcon, type PixelIconName } from "./PixelIcons";
+import { PixelIcon } from "./PixelIcons";
 import { sfx } from "../sfx";
 import { VampireBossArena } from "./VampireBossArena";
+import { getBossSprites } from "./VampireBossSprites";
 import {
   ARENA_UPGRADES,
   BOSSES,
@@ -20,7 +21,22 @@ import {
   type BossDifficulty,
 } from "../../api/_battle";
 
-const BOSS_ICON: readonly PixelIconName[] = ["slime", "vacuum", "syringe", "target"];
+/** Rendert den echten 16-Bit Pixel-Art Boss-Sprite als gestochen scharfe Vorschau auf der Boss-Karte */
+function BossSpritePreview({ difficulty }: { difficulty: BossDifficulty }) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const sp = getBossSprites(difficulty).bossF1;
+    cv.width = sp.width;
+    cv.height = sp.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(sp, 0, 0);
+  }, [difficulty]);
+  return <canvas ref={ref} className="boss-sprite-canvas pixel" aria-hidden="true" />;
+}
 
 type BattleClaim = {
   result: {
@@ -254,7 +270,7 @@ export function BattleArena({
       {/* 1) BOSS-AUSWAHL */}
       {!run && !summary && (
         <>
-          <div className="muted" style={{ fontSize: 13 }}>
+          <div className="muted boss-intro-copy" style={{ fontSize: 13 }}>
             <strong>Echtzeit Boss-Arena:</strong> Steuere {pet.name} frei durch die Arena, weiche
             Boss-Attacken mit <strong>Dash</strong> aus, sammle <strong>XP-Gems</strong> und wähle bei jedem{" "}
             <strong>Level-Up</strong> mächtige Waffen-Upgrades (Fächer-Schuss, Kreisende Klingen, Ketten-Blitz, Feuer-Nova)!
@@ -308,7 +324,7 @@ export function BattleArena({
                     <span className={`boss-tier-tag ${tierCls}`}>{tierLabel}</span>
                   </div>
                   <div className="boss-sprite-wrap">
-                    <PixelIcon name={BOSS_ICON[b.difficulty]} size={44} />
+                    <BossSpritePreview difficulty={b.difficulty} />
                   </div>
                   <div className="boss-name">{b.name}</div>
                   <div className="boss-desc">{b.desc}</div>

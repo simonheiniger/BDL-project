@@ -41,6 +41,7 @@ import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
 import { PixelIcon } from "../components/PixelIcons";
+import { sfx } from "../sfx";
 import {
   applyAlertMode,
   getAlertMode,
@@ -124,6 +125,14 @@ function IosHints() {
 const pairIdFrom = (text: string) => /(?:p=)?([0-9a-f]{32})/i.exec(text.trim())?.[1]?.toLowerCase() ?? null;
 const SCAN_TTL_MIN = 15;
 
+function haptic(ms = 14) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    /* nicht unterstuetzt */
+  }
+}
+
 type TabId = "care" | "battle" | "settings";
 
 function friendlyCaretakerError(e: unknown): string {
@@ -143,25 +152,26 @@ type PetBundle = {
   mood: number;
 };
 
-/** Einzelne Pocket-Pet-Karte innerhalb eines Hauses (oder ohne Haus) */
-function PocketPetCard({
+/** Einzelne Tamagotchi-Hero-Buehne fuer das ausgewaehlte Pet */
+function PocketPetStage({
   bundle,
   owner,
-  houseId,
-  scanKey,
+  house,
   targets,
 }: {
   bundle: PetBundle;
   owner: Address;
-  houseId: bigint;
-  scanKey: `0x${string}` | null;
+  house: HouseView | null;
   targets: { id: bigint; tier: number }[];
 }) {
   const { view, mood } = bundle;
+  const houseId = house?.id ?? 0n;
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
   const qc = useQueryClient();
+  const scan = useScan(chainId, houseId);
+  const scanKey = scan?.key ?? null;
   const { careInfo, cooldownSec } = useCareMeta(view.id, Number(view.pet.level), owner);
   const { data: revivePrice } = useChainQuery(
     ["revivePrice"],
@@ -173,6 +183,8 @@ function PocketPetCard({
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const [awake, setAwake] = useState(false);
+  const [floatPop, setFloatPop] = useState<string | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -182,12 +194,24 @@ function PocketPetCard({
   }, []);
 
   useEffect(() => {
+    setShowMenu(false);
+    setConfirmOut(false);
+    setErr(null);
+    setOk(null);
+  }, [view.id]);
+
+  useEffect(() => {
     if (!awake) return;
-    const t = setTimeout(() => setAwake(false), 2000);
+    const t = setTimeout(() => {
+      setAwake(false);
+      setFloatPop(null);
+    }, 1800);
     return () => clearTimeout(t);
   }, [awake]);
 
   const housed = houseId > 0n;
+  const minsLeft = scan ? Math.max(0, Math.ceil((scan.expiresAt - now) / 60000)) : 0;
+  const scanPct = scan ? Math.max(4, Math.min(100, Math.round(((scan.expiresAt - now) / (SCAN_TTL_MIN * 60000)) * 100))) : 0;
   const cdLeft =
     cooldownSec !== undefined && cooldownSec > 0
       ? Math.max(0, Number(view.pet.lastAction) + cooldownSec - Math.floor(now / 1000))
@@ -202,8 +226,11 @@ function PocketPetCard({
       const chain = config.chains.find((x) => x.id === chainId)!;
       await sendAsCaretaker({ pc, chain, target: c.PetHouse, functionName, args });
       await qc.invalidateQueries();
+      sfx.coin();
+      haptic(18);
       setOk(`${label} erfolgreich!`);
       setConfirmOut(false);
+      setShowMenu(false);
     } catch (e) {
       setErr(friendlyCaretakerError(e));
     } finally {
@@ -216,6 +243,7 @@ function PocketPetCard({
     setErr(null);
     setOk(null);
     setBusy(label);
+    haptic(12);
     try {
       const h = await loadHouse(pc, c, houseId);
       if (!h) throw new Error("Haus nicht gefunden");
@@ -232,50 +260,130 @@ function PocketPetCard({
       const chain = config.chains.find((x) => x.id === chainId)!;
       await sendCare({ pc, chain, pets: c.PetNFT, petId: view.id, action, expiry, signature });
       await qc.invalidateQueries();
+      sfx.win();
+      haptic(25);
       setAwake(true);
-      setOk(`${label} geschafft! +XP `);
+      setFloatPop(`${label}! +XP`);
     } catch (e) {
+      sfx.miss();
       setErr(friendlyCaretakerError(e));
     } finally {
       setBusy(null);
     }
   }
 
+  const rarityCls = view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase();
+  const stageBgCls = housed && house ? `tier-${house.tier}` : "homeless";
+
   return (
-    <div className={`pocket-pet stack-sm ${view.dead ? "dead" : ""}`}>
-      <div className="pocket-pet-head">
-        <div className={`pocket-pet-avatar ${awake ? "awake" : ""}`}>
-          <img src={view.image} alt={view.name} />
-        </div>
-        <div className="grow stack-sm" style={{ minWidth: 0 }}>
-          <div className="row between">
-            <strong className="nft-name">{view.name}</strong>
+    <div className={`gm-stage-wrap stack-sm ${view.dead ? "dead" : ""}`}>
+      {/* TAMAGOTCHI HERO-BUEHNE */}
+      <section className={`gm-stage ${stageBgCls} ${scan ? "unlocked" : ""}`}>
+        <div className="gm-stage-top">
+          <div className="gm-stage-title">
+            <strong className="pixel-font gm-pet-name">{view.name}</strong>
             {view.dead ? (
               <span className="badge danger row">
-                <PixelIcon name="grave" size={12} /> R.I.P.
+                <PixelIcon name="grave" size={11} /> R.I.P.
               </span>
             ) : (
-              <span className={`lv tier-${view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase()}`}>
-                Lv {Number(view.pet.level)}
-              </span>
+              <span className={`lv tier-${rarityCls}`}>Lv {Number(view.pet.level)}</span>
             )}
           </div>
-          {view.dead ? (
-            <div className="xs muted">
-              Geist{view.attrs.Spezies ? ` · ${String(view.attrs.Spezies)}` : ""}
-            </div>
-          ) : (
-            <>
-              <XpBar pet={view.pet} />
-              {housed && <MoodBar mood={mood} compact />}
-            </>
-          )}
-        </div>
-      </div>
 
+          <div className="row" style={{ gap: 6 }}>
+            {housed && house ? (
+              <span className={`badge ${scan ? "ok" : "danger"} row`} style={{ fontSize: "0.56rem" }}>
+                <PixelIcon name={scan ? "unlock" : "lock"} size={11} />
+                {scan ? `Haus #${house.id} · ${minsLeft}m` : `Haus #${house.id}`}
+              </span>
+            ) : (
+              <span className="badge danger" style={{ fontSize: "0.56rem" }}>
+                Kein Haus
+              </span>
+            )}
+            {housed && !view.dead && (
+              <button
+                type="button"
+                className="gm-more-btn"
+                aria-label="Pet-Optionen"
+                onClick={() => {
+                  sfx.tap();
+                  setShowMenu((v) => !v);
+                  setConfirmOut(false);
+                }}
+              >
+                ⋯
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Optionales kleines Menue (Ausziehen) */}
+        {showMenu && housed && !view.dead && (
+          <div className="gm-stage-menu">
+            {!confirmOut ? (
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={!!busy}
+                onClick={() => setConfirmOut(true)}
+              >
+                Aus Haus #{houseId.toString()} ausziehen
+              </button>
+            ) : (
+              <div className="row wrap" style={{ gap: 6 }}>
+                <span className="xs warn-text">Wirklich ausziehen?</span>
+                <button
+                  type="button"
+                  className="btn danger small"
+                  disabled={!!busy}
+                  onClick={() => move("Ausziehen", "moveOut", [view.id])}
+                >
+                  Ja
+                </button>
+                <button type="button" className="btn ghost small" onClick={() => setConfirmOut(false)}>
+                  Nein
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Restzeit-Leiste wenn Haus entsperrt */}
+        {scan && (
+          <div className="gm-scan-bar">
+            <div style={{ width: `${scanPct}%` }} />
+          </div>
+        )}
+
+        {/* ZENTRALES LEBENDIGES PET */}
+        <div className="gm-hero-center">
+          {floatPop && <div className="gm-float-pop">{floatPop}</div>}
+          <div className={`gm-hero-avatar ${awake ? "awake" : ""}`}>
+            <img src={view.image} alt={view.name} className="pixel" />
+          </div>
+          <div className="gm-hero-shadow" />
+        </div>
+
+        {/* XP & LAUNE HUD-BALKEN */}
+        {!view.dead ? (
+          <div className="gm-stage-bars">
+            <XpBar pet={view.pet} />
+            {housed && <MoodBar mood={mood} compact />}
+          </div>
+        ) : (
+          <div className="xs muted" style={{ textAlign: "center" }}>
+            Geist{view.attrs.Spezies ? ` · ${String(view.attrs.Spezies)}` : ""}
+          </div>
+        )}
+      </section>
+
+      {/* ZUSTANDS-HINWEISE & GAME-AKTIONEN */}
       {view.egg && (
-        <div className="xs row" style={{ color: "var(--accent)" }}>
-          <PixelIcon name="egg" size={13} /> Noch ein Mystery-Ei – erst am PC unter „Pets“ ausbrüten, dann kannst du es hier pflegen.
+        <div className="gm-info-pill">
+          <PixelIcon name="egg" size={14} />
+          <span>Mystery-Ei – erst am PC unter „Pets“ ausbrüten.</span>
         </div>
       )}
 
@@ -284,34 +392,33 @@ function PocketPetCard({
           <strong className="small row">
             <PixelIcon name="candle" size={14} /> {view.name} ist für immer eingeschlafen
           </strong>
-          <p className="xs muted mb-0">
-            {graveText(view.attrs.Spezies, view.name)} Jetzt wacht sein kleiner Geist über dem Grabstein – und erinnert
-            sich an jedes Spiel und jedes Abenteuer mit dir.
-          </p>
+          <p className="xs muted mb-0">{graveText(view.attrs.Spezies, view.name)}</p>
           <p className="xs muted mb-0">
             {revivePrice != null
-              ? `Am PC unter „Pets“ kannst du ${view.name} für ${formatEther(revivePrice)} ETH wiederbeleben oder unter „Steckbrief“ in Frieden freilassen.`
-              : `Am PC unter „Pets“ → „Steckbrief“ kannst du ${view.name} in Frieden freilassen, damit der Hausplatz wieder frei wird.`}
+              ? `Am PC unter „Pets“ wiederbelebbar (${formatEther(revivePrice)} ETH) oder freilassen.`
+              : `Am PC unter „Pets“ → „Steckbrief“ freilassen.`}
           </p>
         </div>
       )}
 
       {housed && !view.egg && !view.dead && mood < 50 && (
-        <div className="xs warn-text">
-          Laune unter 50 % – Pflege bringt weniger XP. Jede Pflege per NFC bringt +25 % Laune!
+        <div className="gm-info-pill warn">
+          <span>Laune unter 50% — Pflege gibt +25% Laune!</span>
         </div>
       )}
 
       {housed && scanKey && !view.dead && cdLeft > 0 && (
-        <div className="xs" style={{ color: "var(--accent)" }}>
-          Pause läuft noch: <strong>{formatDuration(cdLeft)}</strong>
-          {careInfo && careInfo.products > 0n ? " (Pflegeprodukt verkürzt auf ¼)" : ""}
+        <div className="gm-info-pill">
+          <span>
+            Pause: <strong>{formatDuration(cdLeft)}</strong>
+            {careInfo && careInfo.products > 0n ? " (¼ Zeit aktiv)" : ""}
+          </span>
         </div>
       )}
 
-      {/* Pflege-Buttons nur anzeigen, wenn das Haus per NFC entsperrt ist -> viel uebersichtlicher! */}
+      {/* 2x2 FETTE 3D GAME-ACTION-BUTTONS */}
       {housed && scanKey && !view.egg && !view.dead && (
-        <div className="action-grid">
+        <div className="gm-action-grid">
           {ACTIONS.map((a, i) => {
             const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;
             const disabled = !!busy || doneToday;
@@ -319,25 +426,41 @@ function PocketPetCard({
               <button
                 key={a.label}
                 type="button"
-                className={`action-btn ${doneToday ? "done" : ""}`}
+                className={`gm-action-btn ${doneToday ? "done" : ""}`}
                 disabled={disabled}
                 onClick={() => care(i, a.label)}
               >
-                <div className="action-btn-top">
-                  <span className="action-btn-title row">
-                    <PixelIcon name={a.icon} size={14} /> {a.label}
-                  </span>
-                  <span className="xs muted">{doneToday ? "✓" : a.stat}</span>
+                <div className="gm-action-icon">
+                  <PixelIcon name={a.icon} size={22} />
                 </div>
-                <span className="xs muted">
-                  {doneToday ? "Heute erledigt" : `Fokus ${Number(view.pet.focus[i])}`}
-                </span>
+                <div className="gm-action-meta">
+                  <strong className="pixel-font">{a.label}</strong>
+                  <span className="xs muted">
+                    {doneToday ? "✓ Erledigt" : `+${a.stat} · Fokus ${Number(view.pet.focus[i])}`}
+                  </span>
+                </div>
               </button>
             );
           })}
         </div>
       )}
 
+      {/* KOMPAKTER NFC-SCAN-BANNER WENN HAUS GESPERRT */}
+      {housed && !scanKey && !view.egg && !view.dead && (
+        <div className="gm-nfc-lock">
+          <div className="gm-nfc-pulse">
+            <PixelIcon name="nfc" size={22} />
+          </div>
+          <div className="grow">
+            <strong className="pixel-font small" style={{ display: "block", color: "var(--accent)" }}>
+              Haus #{houseId.toString()} entsperren
+            </strong>
+            <span className="xs muted">Handy an den NFC-Chip halten → 15 Min. pflegen!</span>
+          </div>
+        </div>
+      )}
+
+      {/* OHNE HAUS -> EINZIEHEN */}
       {!housed && !view.dead && (
         <div className="stack-sm">
           {targets.length > 0 ? (
@@ -353,9 +476,11 @@ function PocketPetCard({
               </button>
             ))
           ) : (
-            <div className="xs muted">
-              Halte dein Handy an den NFC-Chip eines eigenen Hauses mit freiem Platz, dann erscheint hier der
-              Einziehen-Button.
+            <div className="gm-nfc-lock">
+              <div className="gm-nfc-pulse">
+                <PixelIcon name="house" size={20} />
+              </div>
+              <span className="xs muted">Scanne den NFC-Chip eines Hauses mit freiem Platz zum Einziehen.</span>
             </div>
           )}
         </div>
@@ -372,113 +497,7 @@ function PocketPetCard({
           {err}
         </StatusBanner>
       )}
-
-      {housed && !view.dead && (
-        <div style={{ marginTop: 2 }}>
-          {!confirmOut ? (
-            <button
-              type="button"
-              className="btn ghost small"
-              disabled={!!busy}
-              onClick={() => setConfirmOut(true)}
-            >
-              Aus Haus ausziehen
-            </button>
-          ) : (
-            <div className="row wrap">
-              <span className="xs warn-text">Wirklich ausziehen? (Ohne Haus nicht pflegbar)</span>
-              <button
-                type="button"
-                className="btn danger small"
-                disabled={!!busy}
-                onClick={() => move("Ausziehen", "moveOut", [view.id])}
-              >
-                Ja, ausziehen
-              </button>
-              <button type="button" className="btn ghost small" onClick={() => setConfirmOut(false)}>
-                Abbrechen
-              </button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
-  );
-}
-
-/** Haus-Gruppe fuer einen Besitzer */
-function HouseGroupCard({
-  house,
-  pets,
-  owner,
-}: {
-  house: HouseView;
-  pets: PetBundle[];
-  owner: Address;
-}) {
-  const chainId = useChainId();
-  const scan = useScan(chainId, house.id);
-  const t = tierInfo(house.tier);
-  const minsLeft = scan ? Math.max(0, Math.ceil((scan.expiresAt - Date.now()) / 60000)) : 0;
-  const pct = scan ? Math.max(4, Math.min(100, Math.round(((scan.expiresAt - Date.now()) / (SCAN_TTL_MIN * 60000)) * 100))) : 0;
-  const hasCareable = pets.some((b) => !b.view.dead && !b.view.egg);
-
-  return (
-    <section className={`house-group ${scan ? "unlocked" : ""}`}>
-      <div className="house-group-head">
-        <div className="row">
-          <PixelIcon name="house" size={24} />
-          <div>
-            <strong className="pixel-font small">
-              {t.name} #{house.id.toString()}
-            </strong>
-            <div className="row xs muted">
-              <SlotPips used={house.occupants} total={t.capacity} />
-              <span>
-                {house.occupants}/{t.capacity}
-              </span>
-            </div>
-          </div>
-        </div>
-        {scan ? (
-          <span className="badge ok row">
-            <PixelIcon name="unlock" size={12} /> Entsperrt · {minsLeft}m
-          </span>
-        ) : (
-          <span className="badge danger row">
-            <PixelIcon name="lock" size={12} /> Gesperrt
-          </span>
-        )}
-      </div>
-
-      <div className="house-group-body">
-        {scan ? (
-          <div>
-            <div className="bar">
-              <div style={{ width: `${pct}%`, backgroundColor: "var(--ok)" }} />
-            </div>
-          </div>
-        ) : hasCareable ? (
-          <div className="card subtle mb-0" style={{ borderColor: "var(--accent)" }}>
-            <div className="small">
-              <strong>Haus entsperren:</strong> Halte die Rückseite deines Handys an den NFC-Chip von{" "}
-              <strong>Haus #{house.id.toString()}</strong>. Danach kannst du 15 Minuten lang pflegen.
-            </div>
-          </div>
-        ) : null}
-
-        {pets.map((b) => (
-          <PocketPetCard
-            key={b.view.id.toString()}
-            bundle={b}
-            owner={owner}
-            houseId={house.id}
-            scanKey={scan?.key ?? null}
-            targets={[]}
-          />
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -642,6 +661,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   const qc = useQueryClient();
   const [pdBusy, setPdBusy] = useState<string | null>(null);
   const [pdMsg, setPdMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [selectedPetId, setSelectedPetId] = useState<string>("");
 
   if (isLoading || !grouped) return <p className="muted small">Lade deine Pets…</p>;
 
@@ -710,10 +730,27 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
     }
   }
 
+  // Alle Pets sortiert: entsperrte lebende Pets zuerst, dann andere lebende, dann Eier/Geister
+  const orderedBundles = [...grouped.bundles].sort((a, b) => {
+    const ua = a.houseId > 0n && loadScan(chainId, a.houseId) ? 1 : 0;
+    const ub = b.houseId > 0n && loadScan(chainId, b.houseId) ? 1 : 0;
+    if (ua !== ub) return ub - ua;
+    const la = !a.view.dead && !a.view.egg ? 1 : 0;
+    const lb = !b.view.dead && !b.view.egg ? 1 : 0;
+    if (la !== lb) return lb - la;
+    return Number(b.view.pet.level - a.view.pet.level);
+  });
+
+  const activeBundle =
+    orderedBundles.find((b) => b.view.id.toString() === selectedPetId) ?? orderedBundles[0] ?? null;
+  const activeHouse = activeBundle
+    ? grouped.houses.find((h) => h.id === activeBundle.houseId) ?? null
+    : null;
+
   return (
-    <>
+    <div className="stack-sm">
       {grouped.playdateHosts.length > 0 && living.length > 0 && (
-        <section className="card highlight stack-sm">
+        <section className="card highlight stack-sm mb-0">
           <div className="row between">
             <strong className="pixel-font small">Soziales NFC-Playdate!</strong>
             <span className="badge ok">+30 XP &amp; Souvenir</span>
@@ -748,36 +785,54 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
         </section>
       )}
 
-      {grouped.houses.map((house) => (
-        <HouseGroupCard
-          key={house.id.toString()}
-          house={house}
-          pets={grouped.bundles.filter((b) => b.houseId === house.id)}
-          owner={owner}
-        />
-      ))}
-
-      {grouped.homeless.length > 0 && (
-        <section className="house-group">
-          <div className="house-group-head">
-            <strong className="pixel-font small">Pets ohne Haus ({grouped.homeless.length})</strong>
-            <span className="badge danger">Nicht pflegbar</span>
-          </div>
-          <div className="house-group-body">
-            {grouped.homeless.map((b) => (
-              <PocketPetCard
+      {/* HORIZONTALER PET-SWITCHER (kein endloses Scrollen!) */}
+      {orderedBundles.length > 1 && (
+        <div className="gm-pet-strip" role="tablist" aria-label="Pet auswählen">
+          {orderedBundles.map((b) => {
+            const isSel = activeBundle?.view.id === b.view.id;
+            const unlocked = b.houseId > 0n && !!loadScan(chainId, b.houseId);
+            const dotCls = b.view.dead || b.view.egg
+              ? "off"
+              : unlocked
+                ? "ok"
+                : b.mood < 50
+                  ? "warn"
+                  : "lock";
+            return (
+              <button
                 key={b.view.id.toString()}
-                bundle={b}
-                owner={owner}
-                houseId={0n}
-                scanKey={null}
-                targets={grouped.targets}
-              />
-            ))}
-          </div>
-        </section>
+                type="button"
+                role="tab"
+                aria-selected={isSel}
+                className={`gm-pet-pill ${isSel ? "active" : ""}`}
+                onClick={() => {
+                  sfx.tap();
+                  haptic(10);
+                  setSelectedPetId(b.view.id.toString());
+                }}
+              >
+                <span className={`gm-status-dot ${dotCls}`} />
+                <img src={b.view.image} alt={b.view.name} className="pixel" width={26} height={26} />
+                <div className="gm-pet-pill-txt">
+                  <strong>{b.view.name}</strong>
+                  <span>{b.view.dead ? "R.I.P." : `Lv ${Number(b.view.pet.level)}`}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       )}
-    </>
+
+      {/* AKTIVES PET GROSS AUF DER TAMAGOTCHI-BUEHNE */}
+      {activeBundle && (
+        <PocketPetStage
+          bundle={activeBundle}
+          owner={owner}
+          house={activeHouse}
+          targets={activeHouse ? [] : grouped.targets}
+        />
+      )}
+    </div>
   );
 }
 
@@ -798,15 +853,19 @@ function OwnerBattleView({ owner }: { owner: Address }) {
   if (!active) return <p className="muted small">Kein lebendes Pet zum Kämpfen verfügbar.</p>;
 
   return (
-    <div className="stack">
-      {/* Sauberer Modus-Umschalter: 1v1-Duelle zuerst, dann KI-Bosse */}
+    <div className="stack-sm gm-battle-shell">
+      {/* Sauberer Modus-Umschalter: 1v1-Duelle & PvE-Bosse */}
       <div className="arena-tabs" role="tablist" aria-label="Kampf-Modus">
         <button
           type="button"
           role="tab"
           aria-selected={subTab === "duels"}
           className={`arena-tab ${subTab === "duels" ? "active" : ""}`}
-          onClick={() => setSubTab("duels")}
+          onClick={() => {
+            sfx.tap();
+            haptic(10);
+            setSubTab("duels");
+          }}
         >
           <PixelIcon name="duel" size={16} />
           <span>1v1-Duelle</span>
@@ -816,7 +875,11 @@ function OwnerBattleView({ owner }: { owner: Address }) {
           role="tab"
           aria-selected={subTab === "bosses"}
           className={`arena-tab ${subTab === "bosses" ? "active" : ""}`}
-          onClick={() => setSubTab("bosses")}
+          onClick={() => {
+            sfx.tap();
+            haptic(10);
+            setSubTab("bosses");
+          }}
         >
           <PixelIcon name="sword" size={16} />
           <span>PvE-Bosse</span>
@@ -824,29 +887,37 @@ function OwnerBattleView({ owner }: { owner: Address }) {
       </div>
 
       {subTab === "bosses" ? (
-        <section className="card stack-sm">
+        <div className="stack-sm">
           {pets.length > 1 && (
-            <div className="row wrap" style={{ gap: 6 }}>
+            <div className="gm-pet-strip" role="tablist" aria-label="Kämpfer auswählen">
               {pets.map((p) => (
                 <button
                   key={p.id.toString()}
                   type="button"
-                  className={`duel-pet-pill ${p.id === active.id ? "active" : ""}`}
-                  onClick={() => setSelectedId(p.id.toString())}
+                  role="tab"
+                  aria-selected={p.id === active.id}
+                  className={`gm-pet-pill ${p.id === active.id ? "active" : ""}`}
+                  onClick={() => {
+                    sfx.tap();
+                    haptic(10);
+                    setSelectedId(p.id.toString());
+                  }}
                 >
-                  <img src={p.image} alt={p.name} className="pixel" width={20} height={20} />
-                  <span>{p.name}</span>
-                  <span className="xs muted">Lv {Number(p.pet.level)}</span>
+                  <img src={p.image} alt={p.name} className="pixel" width={24} height={24} />
+                  <div className="gm-pet-pill-txt">
+                    <strong>{p.name}</strong>
+                    <span>Lv {Number(p.pet.level)}</span>
+                  </div>
                 </button>
               ))}
             </div>
           )}
           <BattleArena pet={active} owner={owner} mode="caretaker" />
-        </section>
+        </div>
       ) : (
-        <section className="card stack-sm">
+        <div className="stack-sm">
           <DuelPanel pet={active} pets={pets} onSelectPet={setSelectedId} owner={owner} mode="caretaker" />
-        </section>
+        </div>
       )}
     </div>
   );
@@ -1047,23 +1118,50 @@ export default function Companion() {
   const scans = listScans(chainId);
   const connected = !!grants && grants.length > 0;
   const lowGas = connected && bal !== undefined && bal.value < 500_000_000_000_000n; // < 0.0005 ETH
+  const bestScanMins = scans.reduce((best, s) => {
+    const exp = loadScan(chainId, s.houseId)?.expiresAt ?? 0;
+    return Math.max(best, Math.max(0, Math.ceil((exp - Date.now()) / 60000)));
+  }, 0);
 
   return (
-    <div className="app companion-shell">
-      <header className="topbar">
+    <div className="app companion-shell gm-app">
+      <header className="topbar gm-topbar">
         <span className="logo">
           <PixelIcon name="egg" size={20} />
           <span>BDL Pets</span>
         </span>
-        <span className={`badge ${connected ? "ok" : "gold"} row`}>
-          {connected ? (
-            <>
-              <PixelIcon name="phone" size={12} /> Code {fingerprint(me)}
-            </>
-          ) : (
-            "Nicht verbunden"
-          )}
-        </span>
+        {connected ? (
+          <div className="gm-hud-pills">
+            <button
+              type="button"
+              className={`gm-hud-pill ${lowGas ? "warn" : ""}`}
+              onClick={() => {
+                sfx.tap();
+                setTab("settings");
+                setHandySub("device");
+              }}
+              title="Pflege-Guthaben"
+            >
+              <PixelIcon name="coin" size={13} />
+              <span>{bal ? `${Number(formatEther(bal.value)).toFixed(3)}` : "…"}</span>
+            </button>
+            <button
+              type="button"
+              className={`gm-hud-pill ${scans.length > 0 ? "ok" : ""}`}
+              onClick={() => {
+                sfx.tap();
+                setTab("settings");
+                setHandySub("nfc");
+              }}
+              title="NFC-Status"
+            >
+              <PixelIcon name={scans.length > 0 ? "unlock" : "lock"} size={12} />
+              <span>{scans.length > 0 ? `${bestScanMins}m` : "NFC"}</span>
+            </button>
+          </div>
+        ) : (
+          <span className="badge gold row">Koppeln</span>
+        )}
       </header>
 
       <main>
@@ -1356,30 +1454,50 @@ export default function Companion() {
       </main>
 
       {connected && (
-        <nav className="bottom-nav" aria-label="App-Navigation">
+        <nav className="bottom-nav gm-dock" aria-label="App-Navigation">
           <button
             type="button"
             className={`bottom-nav-btn ${tab === "care" ? "active" : ""}`}
-            onClick={() => setTab("care")}
+            onClick={() => {
+              sfx.tap();
+              haptic(10);
+              setTab("care");
+            }}
           >
-            <PixelIcon name="paw" size={20} />
+            <span className="gm-dock-icon">
+              <PixelIcon name="paw" size={22} />
+              {scans.length > 0 && <span className="gm-dock-dot ok" />}
+            </span>
             <span>Pflege</span>
           </button>
           <button
             type="button"
             className={`bottom-nav-btn ${tab === "battle" ? "active" : ""}`}
-            onClick={() => setTab("battle")}
+            onClick={() => {
+              sfx.tap();
+              haptic(10);
+              setTab("battle");
+            }}
           >
-            <PixelIcon name="sword" size={20} />
+            <span className="gm-dock-icon">
+              <PixelIcon name="sword" size={22} />
+            </span>
             <span>Kampf</span>
           </button>
           <button
             type="button"
             className={`bottom-nav-btn ${tab === "settings" ? "active" : ""}`}
-            onClick={() => setTab("settings")}
+            onClick={() => {
+              sfx.tap();
+              haptic(10);
+              setTab("settings");
+            }}
           >
-            <PixelIcon name="gear" size={20} />
-            <span>Handy {scans.length > 0 ? `(${scans.length})` : ""}</span>
+            <span className="gm-dock-icon">
+              <PixelIcon name="gear" size={22} />
+              {lowGas && <span className="gm-dock-dot warn" />}
+            </span>
+            <span>Menü</span>
           </button>
         </nav>
       )}
