@@ -501,6 +501,8 @@ export function VampireBossArena({
     bShotgunAng: number;
     bShotgunBursts: number;
     bShotgunBurstCd: number;
+    bShotgunVisual: number;
+    bShotgunRecoil: number;
     magnetPullLeft: number;
     bullets: Bullet[];
     particles: Particle[];
@@ -623,6 +625,8 @@ export function VampireBossArena({
       bShotgunAng: 0,
       bShotgunBursts: 0,
       bShotgunBurstCd: 0,
+      bShotgunVisual: 0,
+      bShotgunRecoil: 0,
       magnetPullLeft: 0,
       bullets: [] as Bullet[],
       particles: [] as Particle[],
@@ -911,7 +915,7 @@ export function VampireBossArena({
           g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 120, color: "#4ade80", life: 0.38, maxLife: 0.38 });
           sfx.slimeSlam();
         }
-        g.bAttackCd = rage ? 1.08 : 1.48;
+        g.bAttackCd = rage ? 1.55 : 2.05;
       } else if (difficulty === 1) {
         // 2. BOSS: GIGA-STAUBSAUGER — Kabel-Laser, Staub-Mauer, Staubflusen-Baelle & Saug-Sog!
         if (p === 0) {
@@ -992,7 +996,7 @@ export function VampireBossArena({
           }
           sfx.vacuumSuck();
         }
-        g.bAttackCd = rage ? 1.15 : 1.56;
+        g.bAttackCd = rage ? 1.65 : 2.15;
       } else if (difficulty === 2) {
         // 3. BOSS: DR. PIEKS — Spritzen-Sturzflug, Spritzen-Salve, Pillen-Schwarm & Spritzen-Hagel + Medizin-Nebel!
         if (p === 0) {
@@ -1081,7 +1085,7 @@ export function VampireBossArena({
           addFloat(g.bx, g.by - 32, "SPRITZEN-HAGEL!", "#2dd4bf", true);
           sfx.syringeThrow();
         }
-        g.bAttackCd = rage ? 1.02 : 1.38;
+        g.bAttackCd = rage ? 1.5 : 1.98;
       } else {
         // 4. BOSS: SCHATTEN-JAEGER (ALPTRAUM-MEISTER-TIERFAENGER!) — 6 harte Muster inkl. Schrotflinte & Baerenfallen!
         if (p === 0) {
@@ -1104,10 +1108,11 @@ export function VampireBossArena({
           sfx.smokeBomb();
         } else if (p === 1) {
           // 2) SCHROTFLINTE (Shotgun-Salve): kurzer roter Ziel-Kegel -> 2 (Wut: 3) wuchtige Schrot-Wellen!
-          g.bShotgunWarn = rage ? 0.42 : 0.5;
+          g.bShotgunWarn = rage ? 0.5 : 0.6;
           g.bShotgunAng = angToPet;
           g.bShotgunBursts = rage ? 3 : 2;
           g.bShotgunBurstCd = 0;
+          g.bShotgunVisual = 0.6;
           addFloat(g.bx, g.by - 36, "SCHROTFLINTE!", "#fb923c", true);
           sfx.reload();
         } else if (p === 2) {
@@ -1231,7 +1236,7 @@ export function VampireBossArena({
           g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 145, color: "#f59e0b", life: 0.42, maxLife: 0.42 });
           sfx.bolaSpin();
         }
-        g.bAttackCd = rage ? 0.92 : 1.24;
+        g.bAttackCd = rage ? 1.48 : 1.92;
       }
     }
 
@@ -1977,26 +1982,35 @@ export function VampireBossArena({
           }
 
           // Schatten-Jaeger Schrotflinten-Warnung & gestaffelte Schrot-Salven!
+          g.bShotgunVisual = Math.max(0, g.bShotgunVisual - dt);
+          g.bShotgunRecoil = Math.max(0, g.bShotgunRecoil - dt);
           if (g.bShotgunWarn > 0) {
             g.bShotgunWarn -= dt;
+            g.bShotgunVisual = Math.max(g.bShotgunVisual, 0.25);
             // Ziel-Kegel folgt dem Pet leicht bis kurz vor dem Schuss
             if (g.bShotgunWarn > 0.14) {
               g.bShotgunAng = Math.atan2(g.py - g.by, g.px - g.bx);
             }
           } else if (g.bShotgunBursts > 0) {
+            g.bShotgunVisual = Math.max(g.bShotgunVisual, 0.35);
             g.bShotgunBurstCd -= dt;
             if (g.bShotgunBurstCd <= 0) {
               g.bShotgunBursts--;
-              g.bShotgunBurstCd = g.enraged ? 0.28 : 0.34;
+              g.bShotgunBurstCd = g.enraged ? 0.36 : 0.44;
               const aim = Math.atan2(g.py - g.by, g.px - g.bx);
+              g.bShotgunAng = aim;
+              g.bShotgunRecoil = 0.15;
+              g.bShotgunVisual = 0.55;
+              const muzzleX = g.bx + Math.cos(aim) * 34;
+              const muzzleY = g.by + Math.sin(aim) * 34;
               const pellets = g.enraged ? 11 : 9;
               const cone = 0.72;
               for (let k = 0; k < pellets; k++) {
                 const a = aim - cone / 2 + (cone * k) / (pellets - 1) + (Math.random() - 0.5) * 0.06;
                 const spd = (g.enraged ? 275 : 245) + (k % 3) * 26;
                 g.bullets.push({
-                  x: g.bx + Math.cos(aim) * 20,
-                  y: g.by + Math.sin(aim) * 20,
+                  x: muzzleX,
+                  y: muzzleY,
                   vx: Math.cos(a) * spd,
                   vy: Math.sin(a) * spd,
                   r: 5.5,
@@ -2008,8 +2022,8 @@ export function VampireBossArena({
                 });
               }
               g.shake = Math.max(g.shake, 0.22);
-              spawnParticles(g.bx + Math.cos(aim) * 24, g.by + Math.sin(aim) * 24, "#fde047", 14, 190, 3.5);
-              spawnParticles(g.bx + Math.cos(aim) * 24, g.by + Math.sin(aim) * 24, "#f97316", 10, 145, 3);
+              spawnParticles(muzzleX, muzzleY, "#fde047", 14, 190, 3.5);
+              spawnParticles(muzzleX, muzzleY, "#f97316", 10, 145, 3);
               sfx.shotgun();
             }
           }
@@ -2088,8 +2102,10 @@ export function VampireBossArena({
               g.bx += (-dy / dist) * bossSpd * 0.8 * dt;
               g.by += (dx / dist) * bossSpd * 0.8 * dt;
             }
-            g.bAttackCd -= dt;
-            if (g.bAttackCd <= 0) fireBossPattern();
+            if (g.bShotgunWarn <= 0 && g.bShotgunBursts <= 0) {
+              g.bAttackCd -= dt * (g.lasers.length > 0 ? 0.45 : 1);
+              if (g.bAttackCd <= 0) fireBossPattern();
+            }
           }
           g.bx = Math.max(WALL + g.bR, Math.min(W - WALL - g.bR, g.bx));
           g.by = Math.max(WALL + g.bR, Math.min(H - WALL - g.bR, g.by));
@@ -3355,6 +3371,60 @@ export function VampireBossArena({
           ctx.translate(bx, by);
           ctx.scale(tpScale * jumpScale, tpScale * jumpScale);
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
+
+          // Pixelige 16-Bit Pump-Action Schrotflinte beim Schatten-Jaeger!
+          if (difficulty === 3 && (g.bShotgunWarn > 0 || g.bShotgunBursts > 0 || g.bShotgunVisual > 0)) {
+            ctx.save();
+            ctx.rotate(g.bShotgunAng);
+            // Wenn nach links gezielt wird, vertikal spiegeln damit der Griff unten bleibt
+            if (Math.cos(g.bShotgunAng) < 0) ctx.scale(1, -1);
+            const kick = g.bShotgunRecoil > 0 ? -(g.bShotgunRecoil / 0.15) * 6 : 0;
+            ctx.translate(10 + kick, 6);
+
+            // Dunkle Pixel-Outline
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-10, -2, 10, 8);  // Holzschaft
+            ctx.fillRect(-1, -4, 11, 8);   // Verschluss
+            ctx.fillRect(9, -5, 19, 6);    // Lauf + Magazinrohr
+            ctx.fillRect(11, 0, 10, 5);    // Pump-Griff
+
+            // Brauner Holzschaft hinten
+            ctx.fillStyle = "#92400e";
+            ctx.fillRect(-9, -1, 8, 6);
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(-8, -1, 6, 2);
+
+            // Grauer Metall-Verschluss
+            ctx.fillStyle = "#475569";
+            ctx.fillRect(0, -3, 10, 6);
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(1, -3, 8, 2);
+
+            // Langer Stahl-Lauf + Glanzkante + unteres Rohr
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(10, -4, 17, 4);
+            ctx.fillStyle = "#cbd5e1";
+            ctx.fillRect(10, -4, 16, 1.5);
+
+            // Holz-Pump-Vorderschaft
+            ctx.fillStyle = "#78350f";
+            ctx.fillRect(12, 0, 8, 4);
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(13, 0, 6, 1.5);
+
+            // Pixeliger Muendungsblitz beim Schuss!
+            if (g.bShotgunRecoil > 0.06) {
+              ctx.fillStyle = "#f97316";
+              ctx.fillRect(27, -8, 6, 12);
+              ctx.fillRect(31, -5, 7, 6);
+              ctx.fillStyle = "#fde047";
+              ctx.fillRect(27, -5, 6, 6);
+              ctx.fillRect(33, -3, 5, 2);
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(28, -3, 3, 2);
+            }
+            ctx.restore();
+          }
           ctx.restore();
         }
 
