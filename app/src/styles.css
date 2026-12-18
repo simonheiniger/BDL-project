@@ -140,12 +140,13 @@ header.topbar {
 
 nav.mainnav {
   display: flex;
-  gap: 6px;
-  padding: 6px;
-  margin-bottom: 18px;
+  justify-content: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 10px;
   background: var(--bg-deep);
-  border: 2px solid var(--line);
-  border-radius: 6px;
+  border: 2px solid var(--line-bright);
+  border-radius: 8px;
   box-shadow: var(--pixel-shadow-sm);
   overflow-x: auto;
   scrollbar-width: none;
@@ -153,25 +154,32 @@ nav.mainnav {
 nav.mainnav::-webkit-scrollbar {
   display: none;
 }
+@media (max-width: 680px) {
+  nav.mainnav {
+    justify-content: flex-start;
+  }
+}
 
 nav.mainnav a {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  color: var(--muted);
+  gap: 7px;
+  padding: 10px 18px;
+  color: #cbd5e1;
   text-decoration: none;
-  border: 2px solid transparent;
-  border-radius: 4px;
+  background: rgba(27, 21, 54, 0.65);
+  border: 2px solid rgba(73, 61, 120, 0.55);
+  border-radius: 6px;
   font-family: var(--font-pixel);
-  font-size: 0.78rem;
+  font-size: 0.86rem;
   white-space: nowrap;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  transition: background 0.12s, color 0.12s, border-color 0.12s, transform 0.08s;
 }
 
 nav.mainnav a:hover {
-  color: var(--text);
-  background: var(--card);
+  color: #ffffff;
+  background: #251d4a;
+  border-color: #6d5bb8;
 }
 
 nav.mainnav a.active {
@@ -9834,55 +9842,46 @@ tr.mine {
   50% { box-shadow: 0 0 0 8px rgba(246, 211, 101, 0); }
 }
 
-/* ================================================================ Website UX-Redesign: Zentrierte, grosse Game-Sub-Reiter */
+/* ================================================================ Website UX-Redesign: Kompakte, klar erkennbare Sub-Reiter */
 .subnav-wrap {
   display: flex;
-  justify-content: center;
-  padding: 12px 14px 4px;
+  justify-content: flex-start;
+  padding: 0 0 14px;
 }
 nav.subnav {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
-  width: min(100%, 760px);
-  padding: 6px;
-  border-radius: 10px;
+  padding: 4px;
+  border-radius: 7px;
   background: #120e24;
-  border: 2px solid var(--line-bright);
-  box-shadow: 0 4px 0 #080612;
+  border: 1px solid var(--line-bright);
 }
 nav.subnav a {
-  flex: 1 1 0;
-  min-width: 150px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 11px 16px;
-  border-radius: 7px;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 5px;
   font-family: var(--font-pixel);
-  font-size: 0.78rem;
+  font-size: 0.68rem;
   color: #cbd5e1;
   text-decoration: none;
   background: #1b1536;
-  border: 2px solid #2f2657;
-  box-shadow: 0 2px 0 #090714;
-  transition: color 0.12s, background 0.12s, border-color 0.12s, transform 0.08s;
+  border: 1px solid #352b61;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
 }
 nav.subnav a:hover {
   color: #ffffff;
   background: #251d4a;
-  border-color: #5b4d96;
-  transform: translateY(-1px);
+  border-color: #6d5bb8;
 }
 nav.subnav a.active {
-  color: #151226;
-  background: var(--accent);
-  border-color: #fff2d6;
+  color: var(--accent);
+  background: rgba(246, 211, 101, 0.16);
+  border-color: var(--accent);
   font-weight: 700;
-  box-shadow: 0 0 16px rgba(246, 211, 101, 0.32), 0 2px 0 #090714;
 }
 
 .home-quickbar {
