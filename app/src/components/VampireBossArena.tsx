@@ -579,6 +579,7 @@ export function VampireBossArena({
     globalMagnetLeft: number;
     shrineBuffActive: boolean;
     eventSpawnCd: number;
+    eliteChestsDropped: number;
     waveEventTriggered: number;
     arenaEvents: ArenaEventObj[];
     mines: PlayerMine[];
@@ -726,7 +727,8 @@ export function VampireBossArena({
       magnetPullLeft: 0,
       globalMagnetLeft: 0,
       shrineBuffActive: false,
-      eventSpawnCd: runMod === "treasure" ? 7 : 12,
+      eventSpawnCd: runMod === "treasure" ? 13 : 20,
+      eliteChestsDropped: 0,
       waveEventTriggered: 0,
       arenaEvents: [] as ArenaEventObj[],
       mines: [] as PlayerMine[],
@@ -810,7 +812,7 @@ export function VampireBossArena({
 
     function damageBoss(amount: number, color = "#fde047", hitX = g.bx, hitY = g.by) {
       if (g.ended || g.phase !== "boss" || g.bHp <= 0) return;
-      const modMult = (runMod === "glasscannon" ? 1.35 : 1) * (g.shrineBuffActive ? 1.5 : 1);
+      const modMult = (runMod === "glasscannon" ? 1.35 : 1) * (g.shrineBuffActive ? 1.3 : 1);
       const dmg = Math.max(1, Math.round(amount * modMult));
       g.bHp = Math.max(0, g.bHp - dmg);
       g.dmgDealt += dmg;
@@ -1425,21 +1427,21 @@ export function VampireBossArena({
 
         // Dynamische Arena-Events (Magnet-Truhe, Kraft-Schrein, Explosive Faesser!)
         g.eventSpawnCd -= dt;
-        if (g.eventSpawnCd <= 0 && g.arenaEvents.length < 3) {
-          g.eventSpawnCd = runMod === "treasure" ? 10.5 : 15.5;
+        if (g.eventSpawnCd <= 0 && g.arenaEvents.length < 2) {
+          g.eventSpawnCd = runMod === "treasure" ? 18 : 26;
           const roll = Math.random();
           const ex = WALL + 75 + Math.random() * (W - WALL * 2 - 150);
           const ey = WALL + 55 + Math.random() * (H - WALL * 2 - 110);
-          if (roll < 0.36) {
-            g.arenaEvents.push({ kind: "magnet_chest", x: ex, y: ey, life: 13 });
+          if (roll < 0.34) {
+            g.arenaEvents.push({ kind: "magnet_chest", x: ex, y: ey, life: 11 });
             addFloat(ex, ey - 18, "MAGNET-TRUHE!", "#fde047");
-          } else if (roll < 0.7) {
-            g.arenaEvents.push({ kind: "power_shrine", x: ex, y: ey, r: 38, life: 7.5, maxLife: 7.5 });
+          } else if (roll < 0.68) {
+            g.arenaEvents.push({ kind: "power_shrine", x: ex, y: ey, r: 36, life: 5.5, maxLife: 5.5 });
             addFloat(ex, ey - 22, "KRAFT-SCHREIN!", "#38bdf8");
           } else {
-            g.arenaEvents.push({ kind: "barrel", x: ex, y: ey, hp: 32, maxHp: 32, hitFlash: 0 });
+            g.arenaEvents.push({ kind: "barrel", x: ex, y: ey, hp: 36, maxHp: 36, hitFlash: 0 });
             const bx2 = Math.max(WALL + 60, Math.min(W - WALL - 60, ex + (Math.random() < 0.5 ? 90 : -90)));
-            g.arenaEvents.push({ kind: "barrel", x: bx2, y: ey, hp: 32, maxHp: 32, hitFlash: 0 });
+            g.arenaEvents.push({ kind: "barrel", x: bx2, y: ey, hp: 36, maxHp: 36, hitFlash: 0 });
             addFloat(ex, ey - 18, "EXPLOSIV-FÄSSER!", "#fb923c");
           }
           sfx.coin();
@@ -1452,8 +1454,8 @@ export function VampireBossArena({
           if (ev.kind === "magnet_chest") {
             ev.life -= dt;
             if (Math.hypot(g.px - ev.x, g.py - ev.y) < 26) {
-              g.globalMagnetLeft = 1.8;
-              const heal = Math.round(g.pMaxHp * 0.14);
+              g.globalMagnetLeft = 1.6;
+              const heal = Math.round(g.pMaxHp * 0.08);
               g.pHp = Math.min(g.pMaxHp, g.pHp + heal);
               g.novas.push({ x: ev.x, y: ev.y, r: 10, maxR: 130, color: "#fde047", life: 0.42, maxLife: 0.42 });
               spawnParticles(ev.x, ev.y, "#fde047", 18, 140, 3.5);
@@ -1584,13 +1586,13 @@ export function VampireBossArena({
             setBossIntroBanner(false);
           }
         } else if (g.phase === "boss") {
-          // Kontinuierlicher Mob-Nachschub waehrend des Bosskampfs zum Weiter-Leveln & Heilen!
+          // Moderater Mob-Nachschub waehrend des Bosskampfs zum Weiter-Leveln
           g.mobSpawnCd -= dt;
-          if (g.mobSpawnCd <= 0 && g.minions.length < 7) {
-            g.mobSpawnCd = g.enraged ? 2.8 : 3.6;
-            const batch = g.enraged ? 3 : 2;
+          if (g.mobSpawnCd <= 0 && g.minions.length < 6) {
+            g.mobSpawnCd = g.enraged ? 4.2 : 5.2;
+            const batch = 2;
             for (let k = 0; k < batch; k++) {
-              if (g.minions.length >= 8) break;
+              if (g.minions.length >= 7) break;
               const side = Math.floor(Math.random() * 4);
               const off = 22;
               let sx = W + off;
@@ -1600,7 +1602,7 @@ export function VampireBossArena({
               else if (side === 2) { sx = -off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
               else { sx = W + off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
               g.mobsSpawned++;
-              const isElite = g.mobsSpawned % 4 === 0;
+              const isElite = g.mobsSpawned % 6 === 0;
               spawnMinion(sx, sy, isElite, true);
             }
           }
@@ -1613,7 +1615,7 @@ export function VampireBossArena({
           if (a.y < WALL) a.y = H - WALL;
           if (a.y > H - WALL) a.y = WALL;
         }
-        g.ult = Math.min(100, g.ult + dt * (2.6 + intel * 0.03) * (g.shrineBuffActive ? 3.0 : 1));
+        g.ult = Math.min(100, g.ult + dt * (2.6 + intel * 0.03) * (g.shrineBuffActive ? 2.0 : 1));
 
         const bootsLv = g.upgrades.boots ?? 0;
         const slowMult = g.petSlowLeft > 0 ? 0.62 : 1;
@@ -2865,9 +2867,10 @@ export function VampireBossArena({
             if (m.elite || Math.random() < 0.16) {
               g.gems.push({ x: gx + 8, y: gy - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
             }
-            // Goldene Elite-Mobs droppen ab und zu eine Elite-Schatztruhe (+1 Gratis-Upgrade!)
-            if (m.elite && Math.random() < 0.55) {
-              g.arenaEvents.push({ kind: "elite_chest", x: gx, y: gy, life: 15 });
+            // Goldene Elite-Mobs droppen selten (15%, max 2 pro Run) eine Elite-Schatztruhe (+1 Gratis-Upgrade!)
+            if (m.elite && g.eliteChestsDropped < 2 && Math.random() < (runMod === "treasure" ? 0.25 : 0.15)) {
+              g.eliteChestsDropped++;
+              g.arenaEvents.push({ kind: "elite_chest", x: gx, y: gy, life: 14 });
               addFloat(gx, gy - 18, "ELITE-TRUHE!", "#c084fc", true);
             }
             g.minions.splice(i, 1);
