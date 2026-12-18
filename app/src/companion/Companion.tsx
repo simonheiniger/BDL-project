@@ -819,7 +819,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
           onClick={() => setSubTab("bosses")}
         >
           <PixelIcon name="sword" size={16} />
-          <span>KI-Bosse</span>
+          <span>PvE-Bosse</span>
         </button>
       </div>
 

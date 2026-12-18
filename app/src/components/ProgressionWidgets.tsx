@@ -360,7 +360,7 @@ export function ProgressionWidgets({
               <PixelIcon name="sword" size={20} />
               <span className={`badge ${playedToday ? "ok" : ""}`}>{playedToday ? "✓ Erledigt" : "Offen"}</span>
             </div>
-            <strong className="small">KI-Boss oder Minispiel</strong>
+            <strong className="small">PvE-Boss oder Minispiel</strong>
             <span className="xs muted">Sammle Bonus-XP durch Taktik-Kämpfe oder Minispiele.</span>
             {!playedToday && (
               <div className="row wrap" style={{ gap: 6, marginTop: "auto" }}>

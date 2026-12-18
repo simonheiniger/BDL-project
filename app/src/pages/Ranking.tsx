@@ -250,7 +250,7 @@ export default function Ranking() {
               <strong>1v1-Skill-Duelle:</strong> <code>Siege × 80</code> Punkte
             </li>
             <li>
-              <strong>KI-Boss-Kämpfe:</strong> <code>Siege × 25</code> Punkte
+              <strong>PvE-Boss-Kämpfe:</strong> <code>Siege × 25</code> Punkte
             </li>
           </ul>
         </details>

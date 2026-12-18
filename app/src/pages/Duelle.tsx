@@ -38,7 +38,7 @@ export default function Duelle() {
               <PixelIcon name="sword" size={22} /> Kampf-Arena
             </h2>
             <p className="small muted mb-0">
-              Wähle deinen Kämpfer und tritt in 1v1-PvP-Duellen oder gegen KI-Bosse an.
+              Wähle deinen Kämpfer und tritt in 1v1-PvP-Duellen oder gegen PvE-Bosse an.
             </p>
           </div>
 
@@ -96,7 +96,7 @@ export default function Duelle() {
               onClick={() => setTab("bosses")}
             >
               <PixelIcon name="sword" size={18} />
-              <span>KI-Bosse (Training)</span>
+              <span>PvE-Bosse (Training)</span>
             </button>
           </div>
         )}
@@ -114,7 +114,7 @@ export default function Duelle() {
         <section className="card stack-sm">
           <div className="row between wrap">
             <h3 style={{ margin: 0 }} className="row">
-              <PixelIcon name="sword" size={18} /> KI-Boss-Training
+              <PixelIcon name="sword" size={18} /> PvE-Boss-Training
             </h3>
             <span className="badge cyan">Sofort spielbar · PC &amp; Handy</span>
           </div>
