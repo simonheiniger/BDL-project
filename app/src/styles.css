@@ -9834,34 +9834,55 @@ tr.mine {
   50% { box-shadow: 0 0 0 8px rgba(246, 211, 101, 0); }
 }
 
-/* ================================================================ Website UX-Redesign: Sub-Nav, Quick-Actions, Fusion & Perks */
-nav.subnav {
+/* ================================================================ Website UX-Redesign: Zentrierte, grosse Game-Sub-Reiter */
+.subnav-wrap {
   display: flex;
+  justify-content: center;
+  padding: 12px 14px 4px;
+}
+nav.subnav {
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 6px 14px;
-  background: rgba(14, 11, 31, 0.72);
-  border-bottom: 1px solid var(--line);
+  width: min(100%, 760px);
+  padding: 6px;
+  border-radius: 10px;
+  background: #120e24;
+  border: 2px solid var(--line-bright);
+  box-shadow: 0 4px 0 #080612;
 }
 nav.subnav a {
-  padding: 5px 12px;
-  border-radius: 6px;
+  flex: 1 1 0;
+  min-width: 150px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 7px;
   font-family: var(--font-pixel);
-  font-size: 0.62rem;
-  color: var(--muted);
+  font-size: 0.78rem;
+  color: #cbd5e1;
   text-decoration: none;
-  border: 1px solid transparent;
-  transition: color 0.12s, background 0.12s, border-color 0.12s;
+  background: #1b1536;
+  border: 2px solid #2f2657;
+  box-shadow: 0 2px 0 #090714;
+  transition: color 0.12s, background 0.12s, border-color 0.12s, transform 0.08s;
 }
 nav.subnav a:hover {
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  color: #ffffff;
+  background: #251d4a;
+  border-color: #5b4d96;
+  transform: translateY(-1px);
 }
 nav.subnav a.active {
-  color: var(--accent);
-  background: rgba(246, 211, 101, 0.12);
-  border-color: rgba(246, 211, 101, 0.45);
+  color: #151226;
+  background: var(--accent);
+  border-color: #fff2d6;
+  font-weight: 700;
+  box-shadow: 0 0 16px rgba(246, 211, 101, 0.32), 0 2px 0 #090714;
 }
 
 .home-quickbar {

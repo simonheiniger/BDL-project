@@ -365,28 +365,6 @@ export default function Home() {
     <>
       <TxStatus {...tx} />
 
-      {/* Kompakte Game-Quick-Actions auf der Startseite */}
-      {(views?.length ?? 0) > 0 && (
-        <div className="home-quickbar">
-          <Link to="/duelle?tab=bosses" className="home-qbtn gold" onClick={() => sfx.tap()}>
-            <PixelIcon name="sword" size={16} />
-            <span>PvE-Bosse</span>
-          </Link>
-          <Link to="/spiele" className="home-qbtn cyan" onClick={() => sfx.tap()}>
-            <PixelIcon name="gamepad" size={16} />
-            <span>Minispiele{pendingVoucherCount > 0 ? ` (${pendingVoucherCount})` : ""}</span>
-          </Link>
-          <Link to="/fusion" className="home-qbtn purple" onClick={() => sfx.tap()}>
-            <PixelIcon name="dna" size={16} />
-            <span>Fusion</span>
-          </Link>
-          <Link to="/boxen" className="home-qbtn" onClick={() => sfx.tap()}>
-            <PixelIcon name="gift" size={16} />
-            <span>Boxen &amp; Shop</span>
-          </Link>
-        </div>
-      )}
-
       {/* Aktions-Leiste: nur das Wichtigste auf einen Blick */}
       <div className="attention-bar">
         {!phone.caretaker && !phone.online && !onChainPhone && (views?.length ?? 0) > 0 && (

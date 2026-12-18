@@ -28,7 +28,7 @@ import { AppGate } from "./components/AppGate";
 import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal } from "./components/common";
-import { PixelIcon } from "./components/PixelIcons";
+import { PixelIcon, type PixelIconName } from "./components/PixelIcons";
 import { sfx } from "./sfx";
 
 /** Zaehlt lokal gespeicherte, noch gueltige Spiel-Gutscheine fuer die Nav-Badge */
@@ -263,26 +263,26 @@ function Shell() {
   const isShopGroup = pathname === "/market" || pathname === "/boxen";
   const isProgressGroup = pathname === "/season-pass" || pathname === "/ranking" || pathname === "/galerie";
 
-  const subLinks: { to: string; label: string; end?: boolean }[] = isPetsGroup
+  const subLinks: { to: string; label: string; icon: PixelIconName; end?: boolean }[] = isPetsGroup
     ? [
-        { to: "/", label: "Meine Pets & Häuser", end: true },
-        { to: "/fusion", label: "Fusion (2 → 1)" },
+        { to: "/", label: "Meine Pets & Häuser", icon: "paw", end: true },
+        { to: "/fusion", label: "Fusion (2 → 1)", icon: "dna" },
       ]
     : isBattleGroup
       ? [
-          { to: "/duelle", label: "PvE-Bosse & 1v1-Duelle" },
-          { to: "/arena", label: "Regionale Turniere" },
+          { to: "/duelle", label: "PvE-Bosse & 1v1-Duelle", icon: "sword" },
+          { to: "/arena", label: "Regionale Turniere", icon: "crown" },
         ]
       : isShopGroup
         ? [
-            { to: "/market", label: "Marktplatz" },
-            { to: "/boxen", label: "Mystery-Boxen" },
+            { to: "/market", label: "Marktplatz", icon: "shop" },
+            { to: "/boxen", label: "Mystery-Boxen", icon: "gift" },
           ]
         : isProgressGroup
           ? [
-              { to: "/season-pass", label: "Season Pass" },
-              { to: "/ranking", label: "Rangliste" },
-              { to: "/galerie", label: "Pet-Galerie" },
+              { to: "/season-pass", label: "Season Pass", icon: "star" },
+              { to: "/ranking", label: "Rangliste", icon: "trophy" },
+              { to: "/galerie", label: "Pet-Galerie", icon: "gallery" },
             ]
           : [];
 
@@ -334,13 +334,16 @@ function Shell() {
       </nav>
 
       {subLinks.length > 0 && (
-        <nav className="subnav" aria-label="Unterbereich">
-          {subLinks.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => sfx.tap()}>
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div className="subnav-wrap">
+          <nav className="subnav" aria-label="Unterbereich">
+            {subLinks.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} onClick={() => sfx.tap()}>
+                <PixelIcon name={item.icon} size={16} />
+                <span>{item.label}</span>
+              </NavLink>
+            ))}
+          </nav>
+        </div>
       )}
 
       <PhoneSigner />
