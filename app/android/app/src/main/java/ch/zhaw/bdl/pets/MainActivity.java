@@ -13,35 +13,46 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private boolean landscapeImmersive = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyImmersive(false);
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().addJavascriptInterface(new OrientationBridge(), "BdlOrientation");
         }
     }
 
-    private void applyImmersive(boolean enable) {
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersive(landscapeImmersive);
+        }
+    }
+
+    private void applyImmersive(boolean hideNavBarToo) {
         Window window = getWindow();
         if (window == null) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams lp = window.getAttributes();
-            lp.layoutInDisplayCutoutMode = enable
-                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             window.setAttributes(lp);
         }
 
-        WindowCompat.setDecorFitsSystemWindows(window, !enable);
+        WindowCompat.setDecorFitsSystemWindows(window, !hideNavBarToo);
         View decor = window.getDecorView();
         WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(window, decor);
         if (ctrl != null) {
-            if (enable) {
-                ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            if (hideNavBarToo) {
                 ctrl.hide(WindowInsetsCompat.Type.systemBars());
             } else {
-                ctrl.show(WindowInsetsCompat.Type.systemBars());
+                // Benachrichtigungsleiste oben dauerhaft ausblenden, Navigationsleiste unten normal nutzbar lassen
+                ctrl.hide(WindowInsetsCompat.Type.statusBars());
+                ctrl.show(WindowInsetsCompat.Type.navigationBars());
             }
         }
     }
@@ -50,6 +61,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setLandscape() {
             runOnUiThread(() -> {
+                landscapeImmersive = true;
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 applyImmersive(true);
             });
@@ -58,6 +70,7 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setAuto() {
             runOnUiThread(() -> {
+                landscapeImmersive = false;
                 applyImmersive(false);
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             });

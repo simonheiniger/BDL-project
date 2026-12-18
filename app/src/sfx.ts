@@ -150,11 +150,82 @@ export const sfx = {
     tone(640, 0.11, "triangle", 0.08, 170);
     tone(210, 0.16, "sawtooth", 0.065, 860, 0.07);
   },
+  // === Boss-spezifische Attacken-SFX ===
+  // 1. Wald-Schleim
+  slimePop: () => {
+    tone(190, 0.08, "sine", 0.09, 460);
+    tone(420, 0.07, "triangle", 0.06, 140, 0.05);
+    noiseBurst(0.06, 0.06, 900, 0.03);
+  },
+  slimePuddle: () => {
+    tone(240, 0.05, "sine", 0.06, 390);
+    tone(310, 0.06, "sine", 0.06, 520, 0.07);
+    tone(270, 0.07, "sine", 0.055, 440, 0.15);
+  },
+  slimeSlam: () => {
+    tone(135, 0.22, "sawtooth", 0.11, 38);
+    noiseBurst(0.18, 0.12, 650);
+  },
+  // 2. Giga-Staubsauger
+  vacuumSuck: () => {
+    tone(88, 0.38, "sawtooth", 0.085, 220);
+    tone(176, 0.34, "triangle", 0.055, 340, 0.04);
+    noiseBurst(0.42, 0.11, 1400);
+  },
+  electricBeam: () => {
+    tone(140, 0.16, "sawtooth", 0.075, 290);
+    tone(880, 0.09, "square", 0.045, 520, 0.03);
+    noiseBurst(0.14, 0.07, 3200, 0.02);
+  },
+  dustShot: () => {
+    noiseBurst(0.11, 0.09, 950);
+    tone(210, 0.08, "triangle", 0.07, 95);
+  },
+  // 3. Dr. Pieks
+  syringeThrow: () => {
+    tone(1280, 0.07, "triangle", 0.065, 560);
+    noiseBurst(0.09, 0.075, 3600);
+  },
+  ecgWarn: () => {
+    tone(1046, 0.07, "sine", 0.075);
+    tone(1046, 0.09, "sine", 0.075, undefined, 0.11);
+  },
+  medGas: () => {
+    noiseBurst(0.32, 0.095, 2200);
+    tone(420, 0.22, "sine", 0.04, 240, 0.04);
+  },
+  pillSwarm: () => {
+    tone(680, 0.04, "square", 0.05, 820);
+    tone(820, 0.04, "square", 0.05, 620, 0.05);
+    tone(740, 0.05, "square", 0.05, 960, 0.1);
+  },
+  // 4. Schatten-Jaeger
+  smokeBomb: () => {
+    tone(160, 0.12, "sawtooth", 0.1, 48);
+    noiseBurst(0.38, 0.13, 1500, 0.03);
+  },
+  arrowShot: () => {
+    tone(520, 0.06, "triangle", 0.07, 190);
+    noiseBurst(0.08, 0.08, 2800);
+  },
+  bolaSpin: () => {
+    tone(280, 0.1, "triangle", 0.07, 460);
+    tone(460, 0.1, "triangle", 0.065, 260, 0.09);
+    noiseBurst(0.12, 0.05, 1900, 0.04);
+  },
+  netSnap: () => {
+    tone(220, 0.07, "square", 0.075, 540);
+    noiseBurst(0.11, 0.09, 2100, 0.05);
+  },
+  spotlight: () => {
+    tone(320, 0.05, "square", 0.06, 640);
+    tone(640, 0.16, "sine", 0.05, 580, 0.05);
+  },
 };
 
 // ============================================================================
 // 8-Bit / 16-Bit Chiptune Musik-Sequencer fuer die Vampire-Boss-Arena
-// 4 Schwierigkeits-Themes (Wald-Schleim, Kristall-Golem, Eis-Drache, Blut-Fuerst)
+// 4 Schwierigkeits-Themes (Wald-Schleim, Giga-Staubsauger, Dr. Pieks, Schatten-Jaeger)
 // jeweils mit Mob-Wellen-Track & intensiver Boss-Musik (+ Enrage-Tempo-Boost)
 // ============================================================================
 
@@ -220,7 +291,7 @@ const ARENA_TRACKS: Record<number, Record<ArenaMusicMode, TrackPattern>> = {
     },
   },
 
-  // 1: Kristall-Golem — mystischer C-Moll Synth-Arpeggio -> wuchtiger Kristall-Boss
+  // 1: Giga-Staubsauger — mystischer C-Moll Synth-Arpeggio -> wuchtiger Boss-Track
   1: {
     mobs: {
       bpm: 128,
@@ -266,7 +337,7 @@ const ARENA_TRACKS: Record<number, Record<ArenaMusicMode, TrackPattern>> = {
     },
   },
 
-  // 2: Eis-Drache — epischer, kuehler E-Moll Action-Track -> Drachenkampf-Hymne
+  // 2: Dr. Pieks — epischer, kuehler E-Moll Action-Track -> Grusel-Klinik-Hymne
   2: {
     mobs: {
       bpm: 138,
@@ -312,7 +383,7 @@ const ARENA_TRACKS: Record<number, Record<ArenaMusicMode, TrackPattern>> = {
     },
   },
 
-  // 3: Blut-Fuerst — duesterer F#-Phrygisch/Harmonisch-Moll Vampire-Survivors-Nightmare!
+  // 3: Schatten-Jaeger — duesterer F#-Phrygisch/Harmonisch-Moll Jagd-Nightmare!
   3: {
     mobs: {
       bpm: 148,

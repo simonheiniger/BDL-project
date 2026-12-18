@@ -89,7 +89,23 @@ type Bullet = {
   r: number;
   dmg: number;
   fromBoss: boolean;
-  style: "dagger" | "plasma" | "boomerang" | "frost_lance" | "sawblade" | "missile" | "slime" | "crystal" | "icicle" | "bone";
+  style:
+    | "dagger"
+    | "plasma"
+    | "boomerang"
+    | "frost_lance"
+    | "sawblade"
+    | "missile"
+    | "slime"
+    | "crystal"
+    | "icicle"
+    | "dust"
+    | "spark"
+    | "syringe"
+    | "pill"
+    | "arrow"
+    | "bola"
+    | "bone";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -162,7 +178,7 @@ type HazardZone = {
   warnLeft: number;
   warnTotal: number;
   activeLeft: number;
-  kind: "puddle" | "pillar" | "ice" | "net";
+  kind: "puddle" | "dust_pillar" | "med_gas" | "net";
   dmg: number;
   exploded?: boolean;
 };
@@ -173,6 +189,16 @@ type LaserBeam = {
   warnLeft: number;
   activeLeft: number;
   double: boolean;
+  kind: "electric" | "spotlight";
+};
+
+type SmokeCloud = {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+  seed: number;
 };
 
 type Gem = {
@@ -444,6 +470,7 @@ export function VampireBossArena({
     droneAngle: number;
     shieldRegenCd: number;
     bossSlowLeft: number;
+    petSlowLeft: number;
     level: number;
     xp: number;
     xpNext: number;
@@ -460,6 +487,7 @@ export function VampireBossArena({
     bPatternIdx: number;
     bChargeWarn: number;
     bChargeLeft: number;
+    bChargeTotal: number;
     bChargeTx: number;
     bChargeTy: number;
     bTpLeft: number;
@@ -480,6 +508,7 @@ export function VampireBossArena({
     novas: NovaFx[];
     ghosts: DashGhost[];
     teleportTrails: { x1: number; y1: number; x2: number; y2: number; life: number; maxLife: number }[];
+    smokeClouds: SmokeCloud[];
     lavas: PlayerLava[];
     whips: WhipFx[];
     pBeams: PlayerBeamFx[];
@@ -559,6 +588,7 @@ export function VampireBossArena({
       droneAngle: 0,
       shieldRegenCd: 12,
       bossSlowLeft: 0,
+      petSlowLeft: 0,
       level: 1,
       xp: 0,
       xpNext: 95,
@@ -575,6 +605,7 @@ export function VampireBossArena({
       bPatternIdx: 0,
       bChargeWarn: 0,
       bChargeLeft: 0,
+      bChargeTotal: 0.45,
       bChargeTx: 0,
       bChargeTy: 0,
       bTpLeft: 0,
@@ -595,6 +626,7 @@ export function VampireBossArena({
       novas: [] as NovaFx[],
       ghosts: [] as DashGhost[],
       teleportTrails: [] as { x1: number; y1: number; x2: number; y2: number; life: number; maxLife: number }[],
+      smokeClouds: [] as SmokeCloud[],
       lavas: [] as PlayerLava[],
       whips: [] as WhipFx[],
       pBeams: [] as PlayerBeamFx[],
@@ -816,7 +848,7 @@ export function VampireBossArena({
               splitOnExpire: true,
             });
           }
-          sfx.chop();
+          sfx.slimePop();
         } else if (p === 1) {
           // Gift-Pfuetzen-Spur direkt Richtung Pet (blubbernde Saeure-Flaechen)
           const n = rage ? 5 : 4;
@@ -835,7 +867,7 @@ export function VampireBossArena({
               dmg: 14,
             });
           }
-          sfx.tap();
+          sfx.slimePuddle();
         } else if (p === 2) {
           // Schleim-Teilung (Mini-Schleime) + abprallende Huepf-Schleimbaelle!
           spawnMinion(g.bx - 35, g.by - 28);
@@ -858,19 +890,20 @@ export function VampireBossArena({
               bounces: 2,
             });
           }
-          sfx.hop();
+          sfx.slimePop();
         } else {
-          // Mega-Schleim-Sprung-Beben (hinterlaesst beim Aufprall eine Gift-Pfuetze + Schockwelle!)
+          // Mega-Schleim-Sprung-Beben (springt sichtbar hoch & landet mit Gift-Pfuetze + Schockwelle!)
           g.bChargeWarn = 0.65;
           g.bChargeLeft = 0.45;
+          g.bChargeTotal = 0.45;
           g.bChargeTx = Math.max(WALL + 44, Math.min(W - WALL - 44, g.px));
           g.bChargeTy = Math.max(WALL + 44, Math.min(H - WALL - 44, g.py));
           g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 110, color: "#4ade80", life: 0.38, maxLife: 0.38 });
-          sfx.punch();
+          sfx.slimeSlam();
         }
         g.bAttackCd = rage ? 1.38 : 1.85;
       } else if (difficulty === 1) {
-        // 2. BOSS: KRISTALL-GOLEM — Prisma-Laser, Kristall-Mauer, Billard-Splitter & Magnet-Sog!
+        // 2. BOSS: GIGA-STAUBSAUGER — Kabel-Laser, Staub-Mauer, Staubflusen-Baelle & Saug-Sog!
         if (p === 0) {
           g.lasers.push({
             angle: angToPet - 0.55,
@@ -878,10 +911,12 @@ export function VampireBossArena({
             warnLeft: 0.78,
             activeLeft: 2.5,
             double: rage,
+            kind: "electric",
           });
-          sfx.tap();
+          addFloat(g.bx, g.by - 34, "KABEL-STROM!", "#facc15", true);
+          sfx.electricBeam();
         } else if (p === 1) {
-          // Geometrische Kristall-Saeulen-Mauer (Linie durch die Spieler-Position!)
+          // Staub-Mauer (aufwirbelnde Staubwolken-Saeulen durch die Spieler-Position!)
           const n = rage ? 7 : 5;
           const horiz = Math.random() < 0.5;
           for (let i = 0; i < n; i++) {
@@ -895,14 +930,15 @@ export function VampireBossArena({
               r: 32,
               warnLeft: 0.72,
               warnTotal: 0.72,
-              activeLeft: 0.42,
-              kind: "pillar",
+              activeLeft: 0.48,
+              kind: "dust_pillar",
               dmg: baseDmg + 5,
             });
           }
-          sfx.chop();
+          addFloat(g.bx, g.by - 34, "STAUB-MAUER!", "#cbd5e1", true);
+          sfx.dustShot();
         } else if (p === 2) {
-          // Kristall-Drohnen + abprallende Prisma-Splitter (Billard-Winkel!)
+          // Staub-Drohnen + abprallende Staubflusen-Baelle!
           spawnMinion(g.bx, g.by - 45);
           spawnMinion(g.bx, g.by + 45);
           const cnt = rage ? 10 : 7;
@@ -913,21 +949,21 @@ export function VampireBossArena({
               y: g.by,
               vx: Math.cos(a) * 185,
               vy: Math.sin(a) * 185,
-              r: 6.5,
+              r: 7.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
-              color: "#c084fc",
+              style: "dust",
+              color: "#94a3b8",
               life: 4.5,
               bounces: 2,
             });
           }
-          sfx.rotate();
+          sfx.dustShot();
         } else {
-          // Saug-Sog-Welle: zieht das Pet kurz Richtung Staubsauger & feuert Staub-Salve!
-          g.magnetPullLeft = rage ? 1.05 : 0.8;
-          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 155, color: "#ef4444", life: 0.45, maxLife: 0.45 });
-          addFloat(g.bx, g.by - 32, "SAUG-SOG!", "#fca5a5", true);
+          // Saug-Sog-Welle: zieht das Pet mit sichtbarem Saug-Strudel Richtung Staubsauger & feuert Strom-Funken!
+          g.magnetPullLeft = rage ? 1.15 : 0.9;
+          g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 155, color: "#94a3b8", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - 32, "SAUG-SOG!", "#fde047", true);
           const cnt = rage ? 8 : 6;
           for (let i = 0; i < cnt; i++) {
             const a = angToPet - 0.55 + (1.1 * i) / (cnt - 1);
@@ -939,25 +975,27 @@ export function VampireBossArena({
               r: 7,
               dmg: baseDmg + 3,
               fromBoss: true,
-              style: "crystal",
-              color: "#f0abfc",
+              style: "spark",
+              color: "#facc15",
               life: 3.2,
             });
           }
-          sfx.punch();
+          sfx.vacuumSuck();
         }
         g.bAttackCd = rage ? 1.48 : 1.98;
       } else if (difficulty === 2) {
-        // 3. BOSS: EIS-DRACHE — Frost-Sturzflug mit Eis-Spur, Drachen-Eisatem, Zielsuchende Eis-Geister & Blizzard!
+        // 3. BOSS: DR. PIEKS — Spritzen-Sturzflug, Spritzen-Salve, Pillen-Schwarm & Spritzen-Hagel + Medizin-Nebel!
         if (p === 0) {
           g.bChargeWarn = 0.62;
           g.bChargeLeft = 0.52;
+          g.bChargeTotal = 0.52;
           g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
           g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
-          sfx.tap();
+          addFloat(g.bx, g.by - 34, "IMPFFLUG!", "#2dd4bf", true);
+          sfx.ecgWarn();
         } else if (p === 1) {
-          // Drachen-Eisatem: dichter Kegel aus Eiszapfen mit gestaffelten Geschwindigkeiten!
-          const cnt = rage ? 18 : 13;
+          // Spritzen-Salve: dichter Kegel aus echten Spritzen mit gestaffelten Geschwindigkeiten!
+          const cnt = rage ? 16 : 12;
           for (let i = 0; i < cnt; i++) {
             const a = angToPet - 0.55 + (1.1 * i) / (cnt - 1) + (Math.random() - 0.5) * 0.08;
             const spd = (rage ? 165 : 140) + (i % 3) * 34;
@@ -969,14 +1007,14 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "icicle",
-              color: i % 2 === 0 ? "#38bdf8" : "#bae6fd",
+              style: "syringe",
+              color: i % 2 === 0 ? "#2dd4bf" : "#f43f5e",
               life: 2.9,
             });
           }
-          sfx.chop();
+          sfx.syringeThrow();
         } else if (p === 2) {
-          // Zielsuchende Eis-Geister (Homing Frost Wisps) + Eis-Minions!
+          // Zielsuchender Pillen-Schwarm (rot-weisse Kapseln) + Klinik-Minions!
           spawnMinion(g.bx - 30, g.by - 40);
           spawnMinion(g.bx - 30, g.by + 40);
           const cnt = rage ? 6 : 4;
@@ -987,19 +1025,19 @@ export function VampireBossArena({
               y: g.by + Math.sin(a) * 20,
               vx: Math.cos(a) * 125,
               vy: Math.sin(a) * 125,
-              r: 8,
+              r: 7.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "icicle",
-              color: "#7dd3fc",
+              style: "pill",
+              color: "#ef4444",
               life: 2.6,
               homing: rage ? 2.2 : 1.7,
             });
           }
           addFloat(g.bx, g.by - 32, "PILLEN-SCHWARM!", "#5eead4", true);
-          sfx.spring();
+          sfx.pillSwarm();
         } else {
-          // Spritzen-Hagel: diagonaler Spritzen-Sturm ueber die ganze Arena + Medizin-Wolken!
+          // Spritzen-Hagel: diagonaler Spritzen-Sturm ueber die ganze Arena + Narkose-Medizin-Nebel!
           const cnt = rage ? 14 : 10;
           for (let i = 0; i < cnt; i++) {
             const fromTop = i % 2 === 0;
@@ -1013,8 +1051,8 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "icicle",
-              color: "#e0f2fe",
+              style: "syringe",
+              color: "#2dd4bf",
               life: 3.4,
             });
           }
@@ -1022,22 +1060,22 @@ export function VampireBossArena({
             g.zones.push({
               x: i === 0 ? g.px : WALL + 45 + Math.random() * (W - WALL * 2 - 90),
               y: i === 0 ? g.py : WALL + 45 + Math.random() * (H - WALL * 2 - 90),
-              r: 42,
+              r: 44,
               warnLeft: 0.72,
               warnTotal: 0.72,
-              activeLeft: 0.4,
-              kind: "ice",
-              dmg: baseDmg + 6,
+              activeLeft: 2.2,
+              kind: "med_gas",
+              dmg: baseDmg + 4,
             });
           }
           addFloat(g.bx, g.by - 32, "SPRITZEN-HAGEL!", "#2dd4bf", true);
-          sfx.punch();
+          sfx.syringeThrow();
         }
         g.bAttackCd = rage ? 1.28 : 1.72;
       } else {
-        // 4. BOSS: SCHATTEN-JAEGER (MEISTER-TIERFAENGER!) — Rauchbombe, Spuer-Drohnen, Fangnetz-Falle & Bola-Wirbel!
+        // 4. BOSS: SCHATTEN-JAEGER (MEISTER-TIERFAENGER!) — Rauchbombe, Jagd-Pfeile, Fangnetz & Suchscheinwerfer, Bola-Wirbel!
         if (p === 0) {
-          // 2-Phasen Rauchbomben-Sprung: loest sich in Rauchwolke auf (0.36s), erscheint am Ziel (0.24s) -> Jagd-Sprint!
+          // 2-Phasen Rauchbomben-Sprung: wirft Rauchgranate, dichte graue Rauchwolke bleibt 1.7s stehen -> Hinterhalt!
           const tx = g.px > W / 2 ? WALL + 70 : W - WALL - 70;
           const ty = WALL + 60 + Math.random() * (H - WALL * 2 - 120);
           g.bTpLeft = 0.6;
@@ -1046,14 +1084,17 @@ export function VampireBossArena({
           g.bTpFromY = g.by;
           g.bTpToX = tx;
           g.bTpToY = ty;
-          g.teleportTrails.push({ x1: g.bx, y1: g.by, x2: tx, y2: ty, life: 0.95, maxLife: 0.95 });
-          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 64, color: "#94a3b8", life: 0.38, maxLife: 0.38 });
-          spawnParticles(g.bx, g.by, "#94a3b8", 16, 130, 4);
-          spawnParticles(g.bx, g.by, "#f59e0b", 10, 110, 3);
-          addFloat(tx, ty - 34, "RAUCHBOMBE!", "#fbbf24", true);
-          sfx.teleport();
+          g.teleportTrails.push({ x1: g.bx, y1: g.by, x2: tx, y2: ty, life: 0.9, maxLife: 0.9 });
+          // Dichte Rauchwolken-Puffs am Absprungort
+          g.smokeClouds.push({ x: g.bx, y: g.by, r: 58, life: 1.75, maxLife: 1.75, seed: Math.random() * 10 });
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 62, color: "#cbd5e1", life: 0.34, maxLife: 0.34 });
+          spawnParticles(g.bx, g.by, "#94a3b8", 18, 125, 4.5);
+          spawnParticles(g.bx, g.by, "#475569", 12, 95, 5);
+          spawnParticles(g.bx, g.by, "#fbbf24", 8, 120, 2.5);
+          addFloat(g.bx, g.by - 36, "RAUCHBOMBE!", "#e2e8f0", true);
+          sfx.smokeBomb();
         } else if (p === 1) {
-          // Spuer-Drohnen-Schwarm + zielsuchende Jagd-Pfeile!
+          // Jagdhunde + zielsuchende Betaeubungs-/Jagd-Pfeile!
           spawnMinion(g.bx - 30, g.by - 35);
           spawnMinion(g.bx - 30, g.by + 35);
           if (rage) spawnMinion(g.bx + 30, g.by);
@@ -1063,26 +1104,27 @@ export function VampireBossArena({
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(a) * (rage ? 175 : 150),
-              vy: Math.sin(a) * (rage ? 175 : 150),
-              r: 7,
+              vx: Math.cos(a) * (rage ? 180 : 155),
+              vy: Math.sin(a) * (rage ? 180 : 155),
+              r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "arrow",
               color: "#f59e0b",
               life: 2.8,
               homing: rage ? 1.7 : 1.25,
             });
           }
-          sfx.chop();
+          sfx.arrowShot();
         } else if (p === 2) {
-          // Suchscheinwerfer-Kreuz + Fangnetz-Falle um das Pet!
+          // Suchscheinwerfer-Kreuz (echte gelb-weisse Lichtkegel!) + Fangnetz-Falle um das Pet!
           g.lasers.push({
             angle: angToPet - 0.35,
             rotSpeed: (Math.random() < 0.5 ? 1 : -1) * (rage ? 1.0 : 0.78),
             warnLeft: 0.72,
             activeLeft: 2.3,
             double: true,
+            kind: "spotlight",
           });
           const ringN = rage ? 6 : 5;
           for (let i = 0; i < ringN; i++) {
@@ -1095,16 +1137,16 @@ export function VampireBossArena({
               r: 36,
               warnLeft: 0.78,
               warnTotal: 0.78,
-              activeLeft: 0.82,
+              activeLeft: 0.88,
               kind: "net",
               dmg: baseDmg + 6,
             });
           }
           addFloat(g.px, g.py - 30, "FANGNETZ!", "#38bdf8", true);
-          sfx.punch();
+          sfx.spotlight();
         } else {
-          // Gegenlaeufiger Bola-Wirbel (Doppel-Spirale aus Stahl & Bernstein!)
-          const cnt = rage ? 16 : 12;
+          // Gegenlaeufiger Bola-Wirbel (rotierende Doppel-Kugeln am Seil!)
+          const cnt = rage ? 14 : 10;
           for (let i = 0; i < cnt; i++) {
             const a1 = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.002;
             g.bullets.push({
@@ -1112,10 +1154,10 @@ export function VampireBossArena({
               y: g.by,
               vx: Math.cos(a1) * 195,
               vy: Math.sin(a1) * 195,
-              r: 6.5,
+              r: 7,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "bola",
               color: "#f59e0b",
               life: 3.4,
             });
@@ -1125,16 +1167,16 @@ export function VampireBossArena({
               y: g.by,
               vx: Math.cos(a2) * 135,
               vy: Math.sin(a2) * 135,
-              r: 5.5,
+              r: 6,
               dmg: baseDmg - 3,
               fromBoss: true,
-              style: "crystal",
-              color: "#94a3b8",
+              style: "bola",
+              color: "#cbd5e1",
               life: 3.6,
             });
           }
           g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 135, color: "#f59e0b", life: 0.42, maxLife: 0.42 });
-          sfx.chop();
+          sfx.bolaSpin();
         }
         g.bAttackCd = rage ? 1.15 : 1.52;
       }
@@ -1155,6 +1197,7 @@ export function VampireBossArena({
         g.shake = Math.max(0, g.shake - dt);
         g.screenFlash = Math.max(0, g.screenFlash - dt);
         g.dashCd = Math.max(0, g.dashCd - dt);
+        g.petSlowLeft = Math.max(0, g.petSlowLeft - dt);
 
         // Phase 1: Mob-Welle spawnen bis alle Mobs besiegt sind -> danach Boss-Auftritt!
         if (g.phase === "mobs") {
@@ -1210,7 +1253,8 @@ export function VampireBossArena({
         g.ult = Math.min(100, g.ult + dt * (2.6 + intel * 0.03));
 
         const bootsLv = g.upgrades.boots ?? 0;
-        const moveSpeed = (148 + Math.min(52, agi * 0.65)) * (1 + bootsLv * 0.2);
+        const slowMult = g.petSlowLeft > 0 ? 0.62 : 1;
+        const moveSpeed = (148 + Math.min(52, agi * 0.65)) * (1 + bootsLv * 0.2) * slowMult;
         const effDashMaxCd = g.dashMaxCd * Math.pow(0.75, bootsLv);
 
         let mx = 0;
@@ -1885,11 +1929,16 @@ export function VampireBossArena({
               g.bTpMoved = true;
               g.bx = g.bTpToX;
               g.by = g.bTpToY;
-              g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 76, color: "#f43f5e", life: 0.42, maxLife: 0.42 });
-              spawnParticles(g.bx, g.by, "#f87171", 18, 150, 3.8);
-              spawnParticles(g.bx, g.by, "#c084fc", 10, 115, 3);
+              // Zweite dichte Rauchwolke beim Auftauchen aus dem Hinterhalt!
+              g.smokeClouds.push({ x: g.bx, y: g.by, r: 62, life: 1.75, maxLife: 1.75, seed: Math.random() * 10 });
+              g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 72, color: "#94a3b8", life: 0.36, maxLife: 0.36 });
+              spawnParticles(g.bx, g.by, "#cbd5e1", 18, 135, 4.5);
+              spawnParticles(g.bx, g.by, "#475569", 12, 100, 5);
+              spawnParticles(g.bx, g.by, "#f59e0b", 8, 120, 2.5);
+              sfx.smokeBomb();
               g.bChargeWarn = 0.56;
               g.bChargeLeft = 0.48;
+              g.bChargeTotal = 0.48;
               g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
               g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
             }
@@ -1902,19 +1951,19 @@ export function VampireBossArena({
             const dist = Math.hypot(dx, dy) || 1;
             g.bx += (dx / dist) * 390 * dt;
             g.by += (dy / dist) * 390 * dt;
-            const chargeCol = difficulty === 0 ? "#4ade80" : difficulty === 2 ? "#7dd3fc" : "#ef4444";
+            const chargeCol = difficulty === 0 ? "#4ade80" : difficulty === 2 ? "#2dd4bf" : "#f59e0b";
             spawnParticles(g.bx, g.by, chargeCol, 1, 55, 3);
-            // Eis-Drache hinterlaesst Frost-Felder beim Sturzflug!
+            // Dr. Pieks hinterlaesst Narkose-Medizin-Wolken beim Spritzen-Sturzflug!
             if (difficulty === 2 && Math.random() < dt * 4.5) {
               g.zones.push({
                 x: g.bx,
                 y: g.by,
-                r: 34,
-                warnLeft: 0.5,
-                warnTotal: 0.5,
-                activeLeft: 0.35,
-                kind: "ice",
-                dmg: 26,
+                r: 36,
+                warnLeft: 0.48,
+                warnTotal: 0.48,
+                activeLeft: 1.8,
+                kind: "med_gas",
+                dmg: 22,
               });
             }
             // Wald-Schleim landet mit Gift-Pfuetze & gruener Schockwelle!
@@ -1930,7 +1979,7 @@ export function VampireBossArena({
                 kind: "puddle",
                 dmg: 14,
               });
-              sfx.punch();
+              sfx.slimeSlam();
             }
           } else {
             const dx = g.px - g.bx;
@@ -1996,16 +2045,24 @@ export function VampireBossArena({
             if (m.shootCd <= 0) {
               m.shootCd = difficulty === 3 ? (m.elite ? 1.85 : 2.25) : 2.4;
               const isHound = difficulty === 3;
+              const mStyle: Bullet["style"] =
+                isHound
+                  ? "bone"
+                  : difficulty === 0
+                    ? "slime"
+                    : difficulty === 1
+                      ? "dust"
+                      : "pill";
               g.bullets.push({
                 x: m.x,
                 y: m.y,
                 vx: (dx / d) * (isHound ? 145 : 130),
                 vy: (dy / d) * (isHound ? 145 : 130),
-                r: isHound ? 6 : 5,
+                r: isHound ? 6 : 5.5,
                 dmg: 14,
                 fromBoss: true,
-                style: isHound ? "bone" : "crystal",
-                color: m.elite ? "#ff2a55" : isHound ? "#ef4444" : "#f43f5e",
+                style: mStyle,
+                color: m.elite ? "#ff2a55" : isHound ? "#ef4444" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#94a3b8" : "#ef4444",
                 life: 2.8,
               });
             }
@@ -2136,11 +2193,29 @@ export function VampireBossArena({
             if (!z.exploded && z.kind !== "puddle") {
               z.exploded = true;
               g.shake = Math.max(g.shake, 0.16);
-              spawnParticles(z.x, z.y, z.kind === "pillar" ? "#c084fc" : "#38bdf8", 14, 120, 3.5);
-              if (Math.hypot(g.px - z.x, g.py - z.y) < z.r + 5) damagePet(z.dmg);
+              const popCol =
+                z.kind === "dust_pillar"
+                  ? "#cbd5e1"
+                  : z.kind === "med_gas"
+                    ? "#2dd4bf"
+                    : "#38bdf8";
+              spawnParticles(z.x, z.y, popCol, 14, 120, 3.5);
+              if (z.kind === "net") sfx.netSnap();
+              else if (z.kind === "med_gas") sfx.medGas();
+              if (Math.hypot(g.px - z.x, g.py - z.y) < z.r + 5) {
+                damagePet(z.dmg);
+                if (z.kind === "net") {
+                  g.petSlowLeft = Math.max(g.petSlowLeft, 0.95);
+                  addFloat(g.px, g.py - 28, "GEFANGEN!", "#38bdf8");
+                } else if (z.kind === "med_gas") {
+                  g.petSlowLeft = Math.max(g.petSlowLeft, 0.8);
+                  addFloat(g.px, g.py - 28, "NARKOSE!", "#2dd4bf");
+                }
+              }
             }
-            if (z.kind === "puddle" && Math.hypot(g.px - z.x, g.py - z.y) < z.r + 3) {
+            if ((z.kind === "puddle" || z.kind === "med_gas") && Math.hypot(g.px - z.x, g.py - z.y) < z.r + 3) {
               damagePet(z.dmg);
+              if (z.kind === "med_gas") g.petSlowLeft = Math.max(g.petSlowLeft, 0.45);
             }
             z.activeLeft -= dt;
             if (z.activeLeft <= 0) g.zones.splice(i, 1);
@@ -2237,6 +2312,10 @@ export function VampireBossArena({
           g.teleportTrails[i].life -= dt;
           if (g.teleportTrails[i].life <= 0) g.teleportTrails.splice(i, 1);
         }
+        for (let i = g.smokeClouds.length - 1; i >= 0; i--) {
+          g.smokeClouds[i].life -= dt;
+          if (g.smokeClouds[i].life <= 0) g.smokeClouds.splice(i, 1);
+        }
 
         hudTimer += dt;
         if (hudTimer >= 0.08) {
@@ -2273,61 +2352,280 @@ export function VampireBossArena({
           ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
         }
 
-        // 1) Gothic Stein-Krypta Boden
-        const stoneDark = difficulty === 0 ? "#101a15" : difficulty === 1 ? "#140f24" : difficulty === 2 ? "#0c1624" : "#1c0a12";
-        const stoneMid = difficulty === 0 ? "#16241d" : difficulty === 1 ? "#1c1433" : difficulty === 2 ? "#112036" : "#260f1a";
-        const stoneHi = difficulty === 0 ? "#1f3328" : difficulty === 1 ? "#281c4a" : difficulty === 2 ? "#182e4d" : "#381524";
-        const wallCol = difficulty === 0 ? "#243b2e" : difficulty === 1 ? "#332259" : difficulty === 2 ? "#203e63" : "#4f1727";
-        const torchCol = difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444";
-
-        ctx.fillStyle = stoneDark;
-        ctx.fillRect(0, 0, W, H);
-
-        // Kopfstein-Fliesen mit Fugen & kleinen Steindetails
-        const tile = 32;
-        for (let ty = WALL; ty < H - WALL; ty += tile) {
-          for (let tx = WALL; tx < W - WALL; tx += tile) {
-            const idx = ((tx / tile) | 0) * 7 + ((ty / tile) | 0) * 13;
-            ctx.fillStyle = idx % 3 === 0 ? stoneHi : stoneMid;
-            ctx.fillRect(tx + 1, ty + 1, tile - 2, tile - 2);
-            if (idx % 5 === 0) {
-              ctx.fillStyle = stoneDark;
-              ctx.fillRect(tx + 6, ty + 12, 8, 2);
-              ctx.fillRect(tx + 18, ty + 20, 5, 2);
-            }
-          }
-        }
-
-        // Krypta-Mauer-Rahmen
-        ctx.strokeStyle = wallCol;
-        ctx.lineWidth = WALL;
-        ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
-        ctx.strokeStyle = "#080612";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
-
-        // 4 Flackernde Gothic-Fackeln in den Ecken
+        // 1) Einzigartige, boss-spezifische Kampf-Arena!
         const flicker = Math.sin(g.elapsedMs * 0.018) * 3;
-        const torches = [
+        const corners: readonly [number, number][] = [
           [WALL + 10, WALL + 10],
           [W - WALL - 10, WALL + 10],
           [WALL + 10, H - WALL - 10],
           [W - WALL - 10, H - WALL - 10],
         ];
-        for (const [tx, ty] of torches) {
-          const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 52 + flicker);
-          grad.addColorStop(0, `${torchCol}44`);
-          grad.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = grad;
+
+        if (difficulty === 0) {
+          // === ARENA 1: MOOS-WALD / SUMPF-LICHTUNG (WALD-SCHLEIM) ===
+          ctx.fillStyle = "#0e1a13";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              const h = (gx * 37 + gy * 73) % 19;
+              ctx.fillStyle = h < 5 ? "#14271c" : h < 12 ? "#112118" : "#182e20";
+              ctx.fillRect(tx, ty, tile, tile);
+              // Moos-Flecken & Grasbueschel
+              if (h === 2 || h === 9) {
+                ctx.fillStyle = "#1f422b";
+                ctx.fillRect(tx + 5, ty + 8, 12, 8);
+                ctx.fillRect(tx + 9, ty + 6, 6, 12);
+              } else if (h === 4 || h === 15) {
+                ctx.fillStyle = "#2d5a39";
+                ctx.fillRect(tx + 10, ty + 18, 2, 6);
+                ctx.fillRect(tx + 13, ty + 16, 2, 8);
+                ctx.fillRect(tx + 16, ty + 19, 2, 5);
+              } else if (h === 17) {
+                // Winziger Wald-Pilz
+                ctx.fillStyle = "#d6d3d1";
+                ctx.fillRect(tx + 14, ty + 16, 3, 5);
+                ctx.fillStyle = "#4ade80";
+                ctx.fillRect(tx + 11, ty + 13, 9, 4);
+                ctx.fillStyle = "#dcfce7";
+                ctx.fillRect(tx + 13, ty + 14, 2, 2);
+              }
+            }
+          }
+          // Knorriger Hecken- & Baumstamm-Rand
+          ctx.strokeStyle = "#1d3826";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.fillStyle = "#274c33";
+          for (let x = 8; x < W - 8; x += 26) {
+            ctx.beginPath();
+            ctx.arc(x, 10, 9, 0, Math.PI * 2);
+            ctx.arc(x + 12, H - 10, 9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          for (let y = 20; y < H - 20; y += 26) {
+            ctx.beginPath();
+            ctx.arc(10, y, 9, 0, Math.PI * 2);
+            ctx.arc(W - 10, y + 10, 9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = "#08120c";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          // 4 Leuchtende Gluehpilze in den Ecken
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 54 + flicker);
+            grad.addColorStop(0, "rgba(74, 222, 128, 0.34)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 54 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#cbd5e1";
+            ctx.fillRect(tx - 2, ty + 1, 4, 7);
+            ctx.fillStyle = "#22c55e";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 7, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = "#bbf7d0";
+            ctx.fillRect(tx - 3, ty - 4, 2, 2);
+            ctx.fillRect(tx + 2, ty - 3, 2, 2);
+          }
+        } else if (difficulty === 1) {
+          // === ARENA 2: WOHNZIMMER-PARKETT & TEPPICH (GIGA-STAUBSAUGER) ===
+          ctx.fillStyle = "#1c130e";
+          ctx.fillRect(0, 0, W, H);
+          // Dunkle Parkett-Dielen
+          const plankH = 20;
+          const plankW = 64;
+          for (let row = 0, ty = WALL; ty < H - WALL; row++, ty += plankH) {
+            const off = (row % 2) * (plankW / 2);
+            for (let tx = WALL - off; tx < W - WALL; tx += plankW) {
+              const shade = (row * 5 + ((tx / plankW) | 0) * 3) % 3;
+              ctx.fillStyle = shade === 0 ? "#281c14" : shade === 1 ? "#221710" : "#2e2017";
+              ctx.fillRect(Math.max(WALL, tx), ty, plankW - 1, plankH - 1);
+            }
+          }
+          // Grosser Wohnzimmer-Teppich in der Mitte mit Bordueren & Fransen!
+          const rugX = 112;
+          const rugY = 74;
+          const rugW = W - 224;
+          const rugH = H - 148;
+          // Fransen links & rechts
+          ctx.fillStyle = "#a8a29e";
+          for (let fy = rugY + 4; fy < rugY + rugH - 2; fy += 8) {
+            ctx.fillRect(rugX - 8, fy, 8, 3);
+            ctx.fillRect(rugX + rugW, fy, 8, 3);
+          }
+          // Teppich-Grundflaeche
+          ctx.fillStyle = "#361826";
+          ctx.fillRect(rugX, rugY, rugW, rugH);
+          ctx.strokeStyle = "#854d0e";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(rugX + 6, rugY + 6, rugW - 12, rugH - 12);
+          ctx.strokeStyle = "#5b233b";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(rugX + 16, rugY + 16, rugW - 32, rugH - 32);
+          // Dezentes Teppich-Rautenmuster in der Mitte
+          ctx.strokeStyle = "rgba(180, 83, 9, 0.35)";
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(tx, ty, 52 + flicker, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#573c28";
-          ctx.fillRect(tx - 3, ty, 6, 8);
-          ctx.fillStyle = torchCol;
-          ctx.fillRect(tx - 3, ty - 6 - (flicker > 0 ? 2 : 0), 6, 6);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(tx - 1, ty - 4, 2, 3);
+          ctx.moveTo(W / 2, rugY + 28);
+          ctx.lineTo(W / 2 + 84, H / 2);
+          ctx.lineTo(W / 2, rugY + rugH - 28);
+          ctx.lineTo(W / 2 - 84, H / 2);
+          ctx.closePath();
+          ctx.stroke();
+
+          // Holz-Sockelleisten als Rand
+          ctx.strokeStyle = "#3b261a";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#120b07";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          // Kleine Wand-Steckdosen an der oberen Sockelleiste
+          for (const sx of [W * 0.3, W * 0.7]) {
+            ctx.fillStyle = "#d6d3d1";
+            ctx.fillRect(sx - 6, 6, 12, 10);
+            ctx.fillStyle = "#1c1917";
+            ctx.fillRect(sx - 3, 10, 2, 2);
+            ctx.fillRect(sx + 1, 10, 2, 2);
+          }
+          // 4 Warme Stehlampen-Lichtkegel in den Ecken
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 60 + flicker * 0.6);
+            grad.addColorStop(0, "rgba(253, 224, 71, 0.3)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 60 + flicker * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#78716c";
+            ctx.fillRect(tx - 4, ty - 4, 8, 8);
+            ctx.fillStyle = "#fef08a";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (difficulty === 2) {
+          // === ARENA 3: GRUSEL-TIERARZT-KLINIK / OP-SAAL (DR. PIEKS) ===
+          ctx.fillStyle = "#0b161d";
+          ctx.fillRect(0, 0, W, H);
+          // Steriles Schachbrett-Fliesenmuster
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const even = (((tx / tile) | 0) + ((ty / tile) | 0)) % 2 === 0;
+              ctx.fillStyle = even ? "#10212b" : "#152b36";
+              ctx.fillRect(tx + 1, ty + 1, tile - 2, tile - 2);
+            }
+          }
+          // Dezentes Klinik-Emblem in der Bodenmitte
+          ctx.strokeStyle = "rgba(45, 212, 191, 0.16)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 62, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "rgba(244, 63, 94, 0.14)";
+          ctx.fillRect(W / 2 - 26, H / 2 - 8, 52, 16);
+          ctx.fillRect(W / 2 - 8, H / 2 - 26, 16, 52);
+
+          // Metallische Klinik-Wandleisten mit Nieten
+          ctx.strokeStyle = "#1e3a4c";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.fillStyle = "#385e74";
+          for (let x = 24; x < W - 20; x += 48) {
+            ctx.fillRect(x, 9, 4, 4);
+            ctx.fillRect(x, H - 13, 4, 4);
+          }
+          ctx.strokeStyle = "#071016";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          // 4 Flackernde OP-Lampen in den Ecken
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker * 0.8);
+            grad.addColorStop(0, "rgba(45, 212, 191, 0.34)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 62 + flicker * 0.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#475569";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#99f6e4";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // === ARENA 4: NEBLIGES NACHT-JAGDLAGER (SCHATTEN-JAEGER) ===
+          ctx.fillStyle = "#120d10";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              const h = (gx * 29 + gy * 53) % 17;
+              ctx.fillStyle = h < 6 ? "#181116" : h < 12 ? "#1e151a" : "#150f13";
+              ctx.fillRect(tx, ty, tile, tile);
+              // Vereinzelte Pfoten-Spuren & Kiesel auf dem Waldboden
+              if (h === 3) {
+                ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
+                ctx.fillRect(tx + 12, ty + 14, 5, 4);
+                ctx.fillRect(tx + 10, ty + 10, 2, 2);
+                ctx.fillRect(tx + 14, ty + 9, 2, 2);
+                ctx.fillRect(tx + 17, ty + 10, 2, 2);
+              }
+            }
+          }
+          // Subtiler ausgetretener Jagd-Kreis in der Lichtung
+          ctx.strokeStyle = "rgba(245, 158, 11, 0.13)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([12, 10]);
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 92, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Holzpalisaden-Zaun als Rand
+          ctx.strokeStyle = "#2b1b15";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.fillStyle = "#442a1e";
+          for (let x = 10; x < W - 10; x += 22) {
+            ctx.fillRect(x, 3, 10, 16);
+            ctx.fillRect(x, H - 19, 10, 16);
+          }
+          for (let y = 20; y < H - 20; y += 22) {
+            ctx.fillRect(3, y, 16, 10);
+            ctx.fillRect(W - 19, y, 16, 10);
+          }
+          ctx.strokeStyle = "#090608";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          // 4 Warm-orange flackernde Jagd-Laternen in den Ecken
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 58 + flicker);
+            grad.addColorStop(0, "rgba(245, 158, 11, 0.38)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 58 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#44403c";
+            ctx.fillRect(tx - 4, ty - 5, 8, 11);
+            ctx.fillStyle = "#f59e0b";
+            ctx.fillRect(tx - 2.5, ty - 3, 5, 6);
+            ctx.fillStyle = "#fef3c7";
+            ctx.fillRect(tx - 1, ty - 2, 2, 3);
+          }
         }
 
         // 2) Gefahren-Zonen (Magische Runen-Kreise, Fangnetze + Explosion)
@@ -2433,33 +2731,104 @@ export function VampireBossArena({
           } else if (z.warnLeft > 0) {
             const p = 1 - z.warnLeft / z.warnTotal;
             ctx.rotate(g.elapsedMs * 0.002);
-            ctx.strokeStyle = z.kind === "puddle" ? "#4ade80" : z.kind === "pillar" ? "#c084fc" : "#38bdf8";
+            ctx.strokeStyle =
+              z.kind === "puddle"
+                ? "#4ade80"
+                : z.kind === "dust_pillar"
+                  ? "#cbd5e1"
+                  : "#2dd4bf";
             ctx.lineWidth = 2;
             ctx.setLineDash([6, 4]);
             ctx.beginPath();
             ctx.arc(0, 0, z.r, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
-            ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
+            ctx.fillStyle =
+              z.kind === "med_gas"
+                ? `rgba(45, 212, 191, ${0.14 + 0.22 * p})`
+                : z.kind === "dust_pillar"
+                  ? `rgba(148, 163, 184, ${0.18 + 0.24 * p})`
+                  : "rgba(239, 68, 68, 0.25)";
             ctx.beginPath();
             ctx.arc(0, 0, z.r * p, 0, Math.PI * 2);
             ctx.fill();
-          } else {
-            const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, z.r);
-            if (z.kind === "puddle") {
-              grad.addColorStop(0, "rgba(134,239,172,0.65)");
-              grad.addColorStop(1, "rgba(22,163,74,0.22)");
-            } else if (z.kind === "pillar") {
-              grad.addColorStop(0, "rgba(243,232,255,0.95)");
-              grad.addColorStop(1, "rgba(147,51,234,0.35)");
-            } else {
-              grad.addColorStop(0, "rgba(224,242,254,0.95)");
-              grad.addColorStop(1, "rgba(2,132,199,0.35)");
+            if (z.kind === "med_gas") {
+              // Kleines Klinik-Kreuz im Warnkreis
+              ctx.rotate(-g.elapsedMs * 0.002);
+              ctx.fillStyle = "rgba(244, 63, 94, 0.75)";
+              ctx.fillRect(-7, -2, 14, 4);
+              ctx.fillRect(-2, -7, 4, 14);
             }
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(0, 0, z.r, 0, Math.PI * 2);
-            ctx.fill();
+          } else {
+            if (z.kind === "puddle") {
+              // Blubbernde Gift-Pfuetze mit aufsteigenden Saeure-Blasen
+              const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, z.r);
+              grad.addColorStop(0, "rgba(134,239,172,0.72)");
+              grad.addColorStop(0.7, "rgba(34,197,94,0.45)");
+              grad.addColorStop(1, "rgba(22,163,74,0.18)");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(74,222,128,0.65)";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+              // 4 animierte Blubber-Blasen
+              for (let b = 0; b < 4; b++) {
+                const phase = (g.elapsedMs * 0.003 + b * 1.7 + z.x * 0.1) % 1;
+                const ba = b * 1.6 + z.y * 0.05;
+                const br = z.r * 0.52 * (0.4 + 0.5 * ((b * 37) % 10) / 10);
+                const bx2 = Math.cos(ba) * br;
+                const by2 = Math.sin(ba) * br - phase * 6;
+                const rad = 2.5 + Math.sin(phase * Math.PI) * 3.5;
+                ctx.strokeStyle = `rgba(220, 252, 231, ${0.85 * (1 - phase)})`;
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.arc(bx2, by2, rad, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            } else if (z.kind === "dust_pillar") {
+              // Aufwirbelnde graue Staubwolken-Saeule mit Strom-Funken
+              for (let k = 0; k < 5; k++) {
+                const a = (Math.PI * 2 * k) / 5 + g.elapsedMs * 0.008;
+                const px2 = Math.cos(a) * z.r * 0.38;
+                const py2 = Math.sin(a) * z.r * 0.38;
+                ctx.fillStyle = k % 2 === 0 ? "rgba(148,163,184,0.78)" : "rgba(71,85,105,0.72)";
+                ctx.beginPath();
+                ctx.arc(px2, py2, z.r * 0.56, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = "rgba(250,204,21,0.55)";
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r * 0.35, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#facc15";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r * 0.92, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              // Wabernde tuerkis-gruene Narkose-Medizin-Gaswolke
+              const alpha = Math.min(1, z.activeLeft / 0.5);
+              ctx.globalAlpha = alpha;
+              for (let k = 0; k < 5; k++) {
+                const a = (Math.PI * 2 * k) / 5 + g.elapsedMs * 0.0025;
+                const ox = Math.cos(a) * z.r * 0.32;
+                const oy = Math.sin(a) * z.r * 0.32;
+                const grad = ctx.createRadialGradient(ox, oy, 2, ox, oy, z.r * 0.68);
+                grad.addColorStop(0, "rgba(94,234,212,0.58)");
+                grad.addColorStop(0.6, "rgba(20,184,166,0.34)");
+                grad.addColorStop(1, "rgba(15,118,110,0)");
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(ox, oy, z.r * 0.68, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              // Dezentes rotes Medizin-Kreuz in der Mitte
+              ctx.fillStyle = "rgba(244, 63, 94, 0.55)";
+              ctx.fillRect(-6, -2, 12, 4);
+              ctx.fillRect(-2, -6, 4, 12);
+            }
           }
           ctx.restore();
         }
@@ -2553,10 +2922,43 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // Sturzflug-Warnung (Eis-Drache)
+        // Saug-Sog-Windlinien beim Giga-Staubsauger!
+        if (g.phase === "boss" && g.magnetPullLeft > 0) {
+          ctx.save();
+          const t = g.elapsedMs * 0.006;
+          for (let k = 0; k < 12; k++) {
+            const baseA = (Math.PI * 2 * k) / 12 + t * 0.35;
+            const prog = (t * 0.9 + k * 0.23) % 1;
+            const rOuter = 175 * (1 - prog) + g.bR + 10;
+            const rInner = Math.max(g.bR + 4, rOuter - 38);
+            ctx.strokeStyle = k % 2 === 0 ? `rgba(226, 232, 240, ${0.65 * prog})` : `rgba(250, 204, 21, ${0.55 * prog})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(g.bx + Math.cos(baseA) * rOuter, g.by + Math.sin(baseA) * rOuter);
+            ctx.lineTo(g.bx + Math.cos(baseA + 0.14) * rInner, g.by + Math.sin(baseA + 0.14) * rInner);
+            ctx.stroke();
+          }
+          // Pulsierender Saug-Ring um die Duese
+          const suckR = g.bR + 18 + Math.sin(g.elapsedMs * 0.025) * 6;
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(g.bx, g.by, suckR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Sturzflug- / Sprung-Warnung
         if (g.bChargeWarn > 0) {
-          ctx.strokeStyle = "rgba(248,113,113,0.85)";
-          ctx.lineWidth = 22;
+          ctx.strokeStyle =
+            difficulty === 0
+              ? "rgba(74, 222, 128, 0.8)"
+              : difficulty === 2
+                ? "rgba(45, 212, 191, 0.85)"
+                : "rgba(248, 113, 113, 0.85)";
+          ctx.lineWidth = 20;
           ctx.setLineDash([10, 6]);
           ctx.beginPath();
           ctx.moveTo(g.bx, g.by);
@@ -2565,29 +2967,71 @@ export function VampireBossArena({
           ctx.setLineDash([]);
         }
 
-        // Kristall-Laser
+        // Kabel-Strom-Laser (Giga-Staubsauger) & Suchscheinwerfer-Kegel (Schatten-Jaeger)
         for (const l of g.lasers) {
           const drawBeam = (ang: number) => {
             const ex = g.bx + Math.cos(ang) * 620;
             const ey = g.by + Math.sin(ang) * 620;
-            ctx.beginPath();
-            ctx.moveTo(g.bx, g.by);
-            ctx.lineTo(ex, ey);
             if (l.warnLeft > 0) {
-              ctx.strokeStyle = "rgba(248,113,113,0.8)";
+              ctx.beginPath();
+              ctx.moveTo(g.bx, g.by);
+              ctx.lineTo(ex, ey);
+              ctx.strokeStyle = l.kind === "spotlight" ? "rgba(253,224,71,0.85)" : "rgba(248,113,113,0.85)";
               ctx.lineWidth = 3;
               ctx.setLineDash([7, 5]);
               ctx.stroke();
               ctx.setLineDash([]);
-            } else {
-              ctx.strokeStyle = "rgba(192,132,252,0.45)";
-              ctx.lineWidth = 22;
-              ctx.stroke();
-              ctx.strokeStyle = "#e879f9";
-              ctx.lineWidth = 10;
+            } else if (l.kind === "spotlight") {
+              // Echter breiter werdender Suchscheinwerfer-Lichtkegel!
+              const spread = 0.085;
+              const lx = g.bx + Math.cos(ang - spread) * 620;
+              const ly = g.by + Math.sin(ang - spread) * 620;
+              const rx = g.bx + Math.cos(ang + spread) * 620;
+              const ry = g.by + Math.sin(ang + spread) * 620;
+              const grad = ctx.createLinearGradient(g.bx, g.by, ex, ey);
+              grad.addColorStop(0, "rgba(254, 249, 195, 0.82)");
+              grad.addColorStop(0.45, "rgba(250, 204, 21, 0.36)");
+              grad.addColorStop(1, "rgba(250, 204, 21, 0.06)");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(g.bx, g.by);
+              ctx.lineTo(lx, ly);
+              ctx.lineTo(rx, ry);
+              ctx.closePath();
+              ctx.fill();
+              // Scharfer heisser Suchstrahl-Kern
+              ctx.strokeStyle = "rgba(254, 240, 138, 0.9)";
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              ctx.moveTo(g.bx, g.by);
+              ctx.lineTo(ex, ey);
               ctx.stroke();
               ctx.strokeStyle = "#ffffff";
-              ctx.lineWidth = 3;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            } else {
+              // Knisternder Stromkabel-Blitz-Laser (gelb-rot gezackt!)
+              ctx.strokeStyle = "rgba(239, 68, 68, 0.38)";
+              ctx.lineWidth = 20;
+              ctx.beginPath();
+              ctx.moveTo(g.bx, g.by);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+              const steps = 16;
+              const nx = -Math.sin(ang);
+              const ny = Math.cos(ang);
+              ctx.strokeStyle = "#facc15";
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              ctx.moveTo(g.bx, g.by);
+              for (let s = 1; s <= steps; s++) {
+                const frac = s / steps;
+                const jitter = s < steps ? (Math.sin(g.elapsedMs * 0.04 + s * 2.3) * 8) : 0;
+                ctx.lineTo(g.bx + (ex - g.bx) * frac + nx * jitter, g.by + (ey - g.by) * frac + ny * jitter);
+              }
+              ctx.stroke();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 2.2;
               ctx.stroke();
             }
           };
@@ -2690,9 +3134,18 @@ export function VampireBossArena({
         // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen ist!)
         if (g.phase === "boss") {
           const bob = Math.sin(g.elapsedMs * 0.007) * 3;
+          // Wald-Schleim Sprung-Parabel beim Sprung-Beben!
+          let jumpLift = 0;
+          let jumpScale = 1;
+          if (difficulty === 0 && g.bChargeWarn <= 0 && g.bChargeLeft > 0) {
+            const prog = 1 - Math.max(0, g.bChargeLeft / Math.max(0.01, g.bChargeTotal));
+            const arc = Math.sin(prog * Math.PI);
+            jumpLift = arc * 36;
+            jumpScale = 1 + arc * 0.24;
+          }
           const bx = g.bx;
-          const by = g.by + bob;
-          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Vampir-Teleport!
+          const by = g.by + bob - jumpLift;
+          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Rauchbombe!
           let tpScale = 1;
           let tpAlpha = 1;
           if (g.bTpLeft > 0) {
@@ -2715,9 +3168,10 @@ export function VampireBossArena({
             ctx.arc(bx, by, g.bR + 22, 0, Math.PI * 2);
             ctx.fill();
           }
+          const shadowScale = tpScale * (1 - (jumpLift / 36) * 0.35);
           ctx.fillStyle = "rgba(0,0,0,0.48)";
           ctx.beginPath();
-          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05 * tpScale, 9 * tpScale, 0, 0, Math.PI * 2);
+          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05 * shadowScale, 9 * shadowScale, 0, 0, Math.PI * 2);
           ctx.fill();
 
           const framePeriod = g.enraged ? 210 : 340;
@@ -2730,7 +3184,7 @@ export function VampireBossArena({
           ctx.save();
           ctx.globalAlpha = tpAlpha;
           ctx.translate(bx, by);
-          ctx.scale(tpScale, tpScale);
+          ctx.scale(tpScale * jumpScale, tpScale * jumpScale);
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
           ctx.restore();
         }
@@ -2821,6 +3275,15 @@ export function VampireBossArena({
           ctx.arc(g.px, g.py, 22, 0, Math.PI * 2);
           ctx.stroke();
         }
+        if (g.petSlowLeft > 0) {
+          ctx.strokeStyle = difficulty === 3 ? "rgba(56, 189, 248, 0.85)" : "rgba(45, 212, 191, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.ellipse(g.px, g.py + 15, 17, 7, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         // Vampire-Survivors Mini-HP-Leiste direkt unter dem Pet
         const hpW = 32;
         const hpRatio = Math.max(0, g.pHp / g.pMaxHp);
@@ -2905,8 +3368,12 @@ export function VampireBossArena({
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, -1.5, 8, 3);
           } else if (b.style === "slime") {
-            // Gefahren-Aura + Gift-Schleim-Kugel
-            ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+            // Wabbelnder Gift-Schleim-Blob (Spalt-Schleime pulsieren kurz vor dem Zerplatzen!)
+            const pulse = b.splitOnExpire && b.life < 0.35 ? 1 + Math.sin(g.elapsedMs * 0.045) * 0.22 : 1;
+            const wobX = (1 + Math.sin(g.elapsedMs * 0.014 + b.y * 0.1) * 0.14) * pulse;
+            const wobY = (1 - Math.sin(g.elapsedMs * 0.014 + b.y * 0.1) * 0.12) * pulse;
+            ctx.scale(wobX, wobY);
+            ctx.fillStyle = b.splitOnExpire && b.life < 0.35 ? "rgba(250, 204, 21, 0.45)" : "rgba(239, 68, 68, 0.32)";
             ctx.beginPath();
             ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
             ctx.fill();
@@ -2924,6 +3391,192 @@ export function VampireBossArena({
             ctx.fill();
             ctx.fillStyle = "#dcfce7";
             ctx.fillRect(-2, -3, 3, 2);
+            ctx.fillRect(2, 1, 2, 2);
+          } else if (b.style === "dust") {
+            // Rotierender wolliger Staubflusen-Ball (Giga-Staubsauger) mit rotem Gefahren-Kern
+            ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(g.elapsedMs * 0.014 + b.x * 0.04);
+            ctx.fillStyle = "#0f172a";
+            for (let k = 0; k < 5; k++) {
+              const a = (Math.PI * 2 * k) / 5;
+              ctx.beginPath();
+              ctx.arc(Math.cos(a) * (b.r * 0.52), Math.sin(a) * (b.r * 0.52), b.r * 0.62, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = "#94a3b8";
+            for (let k = 0; k < 5; k++) {
+              const a = (Math.PI * 2 * k) / 5;
+              ctx.beginPath();
+              ctx.arc(Math.cos(a) * (b.r * 0.48), Math.sin(a) * (b.r * 0.48), b.r * 0.48, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = "#e2e8f0";
+            ctx.beginPath();
+            ctx.arc(-1.5, -1.5, b.r * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.34, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "spark") {
+            // Knisternder Strom-Funke (Giga-Staubsauger Saug-Salve)
+            ctx.fillStyle = "rgba(250, 204, 21, 0.36)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(g.elapsedMs * 0.025);
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            for (let t = 0; t < 8; t++) {
+              const a = (Math.PI * 2 * t) / 8;
+              const rad = t % 2 === 0 ? b.r + 3.5 : b.r * 0.45;
+              if (t === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            for (let t = 0; t < 8; t++) {
+              const a = (Math.PI * 2 * t) / 8;
+              const rad = t % 2 === 0 ? b.r + 1.8 : b.r * 0.38;
+              if (t === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "syringe") {
+            // Echte Klinik-Spritze (Dr. Pieks): Glaszylinder, gruene/rote Fluessigkeit, Kolben & spitze Nadel!
+            ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+            ctx.fillRect(-13, -5, 24, 10);
+            // Dunkle Outline
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-11, -4, 17, 8);
+            // Kolben hinten
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(-14, -1.2, 4, 2.4);
+            ctx.fillRect(-15, -3.5, 2, 7);
+            // Glaszylinder
+            ctx.fillStyle = "#e2e8f0";
+            ctx.fillRect(-9.5, -2.8, 14, 5.6);
+            // Leuchtende Fluessigkeit im Zylinder
+            ctx.fillStyle = b.color || "#2dd4bf";
+            ctx.fillRect(-8, -2, 10, 4);
+            // Dosier-Striche
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(-5, -2.5, 1, 2);
+            ctx.fillRect(-1, -2.5, 1, 2);
+            // Lange spitze Metall-Nadel vorne
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillRect(4.5, -0.9, 10, 1.8);
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(12.5, -0.9, 2.5, 1.8);
+          } else if (b.style === "pill") {
+            // Rotierende rot-weisse Kapsel-Pille (Dr. Pieks Pillen-Schwarm)
+            ctx.fillStyle = "rgba(239, 68, 68, 0.35)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(g.elapsedMs * 0.014 + b.y * 0.06);
+            // Outline
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.roundRect(-8.5, -4.8, 17, 9.6, 4.8);
+            ctx.fill();
+            // Linke rote Haelfte
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.roundRect(-7.2, -3.6, 8, 7.2, [3.6, 0, 0, 3.6]);
+            ctx.fill();
+            // Rechte weisse Haelfte
+            ctx.fillStyle = "#f8fafc";
+            ctx.beginPath();
+            ctx.roundRect(0.2, -3.6, 7, 7.2, [0, 3.6, 3.6, 0]);
+            ctx.fill();
+            // Glanz-Linie
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.fillRect(-5, -2.4, 10, 1.3);
+          } else if (b.style === "arrow") {
+            // Echter Jagd-/Betaeubungspfeil (Schatten-Jaeger) mit Federn & Metallspitze!
+            ctx.fillStyle = "rgba(245, 158, 11, 0.3)";
+            ctx.fillRect(-15, -3, 14, 6);
+            // Orange-rote Pfeilfedern hinten
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.moveTo(-13, 0);
+            ctx.lineTo(-17, -5);
+            ctx.lineTo(-9, -3.5);
+            ctx.lineTo(-7, 0);
+            ctx.lineTo(-9, 3.5);
+            ctx.lineTo(-17, 5);
+            ctx.closePath();
+            ctx.fill();
+            // Schaft
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-11, -2.2, 19, 4.4);
+            ctx.fillStyle = "#d97706";
+            ctx.fillRect(-10, -1.2, 17, 2.4);
+            // Spitze Metall-Pfeilspitze
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.moveTo(13, 0);
+            ctx.lineTo(4, 5);
+            ctx.lineTo(6, 0);
+            ctx.lineTo(4, -5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#f8fafc";
+            ctx.beginPath();
+            ctx.moveTo(11, 0);
+            ctx.lineTo(5.5, 3.2);
+            ctx.lineTo(7, 0);
+            ctx.lineTo(5.5, -3.2);
+            ctx.closePath();
+            ctx.fill();
+          } else if (b.style === "bola") {
+            // Rotierende Bola (Schatten-Jaeger): 2 Metallkugeln verbunden durch ein drehendes Seil!
+            ctx.rotate(g.elapsedMs * 0.02 + b.x * 0.04);
+            const span = b.r + 3;
+            // Gefahren-Aura
+            ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
+            ctx.beginPath();
+            ctx.arc(0, 0, span + 3, 0, Math.PI * 2);
+            ctx.fill();
+            // Seil zwischen den 2 Gewichten
+            ctx.strokeStyle = "#090714";
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(-span, 0);
+            ctx.lineTo(span, 0);
+            ctx.stroke();
+            ctx.strokeStyle = "#fde68a";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-span, 0);
+            ctx.lineTo(span, 0);
+            ctx.stroke();
+            // 2 Metallgewichte an den Enden
+            for (const endX of [-span, span]) {
+              ctx.fillStyle = "#090714";
+              ctx.beginPath();
+              ctx.arc(endX, 0, 4.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = b.color || "#f59e0b";
+              ctx.beginPath();
+              ctx.arc(endX, 0, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#fef3c7";
+              ctx.beginPath();
+              ctx.arc(endX - 1, -1, 1.3, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (b.style === "bone") {
             // Rotierender roter Jagdhund-Knochen mit Gefahren-Aura & dunkler Outline
             ctx.fillStyle = "rgba(239, 68, 68, 0.36)";
@@ -3035,57 +3688,87 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // 10b) Vampir-Teleport-Portale & Schatten-Spur (klar als Teleport erkennbar!)
+        // 10b) Schatten-Jaeger Rauchbomben-Spur (geworfene Rauchgranate + grauer Rauchschweif!)
         for (const tp of g.teleportTrails) {
           const a = Math.max(0, tp.life / tp.maxLife);
+          const prog = 1 - a;
           ctx.save();
-          // Leuchtender Warp-Strahl zwischen Abflug- und Zielportal
-          ctx.globalAlpha = a * 0.72;
-          ctx.strokeStyle = "#c084fc";
-          ctx.lineWidth = 8 * a + 2;
-          ctx.setLineDash([12, 8]);
+          // Dezente gestrichelte Rauch-Spur zwischen Absprung & Ziel
+          ctx.globalAlpha = a * 0.52;
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 6 * a + 2;
+          ctx.setLineDash([8, 8]);
           ctx.beginPath();
           ctx.moveTo(tp.x1, tp.y1);
           ctx.lineTo(tp.x2, tp.y2);
           ctx.stroke();
           ctx.setLineDash([]);
-          ctx.strokeStyle = "#f43f5e";
-          ctx.lineWidth = 3 * a + 1;
-          ctx.beginPath();
-          ctx.moveTo(tp.x1, tp.y1);
-          ctx.lineTo(tp.x2, tp.y2);
-          ctx.stroke();
 
-          // Schatten-Nachbilder entlang der Flugbahn
+          // Kleine graue Rauch-Puffs entlang der Flugbahn
           for (let k = 1; k <= 5; k++) {
             const frac = k / 6;
             const px = tp.x1 + (tp.x2 - tp.x1) * frac;
             const py = tp.y1 + (tp.y2 - tp.y1) * frac;
-            ctx.globalAlpha = a * (0.22 + frac * 0.35);
-            ctx.fillStyle = k % 2 === 0 ? "#f43f5e" : "#a855f7";
+            ctx.globalAlpha = a * 0.42;
+            ctx.fillStyle = k % 2 === 0 ? "#cbd5e1" : "#64748b";
             ctx.beginPath();
-            ctx.arc(px, py, 10 + frac * 7, 0, Math.PI * 2);
+            ctx.arc(px, py, 8 + (1 - a) * 10, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Abflug-Portal (schrumpfender violetter Wirbel)
-          ctx.globalAlpha = a * 0.9;
-          ctx.fillStyle = "rgba(88, 28, 135, 0.55)";
-          ctx.strokeStyle = "#c084fc";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(tp.x1, tp.y1, 22 * a + 4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          // Fliegende Rauchgranate mit Funken (waehrend der ersten Haelfte)
+          if (prog < 0.55) {
+            const gFrac = prog / 0.55;
+            const gx = tp.x1 + (tp.x2 - tp.x1) * gFrac;
+            const gy = tp.y1 + (tp.y2 - tp.y1) * gFrac - Math.sin(gFrac * Math.PI) * 34;
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.arc(gx, gy, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#64748b";
+            ctx.beginPath();
+            ctx.arc(gx, gy, 5, 0, Math.PI * 2);
+            ctx.fill();
+            // Funken-Zuendschnur
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.arc(gx + 3, gy - 4, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
 
-          // Ziel-Portal (pulsierender blutroter Wirbel)
-          ctx.fillStyle = "rgba(159, 18, 57, 0.45)";
-          ctx.strokeStyle = "#fb7185";
-          ctx.lineWidth = 3.5;
-          ctx.beginPath();
-          ctx.arc(tp.x2, tp.y2, 26 * a + 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+        // 10c) Dichte, wabernde Rauchwolken-Puffs der Rauchbombe (bleiben ~1.7s sichtbar!)
+        for (const sc of g.smokeClouds) {
+          const a = Math.max(0, sc.life / sc.maxLife);
+          const expand = 0.72 + (1 - a) * 0.48;
+          ctx.save();
+          ctx.translate(sc.x, sc.y);
+          // 7 ueberlappende weiche Rauch-Puffs in dunkelgrau bis hellgrau
+          for (let k = 0; k < 7; k++) {
+            const ang = (Math.PI * 2 * k) / 7 + sc.seed + (1 - a) * 0.6;
+            const dist = (k === 0 ? 0 : sc.r * 0.44 * expand);
+            const px = Math.cos(ang) * dist;
+            const py = Math.sin(ang) * dist - (1 - a) * 10;
+            const puffR = sc.r * (k === 0 ? 0.65 : 0.48) * expand;
+            const grad = ctx.createRadialGradient(px, py, puffR * 0.15, px, py, puffR);
+            const shade = k % 2 === 0 ? "148, 163, 184" : "71, 85, 105";
+            grad.addColorStop(0, `rgba(${shade}, ${0.78 * a})`);
+            grad.addColorStop(0.65, `rgba(51, 65, 85, ${0.55 * a})`);
+            grad.addColorStop(1, "rgba(15, 23, 42, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(px, py, puffR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Weisser Rauch-Kern-Schimmer kurz nach Explosion
+          if (a > 0.7) {
+            ctx.fillStyle = `rgba(241, 245, 249, ${(a - 0.7) * 1.4})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, sc.r * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -3133,12 +3816,12 @@ export function VampireBossArena({
         // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken / Blut-Funken) + Vignette + Screen-Flash
         ctx.fillStyle =
           difficulty === 0
-            ? "rgba(134,239,172,0.35)"
+            ? "rgba(134,239,172,0.38)"
             : difficulty === 1
-              ? "rgba(216,180,254,0.35)"
+              ? "rgba(226,232,240,0.34)"
               : difficulty === 2
-                ? "rgba(224,242,254,0.45)"
-                : "rgba(248,113,113,0.45)";
+                ? "rgba(94,234,212,0.38)"
+                : "rgba(251,191,36,0.42)";
         for (const a of g.ambient) {
           ctx.fillRect(a.x, a.y, a.s, a.s);
         }

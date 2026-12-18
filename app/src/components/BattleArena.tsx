@@ -255,7 +255,7 @@ export function BattleArena({
       {!run && !summary && (
         <>
           <div className="muted" style={{ fontSize: 13 }}>
-            <strong>Echtzeit Boss-Arena (Vampire-Survivors-Style):</strong> Steuere {pet.name} frei durch die Arena, weiche
+            <strong>Echtzeit Boss-Arena:</strong> Steuere {pet.name} frei durch die Arena, weiche
             Boss-Attacken mit <strong>Dash</strong> aus, sammle <strong>XP-Gems</strong> und wähle bei jedem{" "}
             <strong>Level-Up</strong> mächtige Waffen-Upgrades (Fächer-Schuss, Kreisende Klingen, Ketten-Blitz, Feuer-Nova)!
           </div>
