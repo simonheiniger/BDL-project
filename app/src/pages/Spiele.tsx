@@ -173,7 +173,10 @@ function spriteOnly(image: string): string {
     const b = raw.indexOf(shadow);
     const c = raw.lastIndexOf("</g></g></g>");
     if (a < 0 || b < a || c < b) return image;
-    const svg = raw.slice(0, a + open.length) + raw.slice(b, c + 12) + "</svg>";
+    let svg = raw.slice(0, a + open.length) + raw.slice(b, c + 12) + "</svg>";
+    if (!/\bwidth=/.test(svg.slice(0, 120))) {
+      svg = svg.replace("<svg ", '<svg width="400" height="400" ');
+    }
     return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
   } catch {
     return image;
@@ -862,17 +865,69 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
 
 function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: string; onDone: (flaps: number[]) => void }) {
   const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const petImgRef = useRef<HTMLImageElement | null>(null);
   const [running, setRunning] = useState(false);
-  const [view, setView] = useState({ t: 0, y: 500, vy: 0 });
+  const [hud, setHud] = useState({ t: 0, passed: 0 });
   const flaps = useRef<number[]>([]);
   const want = useRef(false);
   const startAt = useRef(0);
   const done = useRef(false);
   const passedRef = useRef(0);
+  const stateRef = useRef({ t: 0, y: 500, vy: 0 });
+  const fxRef = useRef({
+    particles: [] as { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number; maxLife: number }[],
+    floats: [] as { x: number; y: number; text: string; life: number }[],
+    shake: 0,
+  });
+
+  const CW = 560;
+  const CH = 340;
+  const GROUND_H = 34;
+  const PLAY_H = CH - GROUND_H;
+  const k = PLAY_H / FLAPPY.height;
+  const PX = 6.2;
+  const PET_X = 112;
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = sprite;
+    img.onload = () => (petImgRef.current = img);
+  }, [sprite]);
+
+  const spawnBurst = (x: number, y: number, color: string, count: number, spd = 2.4) => {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const v = spd * (0.5 + Math.random() * 0.8);
+      fxRef.current.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        color,
+        size: 3 + (i % 2) * 2,
+        life: 22,
+        maxLife: 22,
+      });
+    }
+  };
 
   const startOrFlap = () => {
     if (done.current) return;
     sfx.jump();
+    const py = stateRef.current.y * k;
+    for (let i = 0; i < 6; i++) {
+      fxRef.current.particles.push({
+        x: PET_X - 10 + (Math.random() - 0.5) * 8,
+        y: py + 6 + (Math.random() - 0.5) * 6,
+        vx: -1.4 - Math.random() * 1.4,
+        vy: 0.6 + Math.random() * 1.4,
+        color: i % 2 === 0 ? "#fef08a" : "#ffffff",
+        size: 3,
+        life: 16,
+        maxLife: 16,
+      });
+    }
     if (!running) {
       startAt.current = performance.now();
       want.current = true;
@@ -895,30 +950,206 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
   }, [running]);
 
   useEffect(() => {
-    if (!running) return;
     const s = flappyStart();
     let next = 0;
     let raf = 0;
+    let idleFrame = 0;
+
+    const draw = (curT: number, curY: number, curVy: number) => {
+      const cvs = canvasRef.current;
+      const ctx = cvs?.getContext("2d");
+      if (!cvs || !ctx) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.save();
+      if (fxRef.current.shake > 0) {
+        fxRef.current.shake--;
+        ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+      }
+
+      // 1) 16-Bit Himmel-Verlauf (Nacht/Abendrot mit Pixel-Sternen)
+      const sky = ctx.createLinearGradient(0, 0, 0, PLAY_H);
+      sky.addColorStop(0, "#121738");
+      sky.addColorStop(0.55, "#25346b");
+      sky.addColorStop(1, "#4e5c8e");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, CW, PLAY_H);
+
+      // Pixel-Sterne & Mond
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      for (let i = 0; i < 24; i++) {
+        const sx = (i * 73 + 17) % CW;
+        const sy = (i * 31 + 11) % (PLAY_H * 0.52);
+        ctx.fillRect(sx, sy, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? 3 : 2);
+      }
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(CW - 76, 26, 24, 24);
+      ctx.fillStyle = "#fde047";
+      ctx.fillRect(CW - 72, 22, 16, 32);
+      ctx.fillStyle = "#17204a";
+      ctx.fillRect(CW - 64, 24, 14, 18);
+
+      // 2) Parallax-Wolken (langsam)
+      const cloudOff = (curT * 0.8 + idleFrame * 0.25) % (CW + 120);
+      for (let i = 0; i < 5; i++) {
+        const cx = ((i * 145 - cloudOff) % (CW + 120) + (CW + 120)) % (CW + 120) - 60;
+        const cy = 36 + (i % 3) * 34;
+        ctx.fillStyle = "rgba(219, 234, 254, 0.22)";
+        ctx.fillRect(cx, cy + 8, 54, 12);
+        ctx.fillRect(cx + 10, cy, 32, 12);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+        ctx.fillRect(cx + 12, cy + 2, 24, 6);
+      }
+
+      // 3) Parallax-Pixel-Berge & Tannen (mittel)
+      const hillOff = (curT * 1.6 + idleFrame * 0.4) % 140;
+      ctx.fillStyle = "#1c284d";
+      for (let x = -140; x < CW + 140; x += 140) {
+        const hx = Math.floor(x - hillOff);
+        ctx.fillRect(hx + 14, PLAY_H - 46, 86, 46);
+        ctx.fillRect(hx + 30, PLAY_H - 64, 54, 18);
+        ctx.fillRect(hx + 46, PLAY_H - 76, 22, 12);
+      }
+      const bushOff = (curT * 2.8 + idleFrame * 0.7) % 80;
+      ctx.fillStyle = "#1d4d3e";
+      for (let x = -80; x < CW + 80; x += 80) {
+        const bx = Math.floor(x - bushOff);
+        ctx.fillRect(bx + 8, PLAY_H - 22, 44, 22);
+        ctx.fillRect(bx + 18, PLAY_H - 30, 24, 10);
+      }
+
+      // 4) 16-Bit Pixel-Roehren mit Schattierung & Metall-Kappe
+      const w = Math.round((2 * FLAPPY.pipeHalf + 1) * PX);
+      for (const p of pipes) {
+        if (Math.abs(p.t - curT) > 110) continue;
+        const x = Math.round(PET_X + (p.t - curT) * PX - FLAPPY.pipeHalf * PX);
+        const topH = Math.max(0, Math.round((p.g - FLAPPY.gapHalf) * k));
+        const botY = Math.round((p.g + FLAPPY.gapHalf) * k);
+        const botH = Math.max(0, PLAY_H - botY);
+
+        const drawPipe = (px: number, py: number, pw: number, ph: number, capAtBottom: boolean) => {
+          if (ph <= 0) return;
+          // Hauptkoerper
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(px - 2, py, pw + 4, ph);
+          ctx.fillStyle = "#22a055";
+          ctx.fillRect(px, py, pw, ph);
+          ctx.fillStyle = "#4ade80";
+          ctx.fillRect(px + 3, py, Math.max(4, Math.floor(pw * 0.22)), ph);
+          ctx.fillStyle = "#bbf7d0";
+          ctx.fillRect(px + 5, py, 3, ph);
+          ctx.fillStyle = "#166534";
+          ctx.fillRect(px + pw - Math.max(6, Math.floor(pw * 0.28)), py, Math.max(6, Math.floor(pw * 0.28)), ph);
+          // Kappe
+          const capH = Math.min(16, ph);
+          const capY = capAtBottom ? py + ph - capH : py;
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(px - 5, capY - 2, pw + 10, capH + 4);
+          ctx.fillStyle = "#22c55e";
+          ctx.fillRect(px - 3, capY, pw + 6, capH);
+          ctx.fillStyle = "#86efac";
+          ctx.fillRect(px, capY + 2, Math.max(5, Math.floor(pw * 0.24)), capH - 4);
+          ctx.fillStyle = "#15803d";
+          ctx.fillRect(px + pw - 6, capY, 9, capH);
+        };
+
+        drawPipe(x, 0, w, topH, true);
+        drawPipe(x, botY, w, botH, false);
+      }
+
+      // 5) Scrollender 16-Bit Gras- & Erdboden
+      const gOff = Math.floor((curT * PX + idleFrame * 1.4) % 24);
+      ctx.fillStyle = "#090714";
+      ctx.fillRect(0, PLAY_H - 2, CW, 4);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(0, PLAY_H + 2, CW, 8);
+      ctx.fillStyle = "#22c55e";
+      for (let x = -24; x < CW + 24; x += 24) {
+        ctx.fillRect(x - gOff, PLAY_H + 2, 12, 8);
+      }
+      ctx.fillStyle = "#92400e";
+      ctx.fillRect(0, PLAY_H + 10, CW, GROUND_H - 10);
+      ctx.fillStyle = "#78350f";
+      for (let x = -24; x < CW + 24; x += 24) {
+        ctx.fillRect(x - gOff + 4, PLAY_H + 14, 10, 6);
+        ctx.fillRect(x - gOff + 14, PLAY_H + 22, 8, 6);
+      }
+
+      // 6) Partikel
+      fxRef.current.particles = fxRef.current.particles.filter((pt) => pt.life > 0);
+      for (const pt of fxRef.current.particles) {
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life--;
+        ctx.globalAlpha = pt.life / pt.maxLife;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // 7) Dein echtes Pet-Sprite mit Flug-Neigung
+      const py = curY * k;
+      ctx.save();
+      ctx.translate(PET_X, py);
+      ctx.rotate((Math.max(-28, Math.min(48, curVy)) * Math.PI) / 180);
+      if (petImgRef.current) {
+        ctx.drawImage(petImgRef.current, -22, -22, 44, 44);
+      } else {
+        ctx.fillStyle = "#fde047";
+        ctx.fillRect(-14, -14, 28, 28);
+      }
+      ctx.restore();
+
+      // 8) Schwebende +1 Popups
+      fxRef.current.floats = fxRef.current.floats.filter((f) => f.life > 0);
+      for (const f of fxRef.current.floats) {
+        f.y -= 0.7;
+        f.life--;
+        ctx.globalAlpha = Math.min(1, f.life / 12);
+        ctx.font = "bold 14px monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#090714";
+        ctx.fillText(f.text, f.x + 2, f.y + 2);
+        ctx.fillStyle = "#fde047";
+        ctx.fillText(f.text, f.x, f.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    };
+
     const loop = () => {
-      const t = Math.min(FLAPPY.maxTicks, Math.floor((performance.now() - startAt.current) / FLAPPY.tickMs));
-      for (; next < t && !done.current; next++) {
-        const f = want.current;
-        want.current = false;
-        if (f) flaps.current.push(next);
-        if (flappyStep(s, f, next, pipes) || next + 1 >= FLAPPY.maxTicks) {
-          done.current = true;
-          sfx.miss();
-          setRunning(false);
-          onDone(flaps.current);
-          return;
+      idleFrame++;
+      if (running && !done.current) {
+        const t = Math.min(FLAPPY.maxTicks, Math.floor((performance.now() - startAt.current) / FLAPPY.tickMs));
+        for (; next < t && !done.current; next++) {
+          const f = want.current;
+          want.current = false;
+          if (f) flaps.current.push(next);
+          if (flappyStep(s, f, next, pipes) || next + 1 >= FLAPPY.maxTicks) {
+            done.current = true;
+            fxRef.current.shake = 10;
+            spawnBurst(PET_X, s.y * k, "#f87171", 14, 3.2);
+            sfx.miss();
+            draw(next, s.y, s.vy);
+            setRunning(false);
+            onDone(flaps.current);
+            return;
+          }
         }
+        const pNow = pipes.filter((p) => p.t + FLAPPY.pipeHalf < next).length;
+        if (pNow > passedRef.current) {
+          passedRef.current = pNow;
+          sfx.coin();
+          spawnBurst(PET_X + 12, s.y * k, "#fde047", 8, 2.2);
+          fxRef.current.floats.push({ x: PET_X + 18, y: s.y * k - 18, text: `+1`, life: 28 });
+        }
+        stateRef.current = { t: next, y: s.y, vy: s.vy };
+        setHud({ t: next, passed: pNow });
+        draw(next, s.y, s.vy);
+      } else {
+        const bobY = 500 + Math.sin(idleFrame * 0.08) * 26;
+        stateRef.current = { t: 0, y: bobY, vy: 0 };
+        draw(stateRef.current.t, bobY, 0);
       }
-      const pNow = pipes.filter((p) => p.t + FLAPPY.pipeHalf < next).length;
-      if (pNow > passedRef.current) {
-        passedRef.current = pNow;
-        sfx.coin();
-      }
-      setView({ t: next, y: s.y, vy: s.vy });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -926,40 +1157,20 @@ function Flappy({ pipes, petImage, onDone }: { pipes: FlappyPipe[]; petImage: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
-  const H = 320;
-  const k = H / FLAPPY.height;
-  const PX = 6;
-  const PET_X = 70;
-  const passed = pipes.filter((p) => p.t + FLAPPY.pipeHalf < view.t).length;
   return (
-    <div className="arc-cabinet">
+    <div className="arc-cabinet arc-cabinet-wide">
       <ArcadeHud
         title="FLAPPY-PET"
-        timer={`${((view.t * FLAPPY.tickMs) / 1000).toFixed(1)}s`}
-        score={passed}
+        timer={`${((hud.t * FLAPPY.tickMs) / 1000).toFixed(1)}s`}
+        score={hud.passed}
         scoreLabel="RÖHREN"
       />
-      <div className="flappy arc-screen" style={{ height: H }} onPointerDown={startOrFlap}>
-        <div className="flappy-clouds" aria-hidden="true" />
-        {pipes
-          .filter((p) => Math.abs(p.t - view.t) < 120)
-          .map((p) => {
-            const x = PET_X + (p.t - view.t) * PX - FLAPPY.pipeHalf * PX;
-            const w = (2 * FLAPPY.pipeHalf + 1) * PX;
-            return (
-              <div key={p.t}>
-                <div className="pipe pipe-top" style={{ left: x, width: w, top: 0, height: (p.g - FLAPPY.gapHalf) * k }} />
-                <div className="pipe pipe-bot" style={{ left: x, width: w, top: (p.g + FLAPPY.gapHalf) * k, bottom: 0 }} />
-              </div>
-            );
-          })}
-        <img
-          className="flyer pixel"
-          src={sprite}
-          alt=""
-          style={{ left: PET_X - 22, top: view.y * k - 22, transform: `rotate(${Math.max(-25, Math.min(45, view.vy))}deg)` }}
-        />
-        <div className="flappy-ground" aria-hidden="true" />
+      <div
+        className="canvas-stage arc-screen"
+        style={{ width: "100%", touchAction: "none", cursor: "pointer" }}
+        onPointerDown={startOrFlap}
+      >
+        <canvas ref={canvasRef} width={CW} height={CH} className="retro-canvas" />
         {!running && !done.current && (
           <div className="game-overlay">
             <div className="row" style={{ gap: 8 }}>
@@ -1349,19 +1560,32 @@ function SnakeGame({
   onDone: (turns: [number, number][]) => void;
 }) {
   const sprite = useMemo(() => spriteOnly(petImage), [petImage]);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const petImgRef = useRef<HTMLImageElement | null>(null);
   const init = useMemo(() => snakeInit(seed), [seed]);
   const [running, setRunning] = useState(false);
-  const [view, setView] = useState(() => ({ body: [...init.body], apple: init.apple, eaten: 0 }));
+  const [eatenHud, setEatenHud] = useState(0);
   const stateRef = useRef<{ r: () => number; body: number[]; dir: number; apple: number; step: number; eaten: number } | null>(null);
   const pendingDir = useRef<number | null>(null);
   const turnsRef = useRef<[number, number][]>([]);
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const done = useRef(false);
+  const fxRef = useRef({
+    particles: [] as { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number }[],
+    floats: [] as { x: number; y: number; text: string; life: number }[],
+    shake: 0,
+  });
 
   if (!stateRef.current) {
     const s = snakeInit(seed);
     stateRef.current = { ...s, step: 0, eaten: 0 };
   }
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = sprite;
+    img.onload = () => (petImgRef.current = img);
+  }, [sprite]);
 
   function queueDir(d: number) {
     if (done.current) return;
@@ -1390,6 +1614,9 @@ function SnakeGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
+  const CELL = 32;
+  const BOARD = SNAKE.size * CELL;
+
   useEffect(() => {
     if (!running) return;
     let timer = 0;
@@ -1411,6 +1638,7 @@ function SnakeGame({
       const checkBody = willEat ? s.body : s.body.slice(0, -1);
       if (hitWall || checkBody.includes(next) || s.step >= SNAKE.maxSteps) {
         done.current = true;
+        fxRef.current.shake = 10;
         sfx.miss();
         setRunning(false);
         onDone(turnsRef.current);
@@ -1419,7 +1647,23 @@ function SnakeGame({
       s.body.unshift(next);
       s.step++;
       if (willEat) {
+        const ax = (next % SNAKE.size) * CELL + CELL / 2;
+        const ay = Math.floor(next / SNAKE.size) * CELL + CELL / 2;
+        for (let i = 0; i < 10; i++) {
+          const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
+          fxRef.current.particles.push({
+            x: ax,
+            y: ay,
+            vx: Math.cos(a) * (1.8 + (i % 3) * 0.8),
+            vy: Math.sin(a) * (1.8 + (i % 2) * 0.8),
+            color: i % 3 === 0 ? "#fde047" : i % 2 === 0 ? "#ef4444" : "#86efac",
+            size: 4,
+            life: 20,
+          });
+        }
+        fxRef.current.floats.push({ x: ax, y: ay - 10, text: "+1", life: 24 });
         s.eaten++;
+        setEatenHud(s.eaten);
         sfx.coin();
         s.apple = snakeNextApple(s.r, s.body);
         if (s.apple < 0) {
@@ -1432,7 +1676,6 @@ function SnakeGame({
       } else {
         s.body.pop();
       }
-      setView({ body: [...s.body], apple: s.apple, eaten: s.eaten });
       timer = window.setTimeout(tick, snakeStepMs(s.eaten));
     };
     timer = window.setTimeout(tick, snakeStepMs(stateRef.current!.eaten));
@@ -1440,22 +1683,145 @@ function SnakeGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
-  const bodySet = new Set(view.body.slice(1));
-  const head = view.body[0];
-  const speedMult = (SNAKE.stepMs / snakeStepMs(view.eaten)).toFixed(1);
+  // 16-Bit Pixel-Art Render-Loop (60fps fuer pulsierende Aepfel, Partikel & Screen-Shake)
+  useEffect(() => {
+    let raf = 0;
+    let frame = 0;
+    const render = () => {
+      frame++;
+      const cvs = canvasRef.current;
+      const ctx = cvs?.getContext("2d");
+      const s = stateRef.current;
+      if (cvs && ctx && s) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        if (fxRef.current.shake > 0) {
+          fxRef.current.shake--;
+          ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+        }
+
+        // 1) 16-Bit Wiesen-Schachbrett mit Grasbuescheln
+        for (let r = 0; r < SNAKE.size; r++) {
+          for (let c = 0; c < SNAKE.size; c++) {
+            const even = (r + c) % 2 === 0;
+            ctx.fillStyle = even ? "#173328" : "#1c3d30";
+            ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
+            // Subtile 16-Bit Gras-Details auf einigen Feldern
+            if ((r * 7 + c * 13) % 11 === 0) {
+              ctx.fillStyle = even ? "#1f4736" : "#24523f";
+              const gx = c * CELL + 8;
+              const gy = r * CELL + 18;
+              ctx.fillRect(gx, gy, 2, 6);
+              ctx.fillRect(gx + 4, gy - 2, 2, 8);
+              ctx.fillRect(gx + 8, gy + 1, 2, 5);
+            }
+          }
+        }
+
+        // 2) Schlangenkoerper (vom Schwanz zum Kopf, mit dunkler Kontur & Highlight)
+        for (let i = s.body.length - 1; i >= 1; i--) {
+          const idx = s.body[i];
+          const cx = (idx % SNAKE.size) * CELL;
+          const cy = Math.floor(idx / SNAKE.size) * CELL;
+          const pad = i === s.body.length - 1 ? 6 : 3;
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(cx + pad - 2, cy + pad - 2, CELL - pad * 2 + 4, CELL - pad * 2 + 4);
+          ctx.fillStyle = i % 2 === 0 ? "#22c55e" : "#4ade80";
+          ctx.fillRect(cx + pad, cy + pad, CELL - pad * 2, CELL - pad * 2);
+          ctx.fillStyle = "#bbf7d0";
+          ctx.fillRect(cx + pad + 2, cy + pad + 2, CELL - pad * 2 - 4, 4);
+          ctx.fillStyle = "#15803d";
+          ctx.fillRect(cx + pad, cy + CELL - pad - 4, CELL - pad * 2, 4);
+        }
+
+        // 3) 16-Bit Pixel-Apfel mit sanftem Puls & Glanzpunkt
+        if (s.apple >= 0) {
+          const ax = (s.apple % SNAKE.size) * CELL + CELL / 2;
+          const ay = Math.floor(s.apple / SNAKE.size) * CELL + CELL / 2 + Math.sin(frame * 0.1) * 1.8;
+          ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
+          ctx.beginPath();
+          ctx.arc(ax, ay + 1, 13, 0, Math.PI * 2);
+          ctx.fill();
+          // Stiel & Blatt
+          ctx.fillStyle = "#78350f";
+          ctx.fillRect(ax - 1, ay - 12, 3, 5);
+          ctx.fillStyle = "#4ade80";
+          ctx.fillRect(ax + 2, ay - 12, 6, 4);
+          // Apfel-Koerper mit dunklem Rand
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(ax - 9, ay - 7, 18, 16);
+          ctx.fillRect(ax - 7, ay - 9, 14, 20);
+          ctx.fillStyle = "#ef4444";
+          ctx.fillRect(ax - 7, ay - 7, 14, 16);
+          ctx.fillRect(ax - 5, ay - 8, 10, 18);
+          ctx.fillStyle = "#fca5a5";
+          ctx.fillRect(ax - 5, ay - 5, 4, 4);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(ax - 4, ay - 4, 2, 2);
+        }
+
+        // 4) Pet-Kopf (echtes Sprite mit goldenem Rahmen)
+        const hIdx = s.body[0];
+        const hx = (hIdx % SNAKE.size) * CELL;
+        const hy = Math.floor(hIdx / SNAKE.size) * CELL;
+        ctx.fillStyle = "#090714";
+        ctx.fillRect(hx, hy, CELL, CELL);
+        ctx.fillStyle = "#86efac";
+        ctx.fillRect(hx + 2, hy + 2, CELL - 4, CELL - 4);
+        if (petImgRef.current) {
+          ctx.save();
+          ctx.translate(hx + CELL / 2, hy + CELL / 2);
+          if (s.dir === 3) ctx.scale(-1, 1);
+          ctx.drawImage(petImgRef.current, -CELL / 2 + 1, -CELL / 2 + 1, CELL - 2, CELL - 2);
+          ctx.restore();
+        }
+
+        // 5) Partikel & +1 Popups
+        fxRef.current.particles = fxRef.current.particles.filter((p) => p.life > 0);
+        for (const p of fxRef.current.particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life--;
+          ctx.globalAlpha = p.life / 20;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+        fxRef.current.floats = fxRef.current.floats.filter((f) => f.life > 0);
+        for (const f of fxRef.current.floats) {
+          f.y -= 0.7;
+          f.life--;
+          ctx.globalAlpha = Math.min(1, f.life / 12);
+          ctx.font = "bold 14px monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#090714";
+          ctx.fillText(f.text, f.x + 1, f.y + 1);
+          ctx.fillStyle = "#fde047";
+          ctx.fillText(f.text, f.x, f.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+      raf = requestAnimationFrame(render);
+    };
+    raf = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  void init;
+  const speedMult = (SNAKE.stepMs / snakeStepMs(eatenHud)).toFixed(1);
 
   return (
     <div className="arc-cabinet">
       <ArcadeHud
         title="PET-SNAKE"
         extra={`${speedMult}×`}
-        timer={`+${Math.min(40, view.eaten * 2)} XP`}
-        score={view.eaten}
+        timer={`+${Math.min(40, eatenHud * 2)} XP`}
+        score={eatenHud}
         scoreLabel="ÄPFEL"
       />
       <div
-        className="snake-grid arc-screen"
-        style={{ touchAction: "none" }}
+        className="canvas-stage arc-screen"
+        style={{ maxWidth: "min(520px, 62vh)", touchAction: "none" }}
         onPointerDown={(e) => {
           swipeRef.current = { x: e.clientX, y: e.clientY };
           if (!running && !done.current) setRunning(true);
@@ -1471,25 +1837,7 @@ function SnakeGame({
           else queueDir(dy > 0 ? 2 : 0);
         }}
       >
-        {Array.from({ length: SNAKE.size * SNAKE.size }, (_, idx) => {
-          const isHead = idx === head;
-          const isBody = bodySet.has(idx);
-          const isApple = idx === view.apple;
-          const r = Math.floor(idx / SNAKE.size);
-          const c = idx % SNAKE.size;
-          const checker = (r + c) % 2 === 0 ? "even" : "odd";
-          return (
-            <div key={idx} className={`snake-cell ${checker} ${isHead ? "head" : isBody ? "body" : ""} ${isApple ? "apple" : ""}`}>
-              {isHead ? (
-                <img src={sprite} className="pixel" alt="" />
-              ) : isApple ? (
-                <span className="snake-apple">
-                  <PixelIcon name="apple" size={22} />
-                </span>
-              ) : null}
-            </div>
-          );
-        })}
+        <canvas ref={canvasRef} width={BOARD} height={BOARD} className="retro-canvas" />
         {!running && !done.current && (
           <div className="game-overlay">
             <div className="row" style={{ gap: 8 }}>
@@ -2594,7 +2942,9 @@ function BreakoutGame({
   const submittedRef = useRef(false);
   const fxRef = useRef({
     trail: [] as { x: number; y: number }[],
-    particles: [] as { x: number; y: number; vx: number; vy: number; color: string; life: number }[],
+    particles: [] as { x: number; y: number; vx: number; vy: number; color: string; size: number; life: number }[],
+    floats: [] as { x: number; y: number; text: string; color: string; life: number }[],
+    shake: 0,
   });
 
   useEffect(() => {
@@ -2683,15 +3033,24 @@ function BreakoutGame({
           breakoutStep(s, lastLoggedX.current);
           if (s.lastHit) {
             const col = s.lastHit.bonus ? "#fde047" : BRICK_ROW_COLORS[s.lastHit.row % BRICK_ROW_COLORS.length];
-            for (let i = 0; i < 8; i++) {
-              const a = (Math.PI * 2 * i) / 8;
+            fxRef.current.shake = Math.max(fxRef.current.shake, s.lastHit.bonus ? 6 : 3);
+            fxRef.current.floats.push({
+              x: s.lastHit.x,
+              y: s.lastHit.y - 4,
+              text: s.lastHit.bonus ? "★ +20" : "+10",
+              color: s.lastHit.bonus ? "#fde047" : "#ffffff",
+              life: 24,
+            });
+            for (let i = 0; i < 10; i++) {
+              const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
               fxRef.current.particles.push({
                 x: s.lastHit.x,
                 y: s.lastHit.y,
-                vx: Math.cos(a) * (1.5 + (i % 3) * 0.7),
-                vy: Math.sin(a) * (1.5 + (i % 2) * 0.8),
-                color: col,
-                life: 18,
+                vx: Math.cos(a) * (1.4 + (i % 3) * 0.75),
+                vy: Math.sin(a) * (1.4 + (i % 2) * 0.85),
+                color: i % 3 === 0 ? "#ffffff" : col,
+                size: 3 + (i % 2) * 2,
+                life: 20,
               });
             }
           }
@@ -2706,30 +3065,65 @@ function BreakoutGame({
       if (cvs) {
         const ctx = cvs.getContext("2d");
         if (ctx) {
+          ctx.setTransform(2, 0, 0, 2, 0, 0);
           ctx.imageSmoothingEnabled = false;
-          ctx.fillStyle = "#100c20";
-          ctx.fillRect(0, 0, BREAKOUT.w, BREAKOUT.h);
+          ctx.save();
+          if (fxRef.current.shake > 0) {
+            fxRef.current.shake--;
+            ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+          }
 
-          // Steine
+          // 16-Bit Retro-Dungeon Hintergrund (Steinwand-Muster)
+          const bg = ctx.createLinearGradient(0, 0, 0, BREAKOUT.h);
+          bg.addColorStop(0, "#140e29");
+          bg.addColorStop(1, "#0b0818");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, BREAKOUT.w, BREAKOUT.h);
+          ctx.strokeStyle = "rgba(127, 212, 230, 0.05)";
+          ctx.lineWidth = 1;
+          for (let y = 0; y < BREAKOUT.h; y += 20) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(BREAKOUT.w, y);
+            ctx.stroke();
+            const rowOff = (y / 20) % 2 === 0 ? 0 : 16;
+            for (let x = rowOff; x < BREAKOUT.w; x += 32) {
+              ctx.beginPath();
+              ctx.moveTo(x, y);
+              ctx.lineTo(x, y + 20);
+              ctx.stroke();
+            }
+          }
+
+          // 16-Bit abgeschrägte Steine mit Pixel-Rand, Glanz & Rissen
           for (const b of s.bricks) {
             if (b.hp <= 0) continue;
-            const col = BRICK_ROW_COLORS[b.row % BRICK_ROW_COLORS.length];
+            const col = b.bonus ? "#f59e0b" : BRICK_ROW_COLORS[b.row % BRICK_ROW_COLORS.length];
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(b.x - 1, b.y - 1, BREAKOUT.brickW + 2, BREAKOUT.brickH + 2);
             ctx.fillStyle = col;
             ctx.fillRect(b.x, b.y, BREAKOUT.brickW, BREAKOUT.brickH);
-            ctx.fillStyle = "rgba(255,255,255,0.32)";
+            ctx.fillStyle = "rgba(255,255,255,0.42)";
             ctx.fillRect(b.x, b.y, BREAKOUT.brickW, 3);
-            ctx.fillStyle = "rgba(0,0,0,0.28)";
+            ctx.fillRect(b.x, b.y, 3, BREAKOUT.brickH);
+            ctx.fillStyle = "rgba(0,0,0,0.34)";
             ctx.fillRect(b.x, b.y + BREAKOUT.brickH - 3, BREAKOUT.brickW, 3);
+            ctx.fillRect(b.x + BREAKOUT.brickW - 3, b.y, 3, BREAKOUT.brickH);
             if (b.maxHp === 2 && b.hp === 2) {
-              ctx.strokeStyle = "#fff";
+              ctx.strokeStyle = "#ffffff";
               ctx.lineWidth = 1.5;
               ctx.strokeRect(b.x + 1, b.y + 1, BREAKOUT.brickW - 2, BREAKOUT.brickH - 2);
+            } else if (b.maxHp === 2 && b.hp === 1) {
+              // Riss-Muster bei angeknackstem Stein
+              ctx.fillStyle = "#090714";
+              ctx.fillRect(b.x + 8, b.y + 3, 2, 5);
+              ctx.fillRect(b.x + 10, b.y + 7, 3, 2);
+              ctx.fillRect(b.x + 12, b.y + 8, 2, 5);
             }
             if (b.bonus) {
-              ctx.fillStyle = "#100c20";
-              ctx.font = "bold 11px monospace";
-              ctx.textAlign = "center";
-              ctx.fillText("★", b.x + BREAKOUT.brickW / 2, b.y + 13);
+              ctx.fillStyle = "#fef08a";
+              ctx.fillRect(b.x + BREAKOUT.brickW / 2 - 1, b.y + 3, 2, 9);
+              ctx.fillRect(b.x + BREAKOUT.brickW / 2 - 4, b.y + 6, 8, 2);
             }
           }
 
@@ -2738,38 +3132,65 @@ function BreakoutGame({
           for (const p of fxRef.current.particles) {
             p.x += p.vx;
             p.y += p.vy;
+            p.vy += 0.08;
             p.life--;
-            ctx.globalAlpha = p.life / 18;
+            ctx.globalAlpha = p.life / 20;
             ctx.fillStyle = p.color;
-            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-            ctx.globalAlpha = 1;
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
           }
+          ctx.globalAlpha = 1;
 
-          // Ball-Spur + Ball
+          // Ball-Spur + 16-Bit Energie-Ball
           fxRef.current.trail.forEach((pt, i) => {
-            ctx.globalAlpha = ((i + 1) / fxRef.current.trail.length) * 0.35;
-            ctx.fillStyle = "#f6c177";
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, BREAKOUT.ballR - 1, 0, Math.PI * 2);
-            ctx.fill();
+            const a = (i + 1) / fxRef.current.trail.length;
+            ctx.globalAlpha = a * 0.42;
+            ctx.fillStyle = i % 2 === 0 ? "#fde047" : "#fb923c";
+            const sz = Math.max(4, Math.round(BREAKOUT.ballR * 1.6 * a));
+            ctx.fillRect(pt.x - sz / 2, pt.y - sz / 2, sz, sz);
           });
           ctx.globalAlpha = 1;
-          ctx.fillStyle = "#fff7d6";
+          ctx.fillStyle = "#090714";
+          ctx.beginPath();
+          ctx.arc(s.ballX, s.ballY, BREAKOUT.ballR + 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#f6c177";
           ctx.beginPath();
           ctx.arc(s.ballX, s.ballY, BREAKOUT.ballR, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = "#f6c177";
-          ctx.lineWidth = 2;
-          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(s.ballX - 2, s.ballY - 2, 3, 3);
 
-          // Paddle + Pet
-          ctx.fillStyle = "#7fd4e6";
+          // 16-Bit Metall-Paddle mit Leuchtkappen + Pet
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(s.paddleX - 2, BREAKOUT.paddleY - 2, BREAKOUT.paddleW + 4, BREAKOUT.paddleH + 4);
+          ctx.fillStyle = "#38bdf8";
           ctx.fillRect(s.paddleX, BREAKOUT.paddleY, BREAKOUT.paddleW, BREAKOUT.paddleH);
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(s.paddleX + 4, BREAKOUT.paddleY + 2, BREAKOUT.paddleW - 8, 3);
+          ctx.fillStyle = "#bae6fd";
+          ctx.fillRect(s.paddleX + 4, BREAKOUT.paddleY + 1, BREAKOUT.paddleW - 8, 3);
+          ctx.fillStyle = "#0284c7";
+          ctx.fillRect(s.paddleX, BREAKOUT.paddleY + BREAKOUT.paddleH - 3, BREAKOUT.paddleW, 3);
+          ctx.fillStyle = "#fde047";
+          ctx.fillRect(s.paddleX, BREAKOUT.paddleY, 6, BREAKOUT.paddleH);
+          ctx.fillRect(s.paddleX + BREAKOUT.paddleW - 6, BREAKOUT.paddleY, 6, BREAKOUT.paddleH);
           if (petImgRef.current) {
-            ctx.drawImage(petImgRef.current, s.paddleX + BREAKOUT.paddleW / 2 - 14, BREAKOUT.paddleY + 8, 28, 28);
+            ctx.drawImage(petImgRef.current, s.paddleX + BREAKOUT.paddleW / 2 - 15, BREAKOUT.paddleY + 8, 30, 30);
           }
+
+          // Schwebende Punkte-Popups
+          fxRef.current.floats = fxRef.current.floats.filter((f) => f.life > 0);
+          for (const f of fxRef.current.floats) {
+            f.y -= 0.55;
+            f.life--;
+            ctx.globalAlpha = Math.min(1, f.life / 10);
+            ctx.font = "bold 10px monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#090714";
+            ctx.fillText(f.text, f.x + 1, f.y + 1);
+            ctx.fillStyle = f.color;
+            ctx.fillText(f.text, f.x, f.y);
+          }
+          ctx.globalAlpha = 1;
+          ctx.restore();
         }
       }
       raf = requestAnimationFrame(loop);
@@ -2793,7 +3214,7 @@ function BreakoutGame({
       />
       <div
         className="canvas-stage arc-screen"
-        style={{ maxWidth: 340, touchAction: "none" }}
+        style={{ maxWidth: 500, touchAction: "none" }}
         onPointerDown={(e) => {
           setPointerTarget(e.clientX);
           startIfNeeded();
@@ -2802,7 +3223,7 @@ function BreakoutGame({
           if (running || e.buttons > 0) setPointerTarget(e.clientX);
         }}
       >
-        <canvas ref={canvasRef} width={BREAKOUT.w} height={BREAKOUT.h} className="retro-canvas" />
+        <canvas ref={canvasRef} width={BREAKOUT.w * 2} height={BREAKOUT.h * 2} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
             <div className="row" style={{ gap: 8 }}>
@@ -2864,7 +3285,8 @@ function SpaceGame({
   const keysRef = useRef({ left: false, right: false });
   const startMsRef = useRef(0);
   const submittedRef = useRef(false);
-  const explosionsRef = useRef<{ x: number; y: number; vx: number; vy: number; color: string; life: number }[]>([]);
+  const explosionsRef = useRef<{ x: number; y: number; vx: number; vy: number; color: string; size: number; life: number }[]>([]);
+  const spaceShakeRef = useRef(0);
 
   useEffect(() => {
     const img = new Image();
@@ -2952,15 +3374,17 @@ function SpaceGame({
           }
           spaceStep(s, lastLoggedX.current);
           for (const ev of s.hitEvents) {
-            for (let i = 0; i < 8; i++) {
-              const a = (Math.PI * 2 * i) / 8;
+            spaceShakeRef.current = Math.max(spaceShakeRef.current, 4);
+            for (let i = 0; i < 10; i++) {
+              const a = (Math.PI * 2 * i) / 10 + Math.random() * 0.25;
               explosionsRef.current.push({
                 x: ev.x,
                 y: ev.y,
-                vx: Math.cos(a) * (1.6 + (i % 3) * 0.6),
-                vy: Math.sin(a) * (1.6 + (i % 2) * 0.6),
-                color: ev.color,
-                life: 16,
+                vx: Math.cos(a) * (1.5 + (i % 3) * 0.7),
+                vy: Math.sin(a) * (1.5 + (i % 2) * 0.75),
+                color: i % 3 === 0 ? "#ffffff" : ev.color,
+                size: 2.5 + (i % 2) * 2,
+                life: 18,
               });
             }
           }
@@ -2973,56 +3397,91 @@ function SpaceGame({
       if (cvs) {
         const ctx = cvs.getContext("2d");
         if (ctx) {
+          ctx.setTransform(2, 0, 0, 2, 0, 0);
           ctx.imageSmoothingEnabled = false;
-          ctx.fillStyle = "#0b0818";
-          ctx.fillRect(0, 0, SPACE.w, SPACE.h);
-
-          // Sternenhimmel
-          for (let i = 0; i < 32; i++) {
-            const sx = (i * 47 + 13) % SPACE.w;
-            const sy = ((i * 67 + Math.floor(s.tick * 0.6)) % SPACE.h);
-            ctx.fillStyle = i % 3 === 0 ? "rgba(127,212,230,0.45)" : "rgba(255,255,255,0.28)";
-            ctx.fillRect(sx, sy, 2, 2);
+          ctx.save();
+          if (spaceShakeRef.current > 0) {
+            spaceShakeRef.current--;
+            ctx.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
           }
 
-          // Bonus-UFO
+          // 16-Bit Weltraum-Hintergrund mit Nebel & 2-Ebenen Parallax-Sternen
+          const spBg = ctx.createLinearGradient(0, 0, 0, SPACE.h);
+          spBg.addColorStop(0, "#09061a");
+          spBg.addColorStop(0.55, "#140d30");
+          spBg.addColorStop(1, "#0d0920");
+          ctx.fillStyle = spBg;
+          ctx.fillRect(0, 0, SPACE.w, SPACE.h);
+          // Subtile Galaxie-Nebel
+          ctx.fillStyle = "rgba(168, 85, 247, 0.08)";
+          ctx.fillRect(28, 42, 110, 44);
+          ctx.fillRect(46, 28, 72, 72);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.07)";
+          ctx.fillRect(SPACE.w - 135, 130, 100, 48);
+          // 2-Ebenen Sternenhimmel
+          for (let i = 0; i < 42; i++) {
+            const fast = i % 3 === 0;
+            const sx = (i * 47 + 13) % SPACE.w;
+            const sy = (i * 67 + Math.floor(s.tick * (fast ? 1.1 : 0.45))) % SPACE.h;
+            ctx.fillStyle = fast ? "rgba(186,230,253,0.72)" : "rgba(255,255,255,0.3)";
+            ctx.fillRect(sx, sy, fast ? 2 : 1.5, fast ? 2 : 1.5);
+          }
+
+          // 16-Bit Bonus-UFO mit Glanz-Kuppel & Lauflichtern
           if (s.ufo) {
-            ctx.fillStyle = "#f6c177";
+            const blinkIdx = Math.floor(s.tick / 6) % 3;
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(s.ufo.x - 16, s.ufo.y - 6, 32, 12);
+            ctx.fillRect(s.ufo.x - 9, s.ufo.y - 11, 18, 6);
+            ctx.fillStyle = "#f59e0b";
             ctx.fillRect(s.ufo.x - 14, s.ufo.y - 4, 28, 8);
+            ctx.fillStyle = "#fde047";
+            ctx.fillRect(s.ufo.x - 12, s.ufo.y - 4, 24, 3);
             ctx.fillStyle = "#7fd4e6";
             ctx.fillRect(s.ufo.x - 7, s.ufo.y - 9, 14, 5);
-            ctx.fillStyle = "#ff7597";
-            ctx.fillRect(s.ufo.x - 10, s.ufo.y - 1, 4, 2);
-            ctx.fillRect(s.ufo.x - 2, s.ufo.y - 1, 4, 2);
-            ctx.fillRect(s.ufo.x + 6, s.ufo.y - 1, 4, 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(s.ufo.x - 5, s.ufo.y - 8, 5, 2);
+            for (let k = 0; k < 3; k++) {
+              ctx.fillStyle = k === blinkIdx ? "#ffffff" : "#ef4444";
+              ctx.fillRect(s.ufo.x - 10 + k * 8, s.ufo.y - 1, 4, 2);
+            }
           }
 
-          // Aliens (Pixel-Art-Invaders)
-          const wobble = Math.floor(s.tick / 18) % 2;
+          // 16-Bit Pixel-Art Aliens mit dunkler Kontur & Highlight
+          const wobble = Math.floor(s.tick / 16) % 2;
           for (const a of s.aliens) {
             if (a.hp <= 0) continue;
             const pat = ALIEN_PIXELS[a.kind % ALIEN_PIXELS.length];
-            ctx.fillStyle = a.hp >= 2 ? "#f6c177" : alienCols[a.kind % alienCols.length];
+            const mainCol = a.hp >= 2 ? "#f6c177" : alienCols[a.kind % alienCols.length];
             const pxW = 3.2;
             const pxH = 3.2;
             pat.forEach((rowStr, r) => {
               for (let c = 0; c < rowStr.length; c++) {
                 if (rowStr[c] === "X") {
                   const dy = r === 4 && wobble === 1 ? -1.5 : 0;
-                  ctx.fillRect(a.x + 1 + c * pxW, a.y + 2 + r * pxH + dy, pxW, pxH);
+                  const rx = a.x + 1 + c * pxW;
+                  const ry = a.y + 2 + r * pxH + dy;
+                  ctx.fillStyle = "#090714";
+                  ctx.fillRect(rx - 0.8, ry - 0.8, pxW + 1.6, pxH + 1.6);
+                  ctx.fillStyle = r === 1 ? "#ffffff" : mainCol;
+                  ctx.fillRect(rx, ry, pxW, pxH);
                 }
               }
             });
           }
 
-          // Schuesse
+          // Leuchtende Laser-Schuesse
           for (const b of s.bullets) {
             if (!b.enemy) {
-              ctx.fillStyle = "#7fd4e6";
+              ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+              ctx.fillRect(b.x - 3.5, b.y - 7, 7, 15);
+              ctx.fillStyle = "#38bdf8";
               ctx.fillRect(b.x - 2, b.y - 6, 4, 12);
-              ctx.fillStyle = "#fff";
-              ctx.fillRect(b.x - 1, b.y - 4, 2, 6);
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(b.x - 1, b.y - 5, 2, 7);
             } else {
+              ctx.fillStyle = "rgba(244, 63, 94, 0.35)";
+              ctx.fillRect(b.x - 4, b.y - 6, 8, 12);
               ctx.fillStyle = "#ff7597";
               ctx.fillRect(b.x - 2.5, b.y - 5, 5, 10);
               ctx.fillStyle = "#fde047";
@@ -3030,35 +3489,49 @@ function SpaceGame({
             }
           }
 
-          // Explosionen
+          // Pixel-Explosionen
           explosionsRef.current = explosionsRef.current.filter((p) => p.life > 0);
           for (const p of explosionsRef.current) {
             p.x += p.vx;
             p.y += p.vy;
             p.life--;
-            ctx.globalAlpha = p.life / 16;
+            ctx.globalAlpha = p.life / 18;
             ctx.fillStyle = p.color;
-            ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-            ctx.globalAlpha = 1;
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
           }
+          ctx.globalAlpha = 1;
 
-          // Pet-Raumschiff
+          // 16-Bit Pet-Raumschiff mit animierten Triebwerks-Flammen
           const blink = s.invuln > 0 && Math.floor(s.invuln / 4) % 2 === 0;
           if (!blink) {
             const sx = s.shipX;
             const sy = SPACE.shipY;
-            // Fluegel & Kanone
+            const flameH = 5 + (s.tick % 6);
+            // Triebwerks-Flammen
+            ctx.fillStyle = "#f97316";
+            ctx.fillRect(sx + 5, sy + 23, 6, flameH);
+            ctx.fillRect(sx + SPACE.shipW - 11, sy + 23, 6, flameH);
+            ctx.fillStyle = "#fef08a";
+            ctx.fillRect(sx + 6.5, sy + 23, 3, Math.max(2, flameH - 3));
+            ctx.fillRect(sx + SPACE.shipW - 9.5, sy + 23, 3, Math.max(2, flameH - 3));
+            // Rumpf & Fluegel mit dunkler Pixel-Kontur
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(sx - 2, sy + 10, SPACE.shipW + 4, 14);
+            ctx.fillRect(sx + SPACE.shipW / 2 - 4, sy - 8, 8, 12);
             ctx.fillStyle = "#7fd4e6";
             ctx.fillRect(sx + SPACE.shipW / 2 - 2, sy - 6, 4, 8);
-            ctx.fillStyle = "#a5b4fc";
+            ctx.fillStyle = "#818cf8";
             ctx.fillRect(sx, sy + 12, SPACE.shipW, 10);
+            ctx.fillStyle = "#c7d2fe";
+            ctx.fillRect(sx + 2, sy + 12, SPACE.shipW - 4, 3);
             ctx.fillStyle = "#f6c177";
-            ctx.fillRect(sx + 5, sy + 22, 6, 4);
-            ctx.fillRect(sx + SPACE.shipW - 11, sy + 22, 6, 4);
+            ctx.fillRect(sx + 4, sy + 21, 8, 3);
+            ctx.fillRect(sx + SPACE.shipW - 12, sy + 21, 8, 3);
             if (petImgRef.current) {
               ctx.drawImage(petImgRef.current, sx + 2, sy - 4, SPACE.shipW - 4, SPACE.shipW - 4);
             }
           }
+          ctx.restore();
         }
       }
       raf = requestAnimationFrame(loop);
@@ -3083,7 +3556,7 @@ function SpaceGame({
       />
       <div
         className="canvas-stage arc-screen"
-        style={{ maxWidth: 340, touchAction: "none" }}
+        style={{ maxWidth: 500, touchAction: "none" }}
         onPointerDown={(e) => {
           setPointerTarget(e.clientX);
           startIfNeeded();
@@ -3092,7 +3565,7 @@ function SpaceGame({
           if (running || e.buttons > 0) setPointerTarget(e.clientX);
         }}
       >
-        <canvas ref={canvasRef} width={SPACE.w} height={SPACE.h} className="retro-canvas" />
+        <canvas ref={canvasRef} width={SPACE.w * 2} height={SPACE.h * 2} className="retro-canvas" />
         {!running && !submittedRef.current && (
           <div className="game-overlay">
             <div className="row" style={{ gap: 8 }}>
