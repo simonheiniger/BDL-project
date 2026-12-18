@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEventLogs } from "viem";
 import { RARITY, useContracts } from "../contracts";
@@ -42,6 +43,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
+  const qc = useQueryClient();
   const tx = useTx();
   const [phase, setPhase] = useState<Phase>("ready");
   const [tier, setTier] = useState<number | null>(null);
@@ -94,10 +96,12 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
     setPet(await loadPet(pc, c, petId));
     setTier(t);
     setPhase("stopping");
+    qc.invalidateQueries();
   }
 
   const close = () => {
     if (phase === "spinning" || phase === "stopping") return;
+    if (phase === "revealed") qc.invalidateQueries();
     reset();
     onClose();
   };
@@ -178,6 +182,7 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
               <button
                 className="btn primary full"
                 onClick={() => {
+                  qc.invalidateQueries();
                   reset();
                   onClose();
                 }}
