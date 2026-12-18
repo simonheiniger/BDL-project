@@ -3409,7 +3409,7 @@ tr.mine {
 
 .flappy {
   position: relative;
-  max-width: 720px;
+  max-width: 860px;
   overflow: hidden;
   border-radius: 8px;
   border: 3px solid var(--line-bright);
@@ -3513,8 +3513,8 @@ tr.mine {
 /* Snack-Faenger */
 .catch-board {
   position: relative;
-  height: 310px;
-  max-width: 480px;
+  height: 360px;
+  max-width: 640px;
   overflow: hidden;
   border-radius: 8px;
   border: 3px solid var(--line-bright);
@@ -5646,7 +5646,7 @@ tr.mine {
 .mg-canvas {
   display: block;
   width: 100%;
-  max-width: 320px;
+  max-width: min(540px, 64vh);
   height: auto;
   margin: 0 auto;
   border-radius: 8px;
@@ -6281,7 +6281,7 @@ tr.mine {
   border: 3px solid var(--line-bright);
   background: linear-gradient(180deg, #1b1534 0%, #100c20 100%);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.04), var(--pixel-shadow-sm);
-  max-width: 420px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
 }
@@ -6354,10 +6354,10 @@ tr.mine {
   box-shadow: 0 2px 0 #090714;
 }
 .arc-cabinet-wide {
-  max-width: 480px;
+  max-width: 760px;
 }
 .arc-cabinet-xl {
-  max-width: 900px;
+  max-width: 1080px;
 }
 .moorhuhn-stage {
   position: relative;
@@ -6417,7 +6417,7 @@ tr.mine {
 /* Retro-Pixel Upgrades für alle 15 klassischen Spiele im .arc-cabinet */
 .arc-cabinet .snake-grid {
   width: 100%;
-  max-width: 360px;
+  max-width: min(520px, 62vh);
   margin: 0 auto;
   gap: 1px;
   padding: 4px;
@@ -6470,7 +6470,7 @@ tr.mine {
 }
 .arc-cabinet .whack-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  max-width: 340px;
+  max-width: 500px;
   margin: 0 auto;
   gap: 10px;
 }
@@ -6721,16 +6721,16 @@ tr.mine {
 }
 
 .arc-cabinet .simon {
-  grid-template-columns: repeat(2, minmax(100px, 140px));
+  grid-template-columns: repeat(2, minmax(140px, 190px));
   justify-content: center;
-  padding: 14px;
+  padding: 16px;
   border-radius: 6px;
   background: #0b0817;
   margin: 0;
-  gap: 12px;
+  gap: 14px;
 }
 .arc-cabinet .simon-pad {
-  height: 112px;
+  height: 140px;
   border-radius: 6px;
   border: 3px solid #090714;
   box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.3), inset -3px -3px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #090714;
@@ -6745,7 +6745,7 @@ tr.mine {
 .arc-cabinet .puzzle {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
-  max-width: 330px;
+  max-width: min(480px, 60vh);
   margin: 0 auto;
   padding: 6px;
   border-radius: 6px;
@@ -6760,7 +6760,7 @@ tr.mine {
 
 .arc-cabinet .mines-grid {
   width: 100%;
-  max-width: 360px;
+  max-width: min(520px, 62vh);
   margin: 0 auto;
   padding: 6px;
   border-radius: 6px;
@@ -6778,8 +6778,8 @@ tr.mine {
 }
 
 .arc-cabinet .g2048-board {
-  --g2048-tile: 72px;
-  --g2048-gap: 8px;
+  --g2048-tile: 94px;
+  --g2048-gap: 10px;
   margin: 0 auto;
   border-radius: 6px;
 }
@@ -8786,7 +8786,7 @@ tr.mine {
 .hexflow-svg {
   display: block;
   width: 100%;
-  max-width: 440px;
+  max-width: min(580px, 66vh);
   height: auto;
   aspect-ratio: 1 / 1;
   touch-action: none;
@@ -9355,8 +9355,8 @@ tr.mine {
 }
 .arrow-svg {
   width: 100%;
-  max-width: 390px;
-  max-height: 54vh;
+  max-width: min(560px, 66vh);
+  max-height: 66vh;
   height: auto;
   display: block;
   overflow: visible;
