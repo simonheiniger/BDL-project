@@ -8577,13 +8577,29 @@ tr.mine {
 .va-canvas {
   display: block;
   width: 100%;
-  max-height: 64vh;
+  max-height: 76vh;
   height: auto;
   aspect-ratio: 680 / 360;
   margin: 0 auto;
   image-rendering: pixelated;
   touch-action: none;
   cursor: crosshair;
+}
+
+/* Grosse Desktop-Boss-Arena: bricht sauber aus der schmalen Karten-Spalte aus! */
+@media (min-width: 960px) {
+  .va-wrap:not(.va-mobile-fs) {
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(92vw, 1260px);
+    max-width: none;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 2px solid var(--line-bright);
+    background: linear-gradient(180deg, #17122d 0%, #0e0b1f 100%);
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
+  }
 }
 
 /* Vampire-Survivors Level-Up Upgrade Modal */
@@ -9309,4 +9325,55 @@ tr.mine {
 }
 .arrow-piece:hover {
   filter: brightness(1.18);
+}
+
+/* ================================================================ Groessere Minispiele auf dem Handy (volle Breite!) */
+@media (max-width: 640px) {
+  .arc-cabinet,
+  .arc-cabinet-wide {
+    max-width: none;
+    width: calc(100% + 12px);
+    margin-left: -6px;
+    margin-right: -6px;
+    padding: 6px;
+    gap: 6px;
+    border-width: 2px;
+    border-radius: 8px;
+  }
+  .hexflow-stage,
+  .arrow-stage {
+    padding: 2px;
+  }
+  .hexflow-svg {
+    max-width: none;
+    width: 100%;
+  }
+  .arrow-svg {
+    max-width: none;
+    max-height: 66vh;
+    width: 100%;
+  }
+  .arc-cabinet .puzzle,
+  .arc-cabinet .mines-grid,
+  .arc-cabinet .mg-canvas {
+    max-width: none;
+    width: 100%;
+  }
+  .arc-cabinet .g2048-board {
+    --g2048-tile: min(20vw, 84px);
+    --g2048-gap: 6px;
+  }
+  .arc-cabinet .simon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    padding: 8px;
+    gap: 10px;
+  }
+  .arc-cabinet .simon-pad {
+    height: 128px;
+  }
+  .arc-cabinet .memory {
+    padding: 6px;
+    gap: 6px;
+  }
 }

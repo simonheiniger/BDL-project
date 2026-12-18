@@ -221,6 +221,19 @@ export const sfx = {
     tone(320, 0.05, "square", 0.06, 640);
     tone(640, 0.16, "sine", 0.05, 580, 0.05);
   },
+  shotgun: () => {
+    // Wuchtiger Schrotflinten-Knall + Pump-Action Klick
+    tone(125, 0.16, "sawtooth", 0.13, 36);
+    noiseBurst(0.22, 0.16, 2100);
+    tone(420, 0.04, "square", 0.05, 290, 0.24);
+    tone(560, 0.05, "square", 0.05, 720, 0.31);
+  },
+  bearTrap: () => {
+    // Metallisches Zuschnappen einer Baerenfalle
+    tone(920, 0.04, "square", 0.085, 260);
+    noiseBurst(0.09, 0.12, 3400, 0.01);
+    tone(180, 0.09, "sawtooth", 0.08, 70, 0.03);
+  },
 };
 
 // ============================================================================

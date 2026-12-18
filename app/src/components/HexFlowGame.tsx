@@ -280,7 +280,7 @@ function findShortStepPath(
     for (const nk of puzzle.neighbors.get(cur.key) ?? []) {
       const ep = puzzle.endpoints.get(nk);
       if (ep !== undefined && ep !== color) continue;
-      const stepCost = 1 + (occupiedOther.has(nk) ? 3 : 0);
+      const stepCost = 1 + (occupiedOther.has(nk) ? 12 : 0);
       const nextCost = cur.cost + stepCost;
       if ((bestCost.get(nk) ?? Infinity) <= nextCost) continue;
       bestCost.set(nk, nextCost);
@@ -422,20 +422,25 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     [countConnected, countFilled, puzzle],
   );
 
-  const pointerToSvg = useCallback((clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    return {
-      x: ((clientX - rect.left) / rect.width) * 340 - 170,
-      y: ((clientY - rect.top) / rect.height) * 340 - 170,
-    };
-  }, []);
+  const viewHalf = puzzle.radius === 2 ? 148 : 154;
+
+  const pointerToSvg = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return null;
+      const rect = svg.getBoundingClientRect();
+      return {
+        x: ((clientX - rect.left) / rect.width) * (viewHalf * 2) - viewHalf,
+        y: ((clientY - rect.top) / rect.height) * (viewHalf * 2) - viewHalf,
+      };
+    },
+    [viewHalf],
+  );
 
   const cellAtSvg = useCallback(
-    (sx: number, sy: number): HexCell | null => {
+    (sx: number, sy: number, generous = false): HexCell | null => {
       let best: HexCell | null = null;
-      let bestD = puzzle.hexSize * 1.08;
+      let bestD = puzzle.hexSize * (generous ? 1.28 : 1.02);
       for (const c of puzzle.cells) {
         const d = Math.hypot(c.x - sx, c.y - sy);
         if (d < bestD) {
@@ -548,7 +553,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     const pt = pointerToSvg(e.clientX, e.clientY);
     if (!pt) return;
     setPointerSvg(pt);
-    const cell = cellAtSvg(pt.x, pt.y);
+    const cell = cellAtSvg(pt.x, pt.y, true);
     if (cell) startDragAt(cell);
   }
 
@@ -557,7 +562,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     const pt = pointerToSvg(e.clientX, e.clientY);
     if (!pt) return;
     setPointerSvg(pt);
-    const cell = cellAtSvg(pt.x, pt.y);
+    const cell = cellAtSvg(pt.x, pt.y, false);
     if (cell) stepDragTo(cell);
   }
 
@@ -598,7 +603,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
       <div className="hexflow-stage arc-screen">
         <svg
           ref={svgRef}
-          viewBox="-170 -170 340 340"
+          viewBox={`${-viewHalf} ${-viewHalf} ${viewHalf * 2} ${viewHalf * 2}`}
           className="hexflow-svg"
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -611,15 +616,15 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
             return (
               <polygon
                 key={c.key}
-                points={hexPoints(c.x, c.y, puzzle.hexSize - 1.3)}
-                fill={tint ? `${tint}30` : "#120e24"}
-                stroke={tint ? `${tint}aa` : "#342c5c"}
-                strokeWidth={1.7}
+                points={hexPoints(c.x, c.y, puzzle.hexSize - 1.1)}
+                fill={tint ? `${tint}3d` : "#0b0818"}
+                stroke={tint ? `${tint}cc` : "#2e2654"}
+                strokeWidth={1.8}
               />
             );
           })}
 
-          {/* Gezogene Leucht-Rohre */}
+          {/* Gezogene Leucht-Rohre (wie im Original Flow Free: Hexes) */}
           {Object.entries(paths).map(([colStr, p]) => {
             if (p.length < 2) return null;
             const color = PALETTE[Number(colStr) % PALETTE.length];
@@ -636,8 +641,8 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
                   points={pts}
                   fill="none"
                   stroke={color}
-                  strokeOpacity={0.32}
-                  strokeWidth={puzzle.hexSize * 0.76}
+                  strokeOpacity={0.34}
+                  strokeWidth={puzzle.hexSize * 0.84}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -645,7 +650,16 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
                   points={pts}
                   fill="none"
                   stroke={color}
-                  strokeWidth={puzzle.hexSize * 0.44}
+                  strokeWidth={puzzle.hexSize * 0.52}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <polyline
+                  points={pts}
+                  fill="none"
+                  stroke="#ffffff"
+                  strokeOpacity={0.28}
+                  strokeWidth={puzzle.hexSize * 0.14}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -653,17 +667,45 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
             );
           })}
 
-          {/* Fluessiger Finger-/Cursor-Halo beim Ziehen (wie im Original Flow Free!) */}
-          {activeColor !== null && pointerSvg && (
-            <circle
-              cx={pointerSvg.x}
-              cy={pointerSvg.y}
-              r={puzzle.hexSize * 0.75}
-              fill={PALETTE[activeColor % PALETTE.length]}
-              opacity={0.22}
-              pointerEvents="none"
-            />
-          )}
+          {/* Live-Gummiband-Verlaengerung & Finger-Halo beim Ziehen */}
+          {activeColor !== null && pointerSvg && (() => {
+            const color = PALETTE[activeColor % PALETTE.length];
+            const lastKey = dragPath[dragPath.length - 1];
+            const lastCell = lastKey ? puzzle.cellMap.get(lastKey) : null;
+            const alreadyConnected =
+              dragPath.length >= 2 &&
+              puzzle.endpoints.get(lastKey) === activeColor &&
+              lastKey !== dragPath[0];
+            let tipX = pointerSvg.x;
+            let tipY = pointerSvg.y;
+            if (lastCell) {
+              const dx = pointerSvg.x - lastCell.x;
+              const dy = pointerSvg.y - lastCell.y;
+              const d = Math.hypot(dx, dy);
+              const maxLen = puzzle.hexSize * 0.95;
+              if (d > maxLen && d > 0) {
+                tipX = lastCell.x + (dx / d) * maxLen;
+                tipY = lastCell.y + (dy / d) * maxLen;
+              }
+            }
+            return (
+              <g pointerEvents="none">
+                {lastCell && !alreadyConnected && (
+                  <line
+                    x1={lastCell.x}
+                    y1={lastCell.y}
+                    x2={tipX}
+                    y2={tipY}
+                    stroke={color}
+                    strokeOpacity={0.65}
+                    strokeWidth={puzzle.hexSize * 0.42}
+                    strokeLinecap="round"
+                  />
+                )}
+                <circle cx={pointerSvg.x} cy={pointerSvg.y} r={puzzle.hexSize * 0.85} fill={color} opacity={0.24} />
+              </g>
+            );
+          })()}
 
           {/* Farbige Start-/Ziel-Punkte */}
           {Array.from(puzzle.endpoints.entries()).map(([k, colIdx]) => {
@@ -678,9 +720,9 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
               p[0] !== p[p.length - 1];
             return (
               <g key={`dot-${k}`} pointerEvents="none">
-                {isConn && <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.58} fill={color} opacity={0.3} />}
-                <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.44} fill={color} stroke="#ffffff" strokeWidth={2} />
-                <circle cx={c.x - puzzle.hexSize * 0.13} cy={c.y - puzzle.hexSize * 0.13} r={puzzle.hexSize * 0.12} fill="#ffffff" opacity={0.8} />
+                {isConn && <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.64} fill={color} opacity={0.34} />}
+                <circle cx={c.x} cy={c.y} r={puzzle.hexSize * 0.49} fill={color} stroke="#ffffff" strokeWidth={2.2} />
+                <circle cx={c.x - puzzle.hexSize * 0.14} cy={c.y - puzzle.hexSize * 0.14} r={puzzle.hexSize * 0.13} fill="#ffffff" opacity={0.85} />
               </g>
             );
           })}
