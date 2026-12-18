@@ -4173,7 +4173,7 @@ export function VampireBossArena({
           >
             <PixelIcon name={muted ? "soundOff" : "soundOn"} size={isMobile ? 13 : 15} />
           </button>
-          {isMobile && onCancel && (
+          {onCancel && (
             <button
               type="button"
               className="va-exit-btn"
@@ -4184,6 +4184,7 @@ export function VampireBossArena({
                 onCancel();
               }}
               aria-label="Kampf verlassen"
+              title="Kampf verlassen"
             >
               ✕
             </button>

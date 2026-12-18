@@ -6946,6 +6946,8 @@ tr.mine {
 
 /* ================================================================ Aufgeräumte Kampf-Arena (Duelle & KI-Bosse) */
 .arena-hero {
+  position: relative;
+  z-index: 500;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -8577,7 +8579,7 @@ tr.mine {
 .va-canvas {
   display: block;
   width: 100%;
-  max-height: 76vh;
+  max-height: 82vh;
   height: auto;
   aspect-ratio: 680 / 360;
   margin: 0 auto;
@@ -8586,19 +8588,41 @@ tr.mine {
   cursor: crosshair;
 }
 
-/* Grosse Desktop-Boss-Arena: bricht sauber aus der schmalen Karten-Spalte aus! */
+/* Grosse Desktop-Boss-Arena: Kino-Vollbild-Overlay fuer maximale Spielfeld-Groesse! */
 @media (min-width: 960px) {
-  .va-wrap:not(.va-mobile-fs) {
-    position: relative;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(92vw, 1260px);
+  .va-wrap:not(.va-fullscreen) {
+    position: fixed;
+    inset: 12px;
+    z-index: 950;
+    width: auto;
     max-width: none;
-    padding: 14px 16px;
+    margin: 0;
+    padding: 12px 16px;
     border-radius: 12px;
     border: 2px solid var(--line-bright);
-    background: linear-gradient(180deg, #17122d 0%, #0e0b1f 100%);
-    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
+    background: linear-gradient(180deg, #17122d 0%, #0a0718 100%);
+    box-shadow: 0 0 0 9999px rgba(6, 4, 14, 0.82), 0 12px 44px rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .va-wrap:not(.va-fullscreen) .va-hud-overlay,
+  .va-wrap:not(.va-fullscreen) .va-controls {
+    flex: 0 0 auto;
+  }
+  .va-wrap:not(.va-fullscreen) .va-canvas-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .va-wrap:not(.va-fullscreen) .va-canvas {
+    width: min(100%, calc((100vh - 185px) * 680 / 360));
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 680 / 360;
   }
 }
 
