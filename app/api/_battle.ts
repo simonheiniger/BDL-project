@@ -93,7 +93,13 @@ export type UpgradeId =
   | "sawblade"
   | "homing_missiles"
   | "black_hole"
-  | "holy_rain";
+  | "holy_rain"
+  | "shock_mine"
+  | "flamethrower"
+  | "spirit_wolf"
+  | "turret"
+  | "axe_arc"
+  | "chakram";
 
 export type UpgradeDef = {
   id: UpgradeId;
@@ -265,6 +271,54 @@ export const ARENA_UPGRADES: readonly UpgradeDef[] = [
     desc: "Lässt goldene Sternschnuppen direkt auf Gegner krachen!",
     maxStacks: 3,
   },
+  {
+    id: "shock_mine",
+    name: "Schock-Mine",
+    icon: "bolt",
+    color: "#38bdf8",
+    desc: "Legt beim Laufen Elektro-Minen, die bei Gegner-Kontakt explodieren!",
+    maxStacks: 3,
+  },
+  {
+    id: "flamethrower",
+    name: "Flammenwerfer",
+    icon: "flame",
+    color: "#fb923c",
+    desc: "Sprüht einen extrem heißen Feuerkegel in Richtung nächstes Ziel!",
+    maxStacks: 3,
+  },
+  {
+    id: "spirit_wolf",
+    name: "Geister-Wölfe",
+    icon: "wing",
+    color: "#67e8f9",
+    desc: "Beschwört Geister-Begleiter, die selbstständig Gegner anspringen!",
+    maxStacks: 3,
+  },
+  {
+    id: "turret",
+    name: "Kristall-Geschütz",
+    icon: "shield",
+    color: "#c084fc",
+    desc: "Stellt kleine Auto-Türme auf, die eigenständig auf Boss & Mobs feuern!",
+    maxStacks: 3,
+  },
+  {
+    id: "axe_arc",
+    name: "Wurf-Axt",
+    icon: "sword",
+    color: "#f87171",
+    desc: "Wirft schwere Äxte im hohen Bogen durch ganze Mob-Horden!",
+    maxStacks: 3,
+  },
+  {
+    id: "chakram",
+    name: "Ketten-Chakram",
+    icon: "star",
+    color: "#fde047",
+    desc: "Glühende Wurfscheibe prallt automatisch von Gegner zu Gegner ab!",
+    maxStacks: 3,
+  },
 ];
 
 export type ArenaFinishPayload = {
@@ -304,7 +358,7 @@ export function petMaxHpFor(petStats: readonly [number, number, number, number])
 export function bossMaxHpFor(difficulty: BossDifficulty, petStats: readonly [number, number, number, number]): number {
   const base = BOSSES[difficulty].baseHp;
   const avg = avgPetStat(petStats);
-  const scale = difficulty === 0 ? 8.0 : difficulty === 1 ? 12.5 : difficulty === 2 ? 17.5 : 22.0;
+  const scale = difficulty === 0 ? 18 : difficulty === 1 ? 38 : difficulty === 2 ? 62 : 95;
   return base + Math.round(avg * scale);
 }
 
@@ -326,9 +380,9 @@ export function computeArenaSummary(
   // Focus-Stat aus gewaehlten Upgrades ableiten
   const statVotes: [number, number, number, number] = [0, 0, 0, 0];
   for (const u of payload.upgradesPicked ?? []) {
-    if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade") statVotes[0]++;
-    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles") statVotes[1]++;
-    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain") statVotes[2]++;
+    if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade" || u === "axe_arc" || u === "flamethrower") statVotes[0]++;
+    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles" || u === "chakram" || u === "spirit_wolf") statVotes[1]++;
+    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain" || u === "shock_mine" || u === "turret") statVotes[2]++;
     else if (u === "shield_heal" || u === "garlic") statVotes[3]++;
   }
   let focusStat: StatIdx = 0;

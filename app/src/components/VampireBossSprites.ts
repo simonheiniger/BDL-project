@@ -14,7 +14,10 @@ export type EvolutionId =
   | "swarm_fleet"
   | "plague_inferno"
   | "turbo_saw"
-  | "star_singularity";
+  | "star_singularity"
+  | "napalm_field"
+  | "alpha_pack"
+  | "crimson_vortex";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -108,6 +111,27 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["black_hole", "holy_rain"],
     color: "#c084fc",
     desc: "Schwarze Löcher ziehen Gegner direkt unter den Sternen-Hagel!",
+  },
+  {
+    id: "napalm_field",
+    name: "NAPALM-MINENFELD",
+    pair: ["shock_mine", "flamethrower"],
+    color: "#fb923c",
+    desc: "Riesige Napalm-Minen explodieren in brennende Lava-Felder!",
+  },
+  {
+    id: "alpha_pack",
+    name: "ALPHA-RUDEL",
+    pair: ["spirit_wolf", "turret"],
+    color: "#67e8f9",
+    desc: "Goldene Alpha-Wölfe & Schnellfeuer-Laser-Geschütze dominieren das Feld!",
+  },
+  {
+    id: "crimson_vortex",
+    name: "BLUT-WIRBEL",
+    pair: ["axe_arc", "chakram"],
+    color: "#f87171",
+    desc: "Riesige Doppel-Äxte & 7-fach abprallende Blut-Chakrams!",
   },
 ];
 

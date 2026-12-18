@@ -26,7 +26,6 @@ import {
 const W = 680;
 const H = 360;
 const WALL = 22;
-const CANVAS_SCALE = 2; // 1360x720 interne HiDPI-Aufloesung fuer gestochen scharfes grosses Spielfeld!
 
 /**
  * Entfernt per DOMParser zuverlaessig den gesamten Karten-Hintergrund (Himmel, Boden, Sonne, Sterne)
@@ -97,6 +96,9 @@ type Bullet = {
     | "frost_lance"
     | "sawblade"
     | "missile"
+    | "axe"
+    | "chakram"
+    | "flame"
     | "slime"
     | "crystal"
     | "icicle"
@@ -113,8 +115,53 @@ type Bullet = {
   bounces?: number;
   homing?: number;
   splitOnExpire?: boolean;
+  ricochets?: number;
+  hitIds?: number[];
   color: string;
   life: number;
+};
+
+type RunModId = "normal" | "bloodmoon" | "glasscannon" | "turbodash" | "treasure";
+
+const RUN_MODS: Record<RunModId, { label: string; color: string; desc: string }> = {
+  normal: { label: "KLASSISCH", color: "#94a3b8", desc: "Standard-Regeln" },
+  bloodmoon: { label: "BLUTMOND", color: "#f43f5e", desc: "Schnellere Gegner, +50% XP!" },
+  glasscannon: { label: "GLASKANONE", color: "#fb923c", desc: "+35% Schaden für beide Seiten!" },
+  turbodash: { label: "TURBO-DASH", color: "#38bdf8", desc: "Halbe Dash-Zeit, cleverer Boss!" },
+  treasure: { label: "SCHATZ-RAUSCH", color: "#fde047", desc: "Mehr Elites, Truhen & Schreine!" },
+};
+
+type ArenaEventObj =
+  | { kind: "magnet_chest"; x: number; y: number; life: number }
+  | { kind: "power_shrine"; x: number; y: number; r: number; life: number; maxLife: number }
+  | { kind: "barrel"; x: number; y: number; hp: number; maxHp: number; hitFlash: number };
+
+type PlayerMine = {
+  x: number;
+  y: number;
+  r: number;
+  dmg: number;
+  life: number;
+  napalm: boolean;
+};
+
+type PlayerTurret = {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  fireCd: number;
+  alpha: boolean;
+};
+
+type SpiritWolf = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  biteCd: number;
+  life: number;
+  alpha: boolean;
 };
 
 type PlayerLava = {
@@ -256,6 +303,7 @@ type HudSnapshot = {
   elapsedSec: number;
   kills: number;
   upgrades: Partial<Record<UpgradeId, number>>;
+  runMod: RunModId;
 };
 
 function makeJaggedBolt(x1: number, y1: number, x2: number, y2: number): { x1: number; y1: number; x2: number; y2: number }[] {
@@ -408,6 +456,10 @@ export function VampireBossArena({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [resetJoy]);
+  const [runMod] = useState<RunModId>(() => {
+    const pool: RunModId[] = ["normal", "bloodmoon", "glasscannon", "turbodash", "treasure"];
+    return pool[Math.floor(Math.random() * pool.length)];
+  });
   const [hud, setHud] = useState<HudSnapshot>({
     phase: "mobs",
     mobsKilled: 0,
@@ -426,6 +478,7 @@ export function VampireBossArena({
     elapsedSec: 0,
     kills: 0,
     upgrades: {},
+    runMod,
   });
 
   const gRef = useRef<{
@@ -441,6 +494,8 @@ export function VampireBossArena({
     elapsedMs: number;
     px: number;
     py: number;
+    pvx: number;
+    pvy: number;
     facingLeft: boolean;
     walkPhase: number;
     pHp: number;
@@ -468,6 +523,12 @@ export function VampireBossArena({
     missileCd: number;
     holeCd: number;
     rainCd: number;
+    mineCd: number;
+    flameCd: number;
+    wolfCd: number;
+    turretCd: number;
+    axeCd: number;
+    chakramCd: number;
     garlicTickCd: number;
     droneAngle: number;
     shieldRegenCd: number;
@@ -487,9 +548,11 @@ export function VampireBossArena({
     bHitFlash: number;
     bAttackCd: number;
     bPatternIdx: number;
+    bLastPattern: number;
     bChargeWarn: number;
     bChargeLeft: number;
     bChargeTotal: number;
+    bChargeCombo: number;
     bChargeTx: number;
     bChargeTy: number;
     bTpLeft: number;
@@ -505,6 +568,14 @@ export function VampireBossArena({
     bShotgunVisual: number;
     bShotgunRecoil: number;
     magnetPullLeft: number;
+    globalMagnetLeft: number;
+    shrineBuffActive: boolean;
+    eventSpawnCd: number;
+    waveEventTriggered: number;
+    arenaEvents: ArenaEventObj[];
+    mines: PlayerMine[];
+    turrets: PlayerTurret[];
+    wolves: SpiritWolf[];
     bullets: Bullet[];
     particles: Particle[];
     minions: Minion[];
@@ -565,6 +636,8 @@ export function VampireBossArena({
       elapsedMs: 0,
       px: W * 0.25,
       py: H * 0.5,
+      pvx: 0,
+      pvy: 0,
       facingLeft: false,
       walkPhase: 0,
       pHp: petMaxHp,
@@ -592,6 +665,12 @@ export function VampireBossArena({
       missileCd: 1.6,
       holeCd: 3.4,
       rainCd: 2.1,
+      mineCd: 1.5,
+      flameCd: 0.35,
+      wolfCd: 2.2,
+      turretCd: 3.4,
+      axeCd: 1.6,
+      chakramCd: 1.9,
       garlicTickCd: 0.35,
       droneAngle: 0,
       shieldRegenCd: 12,
@@ -611,9 +690,11 @@ export function VampireBossArena({
       bHitFlash: 0,
       bAttackCd: 1.4,
       bPatternIdx: 0,
+      bLastPattern: -1,
       bChargeWarn: 0,
       bChargeLeft: 0,
       bChargeTotal: 0.45,
+      bChargeCombo: 0,
       bChargeTx: 0,
       bChargeTy: 0,
       bTpLeft: 0,
@@ -629,6 +710,14 @@ export function VampireBossArena({
       bShotgunVisual: 0,
       bShotgunRecoil: 0,
       magnetPullLeft: 0,
+      globalMagnetLeft: 0,
+      shrineBuffActive: false,
+      eventSpawnCd: runMod === "treasure" ? 7 : 12,
+      waveEventTriggered: 0,
+      arenaEvents: [] as ArenaEventObj[],
+      mines: [] as PlayerMine[],
+      turrets: [] as PlayerTurret[],
+      wolves: [] as SpiritWolf[],
       bullets: [] as Bullet[],
       particles: [] as Particle[],
       minions: [] as Minion[],
@@ -706,7 +795,8 @@ export function VampireBossArena({
 
     function damageBoss(amount: number, color = "#fde047", hitX = g.bx, hitY = g.by) {
       if (g.ended || g.phase !== "boss" || g.bHp <= 0) return;
-      const dmg = Math.max(1, Math.round(amount));
+      const modMult = (runMod === "glasscannon" ? 1.35 : 1) * (g.shrineBuffActive ? 1.5 : 1);
+      const dmg = Math.max(1, Math.round(amount * modMult));
       g.bHp = Math.max(0, g.bHp - dmg);
       g.dmgDealt += dmg;
       g.bHitFlash = 0.08;
@@ -763,7 +853,7 @@ export function VampireBossArena({
         addFloat(g.px, g.py - 22, "SCHILD!", "#38bdf8", true);
         return;
       }
-      const dmg = Math.max(4, Math.round(amount));
+      const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1)));
       g.pHp = Math.max(0, g.pHp - dmg);
       g.invuln = 0.6;
       g.shake = 0.26;
@@ -834,10 +924,54 @@ export function VampireBossArena({
       return best ?? { x: W * 0.72, y: H * 0.5 };
     }
 
+    function leadPoint(sec: number): { x: number; y: number } {
+      const mult = runMod === "turbodash" ? 1.35 : 1;
+      return {
+        x: Math.max(WALL + 36, Math.min(W - WALL - 36, g.px + g.pvx * sec * mult)),
+        y: Math.max(WALL + 36, Math.min(H - WALL - 36, g.py + g.pvy * sec * mult)),
+      };
+    }
+
+    function pickBossPattern(count: number): number {
+      const dist = Math.hypot(g.px - g.bx, g.py - g.by);
+      const weights: number[] = [];
+      for (let i = 0; i < count; i++) {
+        if (i === g.bLastPattern) {
+          weights.push(0);
+          continue;
+        }
+        let w = 1;
+        // Distanz-Gefuehl fuer taktischere Boss-KI!
+        if (difficulty === 3) {
+          if (dist < 175 && (i === 1 || i === 0)) w = 2.1; // Nah: Schrotflinte / Rauchbombe
+          else if (dist > 250 && (i === 2 || i === 3 || i === 4)) w = 1.9; // Fern: Pfeile / Scheinwerfer / Baerenfallen
+        } else if (difficulty === 1 && dist < 170 && i === 3) {
+          w = 1.8; // Staubsauger nah: Saug-Sog
+        } else if (difficulty === 2 && dist > 230 && i === 0) {
+          w = 1.8; // Dr. Pieks fern: Impfflug
+        }
+        weights.push(w);
+      }
+      const total = weights.reduce((a, b) => a + b, 0);
+      let r = Math.random() * total;
+      for (let i = 0; i < count; i++) {
+        r -= weights[i];
+        if (r <= 0) {
+          g.bLastPattern = i;
+          return i;
+        }
+      }
+      g.bLastPattern = (g.bLastPattern + 1) % count;
+      return g.bLastPattern;
+    }
+
     function fireBossPattern() {
       const patternCount = difficulty === 3 ? 6 : 4;
-      const p = g.bPatternIdx++ % patternCount;
+      const p = pickBossPattern(patternCount);
+      g.bPatternIdx++;
+      const lead = leadPoint(0.32);
       const angToPet = Math.atan2(g.py - g.by, g.px - g.bx);
+      const angLead = Math.atan2(lead.y - g.by, lead.x - g.bx);
       const rage = g.enraged;
       const baseDmg = difficulty === 0 ? 20 : difficulty === 1 ? 28 : difficulty === 2 ? 34 : 40;
 
@@ -907,12 +1041,14 @@ export function VampireBossArena({
           }
           sfx.slimePop();
         } else {
-          // Mega-Schleim-Sprung-Beben (springt sichtbar hoch & landet mit Gift-Pfuetze + Schockwelle!)
+          // Mega-Schleim-Sprung-Beben (zielt leicht voraus & landet mit Gift-Pfuetze + Schockwelle!)
+          const lp = leadPoint(0.42);
           g.bChargeWarn = 0.54;
           g.bChargeLeft = 0.42;
           g.bChargeTotal = 0.42;
-          g.bChargeTx = Math.max(WALL + 44, Math.min(W - WALL - 44, g.px));
-          g.bChargeTy = Math.max(WALL + 44, Math.min(H - WALL - 44, g.py));
+          g.bChargeCombo = 0;
+          g.bChargeTx = lp.x;
+          g.bChargeTy = lp.y;
           g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 120, color: "#4ade80", life: 0.38, maxLife: 0.38 });
           sfx.slimeSlam();
         }
@@ -975,8 +1111,18 @@ export function VampireBossArena({
           }
           sfx.dustShot();
         } else {
-          // Saug-Sog-Welle: zieht das Pet stark Richtung Staubsauger & feuert schnelle Strom-Funken!
+          // Saug-Sog-Welle: zieht das Pet stark Richtung Staubsauger & feuert schnelle Strom-Funken (+ Laser in Wut-Phase!)
           g.magnetPullLeft = rage ? 1.35 : 1.05;
+          if (rage) {
+            g.lasers.push({
+              angle: angToPet + 0.9,
+              rotSpeed: (Math.random() < 0.5 ? 1 : -1) * 0.82,
+              warnLeft: 0.65,
+              activeLeft: 2.0,
+              double: false,
+              kind: "electric",
+            });
+          }
           g.novas.push({ x: g.bx, y: g.by, r: 14, maxR: 165, color: "#94a3b8", life: 0.45, maxLife: 0.45 });
           addFloat(g.bx, g.by - 32, "SAUG-SOG!", "#fde047", true);
           const cnt = rage ? 11 : 8;
@@ -1001,12 +1147,15 @@ export function VampireBossArena({
       } else if (difficulty === 2) {
         // 3. BOSS: DR. PIEKS — Spritzen-Sturzflug, Spritzen-Salve, Pillen-Schwarm & Spritzen-Hagel + Medizin-Nebel!
         if (p === 0) {
+          // Spritzen-Sturzflug (in Wut-Phase: Doppel-Sturzflug Zickzack-Kombo!)
+          const lp = leadPoint(0.38);
           g.bChargeWarn = 0.52;
           g.bChargeLeft = 0.5;
           g.bChargeTotal = 0.5;
-          g.bChargeTx = Math.max(WALL + 40, Math.min(W - WALL - 40, g.px));
-          g.bChargeTy = Math.max(WALL + 40, Math.min(H - WALL - 40, g.py));
-          addFloat(g.bx, g.by - 34, "IMPFFLUG!", "#2dd4bf", true);
+          g.bChargeCombo = rage ? 1 : 0;
+          g.bChargeTx = lp.x;
+          g.bChargeTy = lp.y;
+          addFloat(g.bx, g.by - 34, rage ? "DOPPEL-IMPFFLUG!" : "IMPFFLUG!", "#2dd4bf", true);
           sfx.ecgWarn();
         } else if (p === 1) {
           // Spritzen-Salve: dichter schneller Kegel aus echten Spritzen!
@@ -1186,13 +1335,13 @@ export function VampireBossArena({
               dmg: baseDmg + 10,
             });
           }
-          // 3 ultraschnelle Sniper-Pfeile gleichzeitig
+          // 3 ultraschnelle vorauszielende Sniper-Pfeile gleichzeitig
           for (const off of [-0.14, 0, 0.14]) {
             g.bullets.push({
               x: g.bx,
               y: g.by,
-              vx: Math.cos(angToPet + off) * (rage ? 295 : 255),
-              vy: Math.sin(angToPet + off) * (rage ? 295 : 255),
+              vx: Math.cos(angLead + off) * (rage ? 295 : 255),
+              vy: Math.sin(angLead + off) * (rage ? 295 : 255),
               r: 6.5,
               dmg: baseDmg + 4,
               fromBoss: true,
@@ -1257,6 +1406,77 @@ export function VampireBossArena({
         g.screenFlash = Math.max(0, g.screenFlash - dt);
         g.dashCd = Math.max(0, g.dashCd - dt);
         g.petSlowLeft = Math.max(0, g.petSlowLeft - dt);
+        g.globalMagnetLeft = Math.max(0, g.globalMagnetLeft - dt);
+
+        // Dynamische Arena-Events (Magnet-Truhe, Kraft-Schrein, Explosive Faesser!)
+        g.eventSpawnCd -= dt;
+        if (g.eventSpawnCd <= 0 && g.arenaEvents.length < 3) {
+          g.eventSpawnCd = runMod === "treasure" ? 10.5 : 15.5;
+          const roll = Math.random();
+          const ex = WALL + 75 + Math.random() * (W - WALL * 2 - 150);
+          const ey = WALL + 55 + Math.random() * (H - WALL * 2 - 110);
+          if (roll < 0.36) {
+            g.arenaEvents.push({ kind: "magnet_chest", x: ex, y: ey, life: 13 });
+            addFloat(ex, ey - 18, "MAGNET-TRUHE!", "#fde047");
+          } else if (roll < 0.7) {
+            g.arenaEvents.push({ kind: "power_shrine", x: ex, y: ey, r: 38, life: 7.5, maxLife: 7.5 });
+            addFloat(ex, ey - 22, "KRAFT-SCHREIN!", "#38bdf8");
+          } else {
+            g.arenaEvents.push({ kind: "barrel", x: ex, y: ey, hp: 32, maxHp: 32, hitFlash: 0 });
+            const bx2 = Math.max(WALL + 60, Math.min(W - WALL - 60, ex + (Math.random() < 0.5 ? 90 : -90)));
+            g.arenaEvents.push({ kind: "barrel", x: bx2, y: ey, hp: 32, maxHp: 32, hitFlash: 0 });
+            addFloat(ex, ey - 18, "EXPLOSIV-FÄSSER!", "#fb923c");
+          }
+          sfx.coin();
+        }
+
+        // Arena-Events updaten
+        g.shrineBuffActive = false;
+        for (let i = g.arenaEvents.length - 1; i >= 0; i--) {
+          const ev = g.arenaEvents[i];
+          if (ev.kind === "magnet_chest") {
+            ev.life -= dt;
+            if (Math.hypot(g.px - ev.x, g.py - ev.y) < 26) {
+              g.globalMagnetLeft = 1.8;
+              const heal = Math.round(g.pMaxHp * 0.14);
+              g.pHp = Math.min(g.pMaxHp, g.pHp + heal);
+              g.novas.push({ x: ev.x, y: ev.y, r: 10, maxR: 130, color: "#fde047", life: 0.42, maxLife: 0.42 });
+              spawnParticles(ev.x, ev.y, "#fde047", 18, 140, 3.5);
+              addFloat(ev.x, ev.y - 20, `MAGNET! +${heal} HP`, "#fde047", true);
+              sfx.win();
+              g.arenaEvents.splice(i, 1);
+              continue;
+            }
+            if (ev.life <= 0) g.arenaEvents.splice(i, 1);
+          } else if (ev.kind === "power_shrine") {
+            ev.life -= dt;
+            if (Math.hypot(g.px - ev.x, g.py - ev.y) < ev.r + 6) {
+              g.shrineBuffActive = true;
+            }
+            if (ev.life <= 0) g.arenaEvents.splice(i, 1);
+          } else {
+            ev.hitFlash = Math.max(0, ev.hitFlash - dt);
+            if (ev.hp <= 0) {
+              const bDmg = Math.round(115 + str * 0.8 + intel * 0.6);
+              g.shake = Math.max(g.shake, 0.35);
+              g.novas.push({ x: ev.x, y: ev.y, r: 14, maxR: 130, color: "#f97316", life: 0.44, maxLife: 0.44 });
+              spawnParticles(ev.x, ev.y, "#f97316", 24, 175, 4);
+              spawnParticles(ev.x, ev.y, "#fde047", 14, 145, 3);
+              addFloat(ev.x, ev.y - 20, "BOOM!", "#fb923c", true);
+              sfx.shotgun();
+              if (g.phase === "boss" && Math.hypot(g.bx - ev.x, g.by - ev.y) < 130 + g.bR) {
+                damageBoss(bDmg, "#fb923c", ev.x, ev.y);
+              }
+              for (const m of g.minions) {
+                if (Math.hypot(m.x - ev.x, m.y - ev.y) < 130 + m.r) {
+                  m.hp -= bDmg * 1.3;
+                  m.hitFlash = 0.14;
+                }
+              }
+              g.arenaEvents.splice(i, 1);
+            }
+          }
+        }
 
         // Phase 1: Mob-Welle spawnen bis alle Mobs besiegt sind -> danach Boss-Auftritt!
         if (g.phase === "mobs") {
@@ -1275,8 +1495,28 @@ export function VampireBossArena({
                 else if (side === 2) { sx = -off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
                 else { sx = W + off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
                 g.mobsSpawned++;
-                const isElite = g.mobsSpawned % 5 === 0;
+                const eliteMod = runMod === "treasure" ? 3 : 5;
+                const isElite = g.mobsSpawned % eliteMod === 0;
                 spawnMinion(sx, sy, isElite, true);
+              }
+              // Abwechslungsreiche Mob-Wellen-Formationen (Einkreisungs-Ring & Elite-Anfuehrer!)
+              if (g.waveEventTriggered === 0 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.35)) {
+                g.waveEventTriggered = 1;
+                addFloat(g.px, g.py - 32, "UMZINGELT!", "#f87171", true);
+                for (let r = 0; r < 6; r++) {
+                  const a = (Math.PI * 2 * r) / 6;
+                  const rx = Math.max(WALL + 20, Math.min(W - WALL - 20, g.px + Math.cos(a) * 145));
+                  const ry = Math.max(WALL + 20, Math.min(H - WALL - 20, g.py + Math.sin(a) * 120));
+                  spawnMinion(rx, ry, false, false);
+                }
+                sfx.ecgWarn();
+              } else if (g.waveEventTriggered === 1 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.7)) {
+                g.waveEventTriggered = 2;
+                addFloat(W / 2, H * 0.25, "ELITE-ANFÜHRER!", "#fde047", true);
+                spawnMinion(W - WALL - 30, H * 0.5, true, false);
+                spawnMinion(W - WALL - 30, H * 0.35, false, false);
+                spawnMinion(W - WALL - 30, H * 0.65, false, false);
+                sfx.miss();
               }
             }
           } else if (g.minions.length === 0) {
@@ -1331,12 +1571,12 @@ export function VampireBossArena({
           if (a.y < WALL) a.y = H - WALL;
           if (a.y > H - WALL) a.y = WALL;
         }
-        g.ult = Math.min(100, g.ult + dt * (2.6 + intel * 0.03));
+        g.ult = Math.min(100, g.ult + dt * (2.6 + intel * 0.03) * (g.shrineBuffActive ? 3.0 : 1));
 
         const bootsLv = g.upgrades.boots ?? 0;
         const slowMult = g.petSlowLeft > 0 ? 0.62 : 1;
         const moveSpeed = (148 + Math.min(52, agi * 0.65)) * (1 + bootsLv * 0.2) * slowMult;
-        const effDashMaxCd = g.dashMaxCd * Math.pow(0.75, bootsLv);
+        const effDashMaxCd = g.dashMaxCd * Math.pow(0.75, bootsLv) * (runMod === "turbodash" ? 0.55 : 1);
 
         let mx = 0;
         let my = 0;
@@ -1424,12 +1664,16 @@ export function VampireBossArena({
 
         if (g.dashLeft > 0) {
           g.dashLeft -= dt;
-          g.px += g.dashDx * moveSpeed * 2.75 * dt;
-          g.py += g.dashDy * moveSpeed * 2.75 * dt;
+          g.pvx = g.dashDx * moveSpeed * 2.75;
+          g.pvy = g.dashDy * moveSpeed * 2.75;
+          g.px += g.pvx * dt;
+          g.py += g.pvy * dt;
           g.ghosts.push({ x: g.px, y: g.py, facingLeft: g.facingLeft, life: 0.2 });
         } else {
-          g.px += mx * moveSpeed * dt;
-          g.py += my * moveSpeed * dt;
+          g.pvx = mx * moveSpeed;
+          g.pvy = my * moveSpeed;
+          g.px += g.pvx * dt;
+          g.py += g.pvy * dt;
         }
         g.px = Math.max(WALL + 14, Math.min(W - WALL - 14, g.px));
         g.py = Math.max(WALL + 14, Math.min(H - WALL - 14, g.py));
@@ -1961,6 +2205,243 @@ export function VampireBossArena({
           }
         }
 
+        // === 6 NEUE SPIELER-WAFFEN + 3 EVOLUTIONEN ===
+        const mineLv = g.upgrades.shock_mine ?? 0;
+        const flameLv = g.upgrades.flamethrower ?? 0;
+        const wolfLv = g.upgrades.spirit_wolf ?? 0;
+        const turretLv = g.upgrades.turret ?? 0;
+        const axeLv = g.upgrades.axe_arc ?? 0;
+        const chakramLv = g.upgrades.chakram ?? 0;
+        const hasNapalm = mineLv > 0 && flameLv > 0;
+        const hasAlphaPack = wolfLv > 0 && turretLv > 0;
+        const hasCrimsonVortex = axeLv > 0 && chakramLv > 0;
+
+        // 3p) Schock-Mine / NAPALM-MINENFELD
+        if (mineLv > 0) {
+          g.mineCd -= dt;
+          if (g.mineCd <= 0 && g.mines.length < (hasNapalm ? 8 : 5 + mineLv)) {
+            g.mineCd = Math.max(1.1, 2.2 - mineLv * 0.25);
+            g.mines.push({
+              x: g.px,
+              y: g.py,
+              r: hasNapalm ? 24 : 18,
+              dmg: (36 + intel * 0.34 + str * 0.16) * (1 + (mineLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasNapalm ? 1.4 : 1),
+              life: 11,
+              napalm: hasNapalm,
+            });
+            sfx.tap();
+          }
+        }
+        for (let i = g.mines.length - 1; i >= 0; i--) {
+          const mn = g.mines[i];
+          mn.life -= dt;
+          let trigger = false;
+          if (g.phase === "boss" && Math.hypot(g.bx - mn.x, g.by - mn.y) < mn.r + g.bR) trigger = true;
+          if (!trigger) {
+            for (const m of g.minions) {
+              if (Math.hypot(m.x - mn.x, m.y - mn.y) < mn.r + m.r + 6) { trigger = true; break; }
+            }
+          }
+          if (trigger) {
+            const expR = mn.napalm ? 96 : 72;
+            const col = mn.napalm ? "#fb923c" : "#38bdf8";
+            g.novas.push({ x: mn.x, y: mn.y, r: 8, maxR: expR, color: col, life: 0.36, maxLife: 0.36 });
+            spawnParticles(mn.x, mn.y, col, 16, 150, 3.5);
+            if (g.phase === "boss" && Math.hypot(g.bx - mn.x, g.by - mn.y) < expR + g.bR) {
+              damageBoss(mn.dmg, col, mn.x, mn.y);
+            }
+            for (const m of g.minions) {
+              if (Math.hypot(m.x - mn.x, m.y - mn.y) < expR + m.r) {
+                m.hp -= mn.dmg * 1.25;
+                m.hitFlash = 0.12;
+              }
+            }
+            if (mn.napalm) {
+              g.lavas.push({ x: mn.x, y: mn.y, r: 42, life: 3.4, maxLife: 3.4, dps: 26 + flameLv * 8, kind: "fire" });
+            }
+            sfx.punch();
+            g.mines.splice(i, 1);
+            continue;
+          }
+          if (mn.life <= 0) g.mines.splice(i, 1);
+        }
+
+        // 3q) Flammenwerfer / NAPALM-MINENFELD
+        if (flameLv > 0) {
+          g.flameCd -= dt;
+          if (g.flameCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.flameCd = hasNapalm ? 0.13 : Math.max(0.14, 0.24 - flameLv * 0.03);
+            const pt = primaryTarget();
+            const baseA = Math.atan2(pt.y - g.py, pt.x - g.px);
+            const cnt = hasNapalm ? 3 : flameLv >= 2 ? 2 : 1;
+            const fDmg = (11 + str * 0.14 + intel * 0.12) * (1 + (flameLv - 1) * 0.3) * (1 + vampLv * 0.28) * (hasNapalm ? 1.3 : 1);
+            for (let k = 0; k < cnt; k++) {
+              const a = baseA + (Math.random() - 0.5) * 0.38;
+              const spd = 250 + Math.random() * 55;
+              g.bullets.push({
+                x: g.px + Math.cos(a) * 14,
+                y: g.py + Math.sin(a) * 14,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: hasNapalm ? 9 : 7.5,
+                dmg: fDmg,
+                fromBoss: false,
+                style: "flame",
+                pierce: true,
+                color: hasNapalm ? "#ef4444" : "#fb923c",
+                life: 0.42,
+              });
+            }
+          }
+        }
+
+        // 3r) Geister-Woelfe / ALPHA-RUDEL
+        if (wolfLv > 0) {
+          const maxWolves = hasAlphaPack ? wolfLv + 2 : wolfLv;
+          g.wolfCd -= dt;
+          if (g.wolfCd <= 0 && g.wolves.length < maxWolves) {
+            g.wolfCd = 1.6;
+            g.wolves.push({ x: g.px, y: g.py, vx: 0, vy: 0, biteCd: 0, life: 16, alpha: hasAlphaPack });
+          }
+          const wDmg = (22 + agi * 0.22 + str * 0.16) * (1 + (wolfLv - 1) * 0.3) * (1 + vampLv * 0.28) * (hasAlphaPack ? 1.4 : 1);
+          for (let i = g.wolves.length - 1; i >= 0; i--) {
+            const w = g.wolves[i];
+            w.life -= dt;
+            w.biteCd = Math.max(0, w.biteCd - dt);
+            let tx = g.phase === "boss" ? g.bx : g.px;
+            let ty = g.phase === "boss" ? g.by : g.py;
+            let targetMinion: Minion | null = null;
+            let bestD = g.phase === "boss" ? Math.hypot(g.bx - w.x, g.by - w.y) : Infinity;
+            for (const m of g.minions) {
+              const d = Math.hypot(m.x - w.x, m.y - w.y);
+              if (d < bestD) { bestD = d; tx = m.x; ty = m.y; targetMinion = m; }
+            }
+            const dx = tx - w.x;
+            const dy = ty - w.y;
+            const d = Math.hypot(dx, dy) || 1;
+            const spd = w.alpha ? 275 : 230;
+            w.vx = (dx / d) * spd;
+            w.vy = (dy / d) * spd;
+            w.x += w.vx * dt;
+            w.y += w.vy * dt;
+            if (w.biteCd <= 0) {
+              if (targetMinion && d < targetMinion.r + 16) {
+                targetMinion.hp -= wDmg * 1.3;
+                targetMinion.hitFlash = 0.12;
+                spawnParticles(targetMinion.x, targetMinion.y, w.alpha ? "#fde047" : "#67e8f9", 6, 95, 2.5);
+                w.biteCd = 0.42;
+              } else if (g.phase === "boss" && Math.hypot(g.bx - w.x, g.by - w.y) < g.bR + 18) {
+                damageBoss(wDmg, w.alpha ? "#fde047" : "#67e8f9", w.x, w.y);
+                w.biteCd = 0.46;
+              }
+            }
+            if (w.life <= 0) g.wolves.splice(i, 1);
+          }
+        }
+
+        // 3s) Kristall-Geschuetz / ALPHA-RUDEL
+        if (turretLv > 0) {
+          g.turretCd -= dt;
+          const maxTurrets = hasAlphaPack ? turretLv + 2 : turretLv + 1;
+          if (g.turretCd <= 0 && g.turrets.length < maxTurrets) {
+            g.turretCd = Math.max(2.8, 4.8 - turretLv * 0.5);
+            g.turrets.push({ x: g.px, y: g.py, life: 11, maxLife: 11, fireCd: 0.25, alpha: hasAlphaPack });
+            sfx.rotate();
+          }
+          const tDmg = (15 + intel * 0.2 + str * 0.1) * (1 + (turretLv - 1) * 0.28) * (1 + vampLv * 0.28) * (hasAlphaPack ? 1.35 : 1);
+          for (let i = g.turrets.length - 1; i >= 0; i--) {
+            const tr = g.turrets[i];
+            tr.life -= dt;
+            tr.fireCd -= dt;
+            if (tr.fireCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+              tr.fireCd = tr.alpha ? 0.34 : 0.48;
+              let tx = g.phase === "boss" ? g.bx : W / 2;
+              let ty = g.phase === "boss" ? g.by : H / 2;
+              let bestD = g.phase === "boss" ? Math.hypot(g.bx - tr.x, g.by - tr.y) : Infinity;
+              for (const m of g.minions) {
+                const d = Math.hypot(m.x - tr.x, m.y - tr.y);
+                if (d < bestD) { bestD = d; tx = m.x; ty = m.y; }
+              }
+              const aim = Math.atan2(ty - tr.y, tx - tr.x);
+              const shots = tr.alpha ? [-0.1, 0.1] : [0];
+              for (const off of shots) {
+                g.bullets.push({
+                  x: tr.x,
+                  y: tr.y,
+                  vx: Math.cos(aim + off) * 360,
+                  vy: Math.sin(aim + off) * 360,
+                  r: 4.5,
+                  dmg: tDmg,
+                  fromBoss: false,
+                  style: tr.alpha ? "plasma" : "dagger",
+                  color: tr.alpha ? "#67e8f9" : "#c084fc",
+                  life: 1.5,
+                });
+              }
+            }
+            if (tr.life <= 0) g.turrets.splice(i, 1);
+          }
+        }
+
+        // 3t) Wurf-Axt (hoher Schwerkraft-Bogen!) / BLUT-WIRBEL
+        if (axeLv > 0) {
+          g.axeCd -= dt;
+          if (g.axeCd <= 0) {
+            g.axeCd = Math.max(1.0, 1.85 - axeLv * 0.22);
+            const cnt = hasCrimsonVortex ? axeLv + 2 : axeLv + 1;
+            const aDmg = (30 + str * 0.32) * (1 + (axeLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasCrimsonVortex ? 1.4 : 1);
+            for (let i = 0; i < cnt; i++) {
+              const dir = i % 2 === 0 ? 1 : -1;
+              const spreadX = (65 + Math.floor(i / 2) * 48) * dir;
+              g.bullets.push({
+                x: g.px,
+                y: g.py - 8,
+                vx: spreadX,
+                vy: -265 - (i % 2) * 28,
+                ay: 520,
+                r: hasCrimsonVortex ? 12 : 9.5,
+                dmg: aDmg,
+                fromBoss: false,
+                style: "axe",
+                pierce: true,
+                color: hasCrimsonVortex ? "#f43f5e" : "#f87171",
+                life: 1.8,
+              });
+            }
+            sfx.chop();
+          }
+        }
+
+        // 3u) Ketten-Chakram (Ricochet von Gegner zu Gegner!) / BLUT-WIRBEL
+        if (chakramLv > 0) {
+          g.chakramCd -= dt;
+          if (g.chakramCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.chakramCd = Math.max(1.2, 2.2 - chakramLv * 0.25);
+            const pt = primaryTarget();
+            const ang = Math.atan2(pt.y - g.py, pt.x - g.px);
+            const cDmg = (24 + agi * 0.24 + str * 0.16) * (1 + (chakramLv - 1) * 0.32) * (1 + vampLv * 0.28) * (hasCrimsonVortex ? 1.35 : 1);
+            const cnt = hasCrimsonVortex ? 2 : 1;
+            for (let i = 0; i < cnt; i++) {
+              const a = ang + (i === 0 ? 0 : 0.25);
+              g.bullets.push({
+                x: g.px,
+                y: g.py,
+                vx: Math.cos(a) * 340,
+                vy: Math.sin(a) * 340,
+                r: hasCrimsonVortex ? 10 : 8,
+                dmg: cDmg,
+                fromBoss: false,
+                style: "chakram",
+                ricochets: hasCrimsonVortex ? 7 : 3 + chakramLv,
+                hitIds: [],
+                color: hasCrimsonVortex ? "#f43f5e" : "#fde047",
+                life: 3.2,
+              });
+            }
+            sfx.rotate();
+          }
+        }
+
         // Brennende Lava-, Frost-, Gift- & Schwarzes-Loch-Zonen updaten
         for (let i = g.lavas.length - 1; i >= 0; i--) {
           const lv = g.lavas[i];
@@ -2020,7 +2501,8 @@ export function VampireBossArena({
             if (g.bShotgunBurstCd <= 0) {
               g.bShotgunBursts--;
               g.bShotgunBurstCd = g.enraged ? 0.36 : 0.44;
-              const aim = Math.atan2(g.py - g.by, g.px - g.bx);
+              const lp = leadPoint(0.22);
+              const aim = Math.atan2(lp.y - g.by, lp.x - g.bx);
               g.bShotgunAng = aim;
               g.bShotgunRecoil = 0.15;
               g.bShotgunVisual = 0.55;
@@ -2110,6 +2592,27 @@ export function VampireBossArena({
               });
               sfx.slimeSlam();
             }
+            // Wut-Phase-Kombos am Ende des Sprints (Dr. Pieks Zickzack-Doppel-Sturzflug & Schatten-Jaeger Hinterhalt-Schrotflinte!)
+            if (g.bChargeLeft <= 0) {
+              if (difficulty === 2 && g.bChargeCombo > 0) {
+                g.bChargeCombo--;
+                const lp = leadPoint(0.35);
+                g.bChargeWarn = 0.34;
+                g.bChargeLeft = 0.44;
+                g.bChargeTotal = 0.44;
+                g.bChargeTx = lp.x;
+                g.bChargeTy = lp.y;
+                sfx.ecgWarn();
+              } else if (difficulty === 3 && g.enraged) {
+                const lp = leadPoint(0.22);
+                g.bShotgunWarn = 0.36;
+                g.bShotgunAng = Math.atan2(lp.y - g.by, lp.x - g.bx);
+                g.bShotgunBursts = 1;
+                g.bShotgunBurstCd = 0;
+                g.bShotgunVisual = 0.5;
+                sfx.reload();
+              }
+            }
           } else {
             const dx = g.px - g.bx;
             const dy = g.py - g.by;
@@ -2117,6 +2620,7 @@ export function VampireBossArena({
             const bossSpd =
               (difficulty === 0 ? 58 : difficulty === 1 ? 46 : difficulty === 2 ? 68 : 76) *
               (g.enraged ? 1.32 : 1) *
+              (runMod === "bloodmoon" ? 1.14 : 1) *
               (g.bossSlowLeft > 0 ? 0.55 : 1);
             if (dist > 95) {
               g.bx += (dx / dist) * bossSpd * dt;
@@ -2263,9 +2767,12 @@ export function VampireBossArena({
           }
           const outOfBounds = !b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL);
           if (b.life <= 0 || outOfBounds) {
-            // Spalt-Schleimkugeln zerplatzen in 5 kleine Gift-Tropfen!
+            // Spalt-Schleimkugeln zerplatzen in 5 kleine Gift-Tropfen (+ kleine Pfuetze in Wut-Phase!)
             if (b.splitOnExpire && b.life <= 0) {
               spawnParticles(b.x, b.y, "#4ade80", 10, 95, 3);
+              if (g.enraged) {
+                g.zones.push({ x: b.x, y: b.y, r: 28, warnLeft: 0.12, warnTotal: 0.12, activeLeft: 3.0, kind: "puddle", dmg: 14 });
+              }
               for (let k = 0; k < 5; k++) {
                 const a = (Math.PI * 2 * k) / 5 + Math.random() * 0.3;
                 g.bullets.push({
@@ -2301,13 +2808,47 @@ export function VampireBossArena({
                 continue;
               }
             }
+            // Explosive Faesser koennen durch Spieler-Schuesse gesprengt werden!
+            for (const ev of g.arenaEvents) {
+              if (ev.kind === "barrel" && Math.hypot(b.x - ev.x, b.y - ev.y) < b.r + 16) {
+                ev.hp -= b.dmg;
+                ev.hitFlash = 0.1;
+                spawnParticles(ev.x, ev.y, "#fb923c", 4, 80, 2.5);
+                if (!b.pierce) {
+                  g.bullets.splice(i, 1);
+                  break;
+                }
+              }
+            }
+            if (!g.bullets[i]) continue;
             let hitM = false;
             for (const m of g.minions) {
+              if (b.hitIds && b.hitIds.includes(m.id)) continue;
               if (Math.hypot(b.x - m.x, b.y - m.y) < b.r + m.r) {
                 m.hp -= b.dmg;
                 m.hitFlash = 0.08;
                 spawnParticles(b.x, b.y, b.color, 3, 70, 2);
                 hitM = true;
+                if (b.ricochets && b.ricochets > 0) {
+                  b.ricochets--;
+                  if (!b.hitIds) b.hitIds = [];
+                  b.hitIds.push(m.id);
+                  // Naechstes anderes Ziel fuer Ricochet suchen!
+                  let nx = g.phase === "boss" ? g.bx : b.x + b.vx;
+                  let ny = g.phase === "boss" ? g.by : b.y + b.vy;
+                  let bestD = g.phase === "boss" ? Math.hypot(g.bx - b.x, g.by - b.y) : Infinity;
+                  for (const o of g.minions) {
+                    if (b.hitIds.includes(o.id)) continue;
+                    const d = Math.hypot(o.x - b.x, o.y - b.y);
+                    if (d < bestD) { bestD = d; nx = o.x; ny = o.y; }
+                  }
+                  const na = Math.atan2(ny - b.y, nx - b.x);
+                  const spd = Math.hypot(b.vx, b.vy) || 320;
+                  b.vx = Math.cos(na) * spd;
+                  b.vy = Math.sin(na) * spd;
+                  hitM = false;
+                  break;
+                }
                 if (!b.pierce) break;
               }
             }
@@ -2393,9 +2934,10 @@ export function VampireBossArena({
           const dx = g.px - gem.x;
           const dy = g.py - gem.y;
           const d = Math.hypot(dx, dy) || 1;
-          if (d < 95) {
-            gem.x += (dx / d) * 250 * dt;
-            gem.y += (dy / d) * 250 * dt;
+          if (d < 95 || g.globalMagnetLeft > 0) {
+            const pull = g.globalMagnetLeft > 0 ? 480 : 250;
+            gem.x += (dx / d) * pull * dt;
+            gem.y += (dy / d) * pull * dt;
           }
           if (d < 18) {
             if (gem.kind === "heart") {
@@ -2404,11 +2946,11 @@ export function VampireBossArena({
               spawnParticles(g.px, g.py, "#f43f5e", 8, 70, 2.5);
               addFloat(g.px, g.py - 20, `+${heal} HP`, "#4ade80");
             } else {
-              g.xp += gem.val;
+              g.xp += Math.round(gem.val * (runMod === "bloodmoon" ? 1.5 : 1));
               g.ult = Math.min(100, g.ult + 4);
               spawnParticles(gem.x, gem.y, gem.kind === "gold" ? "#fde047" : "#38bdf8", 4, 60, 2);
               if ((g.upgrades.vampiric ?? 0) > 0) {
-                g.pHp = Math.min(g.pMaxHp, g.pHp + 3 * (g.upgrades.vampiric ?? 0));
+                g.pHp = Math.min(g.pMaxHp, g.pHp + 2 * (g.upgrades.vampiric ?? 0));
               }
             }
             sfx.coin();
@@ -2479,6 +3021,7 @@ export function VampireBossArena({
             elapsedSec: Math.floor(g.elapsedMs / 1000),
             kills: g.kills,
             upgrades: { ...g.upgrades },
+            runMod,
           });
         }
       }
@@ -2486,10 +3029,21 @@ export function VampireBossArena({
       // === RENDER GOTHIC VAMPIRE-SURVIVORS ARENA ===
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
-      if (ctx) {
+      if (canvas && ctx) {
+        // Automatische native Bildschirm-Aufloesung (passt sich dynamisch an Handy, HD, 4K & Resize an!)
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width > 20 && rect.height > 20) {
+          const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+          const tw = Math.max(W, Math.min(2400, Math.round(rect.width * dpr)));
+          const th = Math.max(H, Math.min(1400, Math.round(rect.height * dpr)));
+          if (Math.abs(canvas.width - tw) > 2 || Math.abs(canvas.height - th) > 2) {
+            canvas.width = tw;
+            canvas.height = th;
+          }
+        }
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
         ctx.imageSmoothingEnabled = false;
         ctx.save();
-        ctx.scale(CANVAS_SCALE, CANVAS_SCALE);
         if (g.shake > 0) {
           ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
         }
@@ -3126,6 +3680,108 @@ export function VampireBossArena({
           ctx.restore();
         }
 
+        // 2d) Dynamische Arena-Events (Kraft-Schrein, Magnet-Truhe, Explosive Faesser!)
+        for (const ev of g.arenaEvents) {
+          ctx.save();
+          ctx.translate(ev.x, ev.y);
+          if (ev.kind === "power_shrine") {
+            const pulse = 0.85 + Math.sin(g.elapsedMs * 0.012) * 0.15;
+            const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, ev.r);
+            grad.addColorStop(0, g.shrineBuffActive ? "rgba(253, 224, 71, 0.45)" : "rgba(56, 189, 248, 0.3)");
+            grad.addColorStop(1, "rgba(56, 189, 248, 0.04)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, ev.r * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = g.shrineBuffActive ? "#fde047" : "#38bdf8";
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, ev.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Kleiner Stern in der Mitte
+            ctx.fillStyle = "#fef08a";
+            ctx.fillRect(-2, -6, 4, 12);
+            ctx.fillRect(-6, -2, 12, 4);
+          } else if (ev.kind === "magnet_chest") {
+            const bob = Math.sin(g.elapsedMs * 0.008) * 2.5;
+            ctx.translate(0, bob);
+            ctx.fillStyle = "rgba(253, 224, 71, 0.25)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-11, -9, 22, 18);
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(-9, -7, 18, 14);
+            ctx.fillStyle = "#facc15";
+            ctx.fillRect(-9, -2, 18, 3);
+            ctx.fillRect(-3, -5, 6, 8);
+          } else {
+            // Explosives rotes Fass
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-10, -13, 20, 26);
+            ctx.fillStyle = ev.hitFlash > 0 ? "#ffffff" : "#dc2626";
+            ctx.fillRect(-8, -11, 16, 22);
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(-8, -7, 16, 3);
+            ctx.fillRect(-8, 4, 16, 3);
+            ctx.fillStyle = "#fde047";
+            ctx.fillRect(-3, -3, 6, 6);
+          }
+          ctx.restore();
+        }
+
+        // 2e) Spieler-Schock-Minen & Kristall-Geschuetze & Geister-Woelfe
+        for (const mn of g.mines) {
+          const blink = Math.sin(g.elapsedMs * 0.018 + mn.x) > 0;
+          ctx.save();
+          ctx.translate(mn.x, mn.y);
+          ctx.fillStyle = "#090714";
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = mn.napalm ? "#9a3412" : "#1e3a5f";
+          ctx.beginPath();
+          ctx.arc(0, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = blink ? (mn.napalm ? "#fb923c" : "#38bdf8") : "#fef08a";
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        for (const tr of g.turrets) {
+          ctx.save();
+          ctx.translate(tr.x, tr.y);
+          ctx.fillStyle = "#090714";
+          ctx.fillRect(-9, -9, 18, 18);
+          ctx.fillStyle = tr.alpha ? "#0891b2" : "#7e22ce";
+          ctx.fillRect(-7, -7, 14, 14);
+          ctx.fillStyle = tr.alpha ? "#67e8f9" : "#e879f9";
+          ctx.fillRect(-4, -4, 8, 8);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(-1.5, -1.5, 3, 3);
+          ctx.restore();
+        }
+        for (const w of g.wolves) {
+          ctx.save();
+          ctx.translate(w.x, w.y);
+          if (w.vx < 0) ctx.scale(-1, 1);
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = w.alpha ? "#fde047" : "#67e8f9";
+          // Pixeliger Geister-Wolf (Koerper + Kopf + Ohren + Schweif)
+          ctx.fillRect(-9, -4, 14, 8);
+          ctx.fillRect(3, -8, 8, 7);
+          ctx.fillRect(4, -11, 2, 3);
+          ctx.fillRect(8, -11, 2, 3);
+          ctx.fillRect(-13, -6, 5, 3);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(7, -6, 2, 2);
+          ctx.restore();
+        }
+
         // Schrotflinten-Zielkegel-Warnung (Schatten-Jaeger)
         if (g.phase === "boss" && g.bShotgunWarn > 0) {
           ctx.save();
@@ -3622,6 +4278,42 @@ export function VampireBossArena({
             ctx.fillRect(-6, -4, 14, 8);
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(-2, -2, 12, 4);
+          } else if (b.style === "axe") {
+            // Rotierende schwere Pixel-Wurf-Axt!
+            ctx.rotate(g.elapsedMs * 0.028);
+            ctx.fillStyle = "#78350f";
+            ctx.fillRect(-2, -b.r, 4, b.r * 2);
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-b.r, -b.r + 1, b.r * 2, 9);
+            ctx.fillStyle = b.color;
+            ctx.fillRect(-b.r + 1.5, -b.r + 2.5, b.r * 2 - 3, 6);
+            ctx.fillStyle = "#fef2f2";
+            ctx.fillRect(-b.r + 2, -b.r + 2.5, b.r * 2 - 4, 2);
+          } else if (b.style === "chakram") {
+            // Gluehende Ketten-Chakram Wurfscheibe!
+            ctx.rotate(g.elapsedMs * 0.035);
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.72, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (b.style === "flame") {
+            // Heisser Flammenwerfer-Feuerball
+            const a = Math.max(0.2, b.life / 0.42);
+            ctx.globalAlpha = a;
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(1, 0, b.r * 0.55, 0, Math.PI * 2);
+            ctx.fill();
           } else if (b.style === "dagger") {
             // Leuchtender Magie-Dolch mit Schweif
             ctx.fillStyle = `${b.color}55`;
@@ -4256,6 +4948,7 @@ export function VampireBossArena({
             <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
             <span className="va-xp-text">
               LV {hud.level} · {hud.xp}/{hud.xpNext} XP
+              {hud.runMod !== "normal" ? ` · ${RUN_MODS[hud.runMod].label}` : ""}
             </span>
           </div>
           <button
@@ -4381,8 +5074,8 @@ export function VampireBossArena({
       <div className="va-canvas-shell">
         <canvas
           ref={canvasRef}
-          width={W * CANVAS_SCALE}
-          height={H * CANVAS_SCALE}
+          width={W * 2}
+          height={H * 2}
           className="va-canvas"
           onPointerDown={(e) => {
             if (isMobile) return;
