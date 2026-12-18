@@ -8772,14 +8772,21 @@ tr.mine {
   justify-content: center;
   padding: 8px;
   background: radial-gradient(circle at center, #1b1538 0%, #0d091d 100%);
+  touch-action: none;
+  overscroll-behavior: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .hexflow-svg {
+  display: block;
   width: 100%;
   max-width: 440px;
   height: auto;
   aspect-ratio: 1 / 1;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
   cursor: pointer;
 }
 .hexflow-banner {
@@ -8800,8 +8807,14 @@ tr.mine {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 6px;
+  flex-wrap: nowrap;
+  min-height: 34px;
+  margin-top: 4px;
+}
+.hexflow-hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 
@@ -9351,18 +9364,23 @@ tr.mine {
   filter: brightness(1.18);
 }
 
-/* ================================================================ Groessere Minispiele auf dem Handy (volle Breite!) */
+/* ================================================================ Groessere Minispiele auf dem Handy (volle Breite, kein Wackeln!) */
 @media (max-width: 640px) {
   .arc-cabinet,
   .arc-cabinet-wide {
     max-width: none;
-    width: calc(100% + 12px);
-    margin-left: -6px;
-    margin-right: -6px;
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
     padding: 6px;
     gap: 6px;
     border-width: 2px;
     border-radius: 8px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  .arc-hud {
+    font-variant-numeric: tabular-nums;
   }
   .hexflow-stage,
   .arrow-stage {

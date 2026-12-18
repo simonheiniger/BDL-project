@@ -549,6 +549,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
   }
 
   function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
+    e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = pointerToSvg(e.clientX, e.clientY);
     if (!pt) return;
@@ -559,6 +560,7 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
 
   function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
     if (activeColorRef.current === null) return;
+    e.preventDefault();
     const pt = pointerToSvg(e.clientX, e.clientY);
     if (!pt) return;
     setPointerSvg(pt);
@@ -732,14 +734,14 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
       </div>
 
       <div className="hexflow-footer">
-        <span className="muted" style={{ fontSize: 11 }}>
+        <span className="muted hexflow-hint" style={{ fontSize: 11 }}>
           {connectedCount === puzzle.pairCount && filledCells < puzzle.cells.length ? (
             <strong style={{ color: "#fde047" }}>
-              Alle Paare verbunden — fülle noch {puzzle.cells.length - filledCells} freie Felder!
+              Noch {puzzle.cells.length - filledCells} freie Felder füllen!
             </strong>
           ) : (
             <>
-              Verbinde alle Farben & fülle 100% · Gelöst: <strong>{solvedCount}</strong>
+              100% füllen · Gelöst: <strong>{solvedCount}</strong>
             </>
           )}
         </span>
