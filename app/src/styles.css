@@ -8583,7 +8583,7 @@ tr.mine {
   height: auto;
   aspect-ratio: 680 / 360;
   margin: 0 auto;
-  image-rendering: pixelated;
+  image-rendering: auto;
   touch-action: none;
   cursor: crosshair;
 }

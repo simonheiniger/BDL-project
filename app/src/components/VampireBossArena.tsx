@@ -26,6 +26,7 @@ import {
 const W = 680;
 const H = 360;
 const WALL = 22;
+const CANVAS_SCALE = 2; // 1360x720 interne HiDPI-Aufloesung fuer gestochen scharfes grosses Spielfeld!
 
 /**
  * Entfernt per DOMParser zuverlaessig den gesamten Karten-Hintergrund (Himmel, Boden, Sonne, Sterne)
@@ -2488,6 +2489,7 @@ export function VampireBossArena({
       if (ctx) {
         ctx.imageSmoothingEnabled = false;
         ctx.save();
+        ctx.scale(CANVAS_SCALE, CANVAS_SCALE);
         if (g.shake > 0) {
           ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
         }
@@ -4379,8 +4381,8 @@ export function VampireBossArena({
       <div className="va-canvas-shell">
         <canvas
           ref={canvasRef}
-          width={W}
-          height={H}
+          width={W * CANVAS_SCALE}
+          height={H * CANVAS_SCALE}
           className="va-canvas"
           onPointerDown={(e) => {
             if (isMobile) return;
