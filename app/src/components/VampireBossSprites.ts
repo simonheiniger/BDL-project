@@ -17,7 +17,9 @@ export type EvolutionId =
   | "star_singularity"
   | "napalm_field"
   | "alpha_pack"
-  | "crimson_vortex";
+  | "crimson_vortex"
+  | "time_eclipse"
+  | "phantom_army";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -132,6 +134,20 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["axe_arc", "chakram"],
     color: "#f87171",
     desc: "Riesige Doppel-Äxte & 7-fach abprallende Blut-Chakrams!",
+  },
+  {
+    id: "time_eclipse",
+    name: "ZEIT-EKLIPSE",
+    pair: ["clock_lancet", "pentagram"],
+    color: "#7dd3fc",
+    desc: "Pentagramm friert den Boss ein & lädt 30% schneller auf!",
+  },
+  {
+    id: "phantom_army",
+    name: "GEISTER-ARMEE",
+    pair: ["shadow_clone", "spirit_wolf"],
+    color: "#c084fc",
+    desc: "2 leuchtende Pet-Klone mit Doppelfeuer & verstärkten Geister-Wölfen!",
   },
 ];
 

@@ -133,6 +133,7 @@ const RUN_MODS: Record<RunModId, { label: string; color: string; desc: string }>
 
 type ArenaEventObj =
   | { kind: "magnet_chest"; x: number; y: number; life: number }
+  | { kind: "elite_chest"; x: number; y: number; life: number }
   | { kind: "power_shrine"; x: number; y: number; r: number; life: number; maxLife: number }
   | { kind: "barrel"; x: number; y: number; hp: number; maxHp: number; hitFlash: number };
 
@@ -217,6 +218,7 @@ type Minion = {
   color: string;
   shootCd: number;
   hitFlash: number;
+  freezeLeft?: number;
   elite?: boolean;
 };
 
@@ -429,6 +431,7 @@ export function VampireBossArena({
   }, [difficulty]);
 
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
+  const [rerollsLeft, setRerollsLeft] = useState(2);
   const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
 
   // Joystick sicher zuruecksetzen bei Level-Up, Kampfende, Fenster-Blur oder globalem Pointer-Ende
@@ -529,6 +532,11 @@ export function VampireBossArena({
     turretCd: number;
     axeCd: number;
     chakramCd: number;
+    cloneFireCd: number;
+    clockCd: number;
+    clockAngle: number;
+    pentagramCd: number;
+    pentagramFx: number;
     garlicTickCd: number;
     droneAngle: number;
     shieldRegenCd: number;
@@ -576,6 +584,7 @@ export function VampireBossArena({
     mines: PlayerMine[];
     turrets: PlayerTurret[];
     wolves: SpiritWolf[];
+    cloneTrail: { x: number; y: number; facingLeft: boolean }[];
     bullets: Bullet[];
     particles: Particle[];
     minions: Minion[];
@@ -671,6 +680,11 @@ export function VampireBossArena({
       turretCd: 3.4,
       axeCd: 1.6,
       chakramCd: 1.9,
+      cloneFireCd: 0.45,
+      clockCd: 1.5,
+      clockAngle: 0,
+      pentagramCd: 11,
+      pentagramFx: 0,
       garlicTickCd: 0.35,
       droneAngle: 0,
       shieldRegenCd: 12,
@@ -718,6 +732,7 @@ export function VampireBossArena({
       mines: [] as PlayerMine[],
       turrets: [] as PlayerTurret[],
       wolves: [] as SpiritWolf[],
+      cloneTrail: [] as { x: number; y: number; facingLeft: boolean }[],
       bullets: [] as Bullet[],
       particles: [] as Particle[],
       minions: [] as Minion[],
@@ -1448,6 +1463,33 @@ export function VampireBossArena({
               continue;
             }
             if (ev.life <= 0) g.arenaEvents.splice(i, 1);
+          } else if (ev.kind === "elite_chest") {
+            ev.life -= dt;
+            if (Math.hypot(g.px - ev.x, g.py - ev.y) < 26) {
+              // Elite-Schatztruhe: levelt sofort ein zufaelliges Upgrade gratis um +1 hoch!
+              const owned = ARENA_UPGRADES.filter((u) => {
+                const lv = g.upgrades[u.id] ?? 0;
+                return lv > 0 && lv < u.maxStacks;
+              });
+              const pool = owned.length > 0 ? owned : ARENA_UPGRADES.filter((u) => (g.upgrades[u.id] ?? 0) < u.maxStacks);
+              if (pool.length > 0) {
+                const picked = pool[Math.floor(Math.random() * pool.length)];
+                g.upgrades[picked.id] = (g.upgrades[picked.id] ?? 0) + 1;
+                g.upgradesPicked.push(picked.id);
+                addFloat(ev.x, ev.y - 24, `TRUHE: +1 ${picked.name.toUpperCase()}!`, "#fde047", true);
+              } else {
+                const heal = Math.round(g.pMaxHp * 0.35);
+                g.pHp = Math.min(g.pMaxHp, g.pHp + heal);
+                addFloat(ev.x, ev.y - 24, `TRUHE: +${heal} HP!`, "#4ade80", true);
+              }
+              g.novas.push({ x: ev.x, y: ev.y, r: 10, maxR: 135, color: "#c084fc", life: 0.45, maxLife: 0.45 });
+              spawnParticles(ev.x, ev.y, "#fde047", 20, 155, 3.8);
+              spawnParticles(ev.x, ev.y, "#c084fc", 14, 125, 3);
+              sfx.win();
+              g.arenaEvents.splice(i, 1);
+              continue;
+            }
+            if (ev.life <= 0) g.arenaEvents.splice(i, 1);
           } else if (ev.kind === "power_shrine") {
             ev.life -= dt;
             if (Math.hypot(g.px - ev.x, g.py - ev.y) < ev.r + 6) {
@@ -1677,6 +1719,9 @@ export function VampireBossArena({
         }
         g.px = Math.max(WALL + 14, Math.min(W - WALL - 14, g.px));
         g.py = Math.max(WALL + 14, Math.min(H - WALL - 14, g.py));
+        g.cloneTrail.unshift({ x: g.px, y: g.py, facingLeft: g.facingLeft });
+        if (g.cloneTrail.length > 30) g.cloneTrail.pop();
+        g.pentagramFx = Math.max(0, g.pentagramFx - dt);
 
         // Auto-Fire (Magische Dolche oder EVOLUTION: MASCHINEN-SALVE!)
         const rateLv = g.upgrades.firerate ?? 0;
@@ -2442,6 +2487,106 @@ export function VampireBossArena({
           }
         }
 
+        // 3v) Schatten-Klon / GEISTER-ARMEE (zeitversetzter Pet-Klon feuert mit!)
+        const cloneLv = g.upgrades.shadow_clone ?? 0;
+        const clockLv = g.upgrades.clock_lancet ?? 0;
+        const pentLv = g.upgrades.pentagram ?? 0;
+        const hasPhantomArmy = cloneLv > 0 && wolfLv > 0;
+        const hasTimeEclipse = clockLv > 0 && pentLv > 0;
+
+        if (cloneLv > 0) {
+          g.cloneFireCd -= dt;
+          if (g.cloneFireCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.cloneFireCd = hasPhantomArmy ? 0.34 : Math.max(0.36, 0.62 - cloneLv * 0.08);
+            const slots = hasPhantomArmy ? [12, 24] : [14];
+            const pt = primaryTarget();
+            const cDmg = (14 + agi * 0.18 + str * 0.14) * (1 + (cloneLv - 1) * 0.3) * (1 + vampLv * 0.28) * (hasPhantomArmy ? 1.35 : 1);
+            for (const idx of slots) {
+              const pos = g.cloneTrail[Math.min(idx, g.cloneTrail.length - 1)] ?? { x: g.px - 22, y: g.py, facingLeft: g.facingLeft };
+              const aim = Math.atan2(pt.y - pos.y, pt.x - pos.x);
+              const shots = hasPhantomArmy ? [-0.12, 0.12] : [0];
+              for (const off of shots) {
+                g.bullets.push({
+                  x: pos.x,
+                  y: pos.y,
+                  vx: Math.cos(aim + off) * 355,
+                  vy: Math.sin(aim + off) * 355,
+                  r: 5,
+                  dmg: cDmg,
+                  fromBoss: false,
+                  style: hasPhantomArmy ? "plasma" : "dagger",
+                  color: "#c084fc",
+                  life: 1.5,
+                });
+              }
+            }
+          }
+        }
+
+        // 3w) Eis-Uhr (Clock Lancet: drehender Eisstrahl friert Mobs komplett ein!)
+        if (clockLv > 0) {
+          g.clockCd -= dt;
+          if (g.clockCd <= 0) {
+            g.clockCd = Math.max(0.85, 1.65 - clockLv * 0.22);
+            g.clockAngle += Math.PI / 6; // 30-Grad-Uhrzeiger-Takt!
+            const angles = hasTimeEclipse ? [g.clockAngle, g.clockAngle + Math.PI] : [g.clockAngle];
+            const freezeDur = 2.4 + clockLv * 0.45;
+            for (const a of angles) {
+              const ex = g.px + Math.cos(a) * 520;
+              const ey = g.py + Math.sin(a) * 520;
+              g.pBeams.push({ x1: g.px, y1: g.py, x2: ex, y2: ey, width: 9, color: "#7dd3fc", life: 0.24, maxLife: 0.24 });
+              const hitRay = (tx: number, ty: number, tr: number) => {
+                const dx = tx - g.px;
+                const dy = ty - g.py;
+                const proj = dx * Math.cos(a) + dy * Math.sin(a);
+                if (proj < 0) return false;
+                return Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) <= 12 + tr;
+              };
+              for (const m of g.minions) {
+                if (hitRay(m.x, m.y, m.r)) {
+                  m.freezeLeft = Math.max(m.freezeLeft ?? 0, freezeDur);
+                  m.hp -= 12 + intel * 0.14;
+                  spawnParticles(m.x, m.y, "#bae6fd", 6, 75, 2.5);
+                }
+              }
+              if (g.phase === "boss" && hitRay(g.bx, g.by, g.bR)) {
+                g.bossSlowLeft = Math.max(g.bossSlowLeft, 2.8);
+                damageBoss(18 + intel * 0.2, "#7dd3fc", g.bx, g.by);
+              }
+            }
+            sfx.tap();
+          }
+        }
+
+        // 3x) Heiliges Pentagramm / ZEIT-EKLIPSE (loescht Mobs & Projektile in XP-Gems!)
+        if (pentLv > 0) {
+          g.pentagramCd -= dt;
+          if (g.pentagramCd <= 0) {
+            const baseCd = Math.max(9.5, 15.5 - pentLv * 2.2);
+            g.pentagramCd = hasTimeEclipse ? baseCd * 0.7 : baseCd;
+            g.pentagramFx = 0.85;
+            g.shake = Math.max(g.shake, 0.35);
+            g.screenFlash = 0.28;
+            g.screenFlashCol = hasTimeEclipse ? "#7dd3fc" : "#f43f5e";
+            sfx.win();
+            // Alle feindlichen Projektile in XP-Partikel aufloesen!
+            for (const b of g.bullets) {
+              if (b.fromBoss) spawnParticles(b.x, b.y, "#f43f5e", 2, 55, 2);
+            }
+            g.bullets = g.bullets.filter((b) => !b.fromBoss);
+            const pDmg = (95 + intel * 0.9 + str * 0.4) * (1 + (pentLv - 1) * 0.35) * (hasTimeEclipse ? 1.35 : 1);
+            if (g.phase === "boss") {
+              damageBoss(pDmg, hasTimeEclipse ? "#7dd3fc" : "#f43f5e", g.bx, g.by);
+              if (hasTimeEclipse) g.bossSlowLeft = Math.max(g.bossSlowLeft, 4.0);
+            }
+            for (const m of g.minions) {
+              if (!m.elite) m.hp = 0;
+              else m.hp -= pDmg * 1.4;
+            }
+            addFloat(g.px, g.py - 32, hasTimeEclipse ? "ZEIT-EKLIPSE!" : "PENTAGRAMM!", hasTimeEclipse ? "#7dd3fc" : "#f43f5e", true);
+          }
+        }
+
         // Brennende Lava-, Frost-, Gift- & Schwarzes-Loch-Zonen updaten
         for (let i = g.lavas.length - 1; i >= 0; i--) {
           const lv = g.lavas[i];
@@ -2646,36 +2791,43 @@ export function VampireBossArena({
         for (let i = g.minions.length - 1; i >= 0; i--) {
           const m = g.minions[i];
           m.hitFlash = Math.max(0, m.hitFlash - dt);
+          if (m.freezeLeft && m.freezeLeft > 0) {
+            m.freezeLeft = Math.max(0, m.freezeLeft - dt);
+          }
+          const isFrozen = (m.freezeLeft ?? 0) > 0;
           const dx = g.px - m.x;
           const dy = g.py - m.y;
           const d = Math.hypot(dx, dy) || 1;
-          let sepX = 0;
-          let sepY = 0;
-          for (let j = 0; j < g.minions.length; j++) {
-            if (j === i) continue;
-            const o = g.minions[j];
-            const rx = m.x - o.x;
-            const ry = m.y - o.y;
-            const rd = Math.hypot(rx, ry);
-            const minSep = m.r + o.r + 14;
-            if (rd < minSep) {
-              const push = (minSep - rd) / minSep;
-              if (rd > 0.01) {
-                sepX += (rx / rd) * push;
-                sepY += (ry / rd) * push;
-              } else {
-                const a = (m.id * 2.399) % (Math.PI * 2);
-                sepX += Math.cos(a);
-                sepY += Math.sin(a);
+          if (!isFrozen) {
+            let sepX = 0;
+            let sepY = 0;
+            for (let j = 0; j < g.minions.length; j++) {
+              if (j === i) continue;
+              const o = g.minions[j];
+              const rx = m.x - o.x;
+              const ry = m.y - o.y;
+              const rd = Math.hypot(rx, ry);
+              const minSep = m.r + o.r + 14;
+              if (rd < minSep) {
+                const push = (minSep - rd) / minSep;
+                if (rd > 0.01) {
+                  sepX += (rx / rd) * push;
+                  sepY += (ry / rd) * push;
+                } else {
+                  const a = (m.id * 2.399) % (Math.PI * 2);
+                  sepX += Math.cos(a);
+                  sepY += Math.sin(a);
+                }
               }
             }
+            const mobSpd = m.speed * (runMod === "bloodmoon" ? 1.14 : 1);
+            m.x += ((dx / d) * mobSpd + sepX * 95) * dt;
+            m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
           }
-          m.x += ((dx / d) * m.speed + sepX * 95) * dt;
-          m.y += ((dy / d) * m.speed + sepY * 95) * dt;
-          if (d < m.r + 12) damagePet(10 + difficulty * 3);
+          if (d < m.r + 12 && !isFrozen) damagePet(10 + difficulty * 3);
 
           const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
-          if ((difficulty === 1 || difficulty === 3 || m.elite) && inArena) {
+          if (!isFrozen && (difficulty === 1 || difficulty === 3 || m.elite) && inArena) {
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
               m.shootCd = difficulty === 3 ? (m.elite ? 1.85 : 2.25) : 2.4;
@@ -2712,6 +2864,11 @@ export function VampireBossArena({
             g.gems.push({ x: gx, y: gy, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
             if (m.elite || Math.random() < 0.16) {
               g.gems.push({ x: gx + 8, y: gy - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
+            }
+            // Goldene Elite-Mobs droppen ab und zu eine Elite-Schatztruhe (+1 Gratis-Upgrade!)
+            if (m.elite && Math.random() < 0.55) {
+              g.arenaEvents.push({ kind: "elite_chest", x: gx, y: gy, life: 15 });
+              addFloat(gx, gy - 18, "ELITE-TRUHE!", "#c084fc", true);
             }
             g.minions.splice(i, 1);
           }
@@ -3704,6 +3861,22 @@ export function VampireBossArena({
             ctx.fillStyle = "#fef08a";
             ctx.fillRect(-2, -6, 4, 12);
             ctx.fillRect(-6, -2, 12, 4);
+          } else if (ev.kind === "elite_chest") {
+            const bob = Math.sin(g.elapsedMs * 0.01) * 3;
+            ctx.translate(0, bob);
+            ctx.fillStyle = "rgba(192, 132, 252, 0.35)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-12, -10, 24, 20);
+            ctx.fillStyle = "#7e22ce";
+            ctx.fillRect(-10, -8, 20, 16);
+            ctx.fillStyle = "#fde047";
+            ctx.fillRect(-10, -2, 20, 3);
+            ctx.fillRect(-3, -6, 6, 9);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-2, -4, 2, 2);
           } else if (ev.kind === "magnet_chest") {
             const bob = Math.sin(g.elapsedMs * 0.008) * 2.5;
             ctx.translate(0, bob);
@@ -3994,6 +4167,14 @@ export function VampireBossArena({
           if (g.px < m.x) ctx.scale(-1, 1);
           ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
           ctx.restore();
+          // Eisblock-Overlay fuer von der Eis-Uhr eingefrorene Mobs!
+          if ((m.freezeLeft ?? 0) > 0) {
+            ctx.fillStyle = "rgba(125, 211, 252, 0.45)";
+            ctx.strokeStyle = "#e0f2fe";
+            ctx.lineWidth = 1.6;
+            ctx.fillRect(m.x - m.r - 2, m.y - m.r - 2, (m.r + 2) * 2, (m.r + 2) * 2);
+            ctx.strokeRect(m.x - m.r - 2, m.y - m.r - 2, (m.r + 2) * 2, (m.r + 2) * 2);
+          }
         }
 
         // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen ist!)
@@ -4166,6 +4347,57 @@ export function VampireBossArena({
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(dx - 2, dy - 2, 4, 4);
           }
+        }
+
+        // 7c) Schatten-Klone (Geist-Kopien deines eigenen Pets!)
+        const cloneDrawLv = g.upgrades.shadow_clone ?? 0;
+        if (cloneDrawLv > 0 && g.cloneTrail.length > 0) {
+          const isArmy = (g.upgrades.spirit_wolf ?? 0) > 0;
+          const slots = isArmy ? [12, 24] : [14];
+          for (const idx of slots) {
+            const pos = g.cloneTrail[Math.min(idx, g.cloneTrail.length - 1)];
+            ctx.save();
+            ctx.translate(pos.x, pos.y);
+            ctx.fillStyle = "rgba(192, 132, 252, 0.32)";
+            ctx.beginPath();
+            ctx.arc(0, 0, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.62;
+            if (pos.facingLeft) ctx.scale(-1, 1);
+            if (petImgRef.current) {
+              ctx.drawImage(petImgRef.current, -18, -20, 36, 36);
+            } else {
+              ctx.fillStyle = "#c084fc";
+              ctx.fillRect(-10, -10, 20, 20);
+            }
+            ctx.restore();
+          }
+        }
+
+        // 7d) Heiliges Pentagramm-Siegel ueber der Arena!
+        if (g.pentagramFx > 0) {
+          const a = Math.min(1, g.pentagramFx / 0.85);
+          ctx.save();
+          ctx.translate(W / 2, H / 2);
+          ctx.rotate((1 - a) * 0.4);
+          ctx.globalAlpha = a * 0.85;
+          const r = 148;
+          ctx.strokeStyle = (g.upgrades.clock_lancet ?? 0) > 0 ? "#7dd3fc" : "#f43f5e";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          // 5-zackiger Pentagramm-Stern
+          ctx.beginPath();
+          for (let k = 0; k <= 5; k++) {
+            const ang = -Math.PI / 2 + ((k * 2) % 5) * ((Math.PI * 2) / 5);
+            const px = Math.cos(ang) * r;
+            const py = Math.sin(ang) * r;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+          ctx.restore();
         }
 
         // 8) Transparentes Pet-Sprite (OHNE Hintergrund!) + Vampire-Survivors Mini-HP-Balken darunter!
@@ -5205,6 +5437,29 @@ export function VampireBossArena({
                     </button>
                   );
                 })}
+              </div>
+              <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="btn-ghost-sm"
+                  disabled={rerollsLeft <= 0}
+                  onClick={() => {
+                    const g = gRef.current;
+                    if (!g || rerollsLeft <= 0) return;
+                    const curIds = new Set(levelChoices.map((c) => c.id));
+                    const fullPool = ARENA_UPGRADES.filter((u) => (g.upgrades[u.id] ?? 0) < u.maxStacks);
+                    const fresh = fullPool.filter((u) => !curIds.has(u.id));
+                    const src = fresh.length >= 3 ? fresh : fullPool;
+                    const next = [...src].sort(() => Math.random() - 0.5).slice(0, 3);
+                    if (next.length > 0) {
+                      sfx.rotate();
+                      setRerollsLeft((r) => Math.max(0, r - 1));
+                      setLevelChoices(next);
+                    }
+                  }}
+                >
+                  ↻ NEU WÜRFELN ({rerollsLeft})
+                </button>
               </div>
             </div>
           </div>

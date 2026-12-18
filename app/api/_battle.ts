@@ -99,7 +99,10 @@ export type UpgradeId =
   | "spirit_wolf"
   | "turret"
   | "axe_arc"
-  | "chakram";
+  | "chakram"
+  | "shadow_clone"
+  | "clock_lancet"
+  | "pentagram";
 
 export type UpgradeDef = {
   id: UpgradeId;
@@ -319,6 +322,30 @@ export const ARENA_UPGRADES: readonly UpgradeDef[] = [
     desc: "Glühende Wurfscheibe prallt automatisch von Gegner zu Gegner ab!",
     maxStacks: 3,
   },
+  {
+    id: "shadow_clone",
+    name: "Schatten-Klon",
+    icon: "wing",
+    color: "#c084fc",
+    desc: "Ein leuchtender Geist-Klon deines Pets folgt dir & feuert mit!",
+    maxStacks: 3,
+  },
+  {
+    id: "clock_lancet",
+    name: "Eis-Uhr",
+    icon: "bolt",
+    color: "#7dd3fc",
+    desc: "Rotierender Eisstrahl friert Mobs komplett ein & bremst den Boss!",
+    maxStacks: 3,
+  },
+  {
+    id: "pentagram",
+    name: "Heiliges Pentagramm",
+    icon: "crown",
+    color: "#f43f5e",
+    desc: "Löscht alle ~15s alle Mobs & Boss-Projektile in XP-Gems aus!",
+    maxStacks: 3,
+  },
 ];
 
 export type ArenaFinishPayload = {
@@ -381,8 +408,8 @@ export function computeArenaSummary(
   const statVotes: [number, number, number, number] = [0, 0, 0, 0];
   for (const u of payload.upgradesPicked ?? []) {
     if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade" || u === "axe_arc" || u === "flamethrower") statVotes[0]++;
-    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles" || u === "chakram" || u === "spirit_wolf") statVotes[1]++;
-    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain" || u === "shock_mine" || u === "turret") statVotes[2]++;
+    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles" || u === "chakram" || u === "spirit_wolf" || u === "shadow_clone") statVotes[1]++;
+    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain" || u === "shock_mine" || u === "turret" || u === "clock_lancet" || u === "pentagram") statVotes[2]++;
     else if (u === "shield_heal" || u === "garlic") statVotes[3]++;
   }
   let focusStat: StatIdx = 0;
