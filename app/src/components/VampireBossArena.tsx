@@ -70,8 +70,11 @@ function stripPetBackground(dataUri: string): string {
       }
     }
 
-    // Quadratisch & eng auf das Pet zuschneiden (1:1 -> null Verzerrung, null violetter Rand!)
+    // Quadratisch & eng auf das Pet zuschneiden + explizite width/height (verhindert 300x150 Browser-Fallback -> kein Verzerren!)
     svg.setAttribute("viewBox", "44 44 312 312");
+    svg.setAttribute("width", "312");
+    svg.setAttribute("height", "312");
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     const out = new XMLSerializer().serializeToString(svg);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(out)}`;
   } catch {
