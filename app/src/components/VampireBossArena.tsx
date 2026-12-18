@@ -2452,7 +2452,7 @@ export function VampireBossArena({
                 style: "axe",
                 pierce: true,
                 color: hasCrimsonVortex ? "#f43f5e" : "#f87171",
-                life: 1.8,
+                life: 2.2,
               });
             }
             sfx.chop();
@@ -2925,7 +2925,9 @@ export function VampireBossArena({
               spawnParticles(b.x, b.y, b.color, 4, 65, 2);
             }
           }
-          const outOfBounds = !b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL);
+          const outOfBounds = b.ay
+            ? b.x < -30 || b.x > W + 30 || b.y > H + 30
+            : !b.ax && (b.x < WALL || b.x > W - WALL || b.y < WALL || b.y > H - WALL);
           if (b.life <= 0 || outOfBounds) {
             // Spalt-Schleimkugeln zerplatzen in 5 kleine Gift-Tropfen (+ kleine Pfuetze in Wut-Phase!)
             if (b.splitOnExpire && b.life <= 0) {
@@ -3860,10 +3862,14 @@ export function VampireBossArena({
             ctx.arc(0, 0, ev.r, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
-            // Kleiner Stern in der Mitte
+            // Kleiner Stern in der Mitte + klares Kurz-Label
             ctx.fillStyle = "#fef08a";
             ctx.fillRect(-2, -6, 4, 12);
             ctx.fillRect(-6, -2, 12, 4);
+            ctx.font = "bold 8px monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = g.shrineBuffActive ? "#fde047" : "#bae6fd";
+            ctx.fillText(g.shrineBuffActive ? "AKTIV: +30% DMG" : "+30% DMG · 2x ULT", 0, ev.r + 11);
           } else if (ev.kind === "elite_chest") {
             const bob = Math.sin(g.elapsedMs * 0.01) * 3;
             ctx.translate(0, bob);
