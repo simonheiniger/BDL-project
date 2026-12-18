@@ -331,16 +331,13 @@ export default function Spiele() {
 
   return (
     <>
-      <div className="row between wrap" style={{ marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }} className="row">
-          <PixelIcon name="gamepad" size={22} /> Spielhalle
-        </h2>
-        {activeGame && (
-          <button className="btn ghost small" onClick={() => setActiveGame(null)}>
-            ← Alle Spiele
-          </button>
-        )}
-      </div>
+      {!activeGame && (
+        <div className="row between wrap" style={{ marginBottom: 10 }}>
+          <h2 style={{ margin: 0 }} className="row">
+            <PixelIcon name="gamepad" size={22} /> Spielhalle
+          </h2>
+        </div>
+      )}
 
       {/* Knappe 1-Zeilen-Erklaerung statt 3 riesiger Boxen */}
       {!activeGame && (
@@ -377,8 +374,8 @@ export default function Spiele() {
         </StatusBanner>
       )}
 
-      {/* Kompakte Pet- & Gutschein-Leiste */}
-      {(() => {
+      {/* Kompakte Pet- & Gutschein-Leiste (im aktiven Spiel ausblenden, damit das Spiel voll ins Bild passt!) */}
+      {!activeGame && (() => {
         const byPet = new Map<string, { xp: number; count: number; view?: (typeof views extends (infer U)[] | undefined ? U : never) }>();
         for (const s of claimable) {
           const cur = byPet.get(s.v.petId) ?? {
@@ -562,11 +559,16 @@ type RoundProps = {
 };
 
 function GameRound(p: RoundProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const [round, setRound] = useState<{ token: string; data: Record<string, unknown> } | null>(null);
   const [codeUnique, setCodeUnique] = useState(false); // Zahlen-Code: alle Ziffern verschieden?
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [p.game.id]);
 
   async function start(unique = codeUnique) {
     setErr(null);
@@ -608,7 +610,7 @@ function GameRound(p: RoundProps) {
   }
 
   return (
-    <section className="card game" style={{ borderTop: `4px solid ${p.game.color}` }}>
+    <section ref={cardRef} className="card game" style={{ borderTop: `4px solid ${p.game.color}` }}>
       <div className="row between wrap" style={{ marginBottom: 12 }}>
         <div className="row">
           <span className="arcade-card-icon" style={{ ["--gcol" as string]: p.game.color }}>
@@ -1821,7 +1823,7 @@ function SnakeGame({
       />
       <div
         className="canvas-stage arc-screen"
-        style={{ maxWidth: "min(520px, 62vh)", touchAction: "none" }}
+        style={{ maxWidth: "min(480px, 52vh)", touchAction: "none" }}
         onPointerDown={(e) => {
           swipeRef.current = { x: e.clientX, y: e.clientY };
           if (!running && !done.current) setRunning(true);

@@ -5646,7 +5646,7 @@ tr.mine {
 .mg-canvas {
   display: block;
   width: 100%;
-  max-width: min(540px, 64vh);
+  max-width: min(480px, 52vh);
   height: auto;
   margin: 0 auto;
   border-radius: 8px;
