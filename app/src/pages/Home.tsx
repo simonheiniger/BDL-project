@@ -11,6 +11,7 @@ import {
   usePetHousing,
   useTx,
   loadPet,
+  setPreferredPetId,
   type HouseView,
   type PetView,
 } from "../hooks";
@@ -19,6 +20,8 @@ import { usePhoneStatus } from "../relay";
 import { Modal, MoodBar, NftCard, RetroSelect, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
 import { HouseSprite } from "../components/HouseSprites";
 import { HatchModal, useEggMask } from "../components/Hatch";
+import { PixelIcon } from "../components/PixelIcons";
+import { sfx } from "../sfx";
 
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
 const SHOWCASE = [
@@ -79,22 +82,22 @@ function WelcomeScreen() {
 
         <div className="guide-grid">
           <div className="guide-card">
-            <div className="guide-icon"></div>
+            <div className="guide-icon"><PixelIcon name="house" size={24} /></div>
             <strong>1. Physisches 3D-Haus</strong>
             <p>Dein Pet lebt in einem 3D-gedruckten Haus mit NFC-Chip. Grössere Häuser bieten mehr Plätze.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
+            <div className="guide-icon"><PixelIcon name="phone" size={24} /></div>
             <strong>2. Mit Handy pflegen</strong>
-            <p>Handy ans Haus halten, füttern & trainieren – schon sammelt dein Pet XP und wächst!</p>
+            <p>Handy ans Haus halten, füttern &amp; trainieren – schon sammelt dein Pet XP und wächst!</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
-            <strong>3. Spiele & Fusion</strong>
+            <div className="guide-icon"><PixelIcon name="gamepad" size={24} /></div>
+            <strong>3. Spiele &amp; Fusion</strong>
             <p>Kostenlose Minispiele bringen Extra-XP. Ab Level 5 kannst du zwei Pets zu einem Mischling kreuzen.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
+            <div className="guide-icon"><PixelIcon name="bag" size={24} /></div>
             <strong>4. Eigener Rucksack</strong>
             <p>Hüte, Trophäen und Preisgelder gehören direkt dem Pet und ziehen beim Verkauf automatisch mit.</p>
           </div>
@@ -240,6 +243,28 @@ function PetEntry({
                   </span>
                 </div>
                 <MoodBar mood={housing.mood} compact />
+                <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                  <Link
+                    to={`/duelle?pet=${view.id}&tab=bosses`}
+                    className="btn primary small grow"
+                    onClick={() => {
+                      sfx.tap();
+                      setPreferredPetId(view.id.toString());
+                    }}
+                  >
+                    <PixelIcon name="sword" size={12} /> Kämpfen
+                  </Link>
+                  <Link
+                    to={`/pet/${view.id}`}
+                    className="btn ghost small"
+                    onClick={() => {
+                      sfx.tap();
+                      setPreferredPetId(view.id.toString());
+                    }}
+                  >
+                    <PixelIcon name="bag" size={12} />
+                  </Link>
+                </div>
               </>
             ) : (
               <div className="stack-sm">
@@ -339,6 +364,28 @@ export default function Home() {
   return (
     <>
       <TxStatus {...tx} />
+
+      {/* Kompakte Game-Quick-Actions auf der Startseite */}
+      {(views?.length ?? 0) > 0 && (
+        <div className="home-quickbar">
+          <Link to="/duelle?tab=bosses" className="home-qbtn gold" onClick={() => sfx.tap()}>
+            <PixelIcon name="sword" size={16} />
+            <span>PvE-Bosse</span>
+          </Link>
+          <Link to="/spiele" className="home-qbtn cyan" onClick={() => sfx.tap()}>
+            <PixelIcon name="gamepad" size={16} />
+            <span>Minispiele{pendingVoucherCount > 0 ? ` (${pendingVoucherCount})` : ""}</span>
+          </Link>
+          <Link to="/fusion" className="home-qbtn purple" onClick={() => sfx.tap()}>
+            <PixelIcon name="dna" size={16} />
+            <span>Fusion</span>
+          </Link>
+          <Link to="/boxen" className="home-qbtn" onClick={() => sfx.tap()}>
+            <PixelIcon name="gift" size={16} />
+            <span>Boxen &amp; Shop</span>
+          </Link>
+        </div>
+      )}
 
       {/* Aktions-Leiste: nur das Wichtigste auf einen Blick */}
       <div className="attention-bar">

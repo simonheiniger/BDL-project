@@ -433,6 +433,33 @@ export function BattleArena({
             )}
             <button
               type="button"
+              className="btn secondary"
+              disabled={!!busy}
+              onClick={() => {
+                setSummary(null);
+                setClaimData(null);
+                startBattle(difficulty);
+              }}
+            >
+              Nochmal kämpfen
+            </button>
+            {summary.won && difficulty < 3 && (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!!busy}
+                onClick={() => {
+                  const nextDiff = (difficulty + 1) as BossDifficulty;
+                  setSummary(null);
+                  setClaimData(null);
+                  startBattle(nextDiff);
+                }}
+              >
+                Nächster Boss ▶
+              </button>
+            )}
+            <button
+              type="button"
               className="btn ghost"
               onClick={() => {
                 setSummary(null);

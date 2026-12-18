@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBlockNumber, useChainId, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { BaseError, encodeFunctionData, type Abi, type Address, type Hex, type PublicClient } from "viem";
@@ -6,6 +6,45 @@ import { useContracts, accountAbi, type Contracts, type Pet } from "./contracts"
 import { loadScan, scanExpiry, signScan } from "./scan";
 import { getPcPair, requestScanSignature } from "./relay";
 import { API_BASE } from "./native";
+
+const ACTIVE_PET_KEY = "bdl.activePetId";
+
+export function getPreferredPetId(): string {
+  try {
+    return localStorage.getItem(ACTIVE_PET_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setPreferredPetId(id: string) {
+  try {
+    if (id) localStorage.setItem(ACTIVE_PET_KEY, id);
+    else localStorage.removeItem(ACTIVE_PET_KEY);
+    window.dispatchEvent(new Event("bdl-active-pet"));
+  } catch {
+    /* ignorieren */
+  }
+}
+
+/** Merkt sich das zuletzt gewaehlte Lieblings-Pet seitenuebergreifend (Kämpfe, Spiele, Turniere, Boxen) */
+export function usePreferredPetId(initialOverride?: string): [string, (id: string) => void] {
+  const [val, setVal] = useState<string>(() => initialOverride || getPreferredPetId());
+  useEffect(() => {
+    const sync = () => setVal(getPreferredPetId());
+    window.addEventListener("bdl-active-pet", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("bdl-active-pet", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const update = (next: string) => {
+    setVal(next);
+    setPreferredPetId(next);
+  };
+  return [val, update];
+}
 
 /**
  * Lese-Query, die bei jedem neuen Block neu laedt (Blocknummer im Query-Key).

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Route, Routes } from "react-router-dom";
+import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAccount, useChainId, useConnect, useDisconnect, useSwitchChain, useBalance } from "wagmi";
 import { formatEther } from "viem";
 import { useContracts } from "./contracts";
@@ -29,6 +29,7 @@ import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal } from "./components/common";
 import { PixelIcon } from "./components/PixelIcons";
+import { sfx } from "./sfx";
 
 /** Zaehlt lokal gespeicherte, noch gueltige Spiel-Gutscheine fuer die Nav-Badge */
 function useVoucherCount(): number {
@@ -207,23 +208,23 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
       <div className="stack">
         <div className="guide-grid" style={{ margin: 0 }}>
           <div className="guide-card">
-            <div className="guide-icon"></div>
-            <strong>1. Haus & Pet</strong>
+            <div className="guide-icon"><PixelIcon name="house" size={22} /></div>
+            <strong>1. Haus &amp; Pet</strong>
             <p>Jedes Pet braucht ein 3D-gedrucktes Haus mit NFC-Chip. Grössere Häuser haben mehr Plätze und halten dein Pet länger gut gelaunt.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
+            <div className="guide-icon"><PixelIcon name="phone" size={22} /></div>
             <strong>2. Mit Handy pflegen</strong>
             <p>Verbinde einmalig die Android-App mit deinem PC. Halte danach dein Handy ans 3D-Haus und füttere oder trainiere deine Pets!</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
-            <strong>3. Minispiele & XP</strong>
+            <div className="guide-icon"><PixelIcon name="gamepad" size={22} /></div>
+            <strong>3. Minispiele &amp; XP</strong>
             <p>Spiele kostenlos Minispiele für XP-Gutscheine. Sammle mehrere Gutscheine und löse sie zusammen mit einem Klick ein.</p>
           </div>
           <div className="guide-card">
-            <div className="guide-icon"></div>
-            <strong>4. Fusion & Arena</strong>
+            <div className="guide-icon"><PixelIcon name="dna" size={22} /></div>
+            <strong>4. Fusion &amp; Arena</strong>
             <p>Ab Level 5 kannst du 2 Pets zu einem stärkeren (oder seltenen Mischling!) verschmelzen und in regionalen Turnieren antreten.</p>
           </div>
         </div>
@@ -245,6 +246,7 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 function Shell() {
   const { address, isConnected } = useAccount();
+  const { pathname } = useLocation();
   const openPhone = useOpenPhoneModal();
   const [helpOpen, setHelpOpen] = useState(false);
   const vouchers = useVoucherCount();
@@ -255,6 +257,34 @@ function Shell() {
     async (pc, c) => (await pc.readContract({ ...c.PetHouse, functionName: "canMint", args: [address] })) as boolean,
     !!address,
   );
+
+  const isPetsGroup = pathname === "/" || pathname.startsWith("/pet/") || pathname.startsWith("/house/") || pathname === "/fusion";
+  const isBattleGroup = pathname === "/duelle" || pathname === "/arena";
+  const isShopGroup = pathname === "/market" || pathname === "/boxen";
+  const isProgressGroup = pathname === "/season-pass" || pathname === "/ranking" || pathname === "/galerie";
+
+  const subLinks: { to: string; label: string; end?: boolean }[] = isPetsGroup
+    ? [
+        { to: "/", label: "Meine Pets & Häuser", end: true },
+        { to: "/fusion", label: "Fusion (2 → 1)" },
+      ]
+    : isBattleGroup
+      ? [
+          { to: "/duelle", label: "PvE-Bosse & 1v1-Duelle" },
+          { to: "/arena", label: "Regionale Turniere" },
+        ]
+      : isShopGroup
+        ? [
+            { to: "/market", label: "Marktplatz" },
+            { to: "/boxen", label: "Mystery-Boxen" },
+          ]
+        : isProgressGroup
+          ? [
+              { to: "/season-pass", label: "Season Pass" },
+              { to: "/ranking", label: "Rangliste" },
+              { to: "/galerie", label: "Pet-Galerie" },
+            ]
+          : [];
 
   return (
     <div className="app">
@@ -267,7 +297,10 @@ function Shell() {
           <button
             type="button"
             className="btn ghost small"
-            onClick={() => setHelpOpen(true)}
+            onClick={() => {
+              sfx.tap();
+              setHelpOpen(true);
+            }}
             title="Kurzanleitung öffnen"
           >
             <PixelIcon name="question" size={14} /> Hilfe
@@ -278,42 +311,37 @@ function Shell() {
       </header>
 
       <nav className="mainnav" aria-label="Hauptnavigation">
-        <NavLink to="/" end>
-          <PixelIcon name="paw" size={14} /> Pets
+        <NavLink to="/" end className={isPetsGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+          <PixelIcon name="paw" size={15} /> Pets
         </NavLink>
-        <NavLink to="/spiele">
-          <PixelIcon name="gamepad" size={14} /> Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
+        <NavLink to="/spiele" onClick={() => sfx.tap()}>
+          <PixelIcon name="gamepad" size={15} /> Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
         </NavLink>
-        <NavLink to="/fusion">
-          <PixelIcon name="dna" size={14} /> Fusion
+        <NavLink to="/duelle" className={isBattleGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+          <PixelIcon name="sword" size={15} /> Kampf
         </NavLink>
-        <NavLink to="/boxen">
-          <PixelIcon name="gift" size={14} /> Boxen
+        <NavLink to="/market" className={isShopGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+          <PixelIcon name="shop" size={15} /> Shop
         </NavLink>
-        <NavLink to="/market">
-          <PixelIcon name="shop" size={14} /> Markt
-        </NavLink>
-        <NavLink to="/arena">
-          <PixelIcon name="crown" size={14} /> Arena
-        </NavLink>
-        <NavLink to="/duelle">
-          <PixelIcon name="sword" size={14} /> Kämpfe
-        </NavLink>
-        <NavLink to="/season-pass">
-          <PixelIcon name="star" size={14} /> Season Pass
-        </NavLink>
-        <NavLink to="/ranking">
-          <PixelIcon name="trophy" size={14} /> Rangliste
-        </NavLink>
-        <NavLink to="/galerie">
-          <PixelIcon name="gallery" size={14} /> Galerie
+        <NavLink to="/season-pass" className={isProgressGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+          <PixelIcon name="trophy" size={15} /> Fortschritt
         </NavLink>
         {isAdmin && (
-          <NavLink to="/admin">
-            <PixelIcon name="wrench" size={14} /> Admin
+          <NavLink to="/admin" onClick={() => sfx.tap()}>
+            <PixelIcon name="wrench" size={15} /> Admin
           </NavLink>
         )}
       </nav>
+
+      {subLinks.length > 0 && (
+        <nav className="subnav" aria-label="Unterbereich">
+          {subLinks.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end} onClick={() => sfx.tap()}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      )}
 
       <PhoneSigner />
 

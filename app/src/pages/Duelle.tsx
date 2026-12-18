@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAccount } from "wagmi";
 import { STAT_NAMES } from "../contracts";
-import { loadPet, useChainQuery, useMyPets, type PetView } from "../hooks";
+import { loadPet, useChainQuery, useMyPets, usePreferredPetId, type PetView } from "../hooks";
 import { PetSelect } from "../components/common";
 import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
@@ -13,7 +13,8 @@ export default function Duelle() {
   const { address, isConnected } = useAccount();
   const initialTarget = search.get("target") ?? "";
   const initialTargetName = search.get("targetName") ?? "";
-  const [tab, setTab] = useState<"duels" | "bosses">(initialTarget ? "duels" : "duels");
+  const initialTab = search.get("tab") === "bosses" ? "bosses" : "duels";
+  const [tab, setTab] = useState<"duels" | "bosses">(initialTarget ? "duels" : initialTab);
 
   const { data: myIds } = useMyPets();
   const { data: myPets } = useChainQuery<PetView[]>(
@@ -22,7 +23,7 @@ export default function Duelle() {
       (await Promise.all(myIds!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
     !!myIds,
   );
-  const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
+  const [petId, setPetId] = usePreferredPetId(search.get("pet") ?? "");
   const activePet = useMemo(
     () => myPets?.find((p) => p.id.toString() === petId) ?? myPets?.[0] ?? null,
     [myPets, petId],

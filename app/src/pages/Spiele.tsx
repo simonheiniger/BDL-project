@@ -4,7 +4,7 @@ import { useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Address } from "viem";
 import { useContracts } from "../contracts";
 import { MAX_LEVEL, xpToNext } from "../gamemath";
-import { friendlyError, loadPet, useChainQuery, useMyPets, useTx } from "../hooks";
+import { friendlyError, loadPet, useChainQuery, useMyPets, usePreferredPetId, useTx } from "../hooks";
 import { PetSelect, StatusBanner, TxStatus, XpBar } from "../components/common";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import { sfx } from "../sfx";
@@ -211,7 +211,7 @@ export default function Spiele() {
     !!ids,
   );
   const [search] = useSearchParams();
-  const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
+  const [petId, setPetId] = usePreferredPetId(search.get("pet") ?? "");
   const [activeGame, setActiveGame] = useState<Kind | null>(null);
   const [statFilter, setStatFilter] = useState<"ALL" | "+STR" | "+VIT" | "+AGI" | "+INT">("ALL");
   const [store, setStore] = useState<Stored[]>([]);

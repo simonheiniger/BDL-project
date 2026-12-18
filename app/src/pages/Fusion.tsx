@@ -4,6 +4,8 @@ import { useContracts } from "../contracts";
 import { fusePreview } from "../gamemath";
 import { wardrobeItemsTransfer, loadPet, useChainQuery, useInventory, useMyPets, useTx } from "../hooks";
 import { Modal, NftCard, StatBars, StatusBanner, TxStatus } from "../components/common";
+import { PixelIcon } from "../components/PixelIcons";
+import { sfx } from "../sfx";
 
 const MIN_LEVEL = 5;
 const TIER_RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
@@ -112,13 +114,70 @@ export default function Fusion() {
     if (ok) setBurnId("");
   }
 
+  const totalStatGain =
+    preview && keep
+      ? preview.stats.reduce((sum, val, i) => sum + Math.max(0, val - Number(keep.pet.stats[i])), 0)
+      : 0;
+  const isCrossSpecies =
+    !!keep &&
+    !!burn &&
+    String(keep.attrs.Spezies ?? "") !== String(burn.attrs.Spezies ?? "");
+
   return (
-    <>
-      <h2>Fusion (2 Pets → 1 stärkeres Pet)</h2>
-      <p className="muted small">
-        Ziehe zwei Pets ab <strong>Level {MIN_LEVEL}</strong> oben in die beiden Felder (oder tippe sie an). Chance auf
-        seltene <strong>Mischlinge</strong> – Kleidung, Trophäen & Preisgeld werden automatisch übernommen!
-      </p>
+    <div className="stack">
+      <section className="card hero stack-sm">
+        <div className="row between wrap">
+          <div>
+            <h2 style={{ margin: 0 }} className="row">
+              <PixelIcon name="dna" size={22} /> Pet-Fusion (2 → 1 Champion)
+            </h2>
+            <p className="muted small mb-0 mt-1">
+              Verschmelze zwei Pets ab <strong>Level {MIN_LEVEL}</strong> zu einem deutlich stärkeren Elite-Pet mit gemischten Genen!
+            </p>
+          </div>
+          <span className="badge gold">Ab Level {MIN_LEVEL}</span>
+        </div>
+
+        {/* Warum fusionieren? 4 klare Vorteile auf einen Blick */}
+        <div className="fusion-why-grid">
+          <div className="fusion-why-card">
+            <PixelIcon name="sword" size={18} />
+            <div>
+              <strong>Stärkere Kampf-Stats</strong>
+              <p className="xs muted mb-0">
+                Übernimmt XP &amp; Stats aus beiden Pets → mehr HP, Speed &amp; DPS gegen PvE-Bosse &amp; im 1v1!
+              </p>
+            </div>
+          </div>
+          <div className="fusion-why-card">
+            <PixelIcon name="dna" size={18} />
+            <div>
+              <strong>Seltene Mischlinge</strong>
+              <p className="xs muted mb-0">
+                Ohren, Schwanz, Farbe &amp; Traits werden 50/50 gemischt — inkl. Chance auf seltene Mutationen!
+              </p>
+            </div>
+          </div>
+          <div className="fusion-why-card">
+            <PixelIcon name="bag" size={18} />
+            <div>
+              <strong>100% Loot gerettet</strong>
+              <p className="xs muted mb-0">
+                Kleidung, Hüte, Trophäen &amp; Preisgelder aus Pet 2 ziehen automatisch mit um.
+              </p>
+            </div>
+          </div>
+          <div className="fusion-why-card">
+            <PixelIcon name="house" size={18} />
+            <div>
+              <strong>Platz für neue Pets</strong>
+              <p className="xs muted mb-0">
+                Macht einen Haus-Slot frei und konzentriert deine XP auf einen echten Turnier-Champion.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <TxStatus {...tx} />
 
@@ -126,7 +185,15 @@ export default function Fusion() {
         <StatusBanner kind="warn">
           <strong>Noch nicht genug Pets bereit:</strong> Du brauchst mindestens <strong>2 Pets ab Level {MIN_LEVEL}</strong>{" "}
           (aktuell bereit: {eligible.length}).
-          {tooLow.length > 0 && ` Pflege oder spiele Minispiele, um deine anderen ${tooLow.length} Pets hochzuleveln!`}
+          {tooLow.length > 0 && (
+            <div className="xs mt-1">
+              Fast bereit:{" "}
+              {tooLow
+                .slice(0, 4)
+                .map((v) => `${v.name} (Lv ${Number(v.pet.level)}/${MIN_LEVEL})`)
+                .join(" · ")}
+            </div>
+          )}
         </StatusBanner>
       )}
 
@@ -257,7 +324,10 @@ export default function Fusion() {
                   draggable
                   onDragStart={(e) => onDragStart(e, idStr)}
                   onDragEnd={onDragEnd}
-                  onClick={() => pickPet(idStr)}
+                  onClick={() => {
+                    sfx.tap();
+                    pickPet(idStr);
+                  }}
                   className={`pet-mini drag-pet ${isKeep ? "selected" : isBurn ? "selected-danger" : ""} ${draggingId === idStr ? "dragging" : ""}`}
                 >
                   <img src={v.image} alt={v.name} style={{ width: 54, height: 54 }} />
@@ -283,18 +353,34 @@ export default function Fusion() {
       {/* Ergebnis-Vorschau */}
       {preview && keep && burn && (
         <section className="card highlight stack">
-          <h3 style={{ margin: 0 }}>Vorschau des Ergebnisses</h3>
+          <div className="row between wrap">
+            <h3 style={{ margin: 0 }} className="row">
+              <PixelIcon name="star" size={18} /> Ergebnis-Vorschau
+            </h3>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {totalStatGain > 0 && <span className="badge ok">+{totalStatGain} Gesamt-Stats!</span>}
+              {isCrossSpecies && <span className="badge gold">🧬 Mischlings-Chance!</span>}
+              <span className="badge cyan">Fusion #{preview.fusionCount}</span>
+            </div>
+          </div>
           <div className="row fusionrow">
             <NftCard view={keep} size="sm" link={false} />
             <span className="big">+</span>
             <NftCard view={burn} size="sm" link={false} />
             <span className="big">→</span>
-            <div className="card subtle mb-0">
-              <strong className="pixel-font small">{keep.name} (verstärkt)</strong>
-              <div className="small mt-1">
-                Level {Number(keep.pet.level)} → <strong className="up">Level {preview.level}</strong> ({preview.xp} XP)
+            <div className="card subtle mb-0 stack-sm" style={{ borderColor: "var(--accent)", minWidth: 185 }}>
+              <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
+                ✨ {keep.name} (Elite)
+              </strong>
+              <div className="small">
+                Level {Number(keep.pet.level)} → <strong className="up">Level {preview.level}</strong>
               </div>
-              <div className="xs muted">Fusion Nr. {preview.fusionCount}</div>
+              <div className="xs muted">{preview.xp} XP · +{totalStatGain} Stats</div>
+              {isCrossSpecies && (
+                <div className="xs" style={{ color: "var(--accent2)" }}>
+                  {String(keep.attrs.Spezies)} × {String(burn.attrs.Spezies)}
+                </div>
+              )}
             </div>
           </div>
 
@@ -361,6 +447,6 @@ export default function Fusion() {
           </div>
         )}
       </Modal>
-    </>
+    </div>
   );
 }

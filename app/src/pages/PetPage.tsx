@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
-import { ACTIONS, ZERO, useContracts } from "../contracts";
+import { ACTIONS, ZERO, slotItem, useContracts } from "../contracts";
 import {
   wardrobeItemsTransfer,
   type Item,
@@ -518,20 +518,43 @@ export default function PetPage() {
       )}
 
       {/* -------------------- TAB 3: RUCKSACK & SHOP -------------------- */}
-      {tab === "bag" && (
-        <PetBagAndShop
-          view={view}
-          inv={inv}
-          items={items}
-          isOwner={isOwner}
-          address={address}
-          contracts={c}
-          tx={tx}
-          onEquip={equip}
-          onUnequip={unequip}
-          onSetOutfit={setOutfit}
-        />
-      )}
+      {tab === "bag" && (() => {
+        const eqCnt = [0, 1, 2, 3, 4, 5, 6].filter((s) => slotItem(view.pet.equipped, view.worn, s) > 0).length;
+        const nextGoal = eqCnt < 1 ? "noch 1 Teil bis +10% Feuerrate" : eqCnt < 3 ? `noch ${3 - eqCnt} bis +1 Start-Schild` : eqCnt < 5 ? `noch ${5 - eqCnt} bis +15% Schaden` : "Alle 3 Kampf-Perks aktiv!";
+        return (
+          <div className="stack-sm">
+            {!view.egg && !view.dead && (
+              <div className="equip-perk-bar">
+                <div className="row between wrap" style={{ gap: 6 }}>
+                  <strong className="small row">
+                    <PixelIcon name="crown" size={15} /> Boss-Arena Kleidungs-Perks ({eqCnt}/5)
+                  </strong>
+                  <span className="xs" style={{ color: eqCnt >= 5 ? "var(--ok)" : "var(--accent)" }}>
+                    {nextGoal}
+                  </span>
+                </div>
+                <div className="equip-perk-steps">
+                  <span className={`badge ${eqCnt >= 1 ? "ok" : ""}`}>1+ Teil: +10% Feuerrate</span>
+                  <span className={`badge ${eqCnt >= 3 ? "ok" : ""}`}>3+ Teile: +1 Schild</span>
+                  <span className={`badge ${eqCnt >= 5 ? "ok" : ""}`}>5+ Teile: +15% Schaden</span>
+                </div>
+              </div>
+            )}
+            <PetBagAndShop
+              view={view}
+              inv={inv}
+              items={items}
+              isOwner={isOwner}
+              address={address}
+              contracts={c}
+              tx={tx}
+              onEquip={equip}
+              onUnequip={unequip}
+              onSetOutfit={setOutfit}
+            />
+          </div>
+        );
+      })()}
 
       {/* -------------------- TAB 4: STECKBRIEF & VERKAUF -------------------- */}
       {tab === "details" && (

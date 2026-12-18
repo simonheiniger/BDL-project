@@ -9833,3 +9833,110 @@ tr.mine {
   0%, 100% { box-shadow: 0 0 0 0 rgba(246, 211, 101, 0.4); }
   50% { box-shadow: 0 0 0 8px rgba(246, 211, 101, 0); }
 }
+
+/* ================================================================ Website UX-Redesign: Sub-Nav, Quick-Actions, Fusion & Perks */
+nav.subnav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  background: rgba(14, 11, 31, 0.72);
+  border-bottom: 1px solid var(--line);
+}
+nav.subnav a {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-family: var(--font-pixel);
+  font-size: 0.62rem;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: color 0.12s, background 0.12s, border-color 0.12s;
+}
+nav.subnav a:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+nav.subnav a.active {
+  color: var(--accent);
+  background: rgba(246, 211, 101, 0.12);
+  border-color: rgba(246, 211, 101, 0.45);
+}
+
+.home-quickbar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.home-qbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--line-bright);
+  background: linear-gradient(180deg, #211a3e 0%, #141028 100%);
+  color: var(--text);
+  text-decoration: none;
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  box-shadow: 0 3px 0 #090714;
+  transition: transform 0.08s, border-color 0.12s;
+}
+.home-qbtn:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.home-qbtn.gold { border-color: rgba(246, 211, 101, 0.6); color: #fef08a; }
+.home-qbtn.cyan { border-color: rgba(56, 189, 248, 0.55); color: #bae6fd; }
+.home-qbtn.purple { border-color: rgba(192, 132, 252, 0.55); color: #e9d5ff; }
+@media (max-width: 680px) {
+  .home-quickbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fusion-why-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.fusion-why-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-bright);
+  background: rgba(11, 8, 24, 0.72);
+}
+.fusion-why-card strong {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+@media (max-width: 680px) {
+  .fusion-why-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.equip-perk-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: 8px;
+  border: 2px solid var(--line-bright);
+  background: linear-gradient(90deg, rgba(246, 211, 101, 0.08) 0%, rgba(19, 15, 38, 0.9) 100%);
+}
+.equip-perk-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
