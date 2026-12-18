@@ -11,6 +11,7 @@ import {
   useGiftBoxes,
   useMyPets,
   useMyTickets,
+  usePreferredPetId,
   useShopItems,
   useTx,
   type GiftBox,
@@ -65,7 +66,7 @@ export default function Boxen() {
     !!ids,
   );
   const [search] = useSearchParams();
-  const [petSel, setPetSel] = useState(() => search.get("pet") ?? "");
+  const [petSel, setPetSel] = usePreferredPetId(search.get("pet") ?? "");
   const [open, setOpen] = useState<Opening | null>(null);
   const [openedKeys, setOpenedKeys] = useState<string[]>([]);
 

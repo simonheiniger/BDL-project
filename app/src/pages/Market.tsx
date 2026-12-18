@@ -4,7 +4,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
-import { loadPet, useChainQuery, useInventory, useMyPets, useTx, type PetView } from "../hooks";
+import { loadPet, useChainQuery, useInventory, useMyPets, usePreferredPetId, useTx, type PetView } from "../hooks";
 import { NftCard, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
 import { PixelIcon } from "../components/PixelIcons";
 
@@ -19,7 +19,7 @@ export default function Market() {
   const qc = useQueryClient();
   const tx = useTx();
   const [sort, setSort] = useState<SortMode>("newest");
-  const [sellPetId, setSellPetId] = useState("");
+  const [sellPetId, setSellPetId] = usePreferredPetId();
   const [sellPrice, setSellPrice] = useState("0.05");
   const [sellErr, setSellErr] = useState<string | null>(null);
 

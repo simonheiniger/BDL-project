@@ -13,7 +13,7 @@ import {
 } from "viem";
 import { STAT_NAMES, useContracts, zoneString } from "../contracts";
 import { winProbabilities } from "../gamemath";
-import { loadPet, prettyDe, useChainQuery, useMyPets, useTx, type PetView } from "../hooks";
+import { loadPet, prettyDe, useChainQuery, useMyPets, usePreferredPetId, useTx, type PetView } from "../hooks";
 import { Modal, PetMiniCard, StatusBanner, TxStatus, formatDuration, short } from "../components/common";
 import { encodeGeohash } from "../../api/_geohash";
 import { API_BASE } from "../native";
@@ -111,6 +111,7 @@ export default function Arena() {
     !!myPetIds,
   );
   const tx = useTx();
+  const [preferredPetId, setPreferredPetId] = usePreferredPetId();
   const [petFor, setPetFor] = useState<Record<string, string>>({});
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [info, setInfo] = useState<{ kind: "info" | "ok" | "err"; text: string } | null>(null);
@@ -287,7 +288,10 @@ export default function Arena() {
   }
 
   async function join(t: T) {
-    const petId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString();
+    const defaultPetId = myPetViews?.some((v) => v.id.toString() === preferredPetId)
+      ? preferredPetId
+      : myPetViews?.[0]?.id.toString();
+    const petId = petFor[t.id.toString()] ?? defaultPetId;
     if (!petId || !c || !pc || !address || joiningId) return;
     setJoiningId(t.id.toString());
     try {
@@ -462,7 +466,10 @@ export default function Arena() {
         const savedSeed = seeds[`${chainId}:${t.id}`];
         const canRefund = t.status === 2 && data.blockNumber > t.closeBlock + REVEAL_WINDOW;
         const pool = t.entryFee * BigInt(t.entries.length);
-        const selId = petFor[t.id.toString()] ?? myPetViews?.[0]?.id.toString() ?? "";
+        const defaultPetId = myPetViews?.some((v) => v.id.toString() === preferredPetId)
+          ? preferredPetId
+          : myPetViews?.[0]?.id.toString() ?? "";
+        const selId = petFor[t.id.toString()] ?? defaultPetId;
 
         const badge = upcoming
           ? { cls: "cyan", text: "Startet bald" }
@@ -686,7 +693,10 @@ export default function Arena() {
                         view={v}
                         selected={selId === idStr}
                         subtitle={`Stärke: ${STAT_NAMES[topIdx]} ${Number(v.pet.stats[topIdx])}`}
-                        onClick={() => setPetFor({ ...petFor, [t.id.toString()]: idStr })}
+                        onClick={() => {
+                          setPetFor({ ...petFor, [t.id.toString()]: idStr });
+                          setPreferredPetId(idStr);
+                        }}
                       />
                     );
                   })}

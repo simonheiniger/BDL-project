@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAccount } from "wagmi";
-import { loadPet, useChainQuery, useMyPets, type PetView } from "../hooks";
+import { loadPet, useChainQuery, useMyPets, usePreferredPetId, type PetView } from "../hooks";
 import { ProgressionWidgets } from "../components/ProgressionWidgets";
 import { PixelIcon } from "../components/PixelIcons";
 
@@ -16,7 +16,7 @@ export default function SeasonPass() {
     !!myIds,
   );
 
-  const [petId, setPetId] = useState<string>(() => search.get("pet") ?? "");
+  const [petId, setPetId] = usePreferredPetId(search.get("pet") ?? "");
   const activePet = useMemo(
     () => myPets?.find((p) => p.id.toString() === petId) ?? myPets?.[0] ?? null,
     [myPets, petId],
