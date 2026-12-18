@@ -3210,18 +3210,21 @@ export function VampireBossArena({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (canvas && ctx) {
-        // Automatische native Bildschirm-Aufloesung (passt sich dynamisch an Handy, HD, 4K & Resize an!)
+        // Automatische native Bildschirm-Aufloesung mit strikt einheitlichem 680:360 Seitenverhaeltnis (kein Verzerren!)
         const rect = canvas.getBoundingClientRect();
         if (rect.width > 20 && rect.height > 20) {
           const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-          const tw = Math.max(W, Math.min(2400, Math.round(rect.width * dpr)));
-          const th = Math.max(H, Math.min(1400, Math.round(rect.height * dpr)));
+          const scale = Math.max(1, Math.min(2400 / W, 1400 / H, (rect.width * dpr) / W, (rect.height * dpr) / H));
+          const tw = Math.round(W * scale);
+          const th = Math.round(H * scale);
           if (Math.abs(canvas.width - tw) > 2 || Math.abs(canvas.height - th) > 2) {
             canvas.width = tw;
             canvas.height = th;
           }
         }
-        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+        const sx = canvas.width / W;
+        const sy = canvas.height / H;
+        ctx.setTransform(sx, 0, 0, sy, 0, 0);
         ctx.imageSmoothingEnabled = false;
         ctx.save();
         if (g.shake > 0) {

@@ -22,7 +22,7 @@ import {
 } from "../../api/_battle";
 
 /** Rendert den echten 16-Bit Pixel-Art Boss-Sprite als gestochen scharfe Vorschau auf der Boss-Karte */
-function BossSpritePreview({ difficulty }: { difficulty: BossDifficulty }) {
+export function BossSpritePreview({ difficulty, size }: { difficulty: BossDifficulty; size?: number }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -35,7 +35,14 @@ function BossSpritePreview({ difficulty }: { difficulty: BossDifficulty }) {
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(sp, 0, 0);
   }, [difficulty]);
-  return <canvas ref={ref} className="boss-sprite-canvas pixel" aria-hidden="true" />;
+  return (
+    <canvas
+      ref={ref}
+      className="boss-sprite-canvas pixel"
+      style={size ? { width: size, height: size } : undefined}
+      aria-hidden="true"
+    />
+  );
 }
 
 type BattleClaim = {
@@ -362,117 +369,149 @@ export function BattleArena({
       )}
 
       {/* 3) KAMPF-ERGEBNIS */}
-      {summary && (
-        <div className="battle-result stack">
-          <div className={`battle-banner ${summary.won ? "win" : "lose"}`}>
-            <div className="battle-banner-title">
-              <PixelIcon name={summary.won ? "trophy" : "sword"} size={26} />
-              <span>{summary.won ? `Sieg über ${boss.name}!` : `Besiegt von ${boss.name}`}</span>
-            </div>
-
-            <div className="battle-banner-sub">
-              <span className="battle-xp-pill">+{summary.xp} XP</span>
-              <span className="battle-mod-pill">Zeit: {Math.round(summary.elapsedMs / 1000)}s</span>
-              <span className="battle-mod-pill">Arena-LV {summary.levelReached}</span>
-              <span className="battle-mod-pill">Schaden: {summary.dmgDealt}</span>
-              {summary.kills > 0 && <span className="battle-mod-pill">Minions: {summary.kills}</span>}
-            </div>
-
-            <div className="battle-hp-summary">
-              <div className="battle-hp-card">
-                <div className="battle-hp-card-top">
-                  <strong>{pet.name}</strong>
-                  <span>
-                    {summary.petHp} / {summary.petMaxHp} HP
-                  </span>
-                </div>
-                <div className="rpg-hp-bar">
-                  <div
-                    className="rpg-hp-fill pet-fill"
-                    style={{ width: `${Math.max(0, Math.round((summary.petHp / summary.petMaxHp) * 100))}%` }}
-                  />
-                </div>
+      {summary && (() => {
+        const groupedUpgrades = Object.entries(
+          summary.upgradesPicked.reduce<Record<string, number>>((acc, id) => {
+            acc[id] = (acc[id] ?? 0) + 1;
+            return acc;
+          }, {}),
+        );
+        const petHpPct = Math.max(0, Math.min(100, Math.round((summary.petHp / Math.max(1, summary.petMaxHp)) * 100)));
+        const bossHpPct = Math.max(0, Math.min(100, Math.round((summary.bossHp / Math.max(1, summary.bossMaxHp)) * 100)));
+        return (
+          <div className={`battle-result-card ${summary.won ? "win" : "lose"}`}>
+            <div className="brc-head">
+              <div className={`brc-eyebrow ${summary.won ? "win" : "lose"}`}>
+                <PixelIcon name={summary.won ? "trophy" : "grave"} size={16} />
+                <span>{summary.won ? "BOSS BESIEGT" : "NIEDERLAGE"}</span>
               </div>
-
-              <div className="battle-hp-card">
-                <div className="battle-hp-card-top">
-                  <strong>{boss.name}</strong>
-                  <span>
-                    {summary.bossHp} / {summary.bossMaxHp} HP
-                  </span>
-                </div>
-                <div className="rpg-hp-bar">
-                  <div
-                    className="rpg-hp-fill boss-fill"
-                    style={{ width: `${Math.max(0, Math.round((summary.bossHp / summary.bossMaxHp) * 100))}%` }}
-                  />
-                </div>
+              <h3 className="brc-title">
+                {summary.won ? `Sieg über ${boss.name}!` : `Besiegt von ${boss.name}`}
+              </h3>
+              <div className="brc-xp-hero">
+                <PixelIcon name="star" size={16} />
+                <span>+{summary.xp} XP</span>
               </div>
             </div>
 
-            {summary.upgradesPicked.length > 0 && (
-              <div className="va-active-upgrades" style={{ justifyContent: "center" }}>
-                {summary.upgradesPicked.map((uid, idx) => {
-                  const def = ARENA_UPGRADES.find((u) => u.id === uid);
-                  if (!def) return null;
-                  return (
-                    <span key={`${uid}-${idx}`} className="va-up-chip" style={{ borderColor: def.color }}>
-                      <PixelIcon name={def.icon} size={12} /> {def.name}
-                    </span>
-                  );
-                })}
+            <div className="brc-matchup">
+              <div className="brc-fighter">
+                <img src={pet.image} alt={pet.name} className="brc-pet-img pixel" />
+                <div className="brc-fighter-body">
+                  <div className="brc-fighter-top">
+                    <strong>{pet.name}</strong>
+                    <span className="xs muted">{summary.petHp} / {summary.petMaxHp} HP</span>
+                  </div>
+                  <div className="rpg-hp-bar">
+                    <div className="rpg-hp-fill pet-fill" style={{ width: `${petHpPct}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <span className="brc-vs">VS</span>
+
+              <div className="brc-fighter boss">
+                <div className="brc-boss-sprite">
+                  <BossSpritePreview difficulty={difficulty} size={52} />
+                </div>
+                <div className="brc-fighter-body">
+                  <div className="brc-fighter-top">
+                    <strong>{boss.name}</strong>
+                    <span className="xs muted">{summary.bossHp} / {summary.bossMaxHp} HP</span>
+                  </div>
+                  <div className="rpg-hp-bar">
+                    <div className="rpg-hp-fill boss-fill" style={{ width: `${bossHpPct}%` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="brc-stats-grid">
+              <div className="brc-stat">
+                <span className="brc-stat-label">Zeit</span>
+                <strong className="brc-stat-val">{Math.round(summary.elapsedMs / 1000)}s</strong>
+              </div>
+              <div className="brc-stat">
+                <span className="brc-stat-label">Arena-Level</span>
+                <strong className="brc-stat-val">Lv {summary.levelReached}</strong>
+              </div>
+              <div className="brc-stat">
+                <span className="brc-stat-label">Schaden</span>
+                <strong className="brc-stat-val">{summary.dmgDealt.toLocaleString("de-CH")}</strong>
+              </div>
+              <div className="brc-stat">
+                <span className="brc-stat-label">Minions</span>
+                <strong className="brc-stat-val">{summary.kills}</strong>
+              </div>
+            </div>
+
+            {groupedUpgrades.length > 0 && (
+              <div className="brc-build">
+                <div className="brc-build-label">Dein Build ({summary.upgradesPicked.length} Upgrades)</div>
+                <div className="va-active-upgrades" style={{ justifyContent: "center" }}>
+                  {groupedUpgrades.map(([uid, count]) => {
+                    const def = ARENA_UPGRADES.find((u) => u.id === uid);
+                    if (!def) return null;
+                    return (
+                      <span key={uid} className="va-up-chip" style={{ borderColor: def.color }}>
+                        <PixelIcon name={def.icon} size={12} /> {def.name}
+                        {count > 1 && <strong style={{ color: def.color, marginLeft: 3 }}>×{count}</strong>}
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
             )}
-          </div>
 
-          <div className="battle-result-actions">
-            {claimData && (
-              <button type="button" className="btn primary" disabled={!!busy} onClick={submitReward}>
-                {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn secondary"
-              disabled={!!busy}
-              onClick={() => {
-                setSummary(null);
-                setClaimData(null);
-                startBattle(difficulty);
-              }}
-            >
-              Nochmal kämpfen
-            </button>
-            {summary.won && difficulty < 3 && (
+            <div className="brc-actions">
+              {claimData && (
+                <button type="button" className="btn primary" disabled={!!busy} onClick={submitReward}>
+                  <PixelIcon name="star" size={14} /> {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
+                </button>
+              )}
+              {summary.won && difficulty < 3 && (
+                <button
+                  type="button"
+                  className={claimData ? "btn secondary" : "btn primary"}
+                  disabled={!!busy}
+                  onClick={() => {
+                    const nextDiff = (difficulty + 1) as BossDifficulty;
+                    setSummary(null);
+                    setClaimData(null);
+                    startBattle(nextDiff);
+                  }}
+                >
+                  Nächster Boss ▶
+                </button>
+              )}
               <button
                 type="button"
-                className="btn primary"
+                className="btn secondary"
                 disabled={!!busy}
                 onClick={() => {
-                  const nextDiff = (difficulty + 1) as BossDifficulty;
                   setSummary(null);
                   setClaimData(null);
-                  startBattle(nextDiff);
+                  startBattle(difficulty);
                 }}
               >
-                Nächster Boss ▶
+                Nochmal
               </button>
-            )}
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={() => {
-                setSummary(null);
-                setClaimData(null);
-                setOk(null);
-                setErr(null);
-              }}
-            >
-              Neuer Kampf
-            </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => {
+                  setSummary(null);
+                  setClaimData(null);
+                  setOk(null);
+                  setErr(null);
+                }}
+              >
+                Alle Bosse
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
