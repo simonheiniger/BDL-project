@@ -910,9 +910,9 @@ export function VampireBossArena({
       setLevelChoices(shuffled.slice(0, 3));
     }
 
-    function spawnMinion(x: number, y: number, elite = false, fromOutside = false) {
+    function spawnMinion(x: number, y: number, elite = false, fromOutside = false, ignoreCap = false) {
       const cap = g.phase === "mobs" ? 10 : 9;
-      if (g.minions.length >= cap) return;
+      if (!ignoreCap && g.minions.length >= cap) return;
       const baseHp = 42 + difficulty * 24 + Math.round(str * 0.32);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
       g.minions.push({
@@ -1568,19 +1568,21 @@ export function VampireBossArena({
               if (g.waveEventTriggered === 0 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.35)) {
                 g.waveEventTriggered = 1;
                 addFloat(g.px, g.py - 32, "UMZINGELT!", "#f87171", true);
-                for (let r = 0; r < 6; r++) {
-                  const a = (Math.PI * 2 * r) / 6;
+                g.novas.push({ x: g.px, y: g.py, r: 24, maxR: 155, color: "#ef4444", life: 0.45, maxLife: 0.45 });
+                for (let r = 0; r < 8; r++) {
+                  const a = (Math.PI * 2 * r) / 8;
                   const rx = Math.max(WALL + 20, Math.min(W - WALL - 20, g.px + Math.cos(a) * 145));
-                  const ry = Math.max(WALL + 20, Math.min(H - WALL - 20, g.py + Math.sin(a) * 120));
-                  spawnMinion(rx, ry, false, false);
+                  const ry = Math.max(WALL + 20, Math.min(H - WALL - 20, g.py + Math.sin(a) * 115));
+                  spawnMinion(rx, ry, false, false, true);
+                  spawnParticles(rx, ry, "#f87171", 6, 70, 2.4);
                 }
                 sfx.ecgWarn();
               } else if (g.waveEventTriggered === 1 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.7)) {
                 g.waveEventTriggered = 2;
                 addFloat(W / 2, H * 0.25, "ELITE-ANFÜHRER!", "#fde047", true);
-                spawnMinion(W - WALL - 30, H * 0.5, true, false);
-                spawnMinion(W - WALL - 30, H * 0.35, false, false);
-                spawnMinion(W - WALL - 30, H * 0.65, false, false);
+                spawnMinion(W - WALL - 30, H * 0.5, true, false, true);
+                spawnMinion(W - WALL - 30, H * 0.35, false, false, true);
+                spawnMinion(W - WALL - 30, H * 0.65, false, false, true);
                 sfx.miss();
               }
             }
@@ -4424,15 +4426,15 @@ export function VampireBossArena({
             ctx.translate(pos.x, pos.y);
             ctx.fillStyle = "rgba(192, 132, 252, 0.32)";
             ctx.beginPath();
-            ctx.arc(0, 0, 18, 0, Math.PI * 2);
+            ctx.arc(0, 0, 15, 0, Math.PI * 2);
             ctx.fill();
             ctx.globalAlpha = 0.62;
             if (pos.facingLeft) ctx.scale(-1, 1);
             if (petImgRef.current) {
-              ctx.drawImage(petImgRef.current, -18, -20, 36, 36);
+              ctx.drawImage(petImgRef.current, -14, -16, 28, 28);
             } else {
               ctx.fillStyle = "#c084fc";
-              ctx.fillRect(-10, -10, 20, 20);
+              ctx.fillRect(-8, -8, 16, 16);
             }
             ctx.restore();
           }
@@ -4464,11 +4466,11 @@ export function VampireBossArena({
           ctx.restore();
         }
 
-        // 8) Transparentes Pet-Sprite (OHNE Hintergrund!) + Vampire-Survivors Mini-HP-Balken darunter!
+        // 8) Transparentes Pet-Sprite (OHNE Hintergrund!) + Mini-HP-Balken darunter!
         const walkBob = Math.sin(g.walkPhase) * 2;
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.beginPath();
-        ctx.ellipse(g.px, g.py + 16, 14, 5, 0, 0, Math.PI * 2);
+        ctx.ellipse(g.px, g.py + 13, 11, 4, 0, 0, Math.PI * 2);
         ctx.fill();
 
         if (g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
@@ -4476,10 +4478,10 @@ export function VampireBossArena({
           ctx.translate(g.px, g.py + walkBob);
           if (g.facingLeft) ctx.scale(-1, 1);
           if (petImgRef.current) {
-            ctx.drawImage(petImgRef.current, -20, -22, 40, 40);
+            ctx.drawImage(petImgRef.current, -16, -18, 32, 32);
           } else {
             ctx.fillStyle = "#fde047";
-            ctx.fillRect(-12, -12, 24, 24);
+            ctx.fillRect(-10, -10, 20, 20);
           }
           ctx.restore();
         }
@@ -4487,7 +4489,7 @@ export function VampireBossArena({
           ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(g.px, g.py, 22, 0, Math.PI * 2);
+          ctx.arc(g.px, g.py, 18, 0, Math.PI * 2);
           ctx.stroke();
         }
         if (g.petSlowLeft > 0) {
@@ -4495,17 +4497,17 @@ export function VampireBossArena({
           ctx.lineWidth = 2;
           ctx.setLineDash([4, 3]);
           ctx.beginPath();
-          ctx.ellipse(g.px, g.py + 15, 17, 7, 0, 0, Math.PI * 2);
+          ctx.ellipse(g.px, g.py + 12, 14, 6, 0, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
         }
-        // Vampire-Survivors Mini-HP-Leiste direkt unter dem Pet
-        const hpW = 32;
+        // Mini-HP-Leiste direkt unter dem Pet
+        const hpW = 28;
         const hpRatio = Math.max(0, g.pHp / g.pMaxHp);
         ctx.fillStyle = "#090714";
-        ctx.fillRect(g.px - hpW / 2 - 1, g.py + 21, hpW + 2, 5);
+        ctx.fillRect(g.px - hpW / 2 - 1, g.py + 17, hpW + 2, 5);
         ctx.fillStyle = hpRatio > 0.35 ? "#ef4444" : "#f97316";
-        ctx.fillRect(g.px - hpW / 2, g.py + 22, Math.round(hpW * hpRatio), 3);
+        ctx.fillRect(g.px - hpW / 2, g.py + 18, Math.round(hpW * hpRatio), 3);
 
         // 9) Detaillierte Projektile (Dolche / Schleim / Kristalle / Eiszapfen)
         for (const b of g.bullets) {
