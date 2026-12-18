@@ -135,6 +135,7 @@ type ArenaEventObj =
   | { kind: "magnet_chest"; x: number; y: number; life: number }
   | { kind: "elite_chest"; x: number; y: number; life: number }
   | { kind: "power_shrine"; x: number; y: number; r: number; life: number; maxLife: number }
+  | { kind: "heal_shrine"; x: number; y: number; r: number; life: number; maxLife: number; tickCd: number }
   | { kind: "barrel"; x: number; y: number; hp: number; maxHp: number; hitFlash: number };
 
 type PlayerMine = {
@@ -1432,12 +1433,15 @@ export function VampireBossArena({
           const roll = Math.random();
           const ex = WALL + 75 + Math.random() * (W - WALL * 2 - 150);
           const ey = WALL + 55 + Math.random() * (H - WALL * 2 - 110);
-          if (roll < 0.34) {
+          if (roll < 0.25) {
             g.arenaEvents.push({ kind: "magnet_chest", x: ex, y: ey, life: 11 });
             addFloat(ex, ey - 18, "MAGNET-TRUHE!", "#fde047");
-          } else if (roll < 0.68) {
+          } else if (roll < 0.5) {
             g.arenaEvents.push({ kind: "power_shrine", x: ex, y: ey, r: 36, life: 5.5, maxLife: 5.5 });
             addFloat(ex, ey - 22, "KRAFT-SCHREIN!", "#38bdf8");
+          } else if (roll < 0.76 || (g.pHp < g.pMaxHp * 0.55 && roll < 0.85)) {
+            g.arenaEvents.push({ kind: "heal_shrine", x: ex, y: ey, r: 36, life: 5.5, maxLife: 5.5, tickCd: 0.15 });
+            addFloat(ex, ey - 22, "HEIL-KREIS!", "#ffffff");
           } else {
             g.arenaEvents.push({ kind: "barrel", x: ex, y: ey, hp: 36, maxHp: 36, hitFlash: 0 });
             const bx2 = Math.max(WALL + 60, Math.min(W - WALL - 60, ex + (Math.random() < 0.5 ? 90 : -90)));
@@ -1496,6 +1500,20 @@ export function VampireBossArena({
             ev.life -= dt;
             if (Math.hypot(g.px - ev.x, g.py - ev.y) < ev.r + 6) {
               g.shrineBuffActive = true;
+            }
+            if (ev.life <= 0) g.arenaEvents.splice(i, 1);
+          } else if (ev.kind === "heal_shrine") {
+            ev.life -= dt;
+            ev.tickCd = Math.max(0, ev.tickCd - dt);
+            if (Math.hypot(g.px - ev.x, g.py - ev.y) < ev.r + 6 && ev.tickCd <= 0) {
+              ev.tickCd = 0.6;
+              if (g.pHp < g.pMaxHp) {
+                const heal = Math.max(4, Math.round(g.pMaxHp * 0.05));
+                g.pHp = Math.min(g.pMaxHp, g.pHp + heal);
+                spawnParticles(g.px, g.py - 4, "#4ade80", 5, 55, 2.2);
+                spawnParticles(g.px, g.py - 4, "#ffffff", 3, 45, 2);
+                addFloat(g.px, g.py - 20, `+${heal} HP`, "#4ade80");
+              }
             }
             if (ev.life <= 0) g.arenaEvents.splice(i, 1);
           } else {
@@ -3870,6 +3888,37 @@ export function VampireBossArena({
             ctx.textAlign = "center";
             ctx.fillStyle = g.shrineBuffActive ? "#fde047" : "#bae6fd";
             ctx.fillText(g.shrineBuffActive ? "AKTIV: +30% DMG" : "+30% DMG · 2x ULT", 0, ev.r + 11);
+          } else if (ev.kind === "heal_shrine") {
+            const inside = Math.hypot(g.px - ev.x, g.py - ev.y) < ev.r + 6;
+            const pulse = 0.88 + Math.sin(g.elapsedMs * 0.011) * 0.12;
+            const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, ev.r);
+            grad.addColorStop(0, inside ? "rgba(255, 255, 255, 0.48)" : "rgba(255, 255, 255, 0.30)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0.05)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, ev.r * pulse, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = inside ? "#bbf7d0" : "#ffffff";
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, ev.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // Rotes Heil-Kreuz in der Mitte (mit dunklem Pixel-Rand)
+            ctx.fillStyle = "#090714";
+            ctx.fillRect(-4, -10, 8, 20);
+            ctx.fillRect(-10, -4, 20, 8);
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(-3, -9, 6, 18);
+            ctx.fillRect(-9, -3, 18, 6);
+            ctx.fillStyle = "#fca5a5";
+            ctx.fillRect(-2, -7, 2, 14);
+            ctx.fillRect(-7, -2, 14, 2);
+            ctx.font = "bold 8px monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = inside ? "#86efac" : "#ffffff";
+            ctx.fillText(inside ? "HEILT +HP" : "HEIL-KREIS", 0, ev.r + 11);
           } else if (ev.kind === "elite_chest") {
             const bob = Math.sin(g.elapsedMs * 0.01) * 3;
             ctx.translate(0, bob);
