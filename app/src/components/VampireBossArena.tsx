@@ -714,12 +714,12 @@ export function VampireBossArena({
       if (Math.random() < 0.6) {
         addFloat(g.bx + (Math.random() - 0.5) * 30, g.by - g.bR - 4, `${dmg}`, color);
       }
-      if (Math.random() < 0.18) {
+      if (Math.random() < 0.24) {
         const ang = Math.random() * Math.PI * 2;
         g.gems.push({
           x: Math.max(WALL + 14, Math.min(W - WALL - 14, g.bx + Math.cos(ang) * (g.bR + 20))),
           y: Math.max(WALL + 14, Math.min(H - WALL - 14, g.by + Math.sin(ang) * (g.bR + 20))),
-          val: 10,
+          val: 12,
           kind: "xp",
           phase: Math.random() * 6,
         });
@@ -799,7 +799,7 @@ export function VampireBossArena({
     }
 
     function spawnMinion(x: number, y: number, elite = false, fromOutside = false) {
-      const cap = g.phase === "mobs" ? 10 : 6;
+      const cap = g.phase === "mobs" ? 10 : 9;
       if (g.minions.length >= cap) return;
       const baseHp = 42 + difficulty * 24 + Math.round(str * 0.32);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
@@ -1295,9 +1295,31 @@ export function VampireBossArena({
             g.bx = g.px > W / 2 ? WALL + 68 : W - WALL - 68;
             g.by = H * 0.5;
             g.bAttackCd = 1.1;
+            g.mobSpawnCd = 2.2;
             g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 150, color: "#ef4444", life: 0.45, maxLife: 0.45 });
             spawnParticles(g.bx, g.by, "#fde047", 22, 160, 4);
             setBossIntroBanner(false);
+          }
+        } else if (g.phase === "boss") {
+          // Kontinuierlicher Mob-Nachschub waehrend des Bosskampfs zum Weiter-Leveln & Heilen!
+          g.mobSpawnCd -= dt;
+          if (g.mobSpawnCd <= 0 && g.minions.length < 7) {
+            g.mobSpawnCd = g.enraged ? 2.8 : 3.6;
+            const batch = g.enraged ? 3 : 2;
+            for (let k = 0; k < batch; k++) {
+              if (g.minions.length >= 8) break;
+              const side = Math.floor(Math.random() * 4);
+              const off = 22;
+              let sx = W + off;
+              let sy = H / 2;
+              if (side === 0) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = -off; }
+              else if (side === 1) { sx = WALL + 24 + Math.random() * (W - WALL * 2 - 48); sy = H + off; }
+              else if (side === 2) { sx = -off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+              else { sx = W + off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
+              g.mobsSpawned++;
+              const isElite = g.mobsSpawned % 4 === 0;
+              spawnMinion(sx, sy, isElite, true);
+            }
           }
         }
         for (const a of g.ambient) {
