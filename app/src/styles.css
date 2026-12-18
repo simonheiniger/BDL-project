@@ -140,10 +140,9 @@ header.topbar {
 
 nav.mainnav {
   display: flex;
-  justify-content: center;
-  gap: 8px;
-  padding: 7px 10px;
-  margin-bottom: 10px;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 12px;
   background: var(--bg-deep);
   border: 2px solid var(--line-bright);
   border-radius: 8px;
@@ -154,32 +153,29 @@ nav.mainnav {
 nav.mainnav::-webkit-scrollbar {
   display: none;
 }
-@media (max-width: 680px) {
-  nav.mainnav {
-    justify-content: flex-start;
-  }
-}
 
 nav.mainnav a {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  padding: 10px 18px;
-  color: #cbd5e1;
+  padding: 9px 14px;
+  color: #b8b0d8;
   text-decoration: none;
-  background: rgba(27, 21, 54, 0.65);
-  border: 2px solid rgba(73, 61, 120, 0.55);
+  background: transparent;
+  border: 2px solid transparent;
   border-radius: 6px;
   font-family: var(--font-pixel);
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   white-space: nowrap;
-  transition: background 0.12s, color 0.12s, border-color 0.12s, transform 0.08s;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
 nav.mainnav a:hover {
   color: #ffffff;
-  background: #251d4a;
-  border-color: #6d5bb8;
+  background: rgba(37, 29, 74, 0.75);
+  border-color: rgba(109, 91, 184, 0.55);
 }
 
 nav.mainnav a.active {
