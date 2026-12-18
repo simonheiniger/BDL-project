@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAccount } from "wagmi";
 import { loadPet, useChainQuery, type PetView } from "../hooks";
-import { short } from "../components/common";
+import { RowSkeleton, short } from "../components/common";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 
 type SortKey = "overall" | "level" | "stats" | "tournaments" | "battles";
@@ -159,7 +159,7 @@ export default function Ranking() {
       out.push(...batch);
     }
     return out;
-  });
+  }, true, { staleTime: 90_000, persistKey: "globalRanking", persistMaxAgeMs: 30 * 60_000 });
 
   const sorted = useMemo(() => {
     if (!rows) return [];
@@ -258,7 +258,8 @@ export default function Ranking() {
 
       {isLoading ? (
         <section className="card">
-          <p className="muted small mb-0">Lade alle Pets &amp; Trophäen von der Blockchain…</p>
+          <p className="muted xs mb-2">Lade alle Pets &amp; Trophäen von der Blockchain…</p>
+          <RowSkeleton count={6} />
         </section>
       ) : visible.length === 0 ? (
         <section className="card">

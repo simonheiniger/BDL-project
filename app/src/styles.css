@@ -9956,3 +9956,64 @@ nav.subnav a.active {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* ================================================================ Skeleton-Loader (schnelleres Ladegefuehl) */
+@keyframes skelShimmer {
+  0% { background-position: -220px 0; }
+  100% { background-position: 220px 0; }
+}
+.skel {
+  background: linear-gradient(90deg, #1b1535 25%, #2a2150 50%, #1b1535 75%);
+  background-size: 440px 100%;
+  animation: skelShimmer 1.35s ease-in-out infinite;
+  border-radius: 6px;
+}
+.skel-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+}
+.skel-title {
+  width: 220px;
+  max-width: 60%;
+  height: 22px;
+}
+.skel-line {
+  height: 12px;
+}
+.skel-pill {
+  width: 44px;
+  height: 18px;
+  border-radius: 999px;
+}
+.skel-btn {
+  width: 100%;
+  height: 34px;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+.skel-card {
+  pointer-events: none;
+  border-color: var(--line);
+}
+.skel-art {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 8px;
+}
+.skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #141028;
+  border: 1px solid var(--line);
+}
+.skel-avatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}

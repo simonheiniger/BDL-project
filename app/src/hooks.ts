@@ -46,28 +46,74 @@ export function usePreferredPetId(initialOverride?: string): [string, (id: strin
   return [val, update];
 }
 
+const PERSIST_PREFIX = "bdl.q1:";
+
+function serializePersisted(data: unknown): string {
+  return JSON.stringify({
+    t: Date.now(),
+    d: data,
+  }, (_k, v) => (typeof v === "bigint" ? { __bi: v.toString() } : v));
+}
+
+function readPersisted<T>(storageKey: string, maxAgeMs: number): T | undefined {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw, (_k, v) =>
+      v && typeof v === "object" && "__bi" in v && typeof (v as { __bi: unknown }).__bi === "string"
+        ? BigInt((v as { __bi: string }).__bi)
+        : v,
+    ) as { t?: number; d?: T };
+    if (!parsed || typeof parsed.t !== "number" || Date.now() - parsed.t > maxAgeMs) return undefined;
+    return parsed.d;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePersisted(storageKey: string, data: unknown) {
+  try {
+    localStorage.setItem(storageKey, serializePersisted(data));
+  } catch {
+    /* localStorage voll oder Privatmodus -> ignorieren */
+  }
+}
+
 /**
  * Lese-Query, die bei jedem neuen Block neu laedt (Blocknummer im Query-Key).
  * Bewusst ohne Multicall: der Hardhat-Node hat keinen Multicall3-Contract.
  * perBlock=false: teure Abfragen nicht bei jedem fremden Block neu starten (sonst wird ein langer Fetch nie fertig),
- * sondern 30 s gueltig halten; eigene Tx invalidieren ohnehin alles (useTx).
+ * sondern gueltig halten; eigene Tx invalidieren ohnehin alles (useTx).
+ * persistKey: zeigt letzten Stand sofort aus localStorage (Stale-While-Revalidate) und aktualisiert im Hintergrund.
  */
 export function useChainQuery<T>(
   key: unknown[],
   fn: (pc: PublicClient, c: Contracts) => Promise<T>,
   enabled = true,
-  { perBlock = false }: { perBlock?: boolean } = {},
+  {
+    perBlock = false,
+    staleTime,
+    persistKey,
+    persistMaxAgeMs = 15 * 60_000,
+  }: { perBlock?: boolean; staleTime?: number; persistKey?: string; persistMaxAgeMs?: number } = {},
 ) {
   const pc = usePublicClient();
   const c = useContracts();
   const chainId = useChainId();
   const { data: block } = useBlockNumber({ watch: perBlock });
+  const storageKey = persistKey ? `${PERSIST_PREFIX}${chainId}:${persistKey}` : undefined;
   return useQuery({
     queryKey: [chainId, ...key, perBlock ? block?.toString() : undefined],
-    queryFn: () => fn(pc!, c!),
+    queryFn: async () => {
+      const res = await fn(pc!, c!);
+      if (storageKey && res !== undefined) writePersisted(storageKey, res);
+      return res;
+    },
     enabled: enabled && !!pc && !!c,
+    initialData: storageKey ? () => readPersisted<T>(storageKey, persistMaxAgeMs) : undefined,
+    initialDataUpdatedAt: storageKey ? 0 : undefined,
     placeholderData: (prev) => prev,
-    staleTime: perBlock ? 0 : 25_000,
+    staleTime: staleTime ?? (perBlock ? 0 : 25_000),
     refetchOnWindowFocus: false,
   });
 }
@@ -97,6 +143,7 @@ export function useMyPets(owner?: Address) {
       return owned.sort((a, b) => Number(a - b));
     },
     !!address,
+    { persistKey: address ? `myPets:${address.toLowerCase()}` : undefined },
   );
 }
 
@@ -232,7 +279,10 @@ export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promi
 }
 
 export function usePet(id: bigint | undefined, opts?: { perBlock?: boolean }) {
-  return useChainQuery(["pet", id?.toString()], (pc, c) => loadPet(pc, c, id!), id !== undefined, opts);
+  return useChainQuery(["pet", id?.toString()], (pc, c) => loadPet(pc, c, id!), id !== undefined, {
+    ...opts,
+    persistKey: id !== undefined && !opts?.perBlock ? `pet:${id.toString()}` : undefined,
+  });
 }
 
 export type HouseView = { id: bigint; owner: Address; tier: number; occupants: number; tag: Address; nonce: bigint };
@@ -267,6 +317,7 @@ export function useMyHouses() {
       return houses.filter((h): h is HouseView => !!h && h.owner.toLowerCase() === address!.toLowerCase()).sort((a, b) => Number(a.id - b.id));
     },
     !!address,
+    { persistKey: address ? `myHouses:${address.toLowerCase()}` : undefined },
   );
 }
 
@@ -321,14 +372,19 @@ export function useHousePets(houseId: bigint | undefined) {
 
 /** Aktuelles Max-Level aus PetNFT (Fallback 50 auf aelteren Deployments ohne maxLevel()) */
 export function useMaxLevel() {
-  return useChainQuery(["petMaxLevel"], async (pc, c) => {
-    try {
-      const lv = await read<number | bigint>(pc, c.PetNFT.address, c.PetNFT.abi, "maxLevel");
-      return { maxLevel: Number(lv) || 50, configurable: true };
-    } catch {
-      return { maxLevel: 50, configurable: false };
-    }
-  });
+  return useChainQuery(
+    ["petMaxLevel"],
+    async (pc, c) => {
+      try {
+        const lv = await read<number | bigint>(pc, c.PetNFT.address, c.PetNFT.abi, "maxLevel");
+        return { maxLevel: Number(lv) || 50, configurable: true };
+      } catch {
+        return { maxLevel: 50, configurable: false };
+      }
+    },
+    true,
+    { staleTime: 10 * 60_000, persistKey: "petMaxLevel", persistMaxAgeMs: 60 * 60_000 },
+  );
 }
 
 export type Item = {
@@ -392,10 +448,15 @@ async function loadItems(pc: PublicClient, ct: { address: Address; abi: Abi }, s
 
 /** Alle Accessoires: erster Cosmetics-Contract + Kleiderschrank (falls deployt) */
 export function useShopItems() {
-  return useChainQuery(["items"], async (pc, c) => {
-    const [a, b] = await Promise.all([loadItems(pc, c.Cosmetics, 1), c.Cosmetics2 ? loadItems(pc, c.Cosmetics2, 2) : []]);
-    return [...a, ...b];
-  }, true, { perBlock: false });
+  return useChainQuery(
+    ["items"],
+    async (pc, c) => {
+      const [a, b] = await Promise.all([loadItems(pc, c.Cosmetics, 1), c.Cosmetics2 ? loadItems(pc, c.Cosmetics2, 2) : []]);
+      return [...a, ...b];
+    },
+    true,
+    { perBlock: false, staleTime: 5 * 60_000, persistKey: "shopItems", persistMaxAgeMs: 30 * 60_000 },
+  );
 }
 
 const spriteMem = new Map<string, Uint8Array[]>();
@@ -479,10 +540,15 @@ async function loadBoxes(pc: PublicClient, ct: { address: Address; abi: Abi }, s
 
 /** Geschenkboxen beider Reihen inkl. Chancen (Basispunkte je Seltenheit) */
 export function useGiftBoxes() {
-  return useChainQuery(["giftBoxes"], async (pc, c) => {
-    const [a, b] = await Promise.all([loadBoxes(pc, c.GiftBoxes, 1), c.GiftBoxes2 ? loadBoxes(pc, c.GiftBoxes2, 2) : []]);
-    return [...a, ...b];
-  });
+  return useChainQuery(
+    ["giftBoxes"],
+    async (pc, c) => {
+      const [a, b] = await Promise.all([loadBoxes(pc, c.GiftBoxes, 1), c.GiftBoxes2 ? loadBoxes(pc, c.GiftBoxes2, 2) : []]);
+      return [...a, ...b];
+    },
+    true,
+    { staleTime: 5 * 60_000, persistKey: "giftBoxes", persistMaxAgeMs: 30 * 60_000 },
+  );
 }
 
 export type Ticket = { id: bigint; source: 1 | 2; petId: bigint; boxId: number; opened: boolean };
@@ -773,7 +839,10 @@ export function useTx() {
       const hash = await writeContractAsync({ ...req, gas, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
       const rc = await waitReceipt(pc!, hash);
       if (rc.status !== "success") throw new Error("Transaktion wurde abgelehnt");
-      await qc.invalidateQueries();
+      const STATIC_KEYS = new Set(["itemSpriteData", "petMaxLevel", "canMintNav", "globalRanking"]);
+      await qc.invalidateQueries({
+        predicate: (q) => !STATIC_KEYS.has(String(q.queryKey[1] ?? q.queryKey[0])),
+      });
       setSuccess(`${label} erfolgreich!`);
       return rc;
     } catch (e) {

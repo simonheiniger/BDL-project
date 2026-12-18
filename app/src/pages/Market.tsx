@@ -5,7 +5,7 @@ import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useInventory, useMyPets, usePreferredPetId, useTx, type PetView } from "../hooks";
-import { NftCard, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
+import { NftCard, PetCardSkeleton, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
 import { PixelIcon } from "../components/PixelIcons";
 
 type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
@@ -244,7 +244,11 @@ export default function Market() {
         </section>
       )}
 
-      {isLoading && <p className="muted small">Lade Angebote…</p>}
+      {isLoading && (
+        <div className="cards">
+          <PetCardSkeleton count={4} />
+        </div>
+      )}
 
       {!isLoading && sorted.length === 0 && (
         <StatusBanner kind="info">

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, useConnect } from "wagmi";
 import { bdl, demoWallet, local } from "../wagmi";
 import { formatEther, parseEventLogs } from "viem";
@@ -17,10 +18,11 @@ import {
 } from "../hooks";
 import { useActiveCaretaker, useOpenPhoneModal } from "../components/PhonePanel";
 import { usePhoneStatus } from "../relay";
-import { Modal, MoodBar, NftCard, RetroSelect, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
+import { Modal, MoodBar, NftCard, PetCardSkeleton, RetroSelect, RowSkeleton, SlotPips, StatusBanner, TxStatus, tierInfo } from "../components/common";
 import { HouseSprite } from "../components/HouseSprites";
 import { HatchModal, useEggMask } from "../components/Hatch";
 import { PixelIcon } from "../components/PixelIcons";
+import { prefetchPetPage } from "../App";
 import { sfx } from "../sfx";
 
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
@@ -207,7 +209,7 @@ function PetEntry({
     : "";
 
   return (
-    <div className="petentry">
+    <div className="petentry" onPointerEnter={() => prefetchPetPage()}>
       <NftCard view={view}>
         {view.egg && (
           <div className="nft-footer">
@@ -295,6 +297,7 @@ function PetEntry({
 export default function Home() {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
+  const qc = useQueryClient();
   const c = useContracts();
   const openPhone = useOpenPhoneModal();
   const phone = usePhoneStatus();
@@ -302,11 +305,22 @@ export default function Home() {
   const { data: ids } = useMyPets();
   const { data: views } = useChainQuery(
     ["myPetViews", ids?.join(",")],
-    async (pc, c) => (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((v) => v !== null),
+    async (pc, ct) => {
+      const list = (await Promise.all(ids!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => v !== null);
+      // Einzel-Cache je Pet sofort fuellen -> Klick auf Pet-Karte oeffnet PetPage ohne Extra-Ladezeit
+      for (const v of list) {
+        qc.setQueryData([chainId, "pet", v.id.toString(), undefined], v);
+      }
+      return list;
+    },
     !!ids,
+    { persistKey: address ? `myPetViews:${address.toLowerCase()}` : undefined },
   );
-  const { data: price } = useChainQuery(["mintPrice"], (pc, c) =>
-    pc.readContract({ ...c.PetNFT, functionName: "mintPrice" }) as Promise<bigint>,
+  const { data: price } = useChainQuery(
+    ["mintPrice"],
+    (pc, ct) => pc.readContract({ ...ct.PetNFT, functionName: "mintPrice" }) as Promise<bigint>,
+    true,
+    { staleTime: 5 * 60_000, persistKey: "mintPrice" },
   );
   const { data: houses } = useMyHouses();
   const { data: marketPending } = useChainQuery(
@@ -478,20 +492,26 @@ export default function Home() {
       )}
 
       <div className="cards">
-        {views?.map((live) => {
-          const v = eggMask(live, hatchId);
-          return v && (
-          <PetEntry
-            key={v.id.toString()}
-            view={v}
-            houses={houses ?? []}
-            freeHouses={freeHouses}
-            onMoveIn={handleMoveInRequest}
-            onHatch={(p) => setHatchId(p.id)}
-            busy={!!tx.pending}
-          />
-          );
-        })}
+        {!views ? (
+          <PetCardSkeleton count={4} />
+        ) : (
+          views.map((live) => {
+            const v = eggMask(live, hatchId);
+            return (
+              v && (
+                <PetEntry
+                  key={v.id.toString()}
+                  view={v}
+                  houses={houses ?? []}
+                  freeHouses={freeHouses}
+                  onMoveIn={handleMoveInRequest}
+                  onHatch={(p) => setHatchId(p.id)}
+                  busy={!!tx.pending}
+                />
+              )
+            );
+          })
+        )}
       </div>
 
       {/* Sektion: Meine Haeuser */}
@@ -510,8 +530,11 @@ export default function Home() {
         </div>
       )}
 
-      <div className="grid">
-        {houses?.map((h) => {
+      {!houses ? (
+        <RowSkeleton count={2} />
+      ) : (
+        <div className="grid">
+          {houses.map((h) => {
           const t = tierInfo(h.tier);
           const free = t.capacity - h.occupants;
           return (
@@ -542,7 +565,8 @@ export default function Home() {
             </Link>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {/* Dezenter Technik-Bereich fuer Fortgeschrittene */}
       <details className="tech-box" style={{ marginTop: 24 }}>

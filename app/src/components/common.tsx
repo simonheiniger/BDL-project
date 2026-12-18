@@ -515,3 +515,58 @@ export function ImageViewer({ src, alt, onClose }: { src: string; alt: string; o
     </div>
   );
 }
+
+/** Animierter Platzhalter beim Nachladen einer Lazy-Route */
+export function PageSkeleton() {
+  return (
+    <div className="stack" aria-busy="true" aria-label="Seite wird geladen">
+      <div className="card skel-hero">
+        <div className="skel skel-title" />
+        <div className="skel skel-line" style={{ width: "68%" }} />
+      </div>
+      <div className="cards">
+        <PetCardSkeleton count={4} />
+      </div>
+    </div>
+  );
+}
+
+/** Platzhalter-Karten fuer Pet-Gitter (Home, Marktplatz) */
+export function PetCardSkeleton({ count = 4 }: { count?: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="nft md skel-card" aria-hidden="true">
+          <div className="skel skel-art" />
+          <div className="nft-info">
+            <div className="row between">
+              <div className="skel skel-line" style={{ width: "56%", height: 15 }} />
+              <div className="skel skel-pill" />
+            </div>
+            <div className="skel skel-line" style={{ width: "42%", height: 11, marginTop: 6 }} />
+            <div className="skel skel-line" style={{ width: "100%", height: 10, marginTop: 12 }} />
+            <div className="skel skel-btn" />
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Platzhalter-Zeilen fuer Listen (Ranking, Haeuser) */
+export function RowSkeleton({ count = 6 }: { count?: number }) {
+  return (
+    <div className="stack-sm" aria-busy="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="skel-row" aria-hidden="true">
+          <div className="skel skel-avatar" />
+          <div className="grow stack-sm" style={{ gap: 6 }}>
+            <div className="skel skel-line" style={{ width: `${45 + (i % 3) * 14}%`, height: 14 }} />
+            <div className="skel skel-line" style={{ width: `${30 + (i % 2) * 18}%`, height: 11 }} />
+          </div>
+          <div className="skel skel-pill" style={{ width: 64, height: 22 }} />
+        </div>
+      ))}
+    </div>
+  );
+}

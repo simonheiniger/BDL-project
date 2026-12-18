@@ -21,6 +21,22 @@ const devRelay = {
 };
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules")) {
+            if (id.includes("/react/") || id.includes("/react-dom/") || id.includes("/react-router")) return "vendor-react";
+            if (id.includes("/viem/") || id.includes("/wagmi/") || id.includes("/@tanstack/")) return "vendor-web3";
+            if (id.includes("/firebase/")) return "vendor-firebase";
+            if (id.includes("/qrcode/")) return "vendor-qr";
+          }
+          if (id.includes("/src/components/BattleArena")) return "game-arena";
+          if (id.includes("/src/games/")) return "game-minigames";
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     devRelay,

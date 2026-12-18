@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAccount, useChainId, useConnect, useDisconnect, useSwitchChain, useBalance } from "wagmi";
 import { formatEther } from "viem";
@@ -6,30 +6,76 @@ import { useContracts } from "./contracts";
 import { config, local, demoWallet } from "./wagmi";
 import { useChainQuery } from "./hooks";
 import Home from "./pages/Home";
-import PetPage from "./pages/PetPage";
-import Fusion from "./pages/Fusion";
-import Market from "./pages/Market";
-import Boxen from "./pages/Boxen";
-import Arena from "./pages/Arena";
-import Galerie from "./pages/Galerie";
-import Spiele from "./pages/Spiele";
-import Ranking from "./pages/Ranking";
-import Duelle from "./pages/Duelle";
-import SeasonPass from "./pages/SeasonPass";
-import HousePage from "./pages/House";
-import NfcSetup from "./pages/NfcSetup";
-import Admin from "./pages/Admin";
 import PhonePage, { PhoneSigner } from "./pages/Phone";
 import { getPhonePair } from "./relay";
 import { hasWallet, isMobile, metamaskLink } from "./nfc";
-import Companion from "./companion/Companion";
 import { isNative, isWebCompanion } from "./native";
 import { AppGate } from "./components/AppGate";
 import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
-import { Modal } from "./components/common";
+import { Modal, PageSkeleton } from "./components/common";
 import { PixelIcon, type PixelIconName } from "./components/PixelIcons";
 import { sfx } from "./sfx";
+
+// Code-Splitting: schwere Seiten erst bei Bedarf laden + per Hover vorladen
+const loadPetPage = () => import("./pages/PetPage");
+const loadFusion = () => import("./pages/Fusion");
+const loadMarket = () => import("./pages/Market");
+const loadBoxen = () => import("./pages/Boxen");
+const loadArena = () => import("./pages/Arena");
+const loadGalerie = () => import("./pages/Galerie");
+const loadSpiele = () => import("./pages/Spiele");
+const loadRanking = () => import("./pages/Ranking");
+const loadDuelle = () => import("./pages/Duelle");
+const loadSeasonPass = () => import("./pages/SeasonPass");
+const loadHousePage = () => import("./pages/House");
+const loadNfcSetup = () => import("./pages/NfcSetup");
+const loadAdmin = () => import("./pages/Admin");
+const loadCompanion = () => import("./companion/Companion");
+
+const PetPage = lazy(loadPetPage);
+const Fusion = lazy(loadFusion);
+const Market = lazy(loadMarket);
+const Boxen = lazy(loadBoxen);
+const Arena = lazy(loadArena);
+const Galerie = lazy(loadGalerie);
+const Spiele = lazy(loadSpiele);
+const Ranking = lazy(loadRanking);
+const Duelle = lazy(loadDuelle);
+const SeasonPass = lazy(loadSeasonPass);
+const HousePage = lazy(loadHousePage);
+const NfcSetup = lazy(loadNfcSetup);
+const Admin = lazy(loadAdmin);
+const Companion = lazy(loadCompanion);
+
+const ROUTE_PRELOAD: Record<string, () => Promise<unknown>> = {
+  "/fusion": loadFusion,
+  "/spiele": loadSpiele,
+  "/duelle": loadDuelle,
+  "/arena": loadArena,
+  "/market": loadMarket,
+  "/boxen": loadBoxen,
+  "/season-pass": loadSeasonPass,
+  "/ranking": loadRanking,
+  "/galerie": loadGalerie,
+  "/admin": loadAdmin,
+};
+
+const prefetchedRoutes = new Set<string>();
+export function prefetchRoute(path: string) {
+  if (prefetchedRoutes.has(path)) return;
+  const loader = ROUTE_PRELOAD[path];
+  if (loader) {
+    prefetchedRoutes.add(path);
+    void loader();
+  }
+}
+
+export function prefetchPetPage() {
+  if (prefetchedRoutes.has("/pet")) return;
+  prefetchedRoutes.add("/pet");
+  void loadPetPage();
+}
 
 /** Zaehlt lokal gespeicherte, noch gueltige Spiel-Gutscheine fuer die Nav-Badge */
 function useVoucherCount(): number {
@@ -256,6 +302,7 @@ function Shell() {
     ["canMintNav", address],
     async (pc, c) => (await pc.readContract({ ...c.PetHouse, functionName: "canMint", args: [address] })) as boolean,
     !!address,
+    { staleTime: 10 * 60_000, persistKey: address ? `canMint:${address.toLowerCase()}` : undefined, persistMaxAgeMs: 60 * 60_000 },
   );
 
   const isPetsGroup = pathname === "/" || pathname.startsWith("/pet/") || pathname.startsWith("/house/") || pathname === "/fusion";
@@ -314,20 +361,20 @@ function Shell() {
         <NavLink to="/" end className={isPetsGroup ? "active" : undefined} onClick={() => sfx.tap()}>
           <PixelIcon name="paw" size={15} /> Pets
         </NavLink>
-        <NavLink to="/spiele" onClick={() => sfx.tap()}>
+        <NavLink to="/spiele" onPointerEnter={() => prefetchRoute("/spiele")} onClick={() => sfx.tap()}>
           <PixelIcon name="gamepad" size={15} /> Spiele {vouchers > 0 && <span className="nav-badge">{vouchers}</span>}
         </NavLink>
-        <NavLink to="/duelle" className={isBattleGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+        <NavLink to="/duelle" className={isBattleGroup ? "active" : undefined} onPointerEnter={() => prefetchRoute("/duelle")} onClick={() => sfx.tap()}>
           <PixelIcon name="sword" size={15} /> Kampf
         </NavLink>
-        <NavLink to="/market" className={isShopGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+        <NavLink to="/market" className={isShopGroup ? "active" : undefined} onPointerEnter={() => prefetchRoute("/market")} onClick={() => sfx.tap()}>
           <PixelIcon name="shop" size={15} /> Shop
         </NavLink>
-        <NavLink to="/season-pass" className={isProgressGroup ? "active" : undefined} onClick={() => sfx.tap()}>
+        <NavLink to="/season-pass" className={isProgressGroup ? "active" : undefined} onPointerEnter={() => prefetchRoute("/season-pass")} onClick={() => sfx.tap()}>
           <PixelIcon name="trophy" size={15} /> Fortschritt
         </NavLink>
         {isAdmin && (
-          <NavLink to="/admin" onClick={() => sfx.tap()}>
+          <NavLink to="/admin" onPointerEnter={() => prefetchRoute("/admin")} onClick={() => sfx.tap()}>
             <PixelIcon name="wrench" size={15} /> Admin
           </NavLink>
         )}
@@ -337,7 +384,13 @@ function Shell() {
         <div className="subnav-wrap">
           <nav className="subnav" aria-label="Unterbereich">
             {subLinks.map((item) => (
-              <NavLink key={item.to} to={item.to} end={item.end} onClick={() => sfx.tap()}>
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onPointerEnter={() => prefetchRoute(item.to)}
+                onClick={() => sfx.tap()}
+              >
                 <PixelIcon name={item.icon} size={16} />
                 <span>{item.label}</span>
               </NavLink>
@@ -350,24 +403,26 @@ function Shell() {
 
       <main>
         <ChainGuard />
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/pet/:id" element={<PetPage />} />
-          <Route path="/house/:id" element={<HousePage />} />
-          <Route path="/nfc" element={<NfcSetup />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/phone" element={<PhonePage />} />
-          <Route path="/fusion" element={<Fusion />} />
-          <Route path="/market" element={<Market />} />
-          <Route path="/boxen" element={<Boxen />} />
-          <Route path="/arena" element={<Arena />} />
-          <Route path="/duelle" element={<Duelle />} />
-          <Route path="/season-pass" element={<SeasonPass />} />
-          <Route path="/ranking" element={<Ranking />} />
-          <Route path="/galerie" element={<Galerie />} />
-          <Route path="/spiele" element={<Spiele />} />
-          {import.meta.env.DEV && <Route path="/companion" element={<Companion />} />}
-        </Routes>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/pet/:id" element={<PetPage />} />
+            <Route path="/house/:id" element={<HousePage />} />
+            <Route path="/nfc" element={<NfcSetup />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/phone" element={<PhonePage />} />
+            <Route path="/fusion" element={<Fusion />} />
+            <Route path="/market" element={<Market />} />
+            <Route path="/boxen" element={<Boxen />} />
+            <Route path="/arena" element={<Arena />} />
+            <Route path="/duelle" element={<Duelle />} />
+            <Route path="/season-pass" element={<SeasonPass />} />
+            <Route path="/ranking" element={<Ranking />} />
+            <Route path="/galerie" element={<Galerie />} />
+            <Route path="/spiele" element={<Spiele />} />
+            {import.meta.env.DEV && <Route path="/companion" element={<Companion />} />}
+          </Routes>
+        </Suspense>
       </main>
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
@@ -378,7 +433,13 @@ function Shell() {
 
 export default function App() {
   const devCompanion = import.meta.env.DEV && new URLSearchParams(location.search).get("companion") === "1";
-  if (isNative || devCompanion || isWebCompanion()) return <Companion />;
+  if (isNative || devCompanion || isWebCompanion()) {
+    return (
+      <Suspense fallback={<PageSkeleton />}>
+        <Companion />
+      </Suspense>
+    );
+  }
   return (
     <AppGate>
       <PhoneModalProvider>
