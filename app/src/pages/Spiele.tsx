@@ -74,6 +74,7 @@ import {
   CODE,
   CODE_XP,
 } from "../../api/_games";
+import { currentLang } from "../i18n";
 
 type Kind =
   | "moorhuhn"
@@ -130,7 +131,7 @@ const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp
   { id: "memory", icon: "brain", title: "Memory", desc: "Finde alle 8 Paare mit möglichst wenigen Fehlversuchen.", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#c77dff" },
   { id: "simon", icon: "music", title: "Simon Says", desc: "Merke dir bis zu 14 Farbschritte in Folge für volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#fde047" },
   { id: "puzzle", icon: "puzzle", title: "Bild-Puzzle", desc: "Löse das Pet-Bild in höchstens 28 Zügen für volle 40 XP!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#f9a8d4" },
-  { id: "quiz", icon: "question", title: "Quiz", desc: "8 kurze Fragen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#38bdf8" },
+  { id: "quiz", icon: "question", title: "Quiz", desc: "8 Allgemeinwissens-Fragen aus 10 Themen – 5 XP für jede richtige Antwort.", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#38bdf8" },
 ];
 
 /** Berechnet, welches Level & welche Evolution ein Pet nach +gain XP erreicht */
@@ -575,7 +576,7 @@ function GameRound(p: RoundProps) {
     setResult(null);
     setLoading(true);
     try {
-      setRound(await api({ op: "start", kind: p.game.id, petId: p.petId, player: p.player, chainId: p.chainId, unique }));
+      setRound(await api({ op: "start", kind: p.game.id, petId: p.petId, player: p.player, chainId: p.chainId, unique, lang: currentLang() }));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -770,7 +771,7 @@ function Memory({ layout, onDone }: { layout: number[]; onDone: (moves: [number,
 
 // ---------------------------------------------------------------- Quiz
 
-type QuizQuestion = { q: string; options: string[]; answer?: number; why?: string };
+type QuizQuestion = { q: string; options: string[]; answer?: number; why?: string; cat?: string };
 
 /** Nach jeder Antwort: richtig/falsch + Erklaerung, dann weiter. Gezaehlt wird nur, was der Server nachrechnet. */
 function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answers: number[]) => void }) {
@@ -822,6 +823,7 @@ function Quiz({ questions, onDone }: { questions: QuizQuestion[]; onDone: (answe
         <div className="diner-goal-fill" style={{ width: `${pct}%` }} />
       </div>
       <div className="quiz-question-box">
+        {q.cat && <span className="quiz-cat">{q.cat}</span>}
         <strong>{q.q}</strong>
       </div>
       <div className="quiz">

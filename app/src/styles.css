@@ -6710,6 +6710,17 @@ tr.mine {
   font-size: 0.98rem;
   line-height: 1.45;
 }
+.quiz-question-box .quiz-cat {
+  display: block;
+  width: fit-content;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #7dd3fc;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
 .arc-cabinet .quiz {
   max-width: none;
 }

@@ -14,7 +14,6 @@ import {
   memoryLayout,
   memoryResult,
   quizRound,
-  QUIZ,
   quizResult,
   raceObstacles,
   raceResult,
@@ -60,6 +59,7 @@ import {
   newArcadeResult,
   type GameKind,
 } from "./_games.js";
+import { QUIZ_ANSWER, QUIZ_IDS, quizCat, quizText } from "./quiz/index.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #6. Auf Vercel MUSS GAME_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
@@ -146,17 +146,23 @@ async function handle(request: Request): Promise<Response> {
     // begrenzt Schaden), das Rennen wird nachsimuliert.
     // Simon: ganze Folge geht mit (wie Memory-Layout) -> Tageslimit + Mindestzeit begrenzen Bots.
     // Hash: Bots "schummeln" hier nur, indem sie echt minen – genau das ist Proof-of-Work.
+    const lang = typeof body.lang === "string" ? body.lang.slice(0, 5) : "de"; // Sprache der Quizfragen
     const data: Record<GameKind, () => unknown> = {
       memory: () => ({ layout: memoryLayout(r.seed) }),
       // Loesung + Erklaerung gehen mit (Sofort-Feedback nach jeder Antwort). Wie beim Memory-Layout: Schummeln waere
       // moeglich, das Tageslimit begrenzt den Schaden; gezaehlt wird trotzdem nur, was der Server nachrechnet.
       quiz: () => ({
-        questions: quizRound(r.seed).map(({ id, order }) => ({
-          q: QUIZ[id].q,
-          options: order.map((k) => QUIZ[id].options[k]),
-          answer: order.indexOf(QUIZ[id].answer),
-          why: QUIZ[id].why,
-        })),
+        questions: quizRound(r.seed).map(({ id, order }) => {
+          const qid = QUIZ_IDS[id];
+          const text = quizText(qid, lang);
+          return {
+            q: text.q,
+            options: order.map((k) => text.options[k]),
+            answer: order.indexOf(QUIZ_ANSWER),
+            why: text.why,
+            cat: quizCat(qid, lang),
+          };
+        }),
       }),
       race: () => ({ obstacles: raceObstacles(r.seed), ...RACE }),
       flappy: () => ({ pipes: flappyPipes(r.seed) }),
