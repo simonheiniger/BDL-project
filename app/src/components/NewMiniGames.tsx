@@ -1198,7 +1198,7 @@ export function FishGame({ seed, onDone }: NewGameProps) {
 }
 
 /* ============================================================================
- * 5. WOLKEN-HÜPFER (+AGI) — Pixel Doodle-Jump mit Hoehen-Himmel, Federn & Sternen
+ * 5. WOLKEN-HÜPFER (+AGI) — Endlos-Doodle-Jump: Wolken werden laufend nachgeneriert und mit der Hoehe schwieriger
  * ========================================================================== */
 type CloudPlat = {
   x: number;
@@ -1215,28 +1215,43 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
   const dirRef = useRef<-1 | 0 | 1>(0);
   const dragXRef = useRef<number | null>(null);
   const doneRef = useRef(false);
-  const [hud, setHud] = useState({ score: 0, left: 30 });
+  const [hud, setHud] = useState({ score: 0, level: 1, idle: 0 });
 
   useEffect(() => {
     const W = 320;
     const H = 360;
+    const IDLE_LIMIT = 12; // s ohne neue Hoehe -> Runde vorbei (kein endloses Auf-der-Stelle-Huepfen)
     const r = seededRng(`${seed}:jump`);
     const plats: CloudPlat[] = [{ x: W / 2 - 38, y: H - 24, w: 76, kind: "normal", vx: 0 }];
-    for (let i = 1; i < 130; i++) {
-      const y = H - 24 - i * 44;
+    let count = 1;
+    let topY = H - 24;
+
+    /** 0 am Boden -> 1 ab ~6000 px Hoehe */
+    const difficulty = (y: number) => Math.min(1, Math.max(0, (H - 24 - y) / 6000));
+
+    // Naechste Wolke ueber der hoechsten erzeugen; Abstand bleibt unter der Sprunghoehe einer Broesel-Wolke (~100 px)
+    const spawnPlat = () => {
+      const d = difficulty(topY);
+      const y = topY - (44 + d * 32 + r() * 8 * d);
       const k = r();
+      const pSpring = 0.16 - d * 0.08;
+      const pMove = pSpring + 0.2 + d * 0.16;
+      const pBreak = pMove + 0.16 + d * 0.12;
       const kind: CloudPlat["kind"] =
-        i > 3 && k < 0.16 ? "spring" : i > 5 && k < 0.36 ? "move" : i > 8 && k < 0.52 ? "break" : "normal";
-      const w = kind === "break" ? 58 : 68;
+        count > 3 && k < pSpring ? "spring" : count > 5 && k < pMove ? "move" : count > 8 && k < pBreak ? "break" : "normal";
+      const w = Math.round((kind === "break" ? 58 : 68) - d * 18);
+      const speed = 1.4 + d * 1.4;
       plats.push({
         x: 10 + r() * (W - w - 20),
         y,
         w,
         kind,
-        vx: kind === "move" ? (r() < 0.5 ? -1.4 : 1.4) : 0,
+        vx: kind === "move" ? (r() < 0.5 ? -speed : speed) : 0,
         star: r() < 0.24,
       });
-    }
+      topY = y;
+      count++;
+    };
 
     let px = W / 2;
     let vx = 0;
@@ -1247,7 +1262,7 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
     let maxHeight = 0;
     let bonus = 0;
     const puffs: ChipPart[] = [];
-    const startMs = Date.now();
+    let lastGainMs = Date.now();
     let last = performance.now();
     let lastHudKey = "";
     let raf = 0;
@@ -1263,8 +1278,12 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       if (doneRef.current) return;
       const step = Math.min(2.2, Math.min(50, now - last) / 16.667);
       last = now;
-      const left = Math.max(0, 30 - Math.floor((Date.now() - startMs) / 1000));
-      if (left <= 0) {
+      // Wolken oben nachliefern (2 Bildschirme Vorlauf), unten Verschwundene entfernen
+      while (topY > camY - H * 2) spawnPlat();
+      while (plats.length && plats[0].y - camY > H + 60) plats.shift();
+
+      const idle = (Date.now() - lastGainMs) / 1000;
+      if (idle >= IDLE_LIMIT) {
         finish();
         return;
       }
@@ -1321,7 +1340,10 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       while (puffs.length && puffs[0].life <= 0) puffs.shift();
 
       if (py - camY < H * 0.42) camY += (py - H * 0.42 - camY) * Math.min(1, 0.22 * step);
-      maxHeight = Math.max(maxHeight, -camY);
+      if (-camY > maxHeight + 1) {
+        maxHeight = -camY;
+        lastGainMs = Date.now();
+      }
       if (py - camY > H + 30) {
         sfx.miss();
         finish();
@@ -1329,10 +1351,12 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       }
 
       const curScore = Math.floor(maxHeight / 18) + bonus;
-      const hk = `${curScore}|${left}`;
+      const level = 1 + Math.floor(difficulty(H - 24 - maxHeight) * 9);
+      const idleWarn = idle >= IDLE_LIMIT / 2 ? Math.ceil(IDLE_LIMIT - idle) : 0;
+      const hk = `${curScore}|${level}|${idleWarn}`;
       if (hk !== lastHudKey) {
         lastHudKey = hk;
-        setHud({ score: curScore, left });
+        setHud({ score: curScore, level, idle: idleWarn });
       }
 
       const ctx = canvasRef.current?.getContext("2d");
@@ -1409,7 +1433,12 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
 
   return (
     <div className="arc-cabinet">
-      <ArcadeHud title="WOLKEN-HÜPFER" timer={`${hud.left}s`} score={hud.score} extra="STERNE +4" />
+      <ArcadeHud
+        title="WOLKEN-HÜPFER"
+        timer={hud.idle ? `HÖHER! ${hud.idle}s` : undefined}
+        score={hud.score}
+        extra={`STUFE ${hud.level}${hud.level >= 10 ? " MAX" : ""}`}
+      />
       <canvas
         ref={canvasRef}
         width={320}

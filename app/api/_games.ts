@@ -1565,7 +1565,7 @@ export const NEW_ARCADE_CFG = {
   punch: { target: 35, maxScore: 300, minMs: 5000 },
   cook: { target: 28, maxScore: 250, minMs: 6000 },
   fish: { target: 24, maxScore: 220, minMs: 6000 },
-  jump: { target: 40, maxScore: 400, minMs: 5000 },
+  jump: { target: 40, maxScore: 2000, minMs: 5000 }, // Endlos-Modus: hohe Laeufe nicht verwerfen
   crossy: { target: 24, maxScore: 250, minMs: 5000 },
   wario: { target: 70, maxScore: 150, minMs: 8000 },
   moorhuhn: { target: 220, maxScore: 1500, minMs: 8000 },
