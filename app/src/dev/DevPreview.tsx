@@ -1,0 +1,118 @@
+// Lokale Dev-Vorschau (http://localhost:5173/dev.html): Pet mit beliebigen Items vom echten On-Chain-Renderer zeichnen
+// und das Boss-Spiel ohne Wallet, Gebuehr oder Server starten. Wird nicht deployed (nur index.html ist Build-Einstieg).
+import { useEffect, useState } from "react";
+import ReactDOM from "react-dom/client";
+import { createPublicClient, http, type Abi, type Address } from "viem";
+import deployments from "../contracts/deployments.json";
+import abis from "../contracts/abis.json";
+import { VampireBossArena } from "../components/VampireBossArena";
+import type { BossDifficulty } from "../../api/_battle";
+import "../styles.css";
+
+const CHAIN = "24888";
+const RPC = import.meta.env.VITE_BDL_RPC_URL ?? "http://185.48.228.49:8545";
+const renderer = {
+  address: (deployments as Record<string, Record<string, string>>)[CHAIN].PetRenderer as Address,
+  abi: (abis as Record<string, unknown>).PetRenderer as Abi,
+};
+const client = createPublicClient({ transport: http(RPC) });
+
+// Sprite-IDs wie in contracts/contracts/pixel/SpriteCosmetics.sol (1..32 PetNFT-Slots, 33..61 Kleiderschrank)
+const ITEMS = [
+  "Zylinder", "Sonnenbrille", "Krone", "Schal", "Fluegel", "Schleife", "Baseballcap", "Stirnband", "Fliege", "Halsband",
+  "Ohrblume", "Partyhut", "Wollmuetze", "Nerdbrille", "Piratenhut", "Kopfhoerer", "Monokel", "Cowboyhut", "Zauberhut",
+  "Bandana", "Herzbrille", "Matrosenmuetze", "Kochmuetze", "Goldkette", "Wikingerhelm", "Ritterhelm", "Umhang",
+  "Astronautenhelm", "Teufelshoerner", "Heiligenschein", "Drachenfluegel", "Diamantkrone", "T-Shirt", "Hoodie",
+  "Latzhose", "Fussballtrikot", "Weihnachtspulli", "Lederjacke", "Tutu", "Ritterruestung", "Krawatte", "Medaille",
+  "Sheriffstern", "Rettungsring", "Rucksack", "Gitarre", "Bienenfluegel", "Schwert", "Jetpack", "Herz-Brosche",
+  "Gold-Kompass", "Blitz-Abzeichen", "Diamant-Orden", "Bogen & Koecher", "Skateboard", "Zauberstab",
+  "Schmetterlingsfluegel", "Phoenix-Fluegel", "Ninja-Anzug", "Zauberer-Robe", "Astronauten-Anzug",
+];
+const PET_ITEMS = ITEMS.slice(0, 32).map((n, i) => ({ id: i + 1, n }));
+const WEAR_ITEMS = ITEMS.slice(32).map((n, i) => ({ id: i + 33, n }));
+
+const randomDna = () =>
+  BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}`);
+
+function DevPreview() {
+  const [dna, setDna] = useState(randomDna);
+  const [level, setLevel] = useState(20);
+  const [head, setHead] = useState(28); // Astronautenhelm
+  const [cloth, setCloth] = useState(61); // Astronauten-Anzug
+  const [image, setImage] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [boss, setBoss] = useState<BossDifficulty | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    const pet = {
+      stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level, xp: 0, lastAction: 0n, dayStart: 0n,
+      actionsToday: 0, fusionCount: 0, generation: 0, equipped: 0, dna,
+    };
+    const items = BigInt(head) | (BigInt(cloth) << 32n);
+    setError(undefined);
+    client
+      .readContract({ ...renderer, functionName: "svg", args: [pet, items] })
+      .then((svg) => {
+        if (!stale) setImage(`data:image/svg+xml;base64,${btoa(svg as string)}`);
+      })
+      .catch((e: Error) => !stale && setError(e.message));
+    return () => {
+      stale = true;
+    };
+  }, [dna, level, head, cloth]);
+
+  if (boss !== null) {
+    return (
+      <VampireBossArena
+        difficulty={boss}
+        petName="Dev-Pet"
+        petImage={image}
+        petStats={[30, 30, 30, 30]}
+        petMaxHp={300}
+        bossMaxHp={2000}
+        equipCount={2}
+        onFinish={(p) => {
+          console.log("Boss-Ergebnis", p);
+          setBoss(null);
+        }}
+        onCancel={() => setBoss(null)}
+      />
+    );
+  }
+
+  return (
+    <div style={{ padding: 16, maxWidth: 720, margin: "0 auto", display: "grid", gap: 12 }}>
+      <h2>Dev-Vorschau</h2>
+      <label>
+        Kopf/Gesicht/Hals/Ruecken:{" "}
+        <select value={head} onChange={(e) => setHead(Number(e.target.value))}>
+          <option value={0}>– keins –</option>
+          {PET_ITEMS.map((i) => <option key={i.id} value={i.id}>{i.id} {i.n}</option>)}
+        </select>
+      </label>
+      <label>
+        Kleiderschrank:{" "}
+        <select value={cloth} onChange={(e) => setCloth(Number(e.target.value))}>
+          <option value={0}>– keins –</option>
+          {WEAR_ITEMS.map((i) => <option key={i.id} value={i.id}>{i.id} {i.n}</option>)}
+        </select>
+      </label>
+      <label>
+        Level: <input type="number" min={1} max={50} value={level} onChange={(e) => setLevel(Number(e.target.value) || 1)} />
+      </label>
+      <button className="btn" onClick={() => setDna(randomDna())}>Neue zufaellige DNA</button>
+      {error && <pre style={{ color: "#f87171", whiteSpace: "pre-wrap" }}>{error}</pre>}
+      {image && <img src={image} width={256} height={256} alt="Pet" style={{ imageRendering: "pixelated" }} />}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {([0, 1, 2, 3] as BossDifficulty[]).map((d) => (
+          <button key={d} className="btn primary" disabled={!image} onClick={() => setBoss(d)}>
+            Boss {d} starten
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")!).render(<DevPreview />);

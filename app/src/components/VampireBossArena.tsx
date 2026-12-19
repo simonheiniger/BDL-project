@@ -27,6 +27,17 @@ const W = 680;
 const H = 360;
 const WALL = 22;
 
+// Pet-SVG ist 400x400; die Zeichengroessen im Spiel beziehen sich auf den Pet-Kasten 44..356 (312 breit).
+const PET_SVG = 400;
+const PET_BOX_MIN = 44;
+const PET_BOX = 312;
+
+/** Zeichnet das Pet so, dass der Kasten 44..356 bei (x, y, size) landet; Ueberstand (Hut, Helm, Schwanz) ragt darueber hinaus. */
+function drawPet(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, size: number) {
+  const k = size / PET_BOX;
+  ctx.drawImage(img, x - PET_BOX_MIN * k, y - PET_BOX_MIN * k, PET_SVG * k, PET_SVG * k);
+}
+
 /**
  * Entfernt per DOMParser zuverlaessig den gesamten Karten-Hintergrund (Himmel, Boden, Sonne, Sterne)
  * aus dem on-chain PetRenderer-SVG und beschneidet die viewBox eng aufs Pet -> 100% transparent & unverzerrt!
@@ -70,10 +81,11 @@ function stripPetBackground(dataUri: string): string {
       }
     }
 
-    // Quadratisch & eng auf das Pet zuschneiden + explizite width/height (verhindert 300x150 Browser-Fallback -> kein Verzerren!)
-    svg.setAttribute("viewBox", "44 44 312 312");
-    svg.setAttribute("width", "312");
-    svg.setAttribute("height", "312");
+    // Volle 400x400-Flaeche behalten (enger Zuschnitt kappte hohe Huete wie den Astronautenhelm und den Schwanz)
+    // + explizite width/height (verhindert 300x150 Browser-Fallback -> kein Verzerren!)
+    svg.setAttribute("viewBox", `0 0 ${PET_SVG} ${PET_SVG}`);
+    svg.setAttribute("width", String(PET_SVG));
+    svg.setAttribute("height", String(PET_SVG));
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     const out = new XMLSerializer().serializeToString(svg);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(out)}`;
@@ -4205,7 +4217,7 @@ export function VampireBossArena({
           ctx.translate(gh.x, gh.y);
           if (gh.facingLeft) ctx.scale(-1, 1);
           if (petImgRef.current) {
-            ctx.drawImage(petImgRef.current, -20, -20, 40, 40);
+            drawPet(ctx, petImgRef.current, -20, -20, 40);
           }
           ctx.restore();
         }
@@ -4431,7 +4443,7 @@ export function VampireBossArena({
             ctx.globalAlpha = 0.62;
             if (pos.facingLeft) ctx.scale(-1, 1);
             if (petImgRef.current) {
-              ctx.drawImage(petImgRef.current, -14, -16, 28, 28);
+              drawPet(ctx, petImgRef.current, -14, -16, 28);
             } else {
               ctx.fillStyle = "#c084fc";
               ctx.fillRect(-8, -8, 16, 16);
@@ -4478,7 +4490,7 @@ export function VampireBossArena({
           ctx.translate(g.px, g.py + walkBob);
           if (g.facingLeft) ctx.scale(-1, 1);
           if (petImgRef.current) {
-            ctx.drawImage(petImgRef.current, -16, -18, 32, 32);
+            drawPet(ctx, petImgRef.current, -16, -18, 32);
           } else {
             ctx.fillStyle = "#fde047";
             ctx.fillRect(-10, -10, 20, 20);
