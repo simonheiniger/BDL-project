@@ -181,7 +181,7 @@ vom Gerät übernommen (gespeichert unter `bdl.lang` in `localStorage`).
 | Einrichtung, Sprachliste, Format-Helfer (`fmtDate`, `fmtNumber`, `apiErrorText`) | `app/src/i18n.ts` |
 | Texte der App, pro Bereich ein Namespace | `app/src/locales/<sprache>/{common,companion,duel,boss,errors}.json` |
 | Typisierte Schlüssel (Tippfehler = Typecheck-Fehler) | `app/src/i18next.d.ts` |
-| Quizfragen (Server), sprachneutrale IDs wie `geo-01` | `app/api/quiz/<sprache>.ts`, Auswahl in `app/api/quiz/index.ts` |
+| Quizfragen (Server), sprachneutrale IDs wie `geo-01` | `app/api/_quiz/<sprache>.ts`, Auswahl in `app/api/_quiz/index.ts` |
 | Fehlercodes der API (`{ code, error }`) | Server: `code` im JSON, App: `locales/<sprache>/errors.json` |
 
 **Im Code:** Keine Texte fest einprogrammieren, sondern `const { t } = useTranslation("companion")` und
@@ -191,7 +191,7 @@ im JSON `<b>…</b>`. Ausserhalb von React (Spiel-Loop): `i18n.t(...)`.
 **Neue Sprache (z. B. Englisch):**
 1. `app/src/locales/de` nach `app/src/locales/en` kopieren und übersetzen (Schlüssel nicht ändern).
 2. In `app/src/i18n.ts` `"en"` zu `SUPPORTED` hinzufügen, die Dateien importieren und in `RESOURCES` und `FORMAT_LOCALE` eintragen.
-3. Quiz: `app/api/quiz/de.ts` nach `en.ts` kopieren, Texte übersetzen (IDs gleich lassen), in `PACKS` in `app/api/quiz/index.ts` eintragen.
+3. Quiz: `app/api/_quiz/de.ts` nach `en.ts` kopieren, Texte übersetzen (IDs gleich lassen), in `PACKS` in `app/api/_quiz/index.ts` eintragen.
 4. Fehlt eine Übersetzung, zeigt die App automatisch den deutschen Text.
 
 **Stand:** Umgestellt sind die Handy-App (`Companion`), Duelle, Boss-Auswahl/-Auswertung und die Boss-Arena.

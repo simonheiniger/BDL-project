@@ -59,7 +59,7 @@ import {
   newArcadeResult,
   type GameKind,
 } from "./_games.js";
-import { QUIZ_ANSWER, QUIZ_IDS, quizCat, quizText } from "./quiz/index.js";
+import { QUIZ_ANSWER, QUIZ_IDS, quizCat, quizText } from "./_quiz/index.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #6. Auf Vercel MUSS GAME_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";

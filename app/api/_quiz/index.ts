@@ -1,5 +1,5 @@
 // Allgemeinwissens-Quiz, mehrsprachig. Deutsch ist Leitsprache: es bestimmt IDs und Reihenfolge.
-// Neue Sprache: api/quiz/<sprache>.ts anlegen (gleiche IDs) und unten in PACKS eintragen.
+// Neue Sprache: api/_quiz/<sprache>.ts anlegen (gleiche IDs) und unten in PACKS eintragen.
 // Fehlt in einer Sprache eine Frage, kommt sie auf Deutsch.
 import { DE } from "./de.js";
 import type { QuizLangPack, QuizText } from "./types.js";

@@ -1,4 +1,4 @@
-// Gemeinsame Typen fuer die Quiz-Sprachpakete (api/quiz/<sprache>.ts)
+// Gemeinsame Typen fuer die Quiz-Sprachpakete (api/_quiz/<sprache>.ts)
 
 export type QuizText = { q: string; options: [string, string, string, string]; why: string };
 

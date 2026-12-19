@@ -4,7 +4,7 @@
 // Bewusst ohne Node-/Browser-Abhaengigkeiten (nur viem fuer keccak256, laeuft in beiden).
 
 import { keccak256, toBytes } from "viem";
-import { QUIZ_ANSWER, QUIZ_IDS } from "./quiz/index.js";
+import { QUIZ_ANSWER, QUIZ_IDS } from "./_quiz/index.js";
 
 // Reihenfolge = `kind` im Gutschein (PetGames). Nur hinten anfuegen, sonst aendern alte Gutscheine ihre Bedeutung.
 export const GAME_KINDS = [
@@ -96,7 +96,7 @@ export function memoryResult(seed: string, moves: [number, number][]) {
   return { ok, moves: moves.length, xp: ok ? Math.max(8, MAX_XP - 3 * misses) : 0 };
 }
 
-// ------------------------------------------------------------------ Quiz (Allgemeinwissen, Fragen in api/quiz/)
+// ------------------------------------------------------------------ Quiz (Allgemeinwissen, Fragen in api/_quiz/)
 
 export const QUIZ_LEN = 8;
 
