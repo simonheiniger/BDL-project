@@ -8771,10 +8771,9 @@ tr.mine {
 
 /* ================================================================ Hex-Flow (Flow Free: Hexes Puzzle-Duell) */
 .hexflow-stage {
+  /* block statt flex: Android-WebView berechnete die SVG-Groesse im Flex-Container erst beim ersten Touch */
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   padding: 8px;
   background: radial-gradient(circle at center, #1b1538 0%, #0d091d 100%);
   touch-action: none;
@@ -8786,9 +8785,9 @@ tr.mine {
 .hexflow-svg {
   display: block;
   width: 100%;
-  max-width: min(580px, 66vh);
+  max-width: min(560px, 58vh);
   height: auto;
-  aspect-ratio: 1 / 1;
+  margin: 0 auto;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -9390,6 +9389,15 @@ tr.mine {
   .hexflow-stage,
   .arrow-stage {
     padding: 2px;
+  }
+  /* Hex-Flow: jeder Pixel Breite zaehlt fuer die Hex-Groesse */
+  .hexflow-cabinet {
+    padding: 4px;
+    border-width: 2px;
+  }
+  .hexflow-stage {
+    padding: 0;
+    border-width: 2px;
   }
   .hexflow-svg {
     max-width: none;

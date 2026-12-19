@@ -95,8 +95,9 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
     const q1 = Math.max(-radius, -r - radius);
     const q2 = Math.min(radius, -r + radius);
     for (let q = q1; q <= q2; q++) {
-      const x = hexSize * Math.sqrt(3) * (q + r / 2);
-      const y = hexSize * 1.5 * r;
+      // Flache Oberseite: Board ist hoeher als breit -> nutzt Hochkant-Handys besser (groessere Hexes)
+      const x = hexSize * 1.5 * q;
+      const y = hexSize * Math.sqrt(3) * (r + q / 2);
       const c: HexCell = { key: ck(q, r), q, r, x, y };
       cells.push(c);
       cellMap.set(c.key, c);
@@ -230,7 +231,7 @@ function generateHexPuzzle(seed: string, boardIdx: number): HexPuzzle {
 function hexPoints(cx: number, cy: number, size: number): string {
   const pts: string[] = [];
   for (let i = 0; i < 6; i++) {
-    const ang = (Math.PI / 180) * (60 * i - 30);
+    const ang = (Math.PI / 180) * (60 * i);
     pts.push(`${(cx + size * Math.cos(ang)).toFixed(1)},${(cy + size * Math.sin(ang)).toFixed(1)}`);
   }
   return pts.join(" ");
@@ -422,7 +423,16 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
     [countConnected, countFilled, puzzle],
   );
 
-  const viewHalf = puzzle.radius === 2 ? 148 : 154;
+  // viewBox eng um das Board (Hex-Aussenmass + kleiner Rand fuer Punkt-Umrandung)
+  const { halfW, halfH } = useMemo(() => {
+    let mx = 0;
+    let my = 0;
+    for (const c of puzzle.cells) {
+      mx = Math.max(mx, Math.abs(c.x));
+      my = Math.max(my, Math.abs(c.y));
+    }
+    return { halfW: mx + puzzle.hexSize + 3, halfH: my + (puzzle.hexSize * Math.sqrt(3)) / 2 + 3 };
+  }, [puzzle]);
 
   const pointerToSvg = useCallback(
     (clientX: number, clientY: number) => {
@@ -430,11 +440,11 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
       if (!svg) return null;
       const rect = svg.getBoundingClientRect();
       return {
-        x: ((clientX - rect.left) / rect.width) * (viewHalf * 2) - viewHalf,
-        y: ((clientY - rect.top) / rect.height) * (viewHalf * 2) - viewHalf,
+        x: ((clientX - rect.left) / rect.width) * (halfW * 2) - halfW,
+        y: ((clientY - rect.top) / rect.height) * (halfH * 2) - halfH,
       };
     },
-    [viewHalf],
+    [halfW, halfH],
   );
 
   const cellAtSvg = useCallback(
@@ -605,8 +615,9 @@ export function HexFlowGame({ seed, onDone }: NewGameProps) {
       <div className="hexflow-stage arc-screen">
         <svg
           ref={svgRef}
-          viewBox={`${-viewHalf} ${-viewHalf} ${viewHalf * 2} ${viewHalf * 2}`}
+          viewBox={`${-halfW} ${-halfH} ${halfW * 2} ${halfH * 2}`}
           className="hexflow-svg"
+          style={{ aspectRatio: `${halfW} / ${halfH}` }}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}

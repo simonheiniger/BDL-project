@@ -6,6 +6,8 @@ import { createPublicClient, http, type Abi, type Address } from "viem";
 import deployments from "../contracts/deployments.json";
 import abis from "../contracts/abis.json";
 import { VampireBossArena } from "../components/VampireBossArena";
+import { HexFlowGame } from "../components/HexFlowGame";
+import { JumpGame, type NewGameProps } from "../components/NewMiniGames";
 import type { BossDifficulty } from "../../api/_battle";
 import "../styles.css";
 
@@ -31,6 +33,12 @@ const ITEMS = [
 const PET_ITEMS = ITEMS.slice(0, 32).map((n, i) => ({ id: i + 1, n }));
 const WEAR_ITEMS = ITEMS.slice(32).map((n, i) => ({ id: i + 33, n }));
 
+// Minispiele mit (seed, onDone) direkt startbar; Ergebnis landet in der Seite statt beim Server
+const GAMES: { id: string; title: string; C: (p: NewGameProps) => React.ReactElement }[] = [
+  { id: "hexflow", title: "Hex-Flow", C: HexFlowGame },
+  { id: "jump", title: "Wolken-Huepfer", C: JumpGame },
+];
+
 const randomDna = () =>
   BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}`);
 
@@ -42,6 +50,8 @@ function DevPreview() {
   const [image, setImage] = useState<string>();
   const [error, setError] = useState<string>();
   const [boss, setBoss] = useState<BossDifficulty | null>(null);
+  const [game, setGame] = useState<{ id: string; seed: string } | null>(null);
+  const [lastResult, setLastResult] = useState<string>();
 
   useEffect(() => {
     let stale = false;
@@ -81,9 +91,36 @@ function DevPreview() {
     );
   }
 
+  if (game) {
+    const G = GAMES.find((g) => g.id === game.id)!;
+    return (
+      <div style={{ padding: 12, display: "grid", gap: 8 }}>
+        <button className="btn ghost small" onClick={() => setGame(null)}>← Zurueck</button>
+        <G.C
+          key={game.seed}
+          seed={game.seed}
+          onDone={(r) => {
+            setLastResult(`${G.title}: ${JSON.stringify(r)}`);
+            setGame(null);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: "0 auto", display: "grid", gap: 12 }}>
       <h2>Dev-Vorschau</h2>
+      <h3>Minispiele</h3>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {GAMES.map((g) => (
+          <button key={g.id} className="btn primary" onClick={() => setGame({ id: g.id, seed: crypto.randomUUID() })}>
+            {g.title}
+          </button>
+        ))}
+      </div>
+      {lastResult && <div className="muted">Letztes Ergebnis: {lastResult}</div>}
+      <h3>Pet & Boss</h3>
       <label>
         Kopf/Gesicht/Hals/Ruecken:{" "}
         <select value={head} onChange={(e) => setHead(Number(e.target.value))}>
