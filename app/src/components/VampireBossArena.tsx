@@ -15,8 +15,10 @@ import {
   ARENA_UPGRADES,
   BOSSES,
   bossMaxHpFor,
+  SKIN_BEHAVIOR,
   endlessBoss,
   endlessBossScale,
+  endlessSkin,
   endlessMobScale,
   endlessVariant,
   type ArenaFinishPayload,
@@ -426,9 +428,10 @@ export function VampireBossArena({
   const startDifficulty = difficulty;
   const [curDiff, setCurDiff] = useState<BossDifficulty>(difficulty);
   const [curVariant, setCurVariant] = useState(0);
+  const [curSkin, setCurSkin] = useState<number>(difficulty);
   const boss = BOSSES[curDiff];
   const bossName =
-    (curVariant > 0 ? tb(`endless.variants.${curVariant}`) : "") + tb(`bosses.${curDiff}.name`, { defaultValue: boss.name });
+    (curVariant > 0 ? tb(`endless.variants.${curVariant}`) : "") + tb(`bosses.${curSkin}.name`, { defaultValue: boss.name });
   const upName = (id: string, fallback: string) => tb(`upgrades.${id}.name`, { defaultValue: fallback });
 
   // Landscape-Vollbild auf Handy aktivieren + Orientierung ueberwachen
@@ -692,6 +695,7 @@ export function VampireBossArena({
       phase: "mobs" as "mobs" | "boss_intro" | "boss",
       wave: 1,
       variant: 0,
+      skin: startDifficulty as number,
       mobsSpawned: 0,
       mobsKilled: 0,
       mobsTotal: BOSSES[startDifficulty].mobWaveCount,
@@ -922,11 +926,12 @@ export function VampireBossArena({
     function nextWave() {
       g.wave++;
       difficulty = endlessBoss(g.wave);
+      g.skin = endlessSkin(g.wave);
       g.variant = endlessVariant(g.wave);
       const hp = Math.round(bossMaxHpFor(difficulty, petStats) * endlessBossScale(g.wave));
       g.bHp = hp;
       g.bMaxHp = hp;
-      g.bR = difficulty === 0 ? 30 : difficulty === 1 ? 33 : 36;
+      g.bR = g.skin >= 4 ? 34 : difficulty === 0 ? 30 : difficulty === 1 ? 33 : 36;
       g.bx = W * 0.75;
       g.by = H * 0.5;
       g.enraged = false;
@@ -956,6 +961,7 @@ export function VampireBossArena({
       sfx.win();
       addFloat(g.px, g.py - 34, tb("endless.waveUp", { wave: g.wave }), "#fde047", true);
       setCurDiff(difficulty);
+      setCurSkin(g.skin);
       setCurVariant(g.variant);
     }
 
@@ -1089,6 +1095,9 @@ export function VampireBossArena({
     }
 
     function fireBossPattern() {
+      // Endlos-Bosse 4-7 mischen zwei Vorbilder: pro Angriff eines davon (Muster, Tempo, Mobs)
+      const mix = SKIN_BEHAVIOR[g.skin] ?? [difficulty];
+      if (endless && mix.length > 1) difficulty = mix[Math.floor(Math.random() * mix.length)];
       const patternCount = difficulty === 3 ? 6 : 4;
       const p = pickBossPattern(patternCount);
       g.bPatternIdx++;
@@ -4314,7 +4323,7 @@ export function VampireBossArena({
         }
 
         // 5) 16-Bit Pixel-Art Minions (inkl. goldener Elite-Aura!)
-        const sprites = getBossSprites(difficulty);
+        const sprites = getBossSprites(g.skin);
         for (const m of g.minions) {
           ctx.fillStyle = "rgba(0,0,0,0.45)";
           ctx.beginPath();

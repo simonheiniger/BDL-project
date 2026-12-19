@@ -381,8 +381,6 @@ export type ArenaSummary = {
 // Mob-Wellen ohne Ende, nach jeder Welle ein Boss. Bosse kommen reihum, nach allen 4 als staerkere Varianten zurueck.
 // Jede Welle wird schwerer (Boss-HP, Mob-HP/Tempo/Schaden, Anzahl Mobs).
 export const ENDLESS = {
-  /** Reihenfolge der Bosse pro Welle */
-  order: [0, 1, 2, 3] as const satisfies readonly BossDifficulty[],
   /** Anzahl Varianten-Runden mit eigenem Namen/Farbe (danach wiederholt sich die letzte) */
   variants: 4,
   /** Mindestdauer pro abgeschlossener Welle (Anti-Cheat fuer die Rangliste) */
@@ -392,10 +390,19 @@ export const ENDLESS = {
   maxXp: 300,
 };
 
-/** Boss der Welle (wave ab 1) */
-export const endlessBoss = (wave: number): BossDifficulty => ENDLESS.order[(wave - 1) % ENDLESS.order.length];
+/**
+ * Boss-Aussehen ("Skin") pro Welle: 0-3 die Kampagnen-Bosse, 4-7 Endlos-Bosse (Gift-Krake, Robo-Maeher, Eis-Yeti,
+ * Kristall-Drache). Ihr Kampfverhalten mischt zwei Kampagnen-Bosse: bei jedem Angriff wird eines gewaehlt.
+ */
+export const SKIN_BEHAVIOR: readonly (readonly BossDifficulty[])[] = [[0], [1], [2], [3], [0, 2], [1, 3], [0, 3], [2, 3]];
+export const endlessSkin = (wave: number) => (wave - 1) % SKIN_BEHAVIOR.length;
+/** Start-Verhalten (= Boss-Typ fuer HP, Groesse, Mobs) des Bosses der Welle */
+export const endlessBoss = (wave: number): BossDifficulty => {
+  const b = SKIN_BEHAVIOR[endlessSkin(wave)];
+  return b[b.length - 1]; // staerkeres der beiden Vorbilder
+};
 /** Varianten-Runde der Welle: 0 = Original, 1.. = Variante (Farbe/Name), gedeckelt */
-export const endlessVariant = (wave: number) => Math.min(ENDLESS.variants - 1, Math.floor((wave - 1) / ENDLESS.order.length));
+export const endlessVariant = (wave: number) => Math.min(ENDLESS.variants - 1, Math.floor((wave - 1) / SKIN_BEHAVIOR.length));
 /** Staerke-Faktor der Welle (1.0 in Welle 1) fuer Boss-HP */
 export const endlessBossScale = (wave: number) => 1 + (wave - 1) * 0.35;
 /** Staerke-Faktor fuer Mobs (HP, Tempo, Schaden) */

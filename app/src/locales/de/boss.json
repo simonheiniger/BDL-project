@@ -15,6 +15,22 @@
     "3": {
       "name": "Schatten-Jäger",
       "desc": "ALPTRAUM-BOSS: Meister-Tierfänger mit Schrotflinte, Bärenfallen, Rauchbombe, Fangnetz & bis zu 300 XP!"
+    },
+    "4": {
+      "name": "Gift-Krake",
+      "desc": "Tentakel-Hüpfer mit Gift-Pfützen und Spritzen-Hagel"
+    },
+    "5": {
+      "name": "Robo-Mäher",
+      "desc": "Rasenmäher-Roboter mit Saug-Sog, Kabel-Laser und Schrotflinte"
+    },
+    "6": {
+      "name": "Eis-Yeti",
+      "desc": "Springt wie ein Schleim, jagt wie ein Schatten-Jäger"
+    },
+    "7": {
+      "name": "Kristall-Drache",
+      "desc": "Kristall-Sturzflüge, Pillen-Schwärme und Fangnetze"
     }
   },
   "upgrades": {
@@ -355,7 +371,7 @@
     "reached": "WELLE {{wave}} ERREICHT",
     "overText": "<b>{{pet}}</b> ist gefallen – wie weit kommst du nächstes Mal?",
     "title": "ENDLOS-MODUS",
-    "desc": "Endlose Mob-Wellen, nach jeder Welle ein Boss – reihum und immer stärker. Wie weit kommst du?",
+    "desc": "Endlose Mob-Wellen, nach jeder Welle ein Boss – 8 verschiedene Bosse, dann als Frost-, Inferno- und Schatten-Varianten, immer stärker. Wie weit kommst du?",
     "fight": "ENDLOS STARTEN ▶",
     "rewardInfo": "bis +{{max}} XP · Rangliste",
     "board": "Rangliste Boss-Endlos (diese Woche)",

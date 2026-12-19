@@ -429,6 +429,139 @@ const MINION_HOUND = [
   ".kk......kk..",
 ];
 
+
+// === ENDLOS-BOSSE 4-7 (18x17, zweites Frame = um 1 Pixel gewippt) ===
+
+// Gift-Krake (Endlos-Boss 4)
+const KRAKEN_PAL: Record<string, string> = {".": "", "k": "#090714", "d": "#4c1d95", "p": "#7c3aed", "l": "#c4b5fd", "w": "#ffffff", "y": "#a3e635", "r": "#f43f5e", "g": "#22c55e"};
+const KRAKEN_F1 = [
+  "......kkkkkk......",
+  "....kkpppppppkk...",
+  "...kpplllllpppk...",
+  "..kpplllllllpppk..",
+  "..kppwwkppwwkppk..",
+  "..kppwykppwykppk..",
+  "..kpppkkppkkpppk..",
+  "..kdpppprrpppppk..",
+  "...kdpppppppppk...",
+  "..kpkdppppppdkpk..",
+  ".kpk.kpkppkpk.kpk.",
+  ".kpk.kpk.kpk..kpk.",
+  "kpk..kpk.kpk...kpk",
+  "kgk..kgk.kgk...kgk",
+  ".k....k...k.....k.",
+  "..................",
+  "..................",
+];
+const MINION_KRAKEN = [
+  "..kkkk..",
+  ".kpppplk",
+  "kpwkpwpk",
+  "kppppppk",
+  "kpk.kpk.",
+  "k...k...",
+];
+
+// Robo-Maeher (Endlos-Boss 5)
+const MOWER_PAL: Record<string, string> = {".": "", "k": "#090714", "r": "#dc2626", "d": "#7f1d1d", "l": "#fca5a5", "s": "#94a3b8", "w": "#e2e8f0", "g": "#22c55e", "y": "#facc15", "b": "#1e293b"};
+const MOWER_F1 = [
+  "........kk........",
+  ".......kyyk.......",
+  "....kkkkkkkkkk....",
+  "...ksswwssssswsk..",
+  "...kswkyykyykwsk..",
+  "...ksskkkkkkkssk..",
+  "..krrrrrrrrrrrrrk.",
+  ".krrllrrrrrrllrrrk",
+  ".krrrrddddddrrrrrk",
+  ".kdrrrrrrrrrrrrdk.",
+  "..kddddddddddddk..",
+  ".kbbk.kssssk.kbbk.",
+  "kbssbkkwwwwkkbssbk",
+  "kbssbk.kkkk.kbssbk",
+  ".kbbk..gggg..kbbk.",
+  "..kk..gg..gg..kk..",
+  "..................",
+];
+const MINION_MOWER = [
+  "..kkkk..",
+  ".kssssk.",
+  "ksykyksk",
+  "kssssssk",
+  ".kbkkbk.",
+  "..k..k..",
+];
+
+// Eis-Yeti (Endlos-Boss 6)
+const YETI_PAL: Record<string, string> = {".": "", "k": "#090714", "w": "#f8fafc", "l": "#cbd5e1", "b": "#60a5fa", "r": "#ef4444", "c": "#7dd3fc"};
+const YETI_F1 = [
+  ".....kkkkkkkk.....",
+  "....kwwwwwwwwk....",
+  "...kwwwllllwwwk...",
+  "..kwwlbbbbbblwwk..",
+  "..kwlbwkbbwkblwk..",
+  "..kwlbbbbbbbblwk..",
+  "..kwlbbrrrrbbblwk.",
+  ".kwwlbbwrrwbbblwwk",
+  "kwwwllbbbbbbllwwwk",
+  "kwlwwwllllllwwwlwk",
+  "kwlwwwwwwwwwwwwlwk",
+  ".kclwwwwwwwwwwlck.",
+  "..kcwwwlllllwwck..",
+  "...kwwwk..kwwwk...",
+  "...kcclk..klcck...",
+  "....kkk....kkk....",
+  "..................",
+];
+const MINION_YETI = [
+  "..kkkk..",
+  ".kwwwwk.",
+  "kwlwwlwk",
+  "kwwwwwwk",
+  ".kccwck.",
+  "..kkkk..",
+];
+
+// Kristall-Drache (Endlos-Boss 7)
+const DRAGON_PAL: Record<string, string> = {".": "", "k": "#090714", "t": "#14b8a6", "d": "#0f766e", "p": "#f472b6", "l": "#99f6e4", "y": "#fde047", "w": "#ffffff", "r": "#be185d"};
+const DRAGON_F1 = [
+  "..kk..........kk..",
+  ".kppk........kppk.",
+  ".kptpk..kk..kptpk.",
+  "..ktttkkttkkttk...",
+  "...kttllttttttk...",
+  "..kttywkttywkttk..",
+  "..kttkkttttkkttk..",
+  ".kpttttrrrrttttpk.",
+  "kpptttttttttttttpk",
+  "kpkttllllllllttkpk",
+  "kk.kttllllllttk.kk",
+  "...kttttttttttk...",
+  "..kdtttdkkdtttdk..",
+  "..kdddk....kdddk..",
+  "..kwkwk....kwkwk..",
+  "...kkk......kkk...",
+  "..................",
+];
+const MINION_DRAGON = [
+  "...kk...",
+  "..kppk..",
+  ".kpttpk.",
+  "kptyytpk",
+  ".kpttpk.",
+  "..kkkk..",
+];
+
+/** Zweites Animations-Frame: alles eine Zeile tiefer (Wippen) */
+const bob = (rows: string[]) => [".".repeat(rows[0].length), ...rows.slice(0, -1)];
+
+const ENDLESS_SKINS: Record<number, { f1: string[]; minion: string[]; pal: Record<string, string> }> = {
+  4: { f1: KRAKEN_F1, minion: MINION_KRAKEN, pal: KRAKEN_PAL },
+  5: { f1: MOWER_F1, minion: MINION_MOWER, pal: MOWER_PAL },
+  6: { f1: YETI_F1, minion: MINION_YETI, pal: YETI_PAL },
+  7: { f1: DRAGON_F1, minion: MINION_DRAGON, pal: DRAGON_PAL },
+};
+
 function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {
   const h = rows.length;
   const w = rows[0].length;
@@ -460,12 +593,23 @@ export type BossSpritePack = {
 
 const spriteCache = new Map<number, BossSpritePack>();
 
-export function getBossSprites(difficulty: BossDifficulty): BossSpritePack {
+/** skin: 0-3 Kampagnen-Bosse (= BossDifficulty), 4-7 Endlos-Bosse */
+export function getBossSprites(skin: BossDifficulty | number): BossSpritePack {
+  const difficulty = skin;
   const cached = spriteCache.get(difficulty);
   if (cached) return cached;
 
   let pack: BossSpritePack;
-  if (difficulty === 0) {
+  const extra = ENDLESS_SKINS[skin];
+  if (extra) {
+    pack = {
+      bossF1: renderMatrix(extra.f1, extra.pal, 4),
+      bossF2: renderMatrix(bob(extra.f1), extra.pal, 4),
+      bossFlash: renderMatrix(extra.f1, extra.pal, 4, true),
+      minion: renderMatrix(extra.minion, extra.pal, 3),
+      minionFlash: renderMatrix(extra.minion, extra.pal, 3, true),
+    };
+  } else if (difficulty === 0) {
     pack = {
       bossF1: renderMatrix(SLIME_F1, SLIME_PAL, 4),
       bossF2: renderMatrix(SLIME_F2, SLIME_PAL, 4),
