@@ -205,6 +205,12 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
         <p className="xs muted mt-1">
           Geräte-Code: <strong>{code}</strong> · Handy-Adresse: <code>{short(phone)}</code>
         </p>
+        {bal !== undefined && bal >= 100_000_000_000_000n && (
+          <p className="xs warn-text">
+            Auf diesem Handy liegen noch {Number(formatEther(bal)).toFixed(4)} ETH. Vor dem Wechsel in der Handy-App unter
+            „Handy → Gerät &amp; Push → Pflege-Guthaben“ zurücksenden – sonst gehen sie mit dem alten Handy verloren.
+          </p>
+        )}
         <div className="row wrap">
           <button className="btn small" onClick={onChangePhone}>
             Anderes Handy koppeln

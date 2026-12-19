@@ -32,6 +32,7 @@ import {
   resetCaretakerKey,
   sendAsCaretaker,
   sendCare,
+  sweepToOwner,
   type Grant,
 } from "../caretaker";
 import { keyAddress, listScans, loadScan, saveScan, scanExpiry, signScanWithKey, useScan } from "../scan";
@@ -997,6 +998,64 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
   );
 }
 
+/** Unter diesem Betrag lohnt das Zuruecksenden nicht (Gas-Kosten) */
+const SWEEP_MIN = 100_000_000_000_000n; // 0.0001 ETH
+
+/** Restguthaben dieses Handys an ein verbundenes Konto zuruecksenden (vor Handywechsel / Abmelden) */
+function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?: bigint; onDone: () => void }) {
+  const chainId = useChainId();
+  const pc = usePublicClient();
+  const [confirm, setConfirm] = useState<Address | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (balance === undefined || balance < SWEEP_MIN) return msg ? <p className="xs ok-text mt-1 mb-0">{msg.text}</p> : null;
+
+  async function sweep(to: Address) {
+    if (!pc) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const chain = config.chains.find((x) => x.id === chainId)!;
+      const sent = await sweepToOwner({ pc, chain, to });
+      setMsg({ ok: true, text: `${Number(formatEther(sent)).toFixed(4)} ETH an ${short(to)} zurückgesendet.` });
+      setConfirm(null);
+      onDone();
+    } catch (e) {
+      setMsg({ ok: false, text: friendlyCaretakerError(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="stack-sm mt-1">
+      {confirm ? (
+        <div className="card warn mb-0 stack-sm">
+          <span className="xs">
+            Ganzes Guthaben an <strong>{short(confirm)}</strong> zurücksenden? Danach kann dieses Handy erst wieder
+            pflegen, wenn es am PC neu aufgeladen wird.
+          </span>
+          <div className="row wrap">
+            <button className="btn primary small" disabled={busy} onClick={() => sweep(confirm)}>
+              {busy ? "Sende…" : "Ja, zurücksenden"}
+            </button>
+            <button className="btn ghost small" disabled={busy} onClick={() => setConfirm(null)}>
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      ) : (
+        owners.map((o) => (
+          <button key={o} className="btn secondary small" onClick={() => setConfirm(o)}>
+            Guthaben an {owners.length > 1 ? short(o) : "mein Konto"} zurücksenden
+          </button>
+        ))
+      )}
+      {msg && <p className={`xs mb-0 ${msg.ok ? "ok-text" : "warn-text"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
 export default function Companion() {
   const [identity, setIdentity] = useState(0);
   const me = caretakerAddress();
@@ -1014,7 +1073,7 @@ export default function Companion() {
   const pc = usePublicClient();
   // Turnier-Push: Themen beim Start mit aktuellem Standort erneuern
   useEffect(refreshAlerts, []);
-  const { data: bal } = useBalance({ address: me });
+  const { data: bal, refetch: refetchBal } = useBalance({ address: me });
   const {
     data: grants,
     error: grantsError,
@@ -1378,6 +1437,7 @@ export default function Companion() {
                         Damit zahlt die App automatisch die kleinen Pflege- &amp; Kampf-Gebühren. Zum Aufladen am PC oben
                         auf „Handy“ klicken.
                       </p>
+                      <SweepButtons owners={grants.map((g) => g.owner)} balance={bal?.value} onDone={() => refetchBal()} />
                     </section>
 
                     <TurnierAlarmCard owners={grants.map((g) => g.owner)} />
@@ -1432,6 +1492,13 @@ export default function Companion() {
                                 Wirklich abmelden? Das Handy bekommt einen neuen Schlüssel und muss danach am PC neu
                                 freigegeben werden.
                               </span>
+                              {bal && bal.value >= SWEEP_MIN && (
+                                <span className="xs">
+                                  <strong>Achtung:</strong> Auf diesem Handy liegen noch{" "}
+                                  {Number(formatEther(bal.value)).toFixed(4)} ETH. Nach dem Abmelden sind sie verloren –
+                                  zuerst oben unter „Pflege-Guthaben“ zurücksenden.
+                                </span>
+                              )}
                               <div className="row wrap">
                                 <button className="btn danger small" onClick={doLogout}>
                                   Ja, abmelden

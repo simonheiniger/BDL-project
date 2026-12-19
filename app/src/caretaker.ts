@@ -121,3 +121,24 @@ export async function sendCare(args: {
     ...(value > 0n ? { value } : {}),
   });
 }
+
+/**
+ * Restguthaben des Caretaker-Schluessels an den Besitzer zuruecksenden (vor Handywechsel / Abmelden).
+ * Sonst bleibt das ETH auf diesem Schluessel liegen und ist mit der App-Deinstallation verloren.
+ */
+export async function sweepToOwner(args: { pc: PublicClient; chain: Chain; to: Address }) {
+  const account = privateKeyToAccount(caretakerKey());
+  const wallet = createWalletClient({
+    account,
+    chain: args.chain,
+    transport: http((args.chain.id === 24888 && readRpc) || args.chain.rpcUrls.default.http[0]),
+  });
+  const [balance, gasPrice] = await Promise.all([args.pc.getBalance({ address: account.address }), args.pc.getGasPrice()]);
+  const gas = 21_000n; // reine ETH-Ueberweisung an eine Wallet
+  const value = balance - gas * gasPrice;
+  if (value <= 0n) throw new Error("Kein Guthaben zum Zurücksenden");
+  const hash = await wallet.sendTransaction({ to: args.to, value, gas, gasPrice });
+  const rc = await waitReceipt(args.pc, hash);
+  if (rc.status !== "success") throw new Error("Transaktion revertiert");
+  return value;
+}
