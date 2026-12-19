@@ -7185,7 +7185,9 @@ tr.mine {
 .duel-hub-petswitch {
   flex-basis: 100%;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap; /* eine scrollbare Zeile statt Umbruch */
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 6px;
   padding-top: 4px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -7268,6 +7270,53 @@ tr.mine {
   border-radius: 8px;
   background: #141028;
   border: 1px solid var(--line-bright);
+}
+/* Kompakte Duell-Zeile: Avatar | Spiel + Einsatz / Pet -> Gegner | Punkte + Aktion */
+.duel-row-card.compact {
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 8px 10px;
+}
+.duel-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.duel-row-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.duel-row-stake {
+  font-size: 0.75rem;
+  color: #fbbf24;
+}
+.duel-row-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.duel-row-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.duel-row-score {
+  font-family: var(--font-pixel);
+  font-size: 0.68rem;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.duel-row-x {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--line-bright);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 .duel-row-card.targeted {
   border-color: var(--ok);

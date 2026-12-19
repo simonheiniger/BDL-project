@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useChainId, usePublicClient } from "wagmi";
+import { useChainId, usePublicClient, useSignMessage } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address, type TransactionReceipt } from "viem";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
-import { sendAsCaretaker } from "../caretaker";
+import { caretakerKey, sendAsCaretaker } from "../caretaker";
+import { privateKeyToAccount } from "viem/accounts";
 import { API_BASE } from "../native";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
 import { PixelIcon, type PixelIconName } from "./PixelIcons";
@@ -23,6 +24,29 @@ import {
 import { MoorhuhnGame } from "./MoorhuhnGame";
 import { HexFlowGame } from "./HexFlowGame";
 import { ArrowEscapeGame } from "./ArrowEscapeGame";
+
+type DuelMeta = {
+  targetAddress: string | null;
+  targetName: string | null;
+  creatorName: string | null;
+  creatorScore?: number;
+  challengerScore?: number;
+};
+
+/** Gleicher Text wie myScoresMessage in api/duel.ts */
+const myScoresMessage = (owner: string, until: number) =>
+  `BDL Pets – meine Duell-Punkte anzeigen\nKonto: ${owner.toLowerCase()}\nGültig bis: ${until}`;
+type ScoresAuth = { signer: Address; until: number; sig: `0x${string}` };
+const AUTH_KEY = (owner: string) => `bdl.myScoresAuth.${owner.toLowerCase()}`;
+
+function loadCachedAuth(owner: string): ScoresAuth | null {
+  try {
+    const a = JSON.parse(localStorage.getItem(AUTH_KEY(owner)) ?? "null") as ScoresAuth | null;
+    return a && a.until > Date.now() / 1000 + 60 ? a : null;
+  } catch {
+    return null;
+  }
+}
 
 type DuelRow = {
   id: bigint;
@@ -347,7 +371,7 @@ export function DuelPanel({
         return {
           list: [] as DuelRow[],
           pending: 0n,
-          meta: {} as Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }>,
+          meta: {} as Record<string, DuelMeta>,
           petsById: {} as Record<string, { name: string; image: string; level: number }>,
         };
       const count = Number((await client.readContract({ ...ct.PetProgression, functionName: "duelCount" })) as bigint);
@@ -403,8 +427,7 @@ export function DuelPanel({
         Promise.all(uniquePetIds.map((id) => loadPet(client, ct, BigInt(id)).catch(() => null))),
       ]);
 
-      const meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> =
-        mr?.meta ?? {};
+      const meta: Record<string, DuelMeta> = mr?.meta ?? {};
       const petsById: Record<string, { name: string; image: string; level: number }> = {};
       loadedPets.forEach((p, idx) => {
         if (p) petsById[uniquePetIds[idx]] = { name: p.name, image: p.image, level: Number(p.pet.level) };
@@ -713,6 +736,62 @@ export function DuelPanel({
     }
   }
 
+  // Eigene Punkte in offenen Duellen: Handy signiert unsichtbar mit seinem Schluessel, PC 1x pro 24 h per Wallet
+  const { signMessageAsync } = useSignMessage();
+  const [myScores, setMyScores] = useState<Record<string, number>>({});
+  const [needScoreSign, setNeedScoreSign] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  const myOpenIds = useMemo(
+    () =>
+      (duelData?.list ?? [])
+        .filter((d) => d.status === 1 && d.creator.toLowerCase() === owner.toLowerCase())
+        .map((d) => d.id.toString()),
+    [duelData, owner],
+  );
+
+  async function loadMyScores(interactive: boolean) {
+    if (myOpenIds.length === 0) return;
+    let auth: ScoresAuth | null = loadCachedAuth(owner);
+    if (!auth && mode === "caretaker") {
+      const account = privateKeyToAccount(caretakerKey());
+      const until = Math.floor(Date.now() / 1000) + 24 * 3600;
+      auth = { signer: account.address, until, sig: await account.signMessage({ message: myScoresMessage(owner, until) }) };
+    } else if (!auth && interactive) {
+      const until = Math.floor(Date.now() / 1000) + 24 * 3600;
+      auth = { signer: owner, until, sig: await signMessageAsync({ message: myScoresMessage(owner, until) }) };
+    }
+    if (!auth) {
+      setNeedScoreSign(true);
+      return;
+    }
+    const r = await fetch(`${API_BASE}/api/duel`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "myScores", chainId, owner, duelIds: myOpenIds, ...auth }),
+    });
+    if (!r.ok) {
+      try {
+        localStorage.removeItem(AUTH_KEY(owner));
+      } catch {
+        /* egal */
+      }
+      setNeedScoreSign(mode === "wallet");
+      return;
+    }
+    try {
+      localStorage.setItem(AUTH_KEY(owner), JSON.stringify(auth));
+    } catch {
+      /* egal */
+    }
+    setNeedScoreSign(false);
+    setMyScores(((await r.json()) as { scores?: Record<string, number> }).scores ?? {});
+  }
+
+  useEffect(() => {
+    loadMyScores(false).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myOpenIds.join(","), owner, mode, chainId]);
+
   if (!c?.PetProgression) {
     return (
       <StatusBanner kind="info">
@@ -743,7 +822,7 @@ export function DuelPanel({
         <StatusBanner kind="ok">
           <div className="row between wrap">
             <span>
-              Du hast <strong>{formatEther(duelData.pending)} ETH</strong> Duell-Gewinne zum Abholen!
+              <strong>{formatEther(duelData.pending)} ETH</strong> Gewinne abholen
             </span>
             {mode === "wallet" ? (
               <button
@@ -757,7 +836,7 @@ export function DuelPanel({
                 Auszahlen
               </button>
             ) : (
-              <span className="xs">Am PC unter „Kämpfe“ auszahlen</span>
+              <span className="xs">→ am PC</span>
             )}
           </div>
         </StatusBanner>
@@ -835,6 +914,16 @@ export function DuelPanel({
               </div>
             </div>
 
+            {needScoreSign && listFilter === "open" && myOpenIds.length > 0 && (
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => loadMyScores(true).catch((e) => setInfo({ kind: "err", text: (e as Error).message }))}
+              >
+                Meine Punkte anzeigen (1× signieren, 24 h)
+              </button>
+            )}
+
             {shownDuels.length === 0 ? (
               <div className="duel-empty">
                 {listFilter === "open"
@@ -851,89 +940,108 @@ export function DuelPanel({
                   const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
                   const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
                   const creatorLabel = creatorPetInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+                  const myScore = myScores[d.id.toString()];
+                  const opponentLabel = m?.targetName || (m?.targetAddress ? short(m.targetAddress) : null);
+                  const iAmChallenger = d.challenger.toLowerCase() === owner.toLowerCase();
+                  const scoreLine =
+                    m?.creatorScore !== undefined && m?.challengerScore !== undefined
+                      ? iAmChallenger
+                        ? `${m.challengerScore} : ${m.creatorScore}`
+                        : `${m.creatorScore} : ${m.challengerScore}`
+                      : null;
+                  const idStr = d.id.toString();
                   return (
-                    <div
-                      key={d.id.toString()}
-                      className={`duel-row-card ${targetedToMe && d.status === 1 ? "targeted" : ""}`}
-                    >
-                      <div className="row" style={{ gap: 10 }}>
-                        {creatorPetInfo?.image ? (
-                          <img src={creatorPetInfo.image} alt={creatorLabel} className="duel-row-avatar pixel" />
-                        ) : (
-                          <span className="duel-game-ico">
-                            <PixelIcon name={g.icon} size={22} />
+                    <div key={idStr} className={`duel-row-card compact ${targetedToMe && d.status === 1 ? "targeted" : ""}`}>
+                      {creatorPetInfo?.image ? (
+                        <img src={creatorPetInfo.image} alt={creatorLabel} className="duel-row-avatar pixel" />
+                      ) : (
+                        <span className="duel-game-ico">
+                          <PixelIcon name={g.icon} size={22} />
+                        </span>
+                      )}
+                      <div className="duel-row-main">
+                        <div className="duel-row-line">
+                          <strong className="small">{g.title}</strong>
+                          <span className="duel-row-stake">
+                            {d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}
                           </span>
-                        )}
-                        <div>
-                          <div className="row wrap" style={{ gap: 6 }}>
-                            <PixelIcon name={g.icon} size={14} />
-                            <strong className="small">{g.title}</strong>
-                            <span className="badge gold">
-                              {d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}
-                            </span>
-                            {d.stake > parseEther("0.05") && d.status === 1 && (
-                              <span className="badge danger">Hoher Einsatz!</span>
-                            )}
-                            {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
-                            {m?.targetAddress && mine && d.status === 1 && (
-                              <span className="badge cyan">An {m.targetName || short(m.targetAddress)}</span>
-                            )}
-                          </div>
-                          <div className="xs muted">
-                            <strong>{creatorLabel}</strong>
-                            {creatorPetInfo ? ` (Lv ${creatorPetInfo.level})` : ""} · #{d.id.toString()}
-                          </div>
+                          {d.stake > parseEther("0.05") && d.status === 1 && <span className="badge danger">Hoch!</span>}
+                          {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
+                        </div>
+                        <div className="xs muted duel-row-sub">
+                          {creatorLabel}
+                          {d.status === 1 && mine
+                            ? ` → ${opponentLabel ?? "alle"} · wartet`
+                            : creatorPetInfo
+                              ? ` · Lv ${creatorPetInfo.level}`
+                              : ""}
                         </div>
                       </div>
-                      {d.status === 1 ? (
-                        mine ? (
-                          <button
-                            type="button"
-                            className="btn ghost small"
-                            disabled={working}
-                            onClick={() => execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels())}
-                          >
-                            Abbrechen
-                          </button>
-                        ) : targetedToOther ? (
-                          <span className="badge">Für {m?.targetName || short(m!.targetAddress!)}</span>
+                      <div className="duel-row-side">
+                        {d.status === 1 && mine && myScore !== undefined && (
+                          <span className="duel-row-score">Du: {myScore}</span>
+                        )}
+                        {scoreLine && <span className="duel-row-score">{scoreLine}</span>}
+                        {d.status === 1 ? (
+                          mine ? (
+                            confirmCancel === idStr ? (
+                              <button
+                                type="button"
+                                className="btn danger small"
+                                disabled={working}
+                                onClick={() => {
+                                  setConfirmCancel(null);
+                                  execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels());
+                                }}
+                              >
+                                Abbrechen?
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="duel-row-x"
+                                disabled={working}
+                                aria-label="Duell abbrechen"
+                                onClick={() => setConfirmCancel(idStr)}
+                              >
+                                ✕
+                              </button>
+                            )
+                          ) : targetedToOther ? (
+                            <span className="badge">Für {m?.targetName || short(m!.targetAddress!)}</span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn primary small duel-accept-btn"
+                              disabled={working}
+                              onClick={() => {
+                                if (d.stake > parseEther("0.05")) {
+                                  sfx.tap();
+                                  setHighStakeConfirm(d);
+                                } else {
+                                  void joinExistingDuel(d);
+                                }
+                              }}
+                            >
+                              <PixelIcon name="play" size={14} />
+                              <span>Spielen</span>
+                            </button>
+                          )
+                        ) : d.status === 3 ? (
+                          (() => {
+                            const wId = d.winnerPet.toString();
+                            const winnerOwner =
+                              d.winnerPet === d.creatorPet ? d.creator : d.winnerPet === d.challengerPet ? d.challenger : null;
+                            const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
+                            const wName = duelData?.petsById[wId]?.name;
+                            return <span className={`badge ${iWon ? "ok" : "danger"}`}>{iWon ? "Sieg" : `Sieger: ${wName ?? `#${wId}`}`}</span>;
+                          })()
+                        ) : d.status === 4 ? (
+                          <span className="badge">Abgebrochen</span>
                         ) : (
-                          <button
-                            type="button"
-                            className="btn primary small duel-accept-btn"
-                            disabled={working}
-                            onClick={() => {
-                              if (d.stake > parseEther("0.05")) {
-                                sfx.tap();
-                                setHighStakeConfirm(d);
-                              } else {
-                                void joinExistingDuel(d);
-                              }
-                            }}
-                          >
-                            <PixelIcon name="play" size={14} />
-                            <span>Spielen ({d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`})</span>
-                          </button>
-                        )
-                      ) : d.status === 3 ? (
-                        (() => {
-                          const wId = d.winnerPet.toString();
-                          const winnerOwner =
-                            d.winnerPet === d.creatorPet
-                              ? d.creator
-                              : d.winnerPet === d.challengerPet
-                                ? d.challenger
-                                : null;
-                          const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
-                          const wName = duelData?.petsById[wId]?.name;
-                          const wLabel = wName ?? `Pet #${wId}`;
-                          return <span className={`badge ${iWon ? "ok" : "danger"}`}>Sieger: {wLabel}</span>;
-                        })()
-                      ) : d.status === 4 ? (
-                        <span className="badge">Abgebrochen</span>
-                      ) : (
-                        <span className="badge cyan">Läuft…</span>
-                      )}
+                          <span className="badge cyan">Läuft…</span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
