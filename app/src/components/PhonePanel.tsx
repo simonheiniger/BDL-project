@@ -9,7 +9,7 @@ import { APK_URL } from "./AppGate";
 import { clearPcPair, newPcPair, pairUrl, requestPairCode, usePair, usePhoneStatus } from "../relay";
 
 const GRANT_DAYS = 30n;
-const GAS_PRESETS = ["0.01", "0.02", "0.05"] as const;
+const GAS_PRESETS = ["0", "0.01", "0.05"] as const;
 
 const PhoneModalCtx = createContext<() => void>(() => {});
 export const useOpenPhoneModal = () => useContext(PhoneModalCtx);
@@ -75,7 +75,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
   const c = useContracts();
   const pc = usePublicClient();
   const tx = useTx();
-  const [gas, setGas] = useState("0.02");
+  const [gas, setGas] = useState("0"); // Gebuehren zahlt die Gas-Tankstelle (api/gas.ts)
   const [customGas, setCustomGas] = useState(false);
   const { until, bal, active, daysLeft } = useCaretakerInfo(phone);
 
@@ -154,12 +154,13 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
       <div className="modal-section">
         <div className="modal-section-head">
           <span className="modal-section-title">
-            {active ? "Nachladen + 30 Tage verlängern" : "Pflege-Guthaben mitschicken"}
+            {active ? "30 Tage verlängern" : "Extra-Guthaben (optional)"}
           </span>
           <span className="badge">{gas || "0"} ETH</span>
         </div>
         <p className="xs muted mb-0">
-          Damit du am Handy ohne MetaMask pflegen kannst, schickt dein PC etwas Test-ETH für Gebühren aufs Handy.
+          Pflege-Gebühren übernimmt die BDL-Tankstelle automatisch – du musst nichts mitschicken. ETH nur für Duelle mit
+          Einsatz am Handy. Achtung: Guthaben auf dem Handy geht verloren, wenn die App deinstalliert wird.
         </p>
         <div className="seg-grid">
           {GAS_PRESETS.map((p) => (
@@ -172,7 +173,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
                 setGas(p);
               }}
             >
-              {p} ETH
+              {p === "0" ? "Keins" : `${p} ETH`}
             </button>
           ))}
           <button
@@ -196,7 +197,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
           </div>
         )}
         <button className="btn primary full" disabled={!c || !!tx.pending || gasWei === null} onClick={authorize}>
-          {active ? "+30 Tage verlängern + aufladen" : "Code stimmt – Handy freigeben"}
+          {active ? (gasWei ? "+30 Tage verlängern + aufladen" : "+30 Tage verlängern") : "Code stimmt – Handy freigeben"}
         </button>
       </div>
 

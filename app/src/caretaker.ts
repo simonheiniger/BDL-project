@@ -3,6 +3,7 @@ import { createWalletClient, http, type Abi, type Address, type Chain, type Hex,
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Contracts } from "./contracts";
 import { waitReceipt } from "./hooks";
+import { API_BASE } from "./native";
 
 /**
  * Handy-App: eigener Schluessel ("Caretaker"), nicht die Haupt-Wallet. Der Besitzer berechtigt ihn am PC fuer
@@ -61,6 +62,29 @@ export async function loadGrants(pc: PublicClient, c: Contracts, who: Address): 
   return grants;
 }
 
+/** Unter diesem Guthaben holt sich das Handy vor einer Transaktion Nachschub bei der Gas-Tankstelle (api/gas.ts) */
+const GAS_LOW = 1_000_000_000_000_000n; // 0.001 ETH
+
+/**
+ * Fast leeres Handy bei der Gas-Tankstelle auffuellen. Fehler sind nicht fatal: Reicht das Guthaben trotzdem,
+ * laeuft die Transaktion normal; sonst meldet sie wie bisher "insufficient funds".
+ */
+async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bigint) {
+  if (chain.id !== 24888) return;
+  const balance = await pc.getBalance({ address: who });
+  if (balance >= GAS_LOW + value) return;
+  try {
+    const r = await fetch(`${API_BASE}/api/gas`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ caretaker: who, chainId: chain.id }),
+    });
+    if (!r.ok) console.warn("Gas-Tankstelle:", (await r.json().catch(() => ({}))).error ?? r.status);
+  } catch (e) {
+    console.warn("Gas-Tankstelle nicht erreichbar", e);
+  }
+}
+
 /** Transaktion mit dem Caretaker-Schluessel senden (nur Funktionen, die der Contract Caretakern erlaubt) */
 export async function sendAsCaretaker(args: {
   pc: PublicClient;
@@ -82,8 +106,10 @@ export async function sendAsCaretaker(args: {
   args: readonly unknown[];
   value?: bigint;
 }) {
+  const account = privateKeyToAccount(caretakerKey());
+  await ensureGas(args.pc, args.chain, account.address, args.value ?? 0n);
   const wallet = createWalletClient({
-    account: privateKeyToAccount(caretakerKey()),
+    account,
     chain: args.chain,
     // Im Browser (iPhone, https) blockiert Safari die http-RPC -> ueber den Vercel-Proxy senden; App: direkt
     transport: http((args.chain.id === 24888 && readRpc) || args.chain.rpcUrls.default.http[0]),

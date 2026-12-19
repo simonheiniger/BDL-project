@@ -1176,7 +1176,6 @@ export default function Companion() {
 
   const scans = listScans(chainId);
   const connected = !!grants && grants.length > 0;
-  const lowGas = connected && bal !== undefined && bal.value < 500_000_000_000_000n; // < 0.0005 ETH
   const bestScanMins = scans.reduce((best, s) => {
     const exp = loadScan(chainId, s.houseId)?.expiresAt ?? 0;
     return Math.max(best, Math.max(0, Math.ceil((exp - Date.now()) / 60000)));
@@ -1193,7 +1192,7 @@ export default function Companion() {
           <div className="gm-hud-pills">
             <button
               type="button"
-              className={`gm-hud-pill ${lowGas ? "warn" : ""}`}
+              className="gm-hud-pill"
               onClick={() => {
                 sfx.tap();
                 setTab("settings");
@@ -1233,12 +1232,6 @@ export default function Companion() {
         )}
 
         <IosHints />
-
-        {lowGas && (
-          <StatusBanner kind="warn">
-            <strong>Pflege-Guthaben fast leer!</strong> Öffne am PC „Handy bereit“ und lade etwas Test-ETH nach.
-          </StatusBanner>
-        )}
 
         {!c ? (
           <StatusBanner kind="err">Auf diesem Netzwerk (Chain {chainId}) ist BDL Pets nicht verfügbar.</StatusBanner>
@@ -1429,13 +1422,13 @@ export default function Companion() {
                       <h3>Pflege-Guthaben</h3>
                       <div className="row between">
                         <span className="small">Aktuelles Guthaben:</span>
-                        <strong className={`pixel-font ${lowGas ? "warn-text" : "ok-text"}`}>
+                        <strong className="pixel-font ok-text">
                           {bal ? `${Number(formatEther(bal.value)).toFixed(4)} ETH` : "…"}
                         </strong>
                       </div>
                       <p className="xs muted mt-1 mb-0">
-                        Damit zahlt die App automatisch die kleinen Pflege- &amp; Kampf-Gebühren. Zum Aufladen am PC oben
-                        auf „Handy“ klicken.
+                        Gebühren füllt die BDL-Tankstelle automatisch nach, wenn das Guthaben knapp wird. Guthaben auf
+                        dem Handy geht beim Deinstallieren der App verloren.
                       </p>
                       <SweepButtons owners={grants.map((g) => g.owner)} balance={bal?.value} onDone={() => refetchBal()} />
                     </section>
@@ -1562,7 +1555,6 @@ export default function Companion() {
           >
             <span className="gm-dock-icon">
               <PixelIcon name="gear" size={22} />
-              {lowGas && <span className="gm-dock-dot warn" />}
             </span>
             <span>Menü</span>
           </button>

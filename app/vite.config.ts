@@ -2,11 +2,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// Dev: /api/relay und /api/game lokal bedienen. Auf Vercel uebernehmen api/relay.ts und api/game.ts.
+// Dev: /api/relay, /api/game und /api/gas lokal bedienen. Auf Vercel uebernehmen api/relay.ts und api/game.ts.
 const devRelay = {
   name: "dev-relay",
   configureServer(server: import("vite").ViteDevServer) {
-    for (const name of ["relay", "game"]) {
+    for (const name of ["relay", "game", "gas"]) {
       server.middlewares.use(`/api/${name}`, async (req, res) => {
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);

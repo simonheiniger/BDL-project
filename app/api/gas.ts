@@ -1,0 +1,155 @@
+// Gas-Tankstelle fuer Handy-Schluessel (Caretaker): Das Handy bekommt beim Koppeln kein ETH mehr, sondern holt sich
+// hier bei Bedarf einen kleinen Betrag fuer Gas + Pflegegebuehr. Geht ein Handy verloren oder wird die App
+// deinstalliert, ist hoechstens dieser Kleinbetrag weg (frueher: das ganze beim Koppeln mitgeschickte Guthaben).
+//
+// Missbrauchsschutz: nur on-chain freigegebene Handys, deren Besitzer mind. 1 Pet hat; nur wenn das Handy fast leer
+// ist; Tageslimit pro Handy und pro Besitzer. Das ETH geht immer an das freigegebene Handy, nie an den Anfragenden.
+//
+// Env: GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BDL_RPC_URL, Redis wie api/relay.ts
+import { readFileSync } from "node:fs";
+import {
+  createPublicClient,
+  createWalletClient,
+  formatEther,
+  http,
+  isAddress,
+  parseAbiItem,
+  parseEther,
+  type Abi,
+  type Address,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+
+const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356"; // Hardhat-Test-Key #7 (nur lokal)
+const RAW = (process.env.GAS_STATION_PRIVATE_KEY ?? process.env.REVEAL_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
+const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
+const RPC = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
+const CHAIN_ID = 24888;
+
+const TOP_UP = parseEther("0.003"); // reicht fuer ~10 Pflege-Aktionen (Gebuehr 0.0002 + Gas)
+const LOW = parseEther("0.001"); // erst nachfuellen, wenn das Handy fast leer ist
+const MAX_PER_PHONE_DAY = 5;
+const MAX_PER_OWNER_DAY = 10;
+
+const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
+const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
+
+// ---- Zaehler (Upstash Redis / Vercel KV REST, lokal In-Memory) ----------------------------------------------------
+const URL_ = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+const mem = new Map<string, number>();
+
+/** Zaehler erhoehen (laeuft nach 2 Tagen ab) und neuen Stand liefern */
+async function bump(key: string): Promise<number> {
+  if (!URL_ || !TOKEN) {
+    const n = (mem.get(key) ?? 0) + 1;
+    mem.set(key, n);
+    return n;
+  }
+  const r = await fetch(`${URL_}/pipeline`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify([
+      ["INCR", key],
+      ["EXPIRE", key, 172800],
+    ]),
+  });
+  if (!r.ok) throw new Error(`store ${r.status}`);
+  const [incr] = (await r.json()) as { result?: number; error?: string }[];
+  if (incr.error) throw new Error(incr.error);
+  return Number(incr.result);
+}
+
+// ---- Handler --------------------------------------------------------------------------------------------------------
+// Handy-App (Capacitor, Android) hat die Origin https://localhost; normale Aufrufe sind same-origin
+const CORS = {
+  "access-control-allow-origin": "https://localhost",
+  "access-control-allow-methods": "POST, OPTIONS",
+  "access-control-allow-headers": "content-type",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
+  });
+
+/** Diagnose: Tankstellen-Adresse + Kontostand. Gibt nie den Key heraus. */
+export async function GET(): Promise<Response> {
+  if (!KEY) return json({ configured: false });
+  const address = privateKeyToAccount(KEY).address;
+  try {
+    const balance = await createPublicClient({ transport: http(RPC) }).getBalance({ address });
+    return json({ configured: true, address, balance: formatEther(balance) });
+  } catch (e) {
+    return json({ configured: true, address, error: (e as Error).message.split("\n")[0] });
+  }
+}
+
+export function OPTIONS(): Response {
+  return new Response(null, { status: 204, headers: CORS });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  try {
+    return await handle(request);
+  } catch (e) {
+    console.error(e);
+    return json({ error: `Tankstellen-Fehler: ${(e as Error).message.split("\n")[0]}` }, 500);
+  }
+}
+
+async function handle(request: Request): Promise<Response> {
+  if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500);
+  let body: { caretaker?: unknown; chainId?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  const caretaker = body.caretaker;
+  if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400);
+  if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf dem BDL-Testnetz" }, 400);
+
+  const pets = { address: deployments[String(CHAIN_ID)].PetNFT as Address, abi: abis.PetNFT };
+  const pc = createPublicClient({ transport: http(RPC) });
+
+  const balance = await pc.getBalance({ address: caretaker });
+  if (balance >= LOW) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) });
+
+  // Freigaben dieses Handys: Besitzer aus den Events, gegen den aktuellen Contract-Stand geprueft
+  const logs = await pc.getLogs({
+    address: pets.address,
+    event: parseAbiItem("event CaretakerSet(address indexed owner, address indexed caretaker, uint64 until)"),
+    args: { caretaker },
+    fromBlock: 0n,
+  });
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  let owner: Address | null = null;
+  for (const o of new Set(logs.map((l) => l.args.owner as Address))) {
+    const until = (await pc.readContract({ ...pets, functionName: "caretakerUntil", args: [o, caretaker] })) as bigint;
+    if (until <= now) continue;
+    const petCount = (await pc.readContract({ ...pets, functionName: "balanceOf", args: [o] })) as bigint;
+    if (petCount > 0n) {
+      owner = o;
+      break;
+    }
+  }
+  if (!owner) return json({ error: "Handy ist nicht (mehr) freigegeben" }, 403);
+
+  const day = Math.floor(Date.now() / 86_400_000);
+  const [perPhone, perOwner] = await Promise.all([
+    bump(`gas:c:${caretaker.toLowerCase()}:${day}`),
+    bump(`gas:o:${owner.toLowerCase()}:${day}`),
+  ]);
+  if (perPhone > MAX_PER_PHONE_DAY || perOwner > MAX_PER_OWNER_DAY) {
+    return json({ error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429);
+  }
+
+  const account = privateKeyToAccount(KEY);
+  const wallet = createWalletClient({ account, transport: http(RPC) });
+  const chain = { id: CHAIN_ID, name: "BDL", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
+  const hash = await wallet.sendTransaction({ chain, to: caretaker, value: TOP_UP });
+  const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
+  if (rc.status !== "success") return json({ error: "Aufladen fehlgeschlagen" }, 500);
+  return json({ ok: true, hash, amount: formatEther(TOP_UP) });
+}
