@@ -378,6 +378,13 @@ export function VampireBossArena({
   const [countdown, setCountdown] = useState<"3" | "2" | "1" | "FIGHT!" | null>("3");
   const [bossIntroBanner, setBossIntroBanner] = useState(false);
   const [muted, setMuted] = useState(isSfxMuted);
+  // X braucht einen zweiten Tap innerhalb von 3 s -> kein versehentliches Verlassen neben dem Ton-Knopf
+  const [confirmExit, setConfirmExit] = useState(false);
+  useEffect(() => {
+    if (!confirmExit) return;
+    const t = setTimeout(() => setConfirmExit(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmExit]);
   const [joyState, setJoyState] = useState<{
     active: boolean;
     baseX: number;
@@ -5268,22 +5275,26 @@ export function VampireBossArena({
             aria-label={muted ? "Ton einschalten" : "Ton ausschalten"}
             title={muted ? "Ton einschalten" : "Ton ausschalten"}
           >
-            <PixelIcon name={muted ? "soundOff" : "soundOn"} size={isMobile ? 13 : 15} />
+            <PixelIcon name={muted ? "soundOff" : "soundOn"} size={18} />
           </button>
           {onCancel && (
             <button
               type="button"
-              className="va-exit-btn"
+              className={`va-exit-btn va-quit-btn ${confirmExit ? "confirm" : ""}`}
               onClick={() => {
+                if (!confirmExit) {
+                  setConfirmExit(true);
+                  return;
+                }
                 resetJoy();
                 stopArenaMusic();
                 setLandscapeMode(false);
                 onCancel();
               }}
-              aria-label="Kampf verlassen"
+              aria-label={confirmExit ? "Wirklich verlassen? Nochmal tippen" : "Kampf verlassen"}
               title="Kampf verlassen"
             >
-              ✕
+              {confirmExit ? "BEENDEN?" : "✕"}
             </button>
           )}
         </div>

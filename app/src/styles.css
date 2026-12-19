@@ -9032,11 +9032,12 @@ tr.mine {
 .va-top-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
 }
 .va-exit-btn {
-  width: 28px;
-  height: 24px;
+  width: 34px;
+  height: 30px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9052,6 +9053,14 @@ tr.mine {
 .va-mute-btn.muted {
   opacity: 0.72;
   border-color: rgba(248, 113, 113, 0.55);
+}
+.va-quit-btn.confirm {
+  width: auto;
+  padding: 0 10px;
+  background: #b91c1c;
+  border-color: #fca5a5;
+  color: #fff;
+  font-size: 0.6rem;
 }
 .rpg-hp-fill.wave-fill {
   background: linear-gradient(90deg, #a855f7, #f59e0b);
@@ -9085,11 +9094,18 @@ tr.mine {
 }
 .va-wrap.va-fullscreen .va-exit-btn {
   pointer-events: auto;
-  width: 24px;
-  height: 20px;
-  font-size: 0.62rem;
+  width: 40px;
+  height: 34px;
+  font-size: 0.9rem;
   background: rgba(27, 21, 54, 0.78);
   border-color: rgba(124, 108, 184, 0.65);
+}
+.va-wrap.va-fullscreen .va-quit-btn.confirm {
+  width: auto;
+  padding: 0 12px;
+  background: #b91c1c;
+  border-color: #fca5a5;
+  font-size: 0.7rem;
 }
 .va-wrap.va-fullscreen .va-xp-bar.vs-xp {
   height: 13px;
@@ -9263,15 +9279,31 @@ tr.mine {
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
   pointer-events: none;
 }
+/* Daumen-Bogen: DASH gross unten links davon, ULT schraeg rechts darueber -> nicht nebeneinander, kein Verwechseln */
 .va-touch-actions {
   position: absolute;
-  right: 18px;
-  bottom: 16px;
-  pointer-events: auto;
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: 14px;
+  width: 250px;
+  height: 236px;
+  pointer-events: none;
   z-index: 2;
+}
+.va-touch-actions .va-thumb-btn {
+  position: absolute;
+  pointer-events: auto;
+}
+.va-touch-actions .va-thumb-btn.dash {
+  right: 100px;
+  bottom: 0;
+  width: 128px;
+  height: 128px;
+}
+.va-touch-actions .va-thumb-btn.ult {
+  right: 0;
+  bottom: 118px;
+  width: 100px;
+  height: 100px;
 }
 .va-thumb-btn {
   width: 108px;
