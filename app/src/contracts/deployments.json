@@ -17,7 +17,8 @@
     "Wardrobe": "0x7bf174583a9E9F4C886B4e699F783C2f15cB2fdC",
     "GiftBoxes2": "0xBdcC239088eCd3e6455E7F494D4cB33A52580d9c",
     "PetNames": "0x48B7824a447bBc772585FB138BBDf3Fe684535AC",
-    "PetProgression": "0x0A9eD4e887706C71c318b211DAA000aE5FEf3814"
+    "PetProgression": "0x0A9eD4e887706C71c318b211DAA000aE5FEf3814",
+    "WeeklyLeague": "0x596b030e9267A068a195347Dee67c066840E39f3"
   },
   "31337": {
     "network": "localhost",

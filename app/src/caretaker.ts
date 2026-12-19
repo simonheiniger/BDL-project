@@ -102,7 +102,8 @@ export async function sendAsCaretaker(args: {
     | "playdate"
     | "claimStreakReward"
     | "claimMilestone"
-    | "syncCareStreak";
+    | "syncCareStreak"
+    | "settle";
   args: readonly unknown[];
   value?: bigint;
 }) {

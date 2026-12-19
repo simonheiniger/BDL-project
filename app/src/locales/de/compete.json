@@ -40,5 +40,20 @@
     "space": "Space-Pet",
     "tower": "Pet-Turm",
     "flappy": "Flappy-Pet"
+  },
+  "league": {
+    "pot": "Preisgeld-Pot: <b>{{amount}} ETH</b> · {{count}} Pets mit Startgeld",
+    "potInfo": "Mit Startgeld ({{fee}} ETH) spielt {{name}} auch um den Pot: 50/30/20 % für die besten 3 mit Startgeld, ins Wallet des Pets. 10 % Plattform-Gebühr.",
+    "enter": "Startgeld zahlen ({{fee}} ETH) – um den Pot mitspielen",
+    "entering": "Startgeld wird bezahlt…",
+    "entered": "{{name}} spielt um den Pot mit",
+    "enterTx": "Startgeld Wochen-Liga ({{fee}} ETH)",
+    "phoneEnter": "Startgeld für den Pot kannst du am PC mit deiner Wallet bezahlen.",
+    "potOff": "Preisgeld-Pot ist zurzeit ausgeschaltet – es gibt nur Trophäen und XP.",
+    "settle": "Woche {{week}} abschliessen: Trophäen & Preisgeld verteilen",
+    "settling": "Woche wird abgeschlossen…",
+    "settled": "Woche abgeschlossen – Trophäen und Preisgeld sind in den Pet-Wallets.",
+    "settleTx": "Wochen-Liga abschliessen",
+    "trophyHint": "Die Top 3 bekommen eine Wochen-Trophäe (soulbound) ins Pet-Wallet."
   }
 }

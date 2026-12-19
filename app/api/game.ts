@@ -6,7 +6,7 @@
 // Env: GAME_PRIVATE_KEY (eigener Key NUR fuer Gutscheine, nie der Deploy-Key)
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { keccak256, toBytes, type Address } from "viem";
+import { createPublicClient, http, keccak256, toBytes, type Abi, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   GAME_KINDS,
@@ -83,6 +83,11 @@ const TOKEN_TTL_MS = 30 * 60 * 1000;
 const VOUCHER_TTL_S = 7 * 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
+const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
+const RPC: Record<number, string | undefined> = {
+  24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
+  31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
+};
 
 // guesses/unique: nur Zahlen-Code – bisherige Versuche (versiegelt, der Geheimcode verlaesst nie den Server) und
 // ob alle Ziffern verschieden sind
@@ -247,6 +252,53 @@ async function handle(request: Request): Promise<Response> {
     });
     const asStrings = Object.fromEntries(Object.entries(result).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
     return json({ week, rank: entry.rank, battleClaim: { result: asStrings, sig } });
+  }
+
+  // Wochen-Liga abschliessen (Contract WeeklyLeague.settle): Trophaeen an die Top 3 der Rangliste,
+  // Preisgeld an die besten Pets mit Startgeld. Signatur des Servers, senden darf jeder.
+  if (body.op === "settleWeekly") {
+    const chainId = Number(body.chainId);
+    const league = deployments[String(chainId)]?.WeeklyLeague as Address | undefined;
+    if (!league || !RPC[chainId]) return json({ error: `keine Wochen-Liga auf Chain ${chainId}` }, 400);
+    const week = weekIndex() - 1;
+    const board = await topOf(chainId, week, 50);
+    const pc = createPublicClient({ transport: http(RPC[chainId]) });
+    const entered = await Promise.all(
+      board.map((e) =>
+        pc.readContract({ address: league, abi: abis.WeeklyLeague, functionName: "entered", args: [BigInt(week), BigInt(e.petId)] }),
+      ),
+    );
+    const pad3 = (ids: string[]) => [0, 1, 2].map((i) => BigInt(ids[i] ?? 0)) as [bigint, bigint, bigint];
+    const trophyPets = pad3(board.slice(0, 3).map((e) => e.petId));
+    const potPets = pad3(board.filter((_, i) => entered[i] === true).slice(0, 3).map((e) => e.petId));
+    const game = WEEKLY_GAMES.indexOf(weeklyGame(week));
+    const sig = await privateKeyToAccount(KEY).signTypedData({
+      domain: { name: "BDL Weekly League", version: "1", chainId, verifyingContract: league },
+      types: {
+        Settlement: [
+          { name: "week", type: "uint256" },
+          { name: "game", type: "uint8" },
+          { name: "trophy1", type: "uint256" },
+          { name: "trophy2", type: "uint256" },
+          { name: "trophy3", type: "uint256" },
+          { name: "pot1", type: "uint256" },
+          { name: "pot2", type: "uint256" },
+          { name: "pot3", type: "uint256" },
+        ],
+      },
+      primaryType: "Settlement",
+      message: {
+        week: BigInt(week),
+        game,
+        trophy1: trophyPets[0],
+        trophy2: trophyPets[1],
+        trophy3: trophyPets[2],
+        pot1: potPets[0],
+        pot2: potPets[1],
+        pot3: potPets[2],
+      },
+    });
+    return json({ week, game, trophyPets: trophyPets.map(String), potPets: potPets.map(String), sig });
   }
 
   if (body.op === "start") {
@@ -430,5 +482,5 @@ async function handle(request: Request): Promise<Response> {
     return json({ result: res, ...signed, challenge });
   }
 
-  return json({ error: "op muss weekly, claimWeekly, start, guess oder finish sein" }, 400);
+  return json({ error: "op muss weekly, claimWeekly, settleWeekly, start, guess oder finish sein" }, 400);
 }

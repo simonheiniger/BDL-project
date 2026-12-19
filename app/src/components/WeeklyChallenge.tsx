@@ -114,6 +114,77 @@ export function WeeklyChallenge({
     !!data && myPrev.length > 0,
   );
 
+  // Wochen-Liga (Contract WeeklyLeague): Pot, Startgeld, Abschluss der Vorwoche
+  const { data: league, refetch: refetchLeague } = useChainQuery(
+    ["weeklyLeague", data?.week, pet.id.toString()],
+    async (client, ct) => {
+      if (!ct.WeeklyLeague || !data) return null;
+      const L = ct.WeeklyLeague;
+      const read = (functionName: string, args: unknown[] = []) => client.readContract({ ...L, functionName, args });
+      const [fee, enabled, pot, count, isIn, prevSettled] = await Promise.all([
+        read("entryFee"),
+        read("potEnabled"),
+        read("pot", [BigInt(data.week)]),
+        read("entrants", [BigInt(data.week)]),
+        read("entered", [BigInt(data.week), pet.id]),
+        read("settled", [BigInt(data.prev.week)]),
+      ]);
+      return {
+        fee: fee as bigint,
+        enabled: enabled as boolean,
+        pot: pot as bigint,
+        count: Number(count as bigint),
+        entered: isIn as boolean,
+        prevSettled: prevSettled as boolean,
+      };
+    },
+    !!data,
+  );
+
+  async function enterLeague() {
+    if (!c?.WeeklyLeague || !league) return;
+    setErr(null);
+    setOk(null);
+    const done = await tx.send(t("league.enterTx", { fee: formatEther(league.fee) }), {
+      ...c.WeeklyLeague,
+      functionName: "enter",
+      args: [pet.id],
+      value: league.fee,
+    });
+    if (done) void refetchLeague();
+  }
+
+  async function settleLeague() {
+    if (!c?.WeeklyLeague || !pc) return;
+    setErr(null);
+    setOk(null);
+    setBusy(t("league.settling"));
+    try {
+      const j = (await gameApi({ op: "settleWeekly", chainId })) as {
+        week: number;
+        game: number;
+        trophyPets: string[];
+        potPets: string[];
+        sig: `0x${string}`;
+      };
+      const args = [BigInt(j.week), j.game, j.trophyPets.map(BigInt), j.potPets.map(BigInt), j.sig] as const;
+      if (mode === "caretaker") {
+        const chain = config.chains.find((x) => x.id === chainId)!;
+        await sendAsCaretaker({ pc, chain, target: c.WeeklyLeague, functionName: "settle", args: [...args] });
+      } else {
+        const done = await tx.send(t("league.settleTx"), { ...c.WeeklyLeague, functionName: "settle", args });
+        if (!done) return;
+      }
+      setOk(t("league.settled"));
+      void refetchLeague();
+      void qc.invalidateQueries();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function claim(entry: BoardEntry) {
     if (!c?.PetProgression || !pc || !claimInfo) return;
     setErr(null);
@@ -237,6 +308,46 @@ export function WeeklyChallenge({
         </button>
         {mode === "caretaker" && <div className="xs muted">{t("weekly.noXpOnPhone")}</div>}
       </section>
+
+      {/* Preisgeld-Pot der laufenden Woche */}
+      {league && (
+        <section className="card mb-0 stack-sm">
+          {league.enabled ? (
+            <>
+              <div className="small">
+                <Trans
+                  t={t}
+                  i18nKey="league.pot"
+                  values={{ amount: formatEther(league.pot), count: league.count }}
+                  components={{ b: <strong /> }}
+                />
+              </div>
+              {league.entered ? (
+                <span className="badge ok">{t("league.entered", { name: pet.name })}</span>
+              ) : mode === "wallet" ? (
+                <>
+                  <div className="xs muted">{t("league.potInfo", { fee: formatEther(league.fee), name: pet.name })}</div>
+                  <button type="button" className="btn secondary" disabled={!!tx.pending} onClick={enterLeague}>
+                    {t("league.enter", { fee: formatEther(league.fee) })}
+                  </button>
+                </>
+              ) : (
+                <div className="xs muted">{t("league.phoneEnter")}</div>
+              )}
+            </>
+          ) : (
+            <div className="xs muted">{t("league.potOff")}</div>
+          )}
+          <div className="xs muted">{t("league.trophyHint")}</div>
+        </section>
+      )}
+
+      {/* Vorwoche abschliessen (Trophaeen + Preisgeld), danach Belohnung abholen */}
+      {league && !league.prevSettled && data.prev.top.length > 0 && (
+        <button type="button" className="btn primary full" disabled={!!busy || !!tx.pending} onClick={settleLeague}>
+          <PixelIcon name="trophy" size={16} /> {t("league.settle", { week: data.prev.week })}
+        </button>
+      )}
 
       {/* Belohnung der Vorwoche */}
       {myPrev.length > 0 &&
