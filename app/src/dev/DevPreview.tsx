@@ -39,6 +39,9 @@ const GAMES: { id: string; title: string; C: (p: NewGameProps) => React.ReactEle
   { id: "jump", title: "Wolken-Huepfer", C: JumpGame },
 ];
 
+// crypto.randomUUID gibt es nur in sicheren Kontexten -> fehlt in der Dev-APK (http://<LAN-IP>)
+const randomSeed = () => Math.random().toString(36).slice(2);
+
 const randomDna = () =>
   BigInt(`0x${Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")}`);
 
@@ -110,11 +113,14 @@ function DevPreview() {
 
   return (
     <div style={{ padding: 16, maxWidth: 720, margin: "0 auto", display: "grid", gap: 12 }}>
-      <h2>Dev-Vorschau</h2>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h2>Dev-Vorschau</h2>
+        <a className="btn ghost small" href="/">Zur App</a>
+      </div>
       <h3>Minispiele</h3>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {GAMES.map((g) => (
-          <button key={g.id} className="btn primary" onClick={() => setGame({ id: g.id, seed: crypto.randomUUID() })}>
+          <button key={g.id} className="btn primary" onClick={() => setGame({ id: g.id, seed: randomSeed() })}>
             {g.title}
           </button>
         ))}

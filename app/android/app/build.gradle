@@ -1,10 +1,14 @@
 apply plugin: 'com.android.application'
 
+// Dev-APK (npm run native:dev -> -PbdlDev): eigene App-ID + Name, laeuft neben der normalen App
+def bdlDev = project.hasProperty('bdlDev')
+
 android {
     namespace "ch.zhaw.bdl.pets"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "ch.zhaw.bdl.pets"
+        applicationId bdlDev ? "ch.zhaw.bdl.pets.dev" : "ch.zhaw.bdl.pets"
+        manifestPlaceholders = [appLabel: bdlDev ? "BDL Pets Dev" : "@string/app_name"]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
@@ -46,7 +50,8 @@ apply from: 'capacitor.build.gradle'
 
 try {
     def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
+    // google-services.json kennt nur die normale App-ID -> Dev-APK ohne Push
+    if (servicesJSON.text && !bdlDev) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch(Exception e) {

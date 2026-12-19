@@ -24,7 +24,7 @@ if (!existsSync("dist")) run("npx vite build --mode native");
 
 try {
   run("npx cap sync android", { CAP_DEV_URL: url });
-  run("./gradlew assembleDebug", { ANDROID_HOME: androidHome }, "android");
+  run("./gradlew assembleDebug -PbdlDev", { ANDROID_HOME: androidHome }, "android");
   copyFileSync("android/app/build/outputs/apk/debug/app-debug.apk", "bdl-pets-dev.apk");
 } finally {
   run("npx cap copy android"); // Konfiguration ohne Dev-URL zurueckschreiben

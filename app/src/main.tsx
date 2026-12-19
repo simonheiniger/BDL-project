@@ -29,3 +29,13 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     </WagmiProvider>
   </React.StrictMode>,
 );
+
+// Nur `npm run dev*` (auch Dev-APK): Knopf zur Dev-Vorschau, um Spiele ohne Wallet/Kopplung zu testen
+if (import.meta.env.DEV) {
+  const a = document.createElement("a");
+  a.href = "/dev.html";
+  a.textContent = "DEV";
+  a.style.cssText =
+    "position:fixed;left:8px;bottom:84px;z-index:99999;padding:6px 10px;border-radius:6px;background:#f43f5e;color:#fff;font:700 12px monospace;text-decoration:none;opacity:.85";
+  document.body.appendChild(a);
+}
