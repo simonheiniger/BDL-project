@@ -13,3 +13,6 @@ session.txt
 contracts/art/out/
 hardware/out/
 app/tsconfig.tsbuildinfo
+
+# Dev-APK mit Live-Reload (npm run native:dev)
+app/bdl-pets-dev.apk
