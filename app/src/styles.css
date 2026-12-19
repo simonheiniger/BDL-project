@@ -9031,28 +9031,93 @@ tr.mine {
 }
 .vs-end-panel {
   width: 100%;
-  max-width: 390px;
+  max-width: 560px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  text-align: center;
-  gap: 12px;
-  padding: 20px 18px;
-  border-radius: 8px;
+  gap: 20px;
+  padding: 18px 20px;
+  border-radius: 10px;
   border: 3px solid #eab308;
   background: linear-gradient(180deg, #1d163c 0%, #0e0a21 100%);
   box-shadow: 0 0 32px rgba(234, 179, 8, 0.35), 0 6px 0 #05040c;
+  animation: vs-end-pop 0.35s ease-out;
 }
 .vs-end-panel.lose {
   border-color: #ef4444;
   box-shadow: 0 0 32px rgba(239, 68, 68, 0.4), 0 6px 0 #05040c;
 }
-.vs-end-title {
-  display: inline-flex;
+@keyframes vs-end-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+/* Links: grosses Pet mit Pokal / Grabstein */
+.vs-end-hero {
+  position: relative;
+  flex-shrink: 0;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  display: flex;
   align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.35) 0%, rgba(234, 179, 8, 0) 70%);
+}
+.vs-end-panel.lose .vs-end-hero {
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.25) 0%, rgba(239, 68, 68, 0) 70%);
+}
+.vs-end-pet {
+  width: 124px;
+  height: 124px;
+  image-rendering: pixelated;
+  animation: vs-end-bounce 1.2s ease-in-out infinite;
+}
+.vs-end-panel.lose .vs-end-pet {
+  filter: grayscale(0.85) brightness(0.8);
+  transform: rotate(-12deg);
+  animation: none;
+}
+@keyframes vs-end-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.vs-end-badge {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1d163c;
+  border: 2px solid #eab308;
+}
+.vs-end-panel.lose .vs-end-badge {
+  border-color: #ef4444;
+}
+/* Rechts: Titel, Satz, Werte, Knopf */
+.vs-end-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+}
+.vs-end-title {
   font-family: var(--font-pixel);
-  font-size: 1.25rem;
+  font-size: 1.5rem;
   color: #fde047;
   text-shadow: 2px 2px 0 #090714;
 }
@@ -9060,15 +9125,51 @@ tr.mine {
   color: #f87171;
 }
 .vs-end-sub {
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   color: var(--muted);
   line-height: 1.4;
 }
+.vs-end-sub strong {
+  color: var(--text);
+}
 .vs-end-stats {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+}
+.vs-end-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #3b3166;
+}
+.vs-end-stat strong {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: var(--text);
+  white-space: nowrap;
+}
+.vs-end-stat span {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+.vs-end-btn {
+  white-space: nowrap;
+  font-size: 0.85rem;
+  padding: 12px 16px;
+}
+@media (max-width: 520px) {
+  .vs-end-panel {
+    flex-direction: column;
+    text-align: center;
+  }
+  .vs-end-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 
@@ -9349,10 +9450,10 @@ tr.mine {
   height: 128px;
 }
 .va-touch-actions .va-thumb-btn.ult {
-  right: 0;
-  bottom: 118px;
-  width: 100px;
-  height: 100px;
+  right: 8px;
+  bottom: 104px;
+  width: 116px;
+  height: 116px;
 }
 .va-thumb-btn {
   width: 108px;

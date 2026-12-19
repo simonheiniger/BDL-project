@@ -4505,10 +4505,11 @@ export function VampireBossArena({
           ctx.restore();
         }
         if (g.shields > 0) {
+          // Mit dem Pet wippen und um das ganze Sprite inkl. Hut/Helm (ragt ~22 px nach oben) legen
           ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(g.px, g.py, 18, 0, Math.PI * 2);
+          ctx.arc(g.px, g.py + walkBob - 3, 24, 0, Math.PI * 2);
           ctx.stroke();
         }
         if (g.petSlowLeft > 0) {
@@ -5556,27 +5557,51 @@ export function VampireBossArena({
         {endOverlay && (
           <div className={`va-end-overlay ${endOverlay.won ? "win" : "lose"}`}>
             <div className={`vs-end-panel ${endOverlay.won ? "win" : "lose"}`}>
-              <div className="vs-end-title">
-                <PixelIcon name={endOverlay.won ? "trophy" : "grave"} size={30} />
-                <span>{endOverlay.won ? "★ SIEG! ★" : "NIEDERLAGE"}</span>
+              <div className="vs-end-hero">
+                {petImgRef.current && <img src={petImgRef.current.src} alt={petName} className="vs-end-pet" />}
+                <span className="vs-end-badge">
+                  <PixelIcon name={endOverlay.won ? "trophy" : "grave"} size={26} />
+                </span>
               </div>
-              <div className="vs-end-sub">
-                {endOverlay.won
-                  ? `${petName} hat ${boss.name} in ${Math.round(endOverlay.elapsedMs / 1000)}s besiegt!`
-                  : `${petName} wurde nach ${Math.round(endOverlay.elapsedMs / 1000)}s von ${boss.name} besiegt.`}
+              <div className="vs-end-body">
+                <div className="vs-end-title">{endOverlay.won ? "SIEG!" : "NIEDERLAGE"}</div>
+                <div className="vs-end-sub">
+                  {endOverlay.won ? (
+                    <>
+                      <strong>{petName}</strong> hat <strong>{boss.name}</strong> besiegt!
+                    </>
+                  ) : (
+                    <>
+                      <strong>{boss.name}</strong> war diesmal stärker – nächstes Mal!
+                    </>
+                  )}
+                </div>
+                <div className="vs-end-stats">
+                  <div className="vs-end-stat">
+                    <PixelIcon name="clock" size={16} />
+                    <strong>{Math.round(endOverlay.elapsedMs / 1000)}s</strong>
+                    <span>Zeit</span>
+                  </div>
+                  <div className="vs-end-stat">
+                    <PixelIcon name="sword" size={16} />
+                    <strong>{endOverlay.dmgDealt}</strong>
+                    <span>Schaden</span>
+                  </div>
+                  <div className="vs-end-stat">
+                    <PixelIcon name="target" size={16} />
+                    <strong>{endOverlay.kills}</strong>
+                    <span>Minions</span>
+                  </div>
+                  <div className="vs-end-stat">
+                    <PixelIcon name="arrowUp" size={16} />
+                    <strong>LV {endOverlay.levelReached}</strong>
+                    <span>Level</span>
+                  </div>
+                </div>
+                <button type="button" className="btn primary vs-end-btn" onClick={() => onFinishRef.current(endOverlay)}>
+                  {endOverlay.won ? "XP einlösen ▶" : "Weiter ▶"}
+                </button>
               </div>
-              <div className="vs-end-stats">
-                <span className="badge">LV {endOverlay.levelReached}</span>
-                <span className="badge">Schaden: {endOverlay.dmgDealt}</span>
-                <span className="badge">Minions: {endOverlay.kills}</span>
-              </div>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => onFinishRef.current(endOverlay)}
-              >
-                Auswertung & XP einlösen ▶
-              </button>
             </div>
           </div>
         )}
