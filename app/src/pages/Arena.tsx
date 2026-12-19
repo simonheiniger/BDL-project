@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
+import { useTranslation } from "react-i18next";
+import { WeeklyChallenge } from "../components/WeeklyChallenge";
+import { BattleArena } from "../components/BattleArena";
+import { PixelIcon } from "../components/PixelIcons";
 import {
   encodeAbiParameters,
   formatEther,
@@ -98,7 +102,77 @@ function getPosition(): Promise<{ lat: number; lon: number; real: boolean } | nu
   });
 }
 
+/** Wettkampf-Bereich: Wochen-Challenge (Koennen, Rangliste) und Events vor Ort (bisherige Standort-Turniere) */
 export default function Arena() {
+  const { t } = useTranslation("compete");
+  const { address } = useAccount();
+  const { data: ids } = useMyPets();
+  const { data: pets } = useChainQuery(
+    ["competePets", ids?.join(",")],
+    async (pc, c) =>
+      (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
+    !!ids,
+  );
+  const [petId, setPetId] = usePreferredPetId();
+  const [tab, setTab] = useState<"weekly" | "endless" | "events">("weekly");
+  const pet = pets?.find((p) => p.id.toString() === petId) ?? pets?.[0];
+
+  return (
+    <div className="stack">
+      <div className="arena-tabs" role="tablist">
+        {(["weekly", "endless", "events"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            className={`arena-tab ${tab === k ? "active" : ""}`}
+            onClick={() => setTab(k)}
+          >
+            <PixelIcon name={k === "weekly" ? "trophy" : k === "endless" ? "sword" : "pin"} size={16} />
+            <span>{t(`tabs.${k}`)}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === "events" ? (
+        <ArenaEvents />
+      ) : !address ? (
+        <p className="muted small">{t("weekly.loading")}</p>
+      ) : pets && pet ? (
+        <>
+          {pets.length > 1 && (
+            <div className="gm-pet-strip">
+              {pets.map((p) => (
+                <button
+                  key={p.id.toString()}
+                  type="button"
+                  className={`gm-pet-pill ${p.id === pet.id ? "active" : ""}`}
+                  onClick={() => setPetId(p.id.toString())}
+                >
+                  <img src={p.image} alt={p.name} className="pixel" width={24} height={24} />
+                  <div className="gm-pet-pill-txt">
+                    <strong>{p.name}</strong>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "weekly" ? (
+            <WeeklyChallenge owner={address} pet={pet} pets={pets} mode="wallet" />
+          ) : (
+            <BattleArena pet={pet} owner={address} mode="wallet" />
+          )}
+        </>
+      ) : (
+        <p className="muted small">{t("weekly.loading")}</p>
+      )}
+    </div>
+  );
+}
+
+/** Events vor Ort: regionale Turniere mit Standort-Check-in (Arena-Contract) */
+function ArenaEvents() {
   const { address } = useAccount();
   const chainId = useChainId();
   const pc = usePublicClient();
@@ -356,7 +430,7 @@ export default function Arena() {
     <>
       <div className="row between wrap" style={{ marginBottom: 8 }}>
         <div>
-          <h2 style={{ marginBottom: 2 }}>Arena – Regionale Turniere</h2>
+          <h2 style={{ marginBottom: 2 }}>Events vor Ort – Regionale Turniere</h2>
           <p className="muted small mb-0">
             Tritt mit deinem Pet gegen andere Spieler aus deiner Umgebung an – oder eröffne selbst ein Turnier als
             Veranstalter!

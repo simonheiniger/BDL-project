@@ -10,12 +10,13 @@ import deCompanion from "./locales/de/companion.json";
 import deDuel from "./locales/de/duel.json";
 import deBoss from "./locales/de/boss.json";
 import deErrors from "./locales/de/errors.json";
+import deCompete from "./locales/de/compete.json";
 
 export const SUPPORTED = ["de"] as const;
 export type Lang = (typeof SUPPORTED)[number];
 
 const RESOURCES = {
-  de: { common: deCommon, companion: deCompanion, duel: deDuel, boss: deBoss, errors: deErrors },
+  de: { common: deCommon, companion: deCompanion, duel: deDuel, boss: deBoss, errors: deErrors, compete: deCompete },
 };
 
 /** Formatierungs-Locale pro Sprache (Zahlen, Datum). Deutsch bleibt bei der Schweizer Schreibweise. */

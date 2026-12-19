@@ -75,6 +75,7 @@ import {
   CODE_XP,
 } from "../../api/_games";
 import { currentLang } from "../i18n";
+import { API_BASE } from "../native";
 
 type Kind =
   | "moorhuhn"
@@ -102,11 +103,11 @@ type Kind =
   | "whack"
   | "g2048"
   | "code";
-type Voucher = { player: Address; petId: string; kind: number; xp: number; nonce: string; expiry: string; chainId: number };
+export type Voucher = { player: Address; petId: string; kind: number; xp: number; nonce: string; expiry: string; chainId: number };
 type Stored = { v: Voucher; sig: `0x${string}` };
 
-const API = "/api/game";
-const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp: number; focus: string; focusIcon: PixelIconName; color: string }[] = [
+const API = `${API_BASE}/api/game`; // Handy-App: absolute Vercel-URL, Browser: gleiche Origin
+export const GAMES: { id: Kind; icon: PixelIconName; title: string; desc: string; maxXp: number; focus: string; focusIcon: PixelIconName; color: string }[] = [
   { id: "moorhuhn", icon: "chicken", title: "Moorhuhn-Jagd", desc: "Schwenke durchs schottische Hochland, triff fliegende Moorhühner (+5/+10/+25), Gold-Hühner & Geheimnisse!", maxXp: 40, focus: "+AGI", focusIcon: "bolt", color: "#fb923c" },
   { id: "hexflow", icon: "puzzle", title: "Hex-Flow", desc: "Flow-Free auf Sechsecken! Verbinde in 60s alle Farbpaare ohne Kreuzung (+Bonus für 100% Füllung)!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#38bdf8" },
   { id: "arrowescape", icon: "arrowRight", title: "Pfeil-Flucht", desc: "Arrow-Escape-Puzzle! Tippe Pfeile mit freiem Weg in der richtigen Reihenfolge aus dem Feld – 3 Herzen, immer neue Levels!", maxXp: 40, focus: "+INT", focusIcon: "brain", color: "#fde047" },
@@ -193,6 +194,12 @@ function loadStore(key: string): Stored[] {
     return [];
   }
 }
+/** XP-Gutschein in die Ablage der Spielhalle legen (z. B. aus der Wochen-Challenge in der Arena) */
+export function addGameVoucher(chainId: number, player: string, v: Voucher, sig: `0x${string}`) {
+  const key = storeKey(chainId, player);
+  saveStore(key, [...loadStore(key), { v, sig }]);
+}
+
 function saveStore(key: string, list: Stored[]) {
   try {
     localStorage.setItem(key, JSON.stringify(list));
@@ -556,10 +563,15 @@ type RoundProps = {
   player: Address;
   chainId: number;
   onBack: () => void;
-  onVoucher: (v: Voucher, sig: `0x${string}`) => void;
+  /** Ohne onVoucher (Handy) werden XP-Gutscheine nicht gesammelt: nur der Besitzer kann sie einloesen */
+  onVoucher?: (v: Voucher, sig: `0x${string}`) => void;
+  /** Wochen-Challenge: Seed der Woche spielen, Bestwert geht in die Rangliste */
+  challenge?: boolean;
+  onChallenge?: (c: { score: number; rank: number }) => void;
+  backLabel?: string;
 };
 
-function GameRound(p: RoundProps) {
+export function GameRound(p: RoundProps) {
   const cardRef = useRef<HTMLElement | null>(null);
   const [round, setRound] = useState<{ token: string; data: Record<string, unknown> } | null>(null);
   const [codeUnique, setCodeUnique] = useState(false); // Zahlen-Code: alle Ziffern verschieden?
@@ -576,7 +588,18 @@ function GameRound(p: RoundProps) {
     setResult(null);
     setLoading(true);
     try {
-      setRound(await api({ op: "start", kind: p.game.id, petId: p.petId, player: p.player, chainId: p.chainId, unique, lang: currentLang() }));
+      setRound(
+        await api({
+          op: "start",
+          kind: p.game.id,
+          petId: p.petId,
+          player: p.player,
+          chainId: p.chainId,
+          unique,
+          lang: currentLang(),
+          challenge: p.challenge === true,
+        }),
+      );
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -595,7 +618,15 @@ function GameRound(p: RoundProps) {
     if (!round) return;
     try {
       const r = await api({ op: "finish", token: token ?? round.token, answer });
-      if (r.voucher) {
+      if (p.challenge && r.challenge) {
+        p.onChallenge?.(r.challenge);
+        if (r.voucher && p.onVoucher) p.onVoucher(r.voucher, r.signature);
+        setResult(
+          r.challenge.score > 0
+            ? { ok: true, text: `Wochen-Challenge: ${r.challenge.score} Punkte – aktuell Platz ${r.challenge.rank}!` }
+            : { ok: false, text: "Diesmal keine Punkte für die Rangliste – gleich nochmal versuchen?" },
+        );
+      } else if (r.voucher && p.onVoucher) {
         p.onVoucher(r.voucher, r.signature);
         setResult({
           ok: true,
@@ -631,7 +662,7 @@ function GameRound(p: RoundProps) {
             </button>
           )}
           <button className="btn ghost small" onClick={p.onBack}>
-            Anderes Spiel
+            {p.backLabel ?? "Anderes Spiel"}
           </button>
         </div>
       </div>

@@ -74,7 +74,8 @@
     "mode": "Kampf-Modus",
     "duels": "1v1-Duelle",
     "bosses": "PvE-Bosse",
-    "chooseFighter": "Kämpfer auswählen"
+    "chooseFighter": "Kämpfer auswählen",
+    "weekly": "Woche"
   },
   "houses": {
     "loading": "Lade deine Häuser…",

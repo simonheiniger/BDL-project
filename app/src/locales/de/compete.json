@@ -1,0 +1,44 @@
+{
+  "tabs": {
+    "weekly": "Wochen-Challenge",
+    "endless": "Boss-Endlos",
+    "events": "Events vor Ort"
+  },
+  "weekly": {
+    "title": "Wochen-Challenge",
+    "gameOfWeek": "Spiel der Woche",
+    "intro": "Jede Woche ein Spiel – alle spielen denselben Level. Dein bester Lauf zählt. Die Top 3 bekommen am Montag Bonus-XP.",
+    "endsIn": "Endet in {{time}}",
+    "play": "Jetzt spielen",
+    "back": "Zur Rangliste",
+    "yourBest": "Bestwert {{name}}: <b>{{score}}</b> · Platz {{rank}}",
+    "notPlayed": "{{name}} hat diese Woche noch nicht gespielt.",
+    "board": "Rangliste",
+    "empty": "Noch niemand hat diese Woche gespielt – sei der Erste!",
+    "points": "{{score}} Pkt.",
+    "mine": "Du",
+    "rewards": "Belohnung: Platz 1 +{{first}} XP · Platz 2 +{{second}} XP · Platz 3 +{{third}} XP",
+    "lastWeek": "Letzte Woche: {{game}}",
+    "lastWeekEmpty": "Letzte Woche hat niemand gepunktet.",
+    "claim": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP ({{fee}} ETH Gebühr)",
+    "claiming": "Belohnung wird abgeholt…",
+    "claimed": "+{{xp}} XP gutgeschrieben!",
+    "alreadyClaimed": "Abgeholt",
+    "noXpOnPhone": "Auf dem Handy zählen die Läufe nur für die Rangliste. Normale Spiel-XP gibt es in der Spielhalle am PC.",
+    "loading": "Lade Wochen-Challenge…",
+    "rewardTx": "Wochen-Belohnung (+{{xp}} XP)",
+    "time": {
+      "days": "{{d}} T. {{h}} Std.",
+      "hours": "{{h}} Std. {{m}} Min.",
+      "minutes": "{{m}} Min."
+    }
+  },
+  "games": {
+    "snake": "Pet-Snake",
+    "tetris": "Pet-Tetris",
+    "breakout": "Pet-Breakout",
+    "space": "Space-Pet",
+    "tower": "Pet-Turm",
+    "flappy": "Flappy-Pet"
+  }
+}

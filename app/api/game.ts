@@ -60,6 +60,19 @@ import {
   type GameKind,
 } from "./_games.js";
 import { QUIZ_ANSWER, QUIZ_IDS, quizCat, quizText } from "./_quiz/index.js";
+import {
+  WEEKLY_AGI,
+  WEEKLY_GAMES,
+  WEEKLY_REWARD_XP,
+  challengeScore,
+  rankValue,
+  scoreFromRank,
+  weekEnd,
+  weekIndex,
+  weeklyGame,
+  type WeeklyGame,
+} from "./_challenge.js";
+import { kv, pairs } from "./_kv.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #6. Auf Vercel MUSS GAME_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
@@ -83,7 +96,50 @@ type Round = {
   iat: number;
   guesses?: number[][];
   unique?: boolean;
+  week?: number; // Wochen-Challenge: Index der Woche, deren Seed gespielt wird
 };
+
+/** Rangliste einer Woche (Redis Sorted Set: Mitglied = petId, Wert = rankValue) */
+const boardKey = (chainId: number, week: number) => `bdl:weekly:${chainId}:${week}`;
+const BOARD_TTL_S = 60 * 24 * 3600; // Ranglisten 60 Tage aufbewahren (Ruhmeshalle, Abholen der Belohnung)
+
+/** Seed der Woche: aus dem Server-Schluessel abgeleitet -> fuer alle gleich, aber vorher nicht berechenbar */
+const weeklySeed = (chainId: number, week: number) => keccak256(toBytes(`${KEY}:weekly:${chainId}:${week}`)).slice(2, 34);
+
+async function topOf(chainId: number, week: number, n: number) {
+  const [flat] = await kv([["ZREVRANGE", boardKey(chainId, week), 0, n - 1, "WITHSCORES"]]);
+  return pairs(flat).map((p, i) => ({ rank: i + 1, petId: p.member, score: scoreFromRank(p.score) }));
+}
+
+/** XP-Gutschein (EIP-712, PetGames) signieren; nonce muss pro Gutschein eindeutig sein */
+async function signVoucher(chainId: number, player: Address, petId: string, kind: number, xp: number, nonceSeed: string) {
+  const account = privateKeyToAccount(KEY);
+  const voucher = {
+    player,
+    petId: BigInt(petId),
+    kind,
+    xp,
+    nonce: BigInt(keccak256(toBytes(nonceSeed))),
+    expiry: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S),
+  };
+  const signature = await account.signTypedData({
+    domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: deployments[String(chainId)].PetGames },
+    types: {
+      Voucher: [
+        { name: "player", type: "address" },
+        { name: "petId", type: "uint256" },
+        { name: "kind", type: "uint8" },
+        { name: "xp", type: "uint16" },
+        { name: "nonce", type: "uint256" },
+        { name: "expiry", type: "uint64" },
+      ],
+    },
+    primaryType: "Voucher",
+    message: voucher,
+  });
+  const v = Object.fromEntries(Object.entries(voucher).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
+  return { voucher: { ...v, chainId }, signature };
+}
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -127,20 +183,92 @@ async function handle(request: Request): Promise<Response> {
     return json({ error: "invalid json" }, 400);
   }
 
+  // Wochen-Challenge: aktuelles Spiel, Restzeit, Rangliste (+ eigene Plaetze) und Top 3 der Vorwoche
+  if (body.op === "weekly") {
+    const chainId = Number(body.chainId);
+    const week = weekIndex();
+    const mine = Array.isArray(body.petIds) ? body.petIds.slice(0, 50).map((x) => String(BigInt(String(x)))) : [];
+    const [top, prev, myRanks] = await Promise.all([
+      topOf(chainId, week, 20),
+      topOf(chainId, week - 1, 3),
+      kv(mine.flatMap((id) => [["ZREVRANK", boardKey(chainId, week), id], ["ZSCORE", boardKey(chainId, week), id]])),
+    ]);
+    const me = mine
+      .map((petId, i) => ({ petId, rank: myRanks[i * 2], value: myRanks[i * 2 + 1] }))
+      .filter((x) => x.rank !== null && x.rank !== undefined)
+      .map((x) => ({ petId: x.petId, rank: Number(x.rank) + 1, score: scoreFromRank(Number(x.value)) }));
+    return json({
+      week,
+      game: weeklyGame(week),
+      endsAt: weekEnd(week),
+      top,
+      me,
+      prev: { week: week - 1, game: weeklyGame(week - 1), top: prev },
+      rewards: WEEKLY_REWARD_XP,
+    });
+  }
+
+  // Belohnung der Vorwoche abholen (Platz 1-3) als BattleResult, damit auch das Handy einloesen kann.
+  // player = Besitzer des Pets (prueft der Contract). Feste Nonce -> doppelt abholen scheitert (used[nonce]).
+  if (body.op === "claimWeekly") {
+    const chainId = Number(body.chainId);
+    const progression = deployments[String(chainId)]?.PetProgression as Address | undefined;
+    if (!progression) return json({ error: `keine PetProgression auf Chain ${chainId}` }, 400);
+    const week = weekIndex() - 1;
+    const petId = String(BigInt(String(body.petId)));
+    const entry = (await topOf(chainId, week, 3)).find((e) => e.petId === petId);
+    if (!entry) return json({ code: "WEEKLY_NOT_RANKED", error: "Dieses Pet war letzte Woche nicht in den Top 3." }, 403);
+    const result = {
+      player: String(body.player) as Address,
+      petId: BigInt(petId),
+      difficulty: 0, // Gebuehrenstufe 0 (guenstigste)
+      won: false, // zaehlt nicht als PvE-Sieg
+      xp: WEEKLY_REWARD_XP[entry.rank - 1],
+      focusStat: WEEKLY_AGI.has(weeklyGame(week)) ? 1 : 2,
+      nonce: BigInt(keccak256(toBytes(`bdl-weekly:${chainId}:${week}:${petId}`))),
+      expiry: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S),
+    };
+    const sig = await privateKeyToAccount(KEY).signTypedData({
+      domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression },
+      types: {
+        BattleResult: [
+          { name: "player", type: "address" },
+          { name: "petId", type: "uint256" },
+          { name: "difficulty", type: "uint8" },
+          { name: "won", type: "bool" },
+          { name: "xp", type: "uint16" },
+          { name: "focusStat", type: "uint8" },
+          { name: "nonce", type: "uint256" },
+          { name: "expiry", type: "uint64" },
+        ],
+      },
+      primaryType: "BattleResult",
+      message: result,
+    });
+    const asStrings = Object.fromEntries(Object.entries(result).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
+    return json({ week, rank: entry.rank, battleClaim: { result: asStrings, sig } });
+  }
+
   if (body.op === "start") {
     const kind = body.kind as GameKind;
     if (!GAME_KINDS.includes(kind)) return json({ error: "unbekanntes Spiel" }, 400);
     const chainId = Number(body.chainId);
     if (!deployments[String(chainId)]?.PetGames) return json({ error: `keine Spiele auf Chain ${chainId}` }, 400);
+    // Wochen-Challenge: nur das Spiel der Woche, Seed fuer alle gleich
+    const week = body.challenge === true ? weekIndex() : undefined;
+    if (week !== undefined && kind !== weeklyGame(week)) {
+      return json({ code: "WEEKLY_WRONG_GAME", error: "Diese Woche wird ein anderes Spiel gespielt." }, 400);
+    }
     const r: Round = {
       id: randomBytes(16).toString("hex"),
       kind,
       petId: String(BigInt(String(body.petId))),
       player: String(body.player) as Address,
       chainId,
-      seed: randomBytes(16).toString("hex"),
+      seed: week !== undefined ? weeklySeed(chainId, week) : randomBytes(16).toString("hex"),
       iat: Date.now(),
       ...(kind === "code" ? { unique: body.unique === true } : {}),
+      ...(week !== undefined ? { week } : {}),
     };
     // Spieldaten fuer den Browser: Memory-Layout und Quiz-Loesungen sind sichtbar (Schummeln moeglich -> Tageslimit
     // begrenzt Schaden), das Rennen wird nachsimuliert.
@@ -277,36 +405,30 @@ async function handle(request: Request): Promise<Response> {
     };
     const { res, minMs } = check[r.kind]();
     if (elapsed < minMs) return json({ error: "zu schnell – Runde ungueltig" }, 400);
-    if (!res.ok || res.xp <= 0) return json({ result: res, voucher: null });
+    // Wochen-Challenge: Bestwert des Pets eintragen (nur waehrend der Woche; ZADD GT behaelt den besseren Wert)
+    let challenge: { score: number; rank: number } | undefined;
+    if (r.week !== undefined && r.week === weekIndex() && (WEEKLY_GAMES as readonly string[]).includes(r.kind)) {
+      const score = challengeScore(r.kind as WeeklyGame, res as unknown as Record<string, unknown>);
+      const key = boardKey(r.chainId, r.week);
+      if (score > 0) {
+        const [, , rank] = await kv([
+          ["ZADD", key, "GT", rankValue(score, Date.now(), r.week), r.petId],
+          ["EXPIRE", key, BOARD_TTL_S],
+          ["ZREVRANK", key, r.petId],
+        ]);
+        challenge = { score, rank: Number(rank) + 1 };
+      } else {
+        challenge = { score: 0, rank: 0 };
+      }
+    }
 
-    const account = privateKeyToAccount(KEY);
-    const voucher = {
-      player: r.player,
-      petId: BigInt(r.petId),
-      // Smart Contract nutzt kind==2 fuer +AGI, alle anderen kind-Werte fuer +INT
-      kind: AGI_GAMES.has(r.kind) ? 2 : GAME_KINDS.indexOf(r.kind),
-      xp: res.xp,
-      nonce: BigInt(keccak256(toBytes(`bdl-game:${r.id}`))),
-      expiry: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S),
-    };
-    const signature = await account.signTypedData({
-      domain: { name: "BDL Pet Games", version: "1", chainId: r.chainId, verifyingContract: deployments[String(r.chainId)].PetGames },
-      types: {
-        Voucher: [
-          { name: "player", type: "address" },
-          { name: "petId", type: "uint256" },
-          { name: "kind", type: "uint8" },
-          { name: "xp", type: "uint16" },
-          { name: "nonce", type: "uint256" },
-          { name: "expiry", type: "uint64" },
-        ],
-      },
-      primaryType: "Voucher",
-      message: voucher,
-    });
-    const v = Object.fromEntries(Object.entries(voucher).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
-    return json({ result: res, voucher: { ...v, chainId: r.chainId }, signature });
+    if (!res.ok || res.xp <= 0) return json({ result: res, voucher: null, challenge });
+
+    // Smart Contract nutzt kind==2 fuer +AGI, alle anderen kind-Werte fuer +INT
+    const kind = AGI_GAMES.has(r.kind) ? 2 : GAME_KINDS.indexOf(r.kind);
+    const signed = await signVoucher(r.chainId, r.player, r.petId, kind, res.xp, `bdl-game:${r.id}`);
+    return json({ result: res, ...signed, challenge });
   }
 
-  return json({ error: "op muss start, guess oder finish sein" }, 400);
+  return json({ error: "op muss weekly, claimWeekly, start, guess oder finish sein" }, 400);
 }

@@ -10,6 +10,7 @@ const MIGRATED = [
   "src/components/DuelPanel.tsx",
   "src/components/BattleArena.tsx",
   "src/components/VampireBossArena.tsx",
+  "src/components/WeeklyChallenge.tsx",
 ];
 
 const ALLOW = [/^BDL Pets?$/, /^VS$/, /^[✕⋯·→›★☆▶↻←\s\d%:./×+-]*$/, /^ETH$/, /^HP$/, /^XP$/];
