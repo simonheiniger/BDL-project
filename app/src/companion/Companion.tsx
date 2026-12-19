@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
@@ -135,6 +135,37 @@ function haptic(ms = 14) {
 }
 
 type TabId = "care" | "battle" | "settings";
+
+// Gemeinsam gewaehltes Pet fuer Pflege- und Kampf-Tab (bleibt beim Tab-Wechsel und App-Neustart erhalten)
+const PET_KEY = "bdl.companion.pet";
+const petListeners = new Set<() => void>();
+let selectedPet = (() => {
+  try {
+    return localStorage.getItem(PET_KEY) ?? "";
+  } catch {
+    return "";
+  }
+})();
+
+function useSelectedPet(): [string, (id: string) => void] {
+  const id = useSyncExternalStore(
+    (cb) => {
+      petListeners.add(cb);
+      return () => petListeners.delete(cb);
+    },
+    () => selectedPet,
+  );
+  const set = useCallback((next: string) => {
+    selectedPet = next;
+    try {
+      localStorage.setItem(PET_KEY, next);
+    } catch {
+      /* egal */
+    }
+    petListeners.forEach((l) => l());
+  }, []);
+  return [id, set];
+}
 
 function friendlyCaretakerError(e: unknown): string {
   const raw = e instanceof Error ? `${e.message}` : String(e);
@@ -662,7 +693,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   const qc = useQueryClient();
   const [pdBusy, setPdBusy] = useState<string | null>(null);
   const [pdMsg, setPdMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const [selectedPetId, setSelectedPetId] = useState<string>("");
+  const [selectedPetId, setSelectedPetId] = useSelectedPet();
 
   if (isLoading || !grouped) return <p className="muted small">Lade deine Pets…</p>;
 
@@ -846,7 +877,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
       (await Promise.all(ids!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
     !!ids,
   );
-  const [selectedId, setSelectedId] = useState<string>("");
+  const [selectedId, setSelectedId] = useSelectedPet();
   const [subTab, setSubTab] = useState<"duels" | "bosses">("duels");
   const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
 
