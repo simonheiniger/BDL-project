@@ -2,7 +2,7 @@
 // und sendet Push-Benachrichtigungen (FCM) an herausgeforderte Spieler + signiert EIP-712 DuelSettlement.
 import { createSign, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { keccak256, toBytes, type Address } from "viem";
+import { createPublicClient, http, keccak256, toBytes, verifyMessage, type Abi, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const URL_ = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
@@ -28,6 +28,29 @@ const DUEL_GAME_META: Record<number, { label: string; focusStat: number }> = {
 };
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
+const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
+const RPC: Record<number, string | undefined> = {
+  24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
+  31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
+};
+
+/** Text, den Konto oder Handy fuer "meine Duell-Punkte" signieren (gleich in src/components/DuelPanel.tsx) */
+const myScoresMessage = (owner: string, until: number) =>
+  `BDL Pets – meine Duell-Punkte anzeigen\nKonto: ${owner.toLowerCase()}\nGültig bis: ${until}`;
+
+/** Darf `signer` die Punkte von `owner` sehen? Das Konto selbst oder ein on-chain freigegebenes Handy (Caretaker). */
+async function mayViewScores(chainId: number, owner: Address, signer: Address): Promise<boolean> {
+  if (owner.toLowerCase() === signer.toLowerCase()) return true;
+  const pets = deployments[String(chainId)]?.PetNFT as Address | undefined;
+  if (!pets || !RPC[chainId]) return false;
+  const until = (await createPublicClient({ transport: http(RPC[chainId]) }).readContract({
+    address: pets,
+    abi: abis.PetNFT,
+    functionName: "caretakerUntil",
+    args: [owner, signer],
+  })) as bigint;
+  return until > BigInt(Math.floor(Date.now() / 1000));
+}
 
 type DuelRecord = {
   duelId: string;
@@ -189,21 +212,64 @@ export async function POST(request: Request): Promise<Response> {
     const chainId = Number(body.chainId);
     const ids = Array.isArray(body.duelIds) ? body.duelIds.slice(0, 40).map((x) => String(x)) : [];
     const rawList = await kvMGet(ids.map((id) => `bdl:duel:${chainId}:${id}`));
-    const meta: Record<string, { targetAddress: string | null; targetName: string | null; creatorName: string | null }> = {};
+    const meta: Record<
+      string,
+      {
+        targetAddress: string | null;
+        targetName: string | null;
+        creatorName: string | null;
+        creatorScore?: number;
+        challengerScore?: number;
+      }
+    > = {};
     ids.forEach((id, i) => {
       if (!rawList[i]) return;
       try {
         const rec = JSON.parse(rawList[i]!) as DuelRecord;
+        // Erst wenn beide gespielt haben, sind die Punkte kein Geheimnis mehr (Verlauf zeigt den Punktestand)
+        const both = rec.challengerScore !== null && rec.creatorScore !== null;
         meta[id] = {
           targetAddress: rec.targetAddress ?? null,
           targetName: rec.targetName ?? null,
           creatorName: rec.creatorName ?? null,
+          ...(both ? { creatorScore: rec.creatorScore!, challengerScore: rec.challengerScore! } : {}),
         };
       } catch {
         /* egal */
       }
     });
     return json({ meta });
+  }
+
+  // 0b) Eigene Punkte in offenen Duellen (nur fuer das Konto selbst bzw. sein freigegebenes Handy, signiert)
+  if (body.op === "myScores") {
+    const chainId = Number(body.chainId);
+    const owner = String(body.owner ?? "");
+    const signer = String(body.signer ?? "");
+    const until = Number(body.until);
+    const sig = String(body.sig ?? "") as `0x${string}`;
+    const now = Math.floor(Date.now() / 1000);
+    if (!/^0x[0-9a-fA-F]{40}$/.test(owner) || !/^0x[0-9a-fA-F]{40}$/.test(signer)) return json({ error: "ungueltige Adresse" }, 400);
+    if (!Number.isFinite(until) || until < now || until > now + 25 * 3600) return json({ error: "Signatur abgelaufen" }, 401);
+    const valid = await verifyMessage({ address: signer as Address, message: myScoresMessage(owner, until), signature: sig }).catch(
+      () => false,
+    );
+    if (!valid || !(await mayViewScores(chainId, owner as Address, signer as Address))) {
+      return json({ error: "nicht berechtigt" }, 403);
+    }
+    const ids = Array.isArray(body.duelIds) ? body.duelIds.slice(0, 40).map((x) => String(x)) : [];
+    const rawList = await kvMGet(ids.map((id) => `bdl:duel:${chainId}:${id}`));
+    const scores: Record<string, number> = {};
+    ids.forEach((id, i) => {
+      if (!rawList[i]) return;
+      try {
+        const rec = JSON.parse(rawList[i]!) as DuelRecord;
+        if (rec.creatorAddress === owner.toLowerCase() && rec.creatorScore !== null) scores[id] = rec.creatorScore;
+      } catch {
+        /* egal */
+      }
+    });
+    return json({ scores });
   }
 
   // 1) Neuen Seed fuer createDuel vorbereiten
