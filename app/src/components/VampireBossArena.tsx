@@ -14,6 +14,11 @@ import { isNative, setLandscapeMode } from "../native";
 import {
   ARENA_UPGRADES,
   BOSSES,
+  bossMaxHpFor,
+  endlessBoss,
+  endlessBossScale,
+  endlessMobScale,
+  endlessVariant,
   type ArenaFinishPayload,
   type BossDifficulty,
   type UpgradeDef,
@@ -148,6 +153,9 @@ const RUN_MODS: Record<RunModId, { color: string }> = {
   turbodash: { color: "#38bdf8" },
   treasure: { color: "#fde047" },
 };
+
+/** Endlos-Varianten: Farbfilter fuer das Boss-Sprite (Index = endlessVariant, 0 = Original) */
+const VARIANT_FILTERS = ["none", "hue-rotate(160deg) saturate(1.4)", "hue-rotate(300deg) saturate(1.6) brightness(1.1)", "invert(0.85) hue-rotate(180deg)"];
 
 /** Texte der Boss-Arena (auch im Spiel-Loop ausserhalb von React nutzbar) */
 const tb = (key: string, opts?: Record<string, unknown>) =>
@@ -329,6 +337,7 @@ type HudSnapshot = {
   kills: number;
   upgrades: Partial<Record<UpgradeId, number>>;
   runMod: RunModId;
+  wave: number;
 };
 
 function makeJaggedBolt(x1: number, y1: number, x2: number, y2: number): { x1: number; y1: number; x2: number; y2: number }[] {
@@ -357,6 +366,7 @@ export function VampireBossArena({
   equipCount,
   onFinish,
   onCancel,
+  endless = false,
 }: {
   difficulty: BossDifficulty;
   petName: string;
@@ -367,6 +377,8 @@ export function VampireBossArena({
   equipCount: number;
   onFinish: (payload: ArenaFinishPayload) => void;
   onCancel?: () => void;
+  /** Endlos-Modus: Mob-Wellen ohne Ende, Bosse reihum und immer staerker, Ende erst beim Tod */
+  endless?: boolean;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -410,8 +422,13 @@ export function VampireBossArena({
     setJoyState((prev) => (prev.active ? { active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0 } : prev));
   }, []);
 
-  const boss = BOSSES[difficulty];
-  const bossName = tb(`bosses.${difficulty}.name`, { defaultValue: boss.name });
+  // Aktueller Boss (im Endlos-Modus wechselt er pro Welle; Spiel-Loop meldet Wechsel ueber setCurDiff)
+  const startDifficulty = difficulty;
+  const [curDiff, setCurDiff] = useState<BossDifficulty>(difficulty);
+  const [curVariant, setCurVariant] = useState(0);
+  const boss = BOSSES[curDiff];
+  const bossName =
+    (curVariant > 0 ? tb(`endless.variants.${curVariant}`) : "") + tb(`bosses.${curDiff}.name`, { defaultValue: boss.name });
   const upName = (id: string, fallback: string) => tb(`upgrades.${id}.name`, { defaultValue: fallback });
 
   // Landscape-Vollbild auf Handy aktivieren + Orientierung ueberwachen
@@ -514,6 +531,7 @@ export function VampireBossArena({
     kills: 0,
     upgrades: {},
     runMod,
+    wave: 1,
   });
 
   const gRef = useRef<{
@@ -663,6 +681,8 @@ export function VampireBossArena({
 
   useEffect(() => {
     const [str, agi, intel] = petStats;
+    // Im Endlos-Modus wechselt der Boss pro Welle -> alle Boss-Muster lesen diese Variable
+    let difficulty: BossDifficulty = startDifficulty;
     const baseDashCd = Math.max(1.3, 2.5 - agi * 0.008);
 
     const g = {
@@ -670,9 +690,11 @@ export function VampireBossArena({
       countdownActive: true,
       ended: false,
       phase: "mobs" as "mobs" | "boss_intro" | "boss",
+      wave: 1,
+      variant: 0,
       mobsSpawned: 0,
       mobsKilled: 0,
-      mobsTotal: boss.mobWaveCount,
+      mobsTotal: BOSSES[startDifficulty].mobWaveCount,
       mobSpawnCd: 0.4,
       bossIntroLeft: 0,
       elapsedMs: 0,
@@ -874,6 +896,11 @@ export function VampireBossArena({
         spawnParticles(g.bx, g.by, "#ef4444", 26, 175, 4);
         g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 165, color: "#ef4444", life: 0.48, maxLife: 0.48 });
       }
+      if (g.bHp <= 0 && !g.ended && endless) {
+        spawnParticles(g.bx, g.by, "#fde047", 32, 190, 4);
+        nextWave();
+        return;
+      }
       if (g.bHp <= 0 && !g.ended) {
         g.ended = true;
         spawnParticles(g.bx, g.by, "#fde047", 32, 190, 4);
@@ -891,6 +918,47 @@ export function VampireBossArena({
       }
     }
 
+    /** Endlos: naechste Welle mit dem naechsten (staerkeren) Boss, Upgrades bleiben, +25 % Leben */
+    function nextWave() {
+      g.wave++;
+      difficulty = endlessBoss(g.wave);
+      g.variant = endlessVariant(g.wave);
+      const hp = Math.round(bossMaxHpFor(difficulty, petStats) * endlessBossScale(g.wave));
+      g.bHp = hp;
+      g.bMaxHp = hp;
+      g.bR = difficulty === 0 ? 30 : difficulty === 1 ? 33 : 36;
+      g.bx = W * 0.75;
+      g.by = H * 0.5;
+      g.enraged = false;
+      g.bHitFlash = 0;
+      g.bAttackCd = 1.4;
+      g.bPatternIdx = 0;
+      g.bLastPattern = -1;
+      g.bChargeWarn = 0;
+      g.bChargeLeft = 0;
+      g.bChargeCombo = 0;
+      g.bTpLeft = 0;
+      g.bShotgunWarn = 0;
+      g.bShotgunBursts = 0;
+      g.bShotgunVisual = 0;
+      g.phase = "mobs";
+      g.mobsSpawned = 0;
+      g.mobsKilled = 0;
+      g.mobsTotal = Math.round(BOSSES[difficulty].mobWaveCount * Math.min(1.8, 0.7 + g.wave * 0.08));
+      g.mobSpawnCd = 1.6;
+      g.waveEventTriggered = 0;
+      g.zones.length = 0;
+      g.lasers.length = 0;
+      g.pHp = Math.min(g.pMaxHp, g.pHp + g.pMaxHp * 0.25);
+      g.shake = 0.3;
+      g.screenFlash = 0.35;
+      g.screenFlashCol = "#fde047";
+      sfx.win();
+      addFloat(g.px, g.py - 34, tb("endless.waveUp", { wave: g.wave }), "#fde047", true);
+      setCurDiff(difficulty);
+      setCurVariant(g.variant);
+    }
+
     function damagePet(amount: number) {
       if (g.ended || g.invuln > 0 || g.dashLeft > 0) return;
       if (g.shields > 0) {
@@ -902,7 +970,8 @@ export function VampireBossArena({
         addFloat(g.px, g.py - 22, tb("float.shield"), "#38bdf8", true);
         return;
       }
-      const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1)));
+      const waveDmg = endless ? 1 + (g.wave - 1) * 0.08 : 1;
+      const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1) * waveDmg));
       g.pHp = Math.max(0, g.pHp - dmg);
       g.invuln = 0.6;
       g.shake = 0.26;
@@ -922,6 +991,7 @@ export function VampireBossArena({
           upgradesPicked: [...g.upgradesPicked],
           dmgDealt: g.dmgDealt,
           kills: g.kills,
+          ...(endless ? { wave: g.wave } : {}),
         });
       }
     }
@@ -941,7 +1011,8 @@ export function VampireBossArena({
     function spawnMinion(x: number, y: number, elite = false, fromOutside = false, ignoreCap = false) {
       const cap = g.phase === "mobs" ? 10 : 9;
       if (!ignoreCap && g.minions.length >= cap) return;
-      const baseHp = 42 + difficulty * 24 + Math.round(str * 0.32);
+      const mobScale = endless ? endlessMobScale(g.wave) : 1;
+      const baseHp = Math.round((42 + difficulty * 24 + Math.round(str * 0.32)) * mobScale);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
       g.minions.push({
         id: g.nextId++,
@@ -950,7 +1021,10 @@ export function VampireBossArena({
         hp,
         maxHp: hp,
         r: elite ? 16 : 12,
-        speed: (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) * (elite ? 0.9 : 1),
+        speed:
+          (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) *
+          (elite ? 0.9 : 1) *
+          (1 + (mobScale - 1) * 0.35),
         color: elite ? "#fde047" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444",
         shootCd: difficulty === 1 || difficulty === 3 || elite ? 1.9 : 99,
         hitFlash: 0,
@@ -3235,6 +3309,7 @@ export function VampireBossArena({
             kills: g.kills,
             upgrades: { ...g.upgrades },
             runMod,
+            wave: g.wave,
           });
         }
       }
@@ -4325,7 +4400,9 @@ export function VampireBossArena({
           ctx.globalAlpha = tpAlpha;
           ctx.translate(bx, by);
           ctx.scale(tpScale * jumpScale, tpScale * jumpScale);
+          if (g.variant > 0) ctx.filter = VARIANT_FILTERS[g.variant] ?? "none";
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
+          ctx.filter = "none";
 
           // Pixelige 16-Bit Pump-Action Schrotflinte beim Schatten-Jaeger!
           if (difficulty === 3 && (g.bShotgunWarn > 0 || g.bShotgunBursts > 0 || g.bShotgunVisual > 0)) {
@@ -5274,6 +5351,7 @@ export function VampireBossArena({
           <div className="va-xp-bar vs-xp" style={{ flex: 1 }} title={tb("arena.xpBarTitle")}>
             <div className="va-xp-fill" style={{ width: `${xpPct}%` }} />
             <span className="va-xp-text">
+              {endless ? `${tb("endless.wave", { wave: hud.wave })} · ` : ""}
               {tb("arena.level", { level: hud.level, xp: hud.xp, next: hud.xpNext })}
               {hud.runMod !== "normal" ? ` · ${tb(`runMods.${hud.runMod}.label`)}` : ""}
             </span>
@@ -5573,10 +5651,12 @@ export function VampireBossArena({
                 </span>
               </div>
               <div className="vs-end-body">
-                <div className="vs-end-title">{endOverlay.won ? tb("end.win") : tb("end.lose")}</div>
+                <div className="vs-end-title">
+                  {endOverlay.won ? tb("end.win") : endless ? tb("endless.reached", { wave: endOverlay.wave ?? 1 }) : tb("end.lose")}
+                </div>
                 <div className="vs-end-sub">
                   <Trans
-                    i18nKey={endOverlay.won ? "end.wonText" : "end.lostText"}
+                    i18nKey={endOverlay.won ? "end.wonText" : endless ? "endless.overText" : "end.lostText"}
                     ns="boss"
                     values={{ pet: petName, boss: bossName }}
                     components={{ b: <strong /> }}
@@ -5605,7 +5685,7 @@ export function VampireBossArena({
                   </div>
                 </div>
                 <button type="button" className="btn primary vs-end-btn" onClick={() => onFinishRef.current(endOverlay)}>
-                  {endOverlay.won ? tb("end.claim") : tb("end.next")}
+                  {endOverlay.won || endless ? tb("end.claim") : tb("end.next")}
                 </button>
               </div>
             </div>

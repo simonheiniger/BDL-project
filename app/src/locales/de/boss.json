@@ -343,5 +343,28 @@
     "nextBoss": "Nächster Boss ▶",
     "again": "Nochmal",
     "allBosses": "Alle Bosse"
+  },
+  "endless": {
+    "variants": {
+      "1": "FROST-",
+      "2": "INFERNO-",
+      "3": "SCHATTEN-"
+    },
+    "wave": "WELLE {{wave}}",
+    "waveUp": "WELLE {{wave}}!",
+    "reached": "WELLE {{wave}} ERREICHT",
+    "overText": "<b>{{pet}}</b> ist gefallen – wie weit kommst du nächstes Mal?",
+    "title": "ENDLOS-MODUS",
+    "desc": "Endlose Mob-Wellen, nach jeder Welle ein Boss – reihum und immer stärker. Wie weit kommst du?",
+    "fight": "ENDLOS STARTEN ▶",
+    "rewardInfo": "bis +{{max}} XP · Rangliste",
+    "board": "Rangliste Boss-Endlos (diese Woche)",
+    "empty": "Noch niemand diese Woche – schaffst du Welle 2?",
+    "row": "Welle {{wave}} · {{kills}} Kills",
+    "lastWeek": "Letzte Woche",
+    "mine": "Du",
+    "yourBest": "Bestwert {{name}}: Welle {{wave}} · Platz {{rank}}",
+    "resultTitle": "Welle {{wave}} erreicht!",
+    "rank": "Platz {{rank}} diese Woche"
   }
 }

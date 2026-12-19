@@ -6,19 +6,30 @@ import { keccak256, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   BOSSES,
+  ENDLESS,
   bossMaxHpFor,
   computeArenaSummary,
+  endlessBoss,
+  endlessScore,
+  endlessScoreParts,
+  endlessXp,
   petMaxHpFor,
   type ArenaFinishPayload,
   type ArenaSummary,
   type BossDifficulty,
   type UpgradeId,
 } from "./_battle.js";
+import { rankValue, weekIndex } from "./_challenge.js";
+import { kv, pairs } from "./_kv.js";
 
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
 const RAW = (process.env.GAME_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
 const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 const TOKEN_TTL_MS = 20 * 60 * 1000;
+const ENDLESS_TOKEN_TTL_MS = 3 * 3600 * 1000; // Endlos-Laeufe koennen lange dauern
+const ENDLESS_BOARD_TTL_S = 60 * 24 * 3600;
+/** Wochen-Rangliste Boss-Endlos (Redis Sorted Set: Mitglied = petId, Wert = rankValue(endlessScore)) */
+const endlessKey = (chainId: number, week: number) => `bdl:endless:${chainId}:${week}`;
 const CLAIM_TTL_S = 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
@@ -33,6 +44,7 @@ type BattleToken = {
   stats: [number, number, number, number];
   equipCount: number;
   iat: number;
+  endless?: boolean;
 };
 
 const CORS = {
@@ -66,7 +78,7 @@ function open(token: string): BattleToken | null {
     const d = createDecipheriv("aes-256-gcm", tokenKey(), raw.subarray(0, 12));
     d.setAuthTag(raw.subarray(12, 28));
     const r = JSON.parse(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString()) as BattleToken;
-    return Date.now() - r.iat > TOKEN_TTL_MS ? null : r;
+    return Date.now() - r.iat > (r.endless ? ENDLESS_TOKEN_TTL_MS : TOKEN_TTL_MS) ? null : r;
   } catch {
     return null;
   }
@@ -153,8 +165,31 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "invalid json" }, 400);
   }
 
+  // Rangliste Boss-Endlos: aktuelle Woche (Top 20 + eigene Pets) und Top 3 der Vorwoche
+  if (body.op === "endlessBoard") {
+    const chainId = Number(body.chainId);
+    const week = weekIndex();
+    const mine = Array.isArray(body.petIds) ? body.petIds.slice(0, 50).map((x) => String(BigInt(String(x)))) : [];
+    const [cur, prev, ...mineRes] = await kv([
+      ["ZREVRANGE", endlessKey(chainId, week), 0, 19, "WITHSCORES"],
+      ["ZREVRANGE", endlessKey(chainId, week - 1), 0, 2, "WITHSCORES"],
+      ...mine.flatMap((id) => [["ZREVRANK", endlessKey(chainId, week), id], ["ZSCORE", endlessKey(chainId, week), id]]),
+    ]);
+    const entry = (p: { member: string; score: number }, i: number) => ({
+      rank: i + 1,
+      petId: p.member,
+      ...endlessScoreParts(Math.floor(p.score / 1_000_000)),
+    });
+    const me = mine
+      .map((petId, i) => ({ petId, rank: mineRes[i * 2], value: mineRes[i * 2 + 1] }))
+      .filter((x) => x.rank !== null && x.rank !== undefined)
+      .map((x) => ({ petId: x.petId, rank: Number(x.rank) + 1, ...endlessScoreParts(Math.floor(Number(x.value) / 1_000_000)) }));
+    return json({ week, top: pairs(cur).map(entry), prev: pairs(prev).map(entry), me });
+  }
+
   if (body.op === "start") {
-    const difficulty = Number(body.difficulty);
+    const endless = body.endless === true;
+    const difficulty = endless ? endlessBoss(1) : Number(body.difficulty);
     if (difficulty !== 0 && difficulty !== 1 && difficulty !== 2 && difficulty !== 3)
       return json({ error: "ungueltige Schwierigkeit" }, 400);
     const chainId = Number(body.chainId);
@@ -174,6 +209,7 @@ export async function POST(request: Request): Promise<Response> {
       stats,
       equipCount,
       iat: Date.now(),
+      ...(endless ? { endless: true } : {}),
     };
 
     return json({
@@ -205,6 +241,28 @@ export async function POST(request: Request): Promise<Response> {
       dmgDealt: Number(body.dmgDealt) || 0,
       kills: Number(body.kills) || 0,
     };
+
+    if (tok.endless) {
+      // Endlos: kein Sieg; erreichte Welle gegen die Zeit plausibilisieren (min. 40 s pro abgeschlossener Welle)
+      const maxWave = 1 + Math.floor(serverElapsed / ENDLESS.minMsPerWave);
+      const wave = Math.max(1, Math.min(maxWave, Math.round(Number(body.wave) || 1)));
+      const maxKills = Math.ceil(serverElapsed / 1000) * 5; // mehr als 5 Kills pro Sekunde ist unplausibel
+      const base = computeArenaSummary(tok.difficulty, tok.stats, {
+        ...payload,
+        won: false,
+        kills: Math.min(payload.kills, maxKills),
+      });
+      const summary = { ...base, won: false, wave, xp: endlessXp(wave, base.kills) };
+      const claims = await signClaims({ ...tok, difficulty: ENDLESS.feeTier }, summary);
+      const week = weekIndex();
+      const key = endlessKey(tok.chainId, week);
+      const [, , rank] = await kv([
+        ["ZADD", key, "GT", rankValue(endlessScore(wave, summary.kills), Date.now(), week), tok.petId],
+        ["EXPIRE", key, ENDLESS_BOARD_TTL_S],
+        ["ZREVRANK", key, tok.petId],
+      ]);
+      return json({ summary, ...claims, endless: { wave, rank: Number(rank) + 1 } });
+    }
 
     const summary = computeArenaSummary(tok.difficulty, tok.stats, payload);
     const claims = await signClaims(tok, summary);

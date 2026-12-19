@@ -10429,3 +10429,115 @@ nav.subnav a.active {
     width: 100%;
   }
 }
+
+/* ================================================================ Wochen-Challenge (Arena & Handy-Kampf-Tab) */
+.weekly-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 2px solid var(--gcol, #fde047);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gcol, #fde047) 14%, #1b1534) 0%, #100c20 100%);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--gcol, #fde047) 25%, transparent);
+}
+.weekly-game-name {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--gcol, #fde047);
+}
+.weekly-play-btn {
+  min-height: 48px;
+  font-size: 1rem;
+}
+.weekly-board {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.weekly-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #141028;
+  border: 1px solid var(--line);
+}
+.weekly-row.mine {
+  border-color: var(--ok);
+  background: linear-gradient(90deg, rgba(120, 224, 143, 0.14) 0%, #141028 100%);
+}
+.weekly-row.top1 .weekly-rank {
+  background: #fbbf24;
+  color: #1b1534;
+}
+.weekly-row.top2 .weekly-rank {
+  background: #cbd5e1;
+  color: #1b1534;
+}
+.weekly-row.top3 .weekly-rank {
+  background: #d97706;
+  color: #1b1534;
+}
+.weekly-rank {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  background: #2b234a;
+}
+.weekly-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+.weekly-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weekly-score {
+  font-family: var(--font-pixel);
+  font-size: 0.7rem;
+  color: #7dd3fc;
+  white-space: nowrap;
+}
+.weekly-podium {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: #1b1534;
+  border: 1px solid #3b3166;
+}
+.weekly-podium.top1 {
+  border-color: #fbbf24;
+}
+
+/* Endlos-Modus-Karte in der Boss-Auswahl (volle Breite ueber dem Boss-Raster) */
+.boss-card.endless-card {
+  width: 100%;
+  border-color: #a855f7;
+  background: linear-gradient(135deg, #2a1650 0%, #140f2b 60%, #3b0a2a 100%);
+  box-shadow: 0 0 18px rgba(168, 85, 247, 0.35);
+}
+.boss-card.endless-card .boss-stars {
+  font-size: 1.3rem;
+  color: #e9d5ff;
+}

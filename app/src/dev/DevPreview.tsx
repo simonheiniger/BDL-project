@@ -54,6 +54,7 @@ function DevPreview() {
   const [image, setImage] = useState<string>();
   const [error, setError] = useState<string>();
   const [boss, setBoss] = useState<BossDifficulty | null>(null);
+  const [endless, setEndless] = useState(false);
   const [game, setGame] = useState<{ id: string; seed: string } | null>(null);
   const [lastResult, setLastResult] = useState<string>();
 
@@ -86,6 +87,7 @@ function DevPreview() {
         petMaxHp={300}
         bossMaxHp={2000}
         equipCount={2}
+        endless={endless}
         onFinish={(p) => {
           console.log("Boss-Ergebnis", p);
           setBoss(null);
@@ -150,10 +152,28 @@ function DevPreview() {
       {image && <img src={image} width={256} height={256} alt="Pet" style={{ imageRendering: "pixelated" }} />}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {([0, 1, 2, 3] as BossDifficulty[]).map((d) => (
-          <button key={d} className="btn primary" disabled={!image} onClick={() => setBoss(d)}>
+          <button
+            key={d}
+            className="btn primary"
+            disabled={!image}
+            onClick={() => {
+              setEndless(false);
+              setBoss(d);
+            }}
+          >
             Boss {d} starten
           </button>
         ))}
+        <button
+          className="btn primary"
+          disabled={!image}
+          onClick={() => {
+            setEndless(true);
+            setBoss(0);
+          }}
+        >
+          Endlos starten
+        </button>
       </div>
     </div>
   );

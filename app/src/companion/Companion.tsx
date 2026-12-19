@@ -43,6 +43,7 @@ import { isNative, isWebCompanion, onOpenUrl } from "../native";
 import { graveText } from "../graveTexts";
 import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
+import { WeeklyChallenge } from "../components/WeeklyChallenge";
 import { PixelIcon } from "../components/PixelIcons";
 import { sfx } from "../sfx";
 import {
@@ -871,7 +872,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
     !!ids,
   );
   const [selectedId, setSelectedId] = useSelectedPet();
-  const [subTab, setSubTab] = useState<"duels" | "bosses">("duels");
+  const [subTab, setSubTab] = useState<"duels" | "bosses" | "weekly">("duels");
   const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
 
   if (!pets) return <p className="muted small">{t("common:loadingPets")}</p>;
@@ -909,34 +910,50 @@ function OwnerBattleView({ owner }: { owner: Address }) {
           <PixelIcon name="sword" size={16} />
           <span>{t("battle.bosses")}</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === "weekly"}
+          className={`arena-tab ${subTab === "weekly" ? "active" : ""}`}
+          onClick={() => {
+            sfx.tap();
+            haptic(10);
+            setSubTab("weekly");
+          }}
+        >
+          <PixelIcon name="trophy" size={16} />
+          <span>{t("battle.weekly")}</span>
+        </button>
       </div>
 
-      {subTab === "bosses" ? (
+      {subTab !== "duels" && pets.length > 1 && (
+        <div className="gm-pet-strip" role="tablist" aria-label={t("battle.chooseFighter")}>
+          {pets.map((p) => (
+            <button
+              key={p.id.toString()}
+              type="button"
+              role="tab"
+              aria-selected={p.id === active.id}
+              className={`gm-pet-pill ${p.id === active.id ? "active" : ""}`}
+              onClick={() => {
+                sfx.tap();
+                haptic(10);
+                setSelectedId(p.id.toString());
+              }}
+            >
+              <img src={p.image} alt={p.name} className="pixel" width={24} height={24} />
+              <div className="gm-pet-pill-txt">
+                <strong>{p.name}</strong>
+                <span>{t("common:level", { level: Number(p.pet.level) })}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+      {subTab === "weekly" ? (
+        <WeeklyChallenge owner={owner} pet={active} pets={pets} mode="caretaker" />
+      ) : subTab === "bosses" ? (
         <div className="stack-sm">
-          {pets.length > 1 && (
-            <div className="gm-pet-strip" role="tablist" aria-label={t("battle.chooseFighter")}>
-              {pets.map((p) => (
-                <button
-                  key={p.id.toString()}
-                  type="button"
-                  role="tab"
-                  aria-selected={p.id === active.id}
-                  className={`gm-pet-pill ${p.id === active.id ? "active" : ""}`}
-                  onClick={() => {
-                    sfx.tap();
-                    haptic(10);
-                    setSelectedId(p.id.toString());
-                  }}
-                >
-                  <img src={p.image} alt={p.name} className="pixel" width={24} height={24} />
-                  <div className="gm-pet-pill-txt">
-                    <strong>{p.name}</strong>
-                    <span>{t("common:level", { level: Number(p.pet.level) })}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
           <BattleArena pet={active} owner={owner} mode="caretaker" />
         </div>
       ) : (

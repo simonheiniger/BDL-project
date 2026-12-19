@@ -6,7 +6,7 @@ import { useChainId, usePublicClient } from "wagmi";
 import { parseEther, type Address } from "viem";
 import { slotItem, useContracts } from "../contracts";
 import { config } from "../wagmi";
-import { useTx, type PetView } from "../hooks";
+import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
@@ -17,6 +17,7 @@ import { getBossSprites } from "./VampireBossSprites";
 import {
   ARENA_UPGRADES,
   BOSSES,
+  ENDLESS,
   bossMaxHpFor,
   type ArenaFinishPayload,
   type ArenaSummary,
@@ -73,7 +74,88 @@ type ActiveRun = {
   bossMaxHp: number;
   stats: [number, number, number, number];
   equipCount: number;
+  endless?: boolean;
 };
+
+type EndlessEntry = { rank: number; petId: string; wave: number; kills: number };
+
+/** Wochen-Rangliste Boss-Endlos (Server: api/battle.ts op endlessBoard) */
+function EndlessBoard({ pet, refreshKey }: { pet: PetView; refreshKey: number }) {
+  const { t } = useTranslation("boss");
+  const chainId = useChainId();
+  const [data, setData] = useState<{ top: EndlessEntry[]; prev: EndlessEntry[]; me: EndlessEntry[] } | null>(null);
+  useEffect(() => {
+    let stale = false;
+    fetch(`${API_BASE}/api/battle`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "endlessBoard", chainId, petIds: [pet.id.toString()] }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => !stale && j && setData(j))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [chainId, pet.id, refreshKey]);
+  const ids = [...new Set([...(data?.top ?? []), ...(data?.prev ?? [])].map((e) => e.petId))];
+  const { data: names } = useChainQuery(
+    ["endlessBoardPets", ids.join(",")],
+    async (client, ct) => {
+      const out: Record<string, { name: string; image: string }> = {};
+      await Promise.all(
+        ids.map(async (id) => {
+          const v = await loadPet(client, ct, BigInt(id)).catch(() => null);
+          if (v) out[id] = { name: v.name, image: v.image };
+        }),
+      );
+      return out;
+    },
+    ids.length > 0,
+  );
+  if (!data) return null;
+  const mine = data.me[0];
+  return (
+    <section className="card mb-0">
+      <h3 style={{ margin: 0 }}>{t("endless.board")}</h3>
+      {mine && (
+        <div className="small mt-1">{t("endless.yourBest", { name: pet.name, wave: mine.wave, rank: mine.rank })}</div>
+      )}
+      {data.top.length === 0 ? (
+        <p className="muted small mb-0">{t("endless.empty")}</p>
+      ) : (
+        <ol className="weekly-board">
+          {data.top.map((e) => (
+            <li
+              key={e.petId}
+              className={`weekly-row ${e.petId === pet.id.toString() ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}
+            >
+              <span className="weekly-rank">{e.rank}</span>
+              {names?.[e.petId]?.image ? (
+                <img src={names[e.petId].image} alt="" className="pixel weekly-avatar" />
+              ) : (
+                <span className="weekly-avatar" />
+              )}
+              <span className="grow weekly-name">{names?.[e.petId]?.name ?? `#${e.petId}`}</span>
+              <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
+            </li>
+          ))}
+        </ol>
+      )}
+      {data.prev.length > 0 && (
+        <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+          <span className="xs muted">{t("endless.lastWeek")}:</span>
+          {data.prev.map((e) => (
+            <span key={e.petId} className={`weekly-podium top${e.rank}`}>
+              <PixelIcon name="trophy" size={12} /> {e.rank}. {names?.[e.petId]?.name ?? `#${e.petId}`} ·{" "}
+              {t("endless.row", { wave: e.wave, kills: e.kills })}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 /**
  * Echtzeit Top-Down Boss-Arena (Vampire-Survivors-Style) – funktioniert am PC (WASD/Maus + MetaMask)
@@ -103,8 +185,12 @@ export function BattleArena({
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [endlessRun, setEndlessRun] = useState(false);
+  const [endlessResult, setEndlessResult] = useState<{ wave: number; rank: number } | null>(null);
+  const [boardKey, setBoardKey] = useState(0);
 
-  const boss = BOSSES[difficulty];
+  // Endlos: Gebuehr/Belohnung laufen ueber die Gebuehrenstufe ENDLESS.feeTier
+  const boss = BOSSES[endlessRun ? ENDLESS.feeTier : difficulty];
   const { t } = useTranslation(["boss", "common"]);
   const bossText = (d: number, field: "name" | "desc") =>
     t(`bosses.${d}.${field}` as "bosses.0.name", { defaultValue: BOSSES[d][field] });
@@ -122,8 +208,10 @@ export function BattleArena({
     return n;
   }, [pet.pet.equipped, pet.worn]);
 
-  async function startBattle(diff: BossDifficulty) {
+  async function startBattle(diff: BossDifficulty, endless = false) {
     setDifficulty(diff);
+    setEndlessRun(endless);
+    setEndlessResult(null);
     setErr(null);
     setOk(null);
     setSummary(null);
@@ -141,6 +229,7 @@ export function BattleArena({
           chainId,
           stats: statsTuple,
           equipCount,
+          endless,
         }),
       });
       const j = await res.json();
@@ -153,6 +242,7 @@ export function BattleArena({
         bossMaxHp: j.bossMaxHp ?? bossMaxHpFor(diff, statsTuple),
         stats: [...statsTuple] as [number, number, number, number],
         equipCount,
+        endless,
       });
     } catch (e) {
       setErr((e as Error).message);
@@ -176,6 +266,10 @@ export function BattleArena({
       const j = await res.json();
       if (!res.ok) throw new Error(apiErrorText(j, t("select.httpError", { status: res.status })));
       setSummary(j.summary as ArenaSummary);
+      if (j.endless) {
+        setEndlessResult(j.endless as { wave: number; rank: number });
+        setBoardKey((k) => k + 1);
+      }
       setClaimData({ battleClaim: j.battleClaim ?? null, fallbackVoucher: j.fallbackVoucher ?? null });
     } catch (e) {
       setErr((e as Error).message);
@@ -300,6 +394,23 @@ export function BattleArena({
             )}
           </div>
 
+          <button
+            type="button"
+            className="boss-card endless-card"
+            disabled={!!busy}
+            onClick={() => startBattle(0, true)}
+          >
+            <div className="boss-card-top">
+              <span className="boss-stars">∞</span>
+              <span className="boss-tier-tag tier-nightmare">{t("endless.title")}</span>
+            </div>
+            <div className="boss-desc">{t("endless.desc")}</div>
+            <div className="boss-card-foot">
+              <span className="badge ok">{t("endless.rewardInfo", { max: ENDLESS.maxXp })}</span>
+              <span className="boss-cta">{t("endless.fight")}</span>
+            </div>
+          </button>
+
           <div className="boss-grid">
             {BOSSES.map((b) => {
               const tierCls =
@@ -347,6 +458,8 @@ export function BattleArena({
               );
             })}
           </div>
+
+          <EndlessBoard pet={pet} refreshKey={boardKey} />
         </>
       )}
 
@@ -361,6 +474,7 @@ export function BattleArena({
           petMaxHp={run.petMaxHp}
           bossMaxHp={run.bossMaxHp}
           equipCount={run.equipCount}
+          endless={run.endless}
           onFinish={handleArenaFinish}
           onCancel={() => setRun(null)}
         />
@@ -398,10 +512,13 @@ export function BattleArena({
                   <span>{summary.won ? t("result.won") : t("result.lost")}</span>
                 </div>
                 <h3 className="brc-title">
-                  {summary.won
-                    ? t("result.bossDefeated", { boss: bossText(difficulty, "name") })
-                    : t("result.defeatedBy", { boss: bossText(difficulty, "name") })}
+                  {endlessResult
+                    ? t("endless.resultTitle", { wave: endlessResult.wave })
+                    : summary.won
+                      ? t("result.bossDefeated", { boss: bossText(difficulty, "name") })
+                      : t("result.defeatedBy", { boss: bossText(difficulty, "name") })}
                 </h3>
+                {endlessResult && <div className="xs muted">{t("endless.rank", { rank: endlessResult.rank })}</div>}
                 <div className="brc-xp-hero">
                   <PixelIcon name="star" size={16} />
                   <span>+{summary.xp} XP</span>
@@ -467,7 +584,7 @@ export function BattleArena({
                 </button>
               )}
               <div className="brc-actions-secondary">
-                {summary.won && difficulty < 3 && (
+                {summary.won && !endlessRun && difficulty < 3 && (
                   <button
                     type="button"
                     className={claimData ? "btn secondary" : "btn primary"}
@@ -489,7 +606,7 @@ export function BattleArena({
                   onClick={() => {
                     setSummary(null);
                     setClaimData(null);
-                    startBattle(difficulty);
+                    startBattle(difficulty, endlessRun);
                   }}
                 >
                   {t("result.again")}

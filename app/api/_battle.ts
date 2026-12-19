@@ -357,6 +357,8 @@ export type ArenaFinishPayload = {
   upgradesPicked: UpgradeId[];
   dmgDealt: number;
   kills: number;
+  /** Endlos-Modus: erreichte Welle (1 = erster Boss noch nicht besiegt) */
+  wave?: number;
 };
 
 export type ArenaSummary = {
@@ -372,7 +374,41 @@ export type ArenaSummary = {
   kills: number;
   xp: number;
   focusStat: StatIdx;
+  wave?: number;
 };
+
+// ------------------------------------------------------------------ Endlos-Modus
+// Mob-Wellen ohne Ende, nach jeder Welle ein Boss. Bosse kommen reihum, nach allen 4 als staerkere Varianten zurueck.
+// Jede Welle wird schwerer (Boss-HP, Mob-HP/Tempo/Schaden, Anzahl Mobs).
+export const ENDLESS = {
+  /** Reihenfolge der Bosse pro Welle */
+  order: [0, 1, 2, 3] as const satisfies readonly BossDifficulty[],
+  /** Anzahl Varianten-Runden mit eigenem Namen/Farbe (danach wiederholt sich die letzte) */
+  variants: 4,
+  /** Mindestdauer pro abgeschlossener Welle (Anti-Cheat fuer die Rangliste) */
+  minMsPerWave: 40_000,
+  /** Gebuehrenstufe fuer die XP-Belohnung (PetProgression.battleFee) */
+  feeTier: 1 as BossDifficulty,
+  maxXp: 300,
+};
+
+/** Boss der Welle (wave ab 1) */
+export const endlessBoss = (wave: number): BossDifficulty => ENDLESS.order[(wave - 1) % ENDLESS.order.length];
+/** Varianten-Runde der Welle: 0 = Original, 1.. = Variante (Farbe/Name), gedeckelt */
+export const endlessVariant = (wave: number) => Math.min(ENDLESS.variants - 1, Math.floor((wave - 1) / ENDLESS.order.length));
+/** Staerke-Faktor der Welle (1.0 in Welle 1) fuer Boss-HP */
+export const endlessBossScale = (wave: number) => 1 + (wave - 1) * 0.35;
+/** Staerke-Faktor fuer Mobs (HP, Tempo, Schaden) */
+export const endlessMobScale = (wave: number) => 1 + (wave - 1) * 0.12;
+
+/** XP fuer einen Endlos-Lauf: waechst mit der erreichten Welle */
+export function endlessXp(wave: number, kills: number): number {
+  return Math.min(ENDLESS.maxXp, 30 + (wave - 1) * 30 + Math.min(60, Math.floor(kills / 10)));
+}
+
+/** Ranglisten-Wert: Welle zuerst, Kills als Gleichstand-Entscheid */
+export const endlessScore = (wave: number, kills: number) => wave * 10_000 + Math.min(9_999, kills);
+export const endlessScoreParts = (score: number) => ({ wave: Math.floor(score / 10_000), kills: score % 10_000 });
 
 export function avgPetStat(petStats: readonly [number, number, number, number]): number {
   return (petStats[0] + petStats[1] + petStats[2] + petStats[3]) / 4;
