@@ -170,3 +170,34 @@ Nur der Owner des `PetHouse`-Contracts (Deployer-Wallet) kann Häuser prägen (`
 Ein-/Auslagern der Tiere und Pflege laufen in der Handy-App (Caretaker darf `interact`, `moveIn`, `moveOut`). **`PetHouse` hat sich geändert → Contracts neu deployen.**
 
 **Weitere Admins:** Der Owner trägt sie in `/admin` unter „Admins“ ein (oder `ADMIN=0x… npx hardhat run scripts/set-minter.ts --network bdl`). Admins dürfen Häuser prägen, aber keine weiteren Admins ernennen. Contract-Funktionen: `setMinter`, `canMint`.
+
+## Mehrsprachigkeit (i18n)
+
+Die App nutzt [i18next](https://www.i18next.com/) mit `react-i18next`. Deutsch ist Leitsprache, die Sprache wird
+vom Gerät übernommen (gespeichert unter `bdl.lang` in `localStorage`).
+
+| Was | Wo |
+|---|---|
+| Einrichtung, Sprachliste, Format-Helfer (`fmtDate`, `fmtNumber`, `apiErrorText`) | `app/src/i18n.ts` |
+| Texte der App, pro Bereich ein Namespace | `app/src/locales/<sprache>/{common,companion,duel,boss,errors}.json` |
+| Typisierte Schlüssel (Tippfehler = Typecheck-Fehler) | `app/src/i18next.d.ts` |
+| Quizfragen (Server), sprachneutrale IDs wie `geo-01` | `app/api/quiz/<sprache>.ts`, Auswahl in `app/api/quiz/index.ts` |
+| Fehlercodes der API (`{ code, error }`) | Server: `code` im JSON, App: `locales/<sprache>/errors.json` |
+
+**Im Code:** Keine Texte fest einprogrammieren, sondern `const { t } = useTranslation("companion")` und
+`t("stage.noHouse")`. Text mit Hervorhebung: `<Trans t={t} i18nKey="..." components={{ b: <strong /> }} />`,
+im JSON `<b>…</b>`. Ausserhalb von React (Spiel-Loop): `i18n.t(...)`.
+
+**Neue Sprache (z. B. Englisch):**
+1. `app/src/locales/de` nach `app/src/locales/en` kopieren und übersetzen (Schlüssel nicht ändern).
+2. In `app/src/i18n.ts` `"en"` zu `SUPPORTED` hinzufügen, die Dateien importieren und in `RESOURCES` und `FORMAT_LOCALE` eintragen.
+3. Quiz: `app/api/quiz/de.ts` nach `en.ts` kopieren, Texte übersetzen (IDs gleich lassen), in `PACKS` in `app/api/quiz/index.ts` eintragen.
+4. Fehlt eine Übersetzung, zeigt die App automatisch den deutschen Text.
+
+**Stand:** Umgestellt sind die Handy-App (`Companion`), Duelle, Boss-Auswahl/-Auswertung und die Boss-Arena.
+Noch deutsch fest im Code: PC-Seiten (`pages/*`), Minispiele (`NewMiniGames`, `Spiele`, …), Haus-Stufen
+(`tierInfo`), Grabsprüche (`graveTexts.ts`), restliche API-Fehler und die On-Chain-Metadaten (Contracts).
+
+**Prüfen:** `cd app && npm run i18n:check` meldet fest einprogrammierte Texte in den bereits umgestellten Dateien
+(Liste `MIGRATED` in `app/scripts/check-i18n.mjs`; nach dem Umstellen einer Datei dort eintragen). Strings ohne
+Umlaut innerhalb von Ausdrücken erkennt die Prüfung nicht – beim Review darauf achten.

@@ -159,7 +159,7 @@ export async function POST(request: Request): Promise<Response> {
       return json({ error: "ungueltige Schwierigkeit" }, 400);
     const chainId = Number(body.chainId);
     const dep = deployments[String(chainId)];
-    if (!dep?.PetProgression && !dep?.PetGames) return json({ error: `nicht verfuegbar auf Chain ${chainId}` }, 400);
+    if (!dep?.PetProgression && !dep?.PetGames) return json({ code: "BATTLE_UNAVAILABLE", error: `nicht verfuegbar auf Chain ${chainId}` }, 400);
     const rawStats = Array.isArray(body.stats) ? body.stats.map((x) => Math.max(1, Math.min(200, Number(x) || 10))) : [15, 15, 15, 15];
     const stats: [number, number, number, number] = [rawStats[0] ?? 15, rawStats[1] ?? 15, rawStats[2] ?? 15, rawStats[3] ?? 15];
     const equipCount = Math.max(0, Math.min(7, Math.round(Number(body.equipCount) || 0)));
@@ -186,13 +186,13 @@ export async function POST(request: Request): Promise<Response> {
 
   if (body.op === "finish_arena") {
     const tok = open(String(body.token ?? ""));
-    if (!tok) return json({ error: "Kampf abgelaufen oder ungueltig" }, 400);
+    if (!tok) return json({ code: "BATTLE_EXPIRED", error: "Kampf abgelaufen oder ungueltig" }, 400);
 
     const serverElapsed = Date.now() - tok.iat;
     const boss = BOSSES[tok.difficulty];
     const claimedWon = !!body.won;
     if (claimedWon && serverElapsed < boss.minWinMs) {
-      return json({ error: "Kampf zu kurz für einen gültigen Sieg" }, 400);
+      return json({ code: "BATTLE_TOO_SHORT", error: "Kampf zu kurz für einen gültigen Sieg" }, 400);
     }
 
     const payload: ArenaFinishPayload = {

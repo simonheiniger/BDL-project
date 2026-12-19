@@ -1,0 +1,13 @@
+{
+  "BATTLE_UNAVAILABLE": "Boss-Kämpfe sind auf diesem Netzwerk nicht verfügbar.",
+  "BATTLE_EXPIRED": "Kampf abgelaufen oder ungültig",
+  "BATTLE_TOO_SHORT": "Kampf zu kurz für einen gültigen Sieg",
+  "SCORES_SIGNATURE_EXPIRED": "Signatur abgelaufen",
+  "SCORES_FORBIDDEN": "nicht berechtigt",
+  "DUEL_SEED_MISSING": "Duell-Seed nicht gefunden",
+  "DUEL_NOT_READY": "Duell-Daten noch nicht bereit (Ersteller hat seinen Lauf evtl. noch nicht beendet)",
+  "DUEL_NOT_FOUND": "Duell nicht gefunden",
+  "GAS_NOT_AUTHORIZED": "Handy ist nicht (mehr) freigegeben",
+  "GAS_DAILY_LIMIT": "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen",
+  "GAS_FAILED": "Aufladen fehlgeschlagen"
+}

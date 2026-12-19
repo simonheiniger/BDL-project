@@ -9,6 +9,7 @@ import { VampireBossArena } from "../components/VampireBossArena";
 import { HexFlowGame } from "../components/HexFlowGame";
 import { JumpGame, type NewGameProps } from "../components/NewMiniGames";
 import type { BossDifficulty } from "../../api/_battle";
+import "../i18n";
 import "../styles.css";
 
 const CHAIN = "24888";

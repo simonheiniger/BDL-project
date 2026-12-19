@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { apiErrorText } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient, useSignMessage } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address, type TransactionReceipt } from "viem";
@@ -63,19 +65,20 @@ type DuelRow = {
 };
 
 const STAKE_PRESETS = ["0", "0.001", "0.005", "0.01"] as const;
-const DUEL_GAMES: { id: number; icon: PixelIconName; title: string; stat: string; desc: string }[] = [
-  { id: 0, icon: "bolt", title: "Reflex-Matrix", stat: "AGI", desc: "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
-  { id: 1, icon: "lock", title: "Zahlen-Code Blitz", stat: "INT", desc: "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
-  { id: 2, icon: "sword", title: "Timber-Pet", stat: "STR", desc: "25s Holzhacken auf demselben Baum – mit Gold-Stämmen, Eis-Bonus & Fieber!" },
-  { id: 3, icon: "flame", title: "Sandsack-Kombo", stat: "STR", desc: "25s Schlag-Kombos & roter Konter-Block auf identischer Sequenz!" },
-  { id: 4, icon: "apple", title: "Snack-Koch", stat: "VIT", desc: "32s Bestellungen & VIP-Gold-Menüs schneller nachbauen!" },
-  { id: 5, icon: "star", title: "Pet-Angeln", stat: "VIT", desc: "32s Fang-Duell mit 5 Fisch-Arten – wer zieht mehr Punkte an Land?" },
-  { id: 6, icon: "wing", title: "Wolken-Hüpfer", stat: "AGI", desc: "Endlos-Doodle-Jump auf denselben Wolken – wer kommt höher?" },
-  { id: 7, icon: "bolt", title: "Crossy-Pet", stat: "AGI", desc: "35s über dieselben Straßen, Flüsse & Gold-Münzen hüpfen!" },
-  { id: 8, icon: "brain", title: "Wario-Blitz", stat: "INT", desc: "10 blitzschnelle Mikrospiele aus 8 Variationen auf demselben Seed!" },
-  { id: 9, icon: "chicken", title: "Moorhuhn-Jagd", stat: "AGI", desc: "60s schottische Moorhuhn-Jagd auf identischem Seed – wer trifft mehr?" },
-  { id: 10, icon: "puzzle", title: "Hex-Flow", stat: "INT", desc: "60s Flow-Free-Hexes auf identischen Sechseck-Boards – verbinde alle Farben ohne Kreuzung!" },
-  { id: 11, icon: "arrowRight", title: "Pfeil-Flucht", stat: "INT", desc: "60s Arrow-Escape auf identischen Pfeil-Rätseln – befreie alle Pfeile ohne Herzen zu verlieren!" },
+/** Titel & Beschreibung: locales/<sprache>/duel.json unter games.<id> */
+const DUEL_GAMES: { id: number; icon: PixelIconName; stat: string }[] = [
+  { id: 0, icon: "bolt", stat: "AGI" },
+  { id: 1, icon: "lock", stat: "INT" },
+  { id: 2, icon: "sword", stat: "STR" },
+  { id: 3, icon: "flame", stat: "STR" },
+  { id: 4, icon: "apple", stat: "VIT" },
+  { id: 5, icon: "star", stat: "VIT" },
+  { id: 6, icon: "wing", stat: "AGI" },
+  { id: 7, icon: "bolt", stat: "AGI" },
+  { id: 8, icon: "brain", stat: "INT" },
+  { id: 9, icon: "chicken", stat: "AGI" },
+  { id: 10, icon: "puzzle", stat: "INT" },
+  { id: 11, icon: "arrowRight", stat: "INT" },
 ];
 
 function hashStr(s: string): number {
@@ -89,6 +92,7 @@ function hashStr(s: string): number {
 
 /** Schnelles, 100% deterministisches 15s-Reflex-Duell auf gemeinsamem Seed */
 function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) => void }) {
+  const { t } = useTranslation("duel");
   const sequence = useMemo(() => {
     let x = hashStr(seed) || 1;
     const out: number[] = [];
@@ -135,8 +139,8 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
   return (
     <div className="arc-cabinet">
       <ArcadeHud
-        title="REFLEX-DUELL"
-        extra={misses > 0 ? `${misses} MISS` : undefined}
+        title={t("reflex.title")}
+        extra={misses > 0 ? t("reflex.miss", { count: misses }) : undefined}
         timer={`${left}s`}
         score={Math.max(0, hits * 10 - misses * 5)}
       />
@@ -161,6 +165,7 @@ function ReflexDuelGame({ seed, onDone }: { seed: string; onDone: (score: number
 
 /** Schnelles 4-Ziffern-Code-Duell auf gemeinsamem Seed */
 function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) => void }) {
+  const { t } = useTranslation("duel");
   const secret = useMemo(() => {
     let x = hashStr(`${seed}:code`) || 7;
     const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -206,13 +211,13 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
   return (
     <div className="arc-cabinet">
       <ArcadeHud
-        title="CODE-DUELL"
+        title={t("code.title")}
         timer={`${Math.min(6, guesses.length + 1)}/6`}
         score={guesses.length}
-        scoreLabel="VERSUCHE"
+        scoreLabel={t("code.tries")}
       />
       <div className="xs muted" style={{ textAlign: "center" }}>
-        Errate die 4 verschiedenen Ziffern:
+        {t("code.hint")}
       </div>
       <div className="row">
         <input
@@ -224,15 +229,15 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
           onKeyDown={(e) => e.key === "Enter" && submit()}
         />
         <button type="button" className="btn primary arc-ctrl" style={{ minHeight: 48 }} onClick={submit} disabled={input.length !== 4}>
-          PRÜFEN
+          {t("code.check")}
         </button>
       </div>
       {guesses.map((x, i) => (
         <div key={i} className="row between small code-duel-row">
           <code className="pixel-font" style={{ fontSize: "0.95rem", letterSpacing: "0.18em" }}>{x.g}</code>
           <span>
-            <strong style={{ color: "var(--ok)" }}>{x.exact} richtig</strong> ·{" "}
-            <strong style={{ color: "var(--accent)" }}>{x.near} falsche Stelle</strong>
+            <strong style={{ color: "var(--ok)" }}>{t("code.exact", { count: x.exact })}</strong> ·{" "}
+            <strong style={{ color: "var(--accent)" }}>{t("code.near", { count: x.near })}</strong>
           </span>
         </div>
       ))}
@@ -260,6 +265,9 @@ export function DuelPanel({
   initialTarget?: string;
   initialTargetName?: string;
 }) {
+  const { t } = useTranslation(["duel", "common"]);
+  const gameTitle = (id: number) => t(`games.${DUEL_GAMES[id] ? id : 0}.title` as "games.0.title");
+  const gameDesc = (id: number) => t(`games.${DUEL_GAMES[id] ? id : 0}.desc` as "games.0.desc");
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
@@ -482,11 +490,11 @@ export function DuelPanel({
     try {
       stakeWei = parseEther(stakeStr || "0");
     } catch {
-      setInfo({ kind: "err", text: "Ungültiger Einsatz (z. B. 0.001)." });
+      setInfo({ kind: "err", text: t("errors.badStake") });
       return;
     }
     if (mode === "caretaker" && stakeWei > parseEther("0.05")) {
-      setInfo({ kind: "err", text: "Auf dem Handy gilt ein Sicherheitslimit von max. 0.05 ETH Einsatz." });
+      setInfo({ kind: "err", text: t("errors.phoneLimit") });
       return;
     }
     try {
@@ -500,7 +508,7 @@ export function DuelPanel({
           body: JSON.stringify({ op: "prepare" }),
         });
         const j = await prep.json();
-        if (!prep.ok) throw new Error(j.error);
+        if (!prep.ok) throw new Error(apiErrorText(j, t("errors.createFailed")));
         pj = { seed: j.seed, seedHash: j.seedHash };
       }
 
@@ -518,7 +526,7 @@ export function DuelPanel({
           value: stakeWei,
         }).catch((err) => {
           setPlayModal(null);
-          setInfo({ kind: "err", text: (err as Error).message || "Duell konnte nicht erstellt werden." });
+          setInfo({ kind: "err", text: (err as Error).message || t("errors.createFailed") });
           return null;
         });
         bgTxRef.current = txPromise;
@@ -539,7 +547,7 @@ export function DuelPanel({
       }
 
       // PC (MetaMask): erst signieren, dann direkt starten (ohne 30-RPC refetchDuels!)
-      const rc = await execWrite("1v1-Duell erstellen", "createDuel", [pet.id, gameKind, pj.seedHash], stakeWei, true);
+      const rc = await execWrite(t("tx.create"), "createDuel", [pet.id, gameKind, pj.seedHash], stakeWei, true);
       if (!rc) return;
       const duelId =
         extractCreatedDuelId(rc) ??
@@ -577,7 +585,7 @@ export function DuelPanel({
         body: JSON.stringify({ op: "getSeed", chainId, duelId: d.id.toString() }),
       });
       const sj = await seedRes.json();
-      if (!seedRes.ok) throw new Error(sj.error);
+      if (!seedRes.ok) throw new Error(apiErrorText(sj, t("errors.joinFailed")));
 
       if (mode === "caretaker") {
         // SOFORT-START auf dem Handy: joinDuel laeuft im Hintergrund waehrend das Spiel schon offen ist!
@@ -591,7 +599,7 @@ export function DuelPanel({
           value: d.stake,
         }).catch((err) => {
           setPlayModal(null);
-          setInfo({ kind: "err", text: (err as Error).message || "Duell konnte nicht angenommen werden." });
+          setInfo({ kind: "err", text: (err as Error).message || t("errors.joinFailed") });
           return null;
         });
         bgTxRef.current = txPromise;
@@ -610,7 +618,7 @@ export function DuelPanel({
         return;
       }
 
-      const rc = await execWrite(`Duell #${d.id} annehmen`, "joinDuel", [d.id, pet.id], d.stake, true);
+      const rc = await execWrite(t("tx.join", { id: d.id.toString() }), "joinDuel", [d.id, pet.id], d.stake, true);
       if (!rc) return;
 
       setPlayModal({
@@ -639,7 +647,7 @@ export function DuelPanel({
     try {
       let duelId = pm.duelId;
       if (pendingBg) {
-        setBusy("Ergebnis wird gespeichert…");
+        setBusy(t("busy.saving"));
         const rc = await pendingBg;
         setBusy(null);
         if (!rc) return;
@@ -649,10 +657,10 @@ export function DuelPanel({
             ((await pc.readContract({ ...c.PetProgression, functionName: "duelCount" })) as bigint);
         }
       }
-      if (duelId === null) throw new Error("Duell-ID konnte nicht ermittelt werden.");
+      if (duelId === null) throw new Error(t("errors.noDuelId"));
 
       if (pm.role === "creator") {
-        setBusy("Herausforderung wird gesendet…");
+        setBusy(t("busy.sending"));
         const res = await fetch(`${API_BASE}/api/duel`, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -672,7 +680,7 @@ export function DuelPanel({
           }),
         });
         setBusy(null);
-        if (!res.ok) throw new Error((await res.json()).error);
+        if (!res.ok) throw new Error(apiErrorText(await res.json(), t("errors.createFailed")));
         sfx.win();
         setResultModal({
           role: "creator",
@@ -685,7 +693,7 @@ export function DuelPanel({
           pushSent: !!targetAddress.trim(),
         });
       } else {
-        setBusy("Duell wird ausgewertet…");
+        setBusy(t("busy.settling"));
         const res = await fetch(`${API_BASE}/api/duel`, {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -699,10 +707,10 @@ export function DuelPanel({
         });
         const j = await res.json();
         setBusy(null);
-        if (!res.ok) throw new Error(j.error);
+        if (!res.ok) throw new Error(apiErrorText(j, t("errors.createFailed")));
         if (j.settlement) {
           const p = j.settlement.payload;
-          await execWrite(`Duell #${duelId} auswerten`, "settleDuel", [
+          await execWrite(t("tx.settle", { id: duelId.toString() }), "settleDuel", [
             BigInt(p.duelId),
             BigInt(p.winnerPet),
             p.winnerXp,
@@ -795,7 +803,7 @@ export function DuelPanel({
   if (!c?.PetProgression) {
     return (
       <StatusBanner kind="info">
-        Der <strong>PetProgression</strong>-Contract ist auf diesem Netzwerk noch nicht aktiv.
+        <Trans t={t} i18nKey="errors.noProgression" components={{ b: <strong /> }} />
       </StatusBanner>
     );
   }
@@ -806,7 +814,10 @@ export function DuelPanel({
   const working = !!busy || !!tx.pending;
   const selectedGame = DUEL_GAMES[gameKind] ?? DUEL_GAMES[0];
   const parsedStakeNum = Number.parseFloat(stakeStr || "0");
-  const potLabel = !parsedStakeNum || Number.isNaN(parsedStakeNum) ? "Gratis (nur XP)" : `${(parsedStakeNum * 2).toFixed(parsedStakeNum < 0.01 ? 3 : 2)} ETH Pot`;
+  const potLabel =
+    !parsedStakeNum || Number.isNaN(parsedStakeNum)
+      ? t("wizard.potFree")
+      : t("wizard.pot", { amount: (parsedStakeNum * 2).toFixed(parsedStakeNum < 0.01 ? 3 : 2) });
 
   return (
     <div className="stack">
@@ -822,7 +833,7 @@ export function DuelPanel({
         <StatusBanner kind="ok">
           <div className="row between wrap">
             <span>
-              <strong>{formatEther(duelData.pending)} ETH</strong> Gewinne abholen
+              <Trans t={t} i18nKey="hub.winnings" values={{ amount: formatEther(duelData.pending) }} components={{ b: <strong /> }} />
             </span>
             {mode === "wallet" ? (
               <button
@@ -830,13 +841,13 @@ export function DuelPanel({
                 className="btn primary small"
                 disabled={working}
                 onClick={() =>
-                  tx.send("Gewinn auszahlen", { ...c.PetProgression!, functionName: "withdraw" }).then(() => refetchDuels())
+                  tx.send(t("tx.withdraw"), { ...c.PetProgression!, functionName: "withdraw" }).then(() => refetchDuels())
                 }
               >
-                Auszahlen
+                {t("hub.withdraw")}
               </button>
             ) : (
-              <span className="xs">→ am PC</span>
+              <span className="xs">{t("hub.onPc")}</span>
             )}
           </div>
         </StatusBanner>
@@ -850,12 +861,12 @@ export function DuelPanel({
             <div className="duel-hub-pet">
               <img src={pet.image} alt={pet.name} className="duel-pet-thumb lg pixel" />
               <div>
-                <div className="xs muted">Dein Kämpfer</div>
+                <div className="xs muted">{t("hub.yourFighter")}</div>
                 <div className="row" style={{ gap: 6 }}>
                   <strong className="pixel-font" style={{ fontSize: "0.88rem" }}>
                     {pet.name}
                   </strong>
-                  <span className="badge gold">Lv {Number(pet.pet.level)}</span>
+                  <span className="badge gold">{t("common:level", { level: Number(pet.pet.level) })}</span>
                 </div>
               </div>
             </div>
@@ -870,7 +881,7 @@ export function DuelPanel({
               }}
             >
               <PixelIcon name="duel" size={20} />
-              <span>Herausfordern</span>
+              <span>{t("hub.challenge")}</span>
             </button>
 
             {pets && pets.length > 1 && onSelectPet && (
@@ -894,7 +905,7 @@ export function DuelPanel({
           <div className="stack-sm">
             <div className="row between wrap">
               <strong className="small row">
-                <PixelIcon name="scroll" size={16} /> Herausforderungen
+                <PixelIcon name="scroll" size={16} /> {t("hub.list")}
               </strong>
               <div className="row" style={{ gap: 6 }}>
                 <button
@@ -902,14 +913,14 @@ export function DuelPanel({
                   className={`chip small ${listFilter === "open" ? "active" : ""}`}
                   onClick={() => setListFilter("open")}
                 >
-                  Offen ({openDuels.length})
+                  {t("hub.open", { count: openDuels.length })}
                 </button>
                 <button
                   type="button"
                   className={`chip small ${listFilter === "all" ? "active" : ""}`}
                   onClick={() => setListFilter("all")}
                 >
-                  Verlauf ({allDuels.length})
+                  {t("hub.history", { count: allDuels.length })}
                 </button>
               </div>
             </div>
@@ -920,15 +931,13 @@ export function DuelPanel({
                 className="btn ghost small"
                 onClick={() => loadMyScores(true).catch((e) => setInfo({ kind: "err", text: (e as Error).message }))}
               >
-                Meine Punkte anzeigen (1× signieren, 24 h)
+                {t("hub.showScores")}
               </button>
             )}
 
             {shownDuels.length === 0 ? (
               <div className="duel-empty">
-                {listFilter === "open"
-                  ? "Gerade keine offenen Duelle – tippe oben auf „Herausfordern“!"
-                  : "Noch keine Duelle gespielt."}
+                {listFilter === "open" ? t("hub.emptyOpen") : t("hub.emptyHistory")}
               </div>
             ) : (
               <div className="duel-list">
@@ -961,25 +970,25 @@ export function DuelPanel({
                       )}
                       <div className="duel-row-main">
                         <div className="duel-row-line">
-                          <strong className="small">{g.title}</strong>
+                          <strong className="small">{gameTitle(d.gameKind)}</strong>
                           <span className="duel-row-stake">
-                            {d.stake === 0n ? "Gratis" : `${formatEther(d.stake)} ETH`}
+                            {d.stake === 0n ? t("common:free") : t("common:eth", { amount: formatEther(d.stake) })}
                           </span>
-                          {d.stake > parseEther("0.05") && d.status === 1 && <span className="badge danger">Hoch!</span>}
-                          {targetedToMe && d.status === 1 && <span className="badge ok">An dich!</span>}
+                          {d.stake > parseEther("0.05") && d.status === 1 && <span className="badge danger">{t("hub.highStake")}</span>}
+                          {targetedToMe && d.status === 1 && <span className="badge ok">{t("hub.toYou")}</span>}
                         </div>
                         <div className="xs muted duel-row-sub">
                           {creatorLabel}
                           {d.status === 1 && mine
-                            ? ` → ${opponentLabel ?? "alle"} · wartet`
+                            ? t("hub.waiting", { opponent: opponentLabel ?? t("hub.everyone") })
                             : creatorPetInfo
-                              ? ` · Lv ${creatorPetInfo.level}`
+                              ? ` · ${t("common:level", { level: creatorPetInfo.level })}`
                               : ""}
                         </div>
                       </div>
                       <div className="duel-row-side">
                         {d.status === 1 && mine && myScore !== undefined && (
-                          <span className="duel-row-score">Du: {myScore}</span>
+                          <span className="duel-row-score">{t("hub.myScore", { score: myScore })}</span>
                         )}
                         {scoreLine && <span className="duel-row-score">{scoreLine}</span>}
                         {d.status === 1 ? (
@@ -991,24 +1000,24 @@ export function DuelPanel({
                                 disabled={working}
                                 onClick={() => {
                                   setConfirmCancel(null);
-                                  execWrite("Duell abbrechen", "cancelDuel", [d.id]).then(() => refetchDuels());
+                                  execWrite(t("tx.cancel"), "cancelDuel", [d.id]).then(() => refetchDuels());
                                 }}
                               >
-                                Abbrechen?
+                                {t("hub.cancelConfirm")}
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 className="duel-row-x"
                                 disabled={working}
-                                aria-label="Duell abbrechen"
+                                aria-label={t("tx.cancel")}
                                 onClick={() => setConfirmCancel(idStr)}
                               >
                                 ✕
                               </button>
                             )
                           ) : targetedToOther ? (
-                            <span className="badge">Für {m?.targetName || short(m!.targetAddress!)}</span>
+                            <span className="badge">{t("hub.forOther", { name: m?.targetName || short(m!.targetAddress!) })}</span>
                           ) : (
                             <button
                               type="button"
@@ -1024,7 +1033,7 @@ export function DuelPanel({
                               }}
                             >
                               <PixelIcon name="play" size={14} />
-                              <span>Spielen</span>
+                              <span>{t("hub.play")}</span>
                             </button>
                           )
                         ) : d.status === 3 ? (
@@ -1034,12 +1043,12 @@ export function DuelPanel({
                               d.winnerPet === d.creatorPet ? d.creator : d.winnerPet === d.challengerPet ? d.challenger : null;
                             const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
                             const wName = duelData?.petsById[wId]?.name;
-                            return <span className={`badge ${iWon ? "ok" : "danger"}`}>{iWon ? "Sieg" : `Sieger: ${wName ?? `#${wId}`}`}</span>;
+                            return <span className={`badge ${iWon ? "ok" : "danger"}`}>{iWon ? t("hub.win") : t("hub.winner", { name: wName ?? `#${wId}` })}</span>;
                           })()
                         ) : d.status === 4 ? (
-                          <span className="badge">Abgebrochen</span>
+                          <span className="badge">{t("hub.cancelled")}</span>
                         ) : (
-                          <span className="badge cyan">Läuft…</span>
+                          <span className="badge cyan">{t("hub.running")}</span>
                         )}
                       </div>
                     </div>
@@ -1063,16 +1072,16 @@ export function DuelPanel({
                 setFlowStep("hub");
               }}
             >
-              ← Zurück
+              {t("wizard.back")}
             </button>
             <div className="duel-steps">
-              <span className="duel-step active">1. Spiel</span>
+              <span className="duel-step active">{t("wizard.stepGame")}</span>
               <span className="duel-step-sep">›</span>
-              <span className="duel-step">2. Einsatz &amp; Start</span>
+              <span className="duel-step">{t("wizard.stepStake")}</span>
             </div>
           </div>
 
-          <div className="duel-wizard-title">Welches Spiel willst du spielen?</div>
+          <div className="duel-wizard-title">{t("wizard.whichGame")}</div>
 
           <div className="duel-game-grid">
             {DUEL_GAMES.map((g) => (
@@ -1090,8 +1099,8 @@ export function DuelPanel({
                   <PixelIcon name={g.icon} size={22} />
                   <span className="duel-game-tile-stat">+{g.stat}</span>
                 </div>
-                <span className="duel-game-tile-name">{g.title}</span>
-                <span className="duel-game-tile-desc">{g.desc}</span>
+                <span className="duel-game-tile-name">{gameTitle(g.id)}</span>
+                <span className="duel-game-tile-desc">{gameDesc(g.id)}</span>
               </button>
             ))}
           </div>
@@ -1110,12 +1119,12 @@ export function DuelPanel({
                 setFlowStep("game");
               }}
             >
-              ← Spiel ändern
+              {t("wizard.changeGame")}
             </button>
             <div className="duel-steps">
-              <span className="duel-step done">1. {selectedGame.title}</span>
+              <span className="duel-step done">{t("wizard.stepGameDone", { game: gameTitle(selectedGame.id) })}</span>
               <span className="duel-step-sep">›</span>
-              <span className="duel-step active">2. Einsatz &amp; Start</span>
+              <span className="duel-step active">{t("wizard.stepStake")}</span>
             </div>
           </div>
 
@@ -1124,40 +1133,40 @@ export function DuelPanel({
             <div className="duel-vs-fighter">
               <img src={pet.image} alt={pet.name} className="duel-vs-sprite pixel" />
               <strong className="duel-vs-name">{pet.name}</strong>
-              <span className="xs muted">Lv {Number(pet.pet.level)}</span>
+              <span className="xs muted">{t("common:level", { level: Number(pet.pet.level) })}</span>
             </div>
 
             <div className="duel-vs-center">
               <span className="duel-vs-badge">VS</span>
               <div className="duel-vs-game">
                 <PixelIcon name={selectedGame.icon} size={16} />
-                <span>{selectedGame.title}</span>
+                <span>{gameTitle(selectedGame.id)}</span>
               </div>
               <span className="badge gold">{potLabel}</span>
             </div>
 
             <div className="duel-vs-fighter">
               {targetImage ? (
-                <img src={targetImage} alt={targetName || "Gegner"} className="duel-vs-sprite pixel" />
+                <img src={targetImage} alt={targetName || t("wizard.opponent")} className="duel-vs-sprite pixel" />
               ) : (
                 <div className="duel-vs-unknown">
                   <PixelIcon name="question" size={28} />
                 </div>
               )}
               <strong className="duel-vs-name">
-                {targetName || (targetAddress ? short(targetAddress) : "Alle Spieler")}
+                {targetName || (targetAddress ? short(targetAddress) : t("wizard.allPlayers"))}
               </strong>
-              <span className="xs muted">{targetLevel !== null ? `Lv ${targetLevel}` : "Offenes Duell"}</span>
+              <span className="xs muted">
+                {targetLevel !== null ? t("common:level", { level: targetLevel }) : t("wizard.openDuel")}
+              </span>
             </div>
           </div>
 
           {/* Einsatz waehlen */}
           <div className="duel-form-field">
             <div className="row between wrap" style={{ gap: 6 }}>
-              <span className="duel-section-label">Wie viel Einsatz?</span>
-              {mode === "caretaker" && (
-                <span className="xs muted">Max. 0.05 ETH auf dem Handy</span>
-              )}
+              <span className="duel-section-label">{t("wizard.howMuch")}</span>
+              {mode === "caretaker" && <span className="xs muted">{t("wizard.phoneMax")}</span>}
             </div>
             <div className="duel-stake-row">
               {STAKE_PRESETS.map((s) => (
@@ -1170,7 +1179,7 @@ export function DuelPanel({
                     setStakeStr(s);
                   }}
                 >
-                  {s === "0" ? "Gratis" : `${s} ETH`}
+                  {s === "0" ? t("common:free") : t("common:eth", { amount: s })}
                 </button>
               ))}
               <input
@@ -1179,19 +1188,19 @@ export function DuelPanel({
                 className="duel-stake-input"
                 inputMode="decimal"
                 placeholder="ETH"
-                aria-label="Eigener Einsatz in ETH"
+                aria-label={t("wizard.customStake")}
               />
             </div>
             {mode === "caretaker" && parsedStakeNum > 0.05 && (
               <div className="xs" style={{ color: "var(--danger, #f87171)" }}>
-                Auf dem Handy sind beim Herausfordern maximal <strong>0.05 ETH</strong> erlaubt (höhere Herausforderungen kannst du aber annehmen!).
+                <Trans t={t} i18nKey="wizard.phoneMaxHint" components={{ b: <strong /> }} />
               </div>
             )}
           </div>
 
           {/* Gegner visuell mit Pet-Sprites waehlen */}
           <div className="duel-form-field">
-            <span className="duel-section-label">Wen herausfordern? (optional)</span>
+            <span className="duel-section-label">{t("wizard.whom")}</span>
             <div className="duel-opp-strip">
               <button
                 type="button"
@@ -1207,7 +1216,7 @@ export function DuelPanel({
                 <div className="duel-opp-avatar-any">
                   <PixelIcon name="question" size={20} />
                 </div>
-                <span className="duel-opp-name">Offen für alle</span>
+                <span className="duel-opp-name">{t("wizard.openForAll")}</span>
               </button>
               {opponents?.map((o) => {
                 const selected = targetAddress.toLowerCase() === o.owner.toLowerCase() && targetName === o.petName;
@@ -1226,7 +1235,7 @@ export function DuelPanel({
                   >
                     <img src={o.image} alt={o.petName} className="duel-opp-avatar pixel" />
                     <span className="duel-opp-name">{o.petName}</span>
-                    <span className="duel-opp-lv">Lv {o.level}</span>
+                    <span className="duel-opp-lv">{t("common:level", { level: o.level })}</span>
                   </button>
                 );
               })}
@@ -1240,7 +1249,7 @@ export function DuelPanel({
                   setTargetImage("");
                   setTargetLevel(null);
                 }}
-                placeholder="oder 0x… Wallet-Adresse eingeben"
+                placeholder={t("wizard.walletPlaceholder")}
                 style={{ marginTop: 4 }}
               />
             )}
@@ -1254,7 +1263,9 @@ export function DuelPanel({
           >
             <PixelIcon name="play" size={18} />
             <span>
-              Jetzt spielen &amp; herausfordern ({stakeStr === "0" || !stakeStr ? "Gratis" : `${stakeStr} ETH`})
+              {t("wizard.start", {
+                stake: stakeStr === "0" || !stakeStr ? t("common:free") : t("common:eth", { amount: stakeStr }),
+              })}
             </span>
           </button>
         </div>
@@ -1263,7 +1274,7 @@ export function DuelPanel({
       {/* ==================== SPIEL-MODAL MIT VS-LEISTE ==================== */}
       <Modal
         open={!!playModal}
-        title={`1v1-Duell: ${playModal ? (DUEL_GAMES[playModal.gameKind]?.title ?? "Dein Lauf") : ""}`}
+        title={t("play.title", { game: playModal ? gameTitle(playModal.gameKind) : t("play.yourRun") })}
         onClose={() => setPlayModal(null)}
       >
         {playModal && (
@@ -1274,7 +1285,7 @@ export function DuelPanel({
             </div>
             <span className="duel-modal-vs-tag">VS</span>
             <div className="row" style={{ gap: 6 }}>
-              <strong className="xs">{playModal.opponentName ?? "Offener Gegner"}</strong>
+              <strong className="xs">{playModal.opponentName ?? t("play.openOpponent")}</strong>
               {playModal.opponentImage ? (
                 <img src={playModal.opponentImage} alt="" className="pixel" width={28} height={28} />
               ) : (
@@ -1316,10 +1327,10 @@ export function DuelPanel({
         open={!!resultModal}
         title={
           resultModal?.role === "creator"
-            ? "Herausforderung gestartet!"
+            ? t("result.titleSent")
             : resultModal?.won
-              ? "Duell gewonnen!"
-              : "Duell beendet"
+              ? t("result.titleWon")
+              : t("result.titleEnded")
         }
         onClose={() => setResultModal(null)}
       >
@@ -1332,10 +1343,10 @@ export function DuelPanel({
               />
               <span>
                 {resultModal.role === "creator"
-                  ? "SCORE GESETZT!"
+                  ? t("result.scoreSet")
                   : resultModal.won
-                    ? "★ SIEG! ★"
-                    : "KNAPP VERLOREN"}
+                    ? t("result.win")
+                    : t("result.lose")}
               </span>
             </div>
 
@@ -1348,7 +1359,7 @@ export function DuelPanel({
 
               <div className="duel-vs-center">
                 <span className="duel-vs-badge">VS</span>
-                <span className="xs muted">{DUEL_GAMES[resultModal.gameKind]?.title}</span>
+                <span className="xs muted">{gameTitle(resultModal.gameKind)}</span>
               </div>
 
               <div className="duel-vs-fighter">
@@ -1359,7 +1370,7 @@ export function DuelPanel({
                     <PixelIcon name="question" size={26} />
                   </div>
                 )}
-                <strong className="duel-vs-name">{resultModal.opponentName ?? "Offener Gegner"}</strong>
+                <strong className="duel-vs-name">{resultModal.opponentName ?? t("play.openOpponent")}</strong>
                 <span className="duel-result-score opp">
                   {resultModal.oppScore !== undefined ? resultModal.oppScore : "…"}
                 </span>
@@ -1369,15 +1380,15 @@ export function DuelPanel({
             <p className="small muted" style={{ textAlign: "center", margin: 0 }}>
               {resultModal.role === "creator"
                 ? resultModal.pushSent
-                  ? `Duell #${resultModal.duelId} ist live – ${resultModal.opponentName} wurde per Push herausgefordert!`
-                  : `Duell #${resultModal.duelId} ist offen – jetzt kann jeder deinen Score von ${resultModal.myScore} angreifen!`
+                  ? t("result.livePush", { id: resultModal.duelId, name: resultModal.opponentName })
+                  : t("result.liveOpen", { id: resultModal.duelId, score: resultModal.myScore })
                 : resultModal.won
-                  ? `Stark! Du holst +${resultModal.xp ?? 0} XP${resultModal.stakeEth !== "0" ? ` & den ETH-Pot!` : "!"}`
-                  : `Guter Versuch! Du bekommst +${resultModal.xp ?? 0} Trainings-XP.`}
+                  ? t(resultModal.stakeEth !== "0" ? "result.wonXpPot" : "result.wonXp", { xp: resultModal.xp ?? 0 })
+                  : t("result.lostXp", { xp: resultModal.xp ?? 0 })}
             </p>
 
             <button type="button" className="btn primary full" onClick={() => setResultModal(null)}>
-              Weiter
+              {t("result.next")}
             </button>
           </div>
         )}
@@ -1386,7 +1397,7 @@ export function DuelPanel({
       {/* ==================== WARNUNG BEI HOHEM EINSATZ (> 0.05 ETH) ==================== */}
       <Modal
         open={!!highStakeConfirm}
-        title="Achtung: Hoher Einsatz!"
+        title={t("highStake.title")}
         onClose={() => setHighStakeConfirm(null)}
       >
         {highStakeConfirm && (
@@ -1394,13 +1405,16 @@ export function DuelPanel({
             <div className="row" style={{ justifyContent: "center", gap: 10 }}>
               <PixelIcon name="warn" size={28} />
               <strong className="pixel-font" style={{ color: "#fde047", fontSize: "0.95rem" }}>
-                {formatEther(highStakeConfirm.stake)} ETH Einsatz
+                {t("highStake.amount", { amount: formatEther(highStakeConfirm.stake) })}
               </strong>
             </div>
             <p className="small muted mb-0">
-              Diese Herausforderung ({DUEL_GAMES[highStakeConfirm.gameKind]?.title ?? "1v1-Duell"}) hat einen{" "}
-              <strong>hohen Einsatz über 0.05 ETH</strong>. Bist du sicher, dass du sie mit{" "}
-              <strong>{pet.name}</strong> annehmen möchtest?
+              <Trans
+                t={t}
+                i18nKey="highStake.text"
+                values={{ game: gameTitle(highStakeConfirm.gameKind), pet: pet.name }}
+                components={{ b: <strong /> }}
+              />
             </p>
             <div className="row" style={{ gap: 10 }}>
               <button
@@ -1408,7 +1422,7 @@ export function DuelPanel({
                 className="btn ghost full"
                 onClick={() => setHighStakeConfirm(null)}
               >
-                Abbrechen
+                {t("common:cancel")}
               </button>
               <button
                 type="button"
@@ -1419,7 +1433,7 @@ export function DuelPanel({
                   void joinExistingDuel(target);
                 }}
               >
-                Ja, annehmen &amp; spielen
+                {t("highStake.accept")}
               </button>
             </div>
           </div>

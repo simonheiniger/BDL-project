@@ -50,11 +50,12 @@ export function useContracts(): Contracts | null {
 export const accountAbi = (abis as Record<string, unknown>).PetAccount as Abi;
 
 export const STAT_NAMES = ["STR", "AGI", "INT", "VIT"] as const;
+/** key = Uebersetzungsschluessel common:actions.<key>; label = deutscher Text (PC-Seiten, noch nicht uebersetzt) */
 export const ACTIONS = [
-  { label: "Trainieren", stat: "STR", emoji: "", icon: "sword" as const },
-  { label: "Spielen", stat: "AGI", emoji: "", icon: "bolt" as const },
-  { label: "Rätseln", stat: "INT", emoji: "", icon: "brain" as const },
-  { label: "Füttern", stat: "VIT", emoji: "", icon: "apple" as const },
+  { key: "train", label: "Trainieren", stat: "STR", emoji: "", icon: "sword" as const },
+  { key: "play", label: "Spielen", stat: "AGI", emoji: "", icon: "bolt" as const },
+  { key: "puzzle", label: "Rätseln", stat: "INT", emoji: "", icon: "brain" as const },
+  { key: "feed", label: "Füttern", stat: "VIT", emoji: "", icon: "apple" as const },
 ] as const;
 
 /** Haus-Stufen (muss zu PetHouse.sol passen: Plaetze = Index + 1, Zufriedenheitsverlust pro Tag) */

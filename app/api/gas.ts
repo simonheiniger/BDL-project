@@ -134,7 +134,7 @@ async function handle(request: Request): Promise<Response> {
       break;
     }
   }
-  if (!owner) return json({ error: "Handy ist nicht (mehr) freigegeben" }, 403);
+  if (!owner) return json({ code: "GAS_NOT_AUTHORIZED", error: "Handy ist nicht (mehr) freigegeben" }, 403);
 
   const day = Math.floor(Date.now() / 86_400_000);
   const [perPhone, perOwner] = await Promise.all([
@@ -142,7 +142,7 @@ async function handle(request: Request): Promise<Response> {
     bump(`gas:o:${owner.toLowerCase()}:${day}`),
   ]);
   if (perPhone > MAX_PER_PHONE_DAY || perOwner > MAX_PER_OWNER_DAY) {
-    return json({ error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429);
+    return json({ code: "GAS_DAILY_LIMIT", error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429);
   }
 
   const account = privateKeyToAccount(KEY);
@@ -150,6 +150,6 @@ async function handle(request: Request): Promise<Response> {
   const chain = { id: CHAIN_ID, name: "BDL", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
   const hash = await wallet.sendTransaction({ chain, to: caretaker, value: TOP_UP });
   const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
-  if (rc.status !== "success") return json({ error: "Aufladen fehlgeschlagen" }, 500);
+  if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500);
   return json({ ok: true, hash, amount: formatEther(TOP_UP) });
 }

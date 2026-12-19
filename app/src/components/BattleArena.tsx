@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { apiErrorText, fmtNumber } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { parseEther, type Address } from "viem";
@@ -103,6 +105,9 @@ export function BattleArena({
   const [ok, setOk] = useState<string | null>(null);
 
   const boss = BOSSES[difficulty];
+  const { t } = useTranslation(["boss", "common"]);
+  const bossText = (d: number, field: "name" | "desc") =>
+    t(`bosses.${d}.${field}` as "bosses.0.name", { defaultValue: BOSSES[d][field] });
   const s0 = Number(pet.pet.stats[0]);
   const s1 = Number(pet.pet.stats[1]);
   const s2 = Number(pet.pet.stats[2]);
@@ -123,7 +128,7 @@ export function BattleArena({
     setOk(null);
     setSummary(null);
     setClaimData(null);
-    setBusy("Starte Boss-Arena…");
+    setBusy(t("select.starting"));
     try {
       const res = await fetch(`${API_BASE}/api/battle`, {
         method: "POST",
@@ -139,7 +144,7 @@ export function BattleArena({
         }),
       });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? `Fehler ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(j, t("select.httpError", { status: res.status })));
       sfx.tap();
       setRun({
         token: j.token,
@@ -160,7 +165,7 @@ export function BattleArena({
     if (!run) return;
     const tok = run.token;
     setRun(null);
-    setBusy("Werte Kampf aus…");
+    setBusy(t("select.evaluating"));
     setErr(null);
     try {
       const res = await fetch(`${API_BASE}/api/battle`, {
@@ -169,7 +174,7 @@ export function BattleArena({
         body: JSON.stringify({ op: "finish_arena", token: tok, ...payload }),
       });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? `Fehler ${res.status}`);
+      if (!res.ok) throw new Error(apiErrorText(j, t("select.httpError", { status: res.status })));
       setSummary(j.summary as ArenaSummary);
       setClaimData({ battleClaim: j.battleClaim ?? null, fallbackVoucher: j.fallbackVoucher ?? null });
     } catch (e) {
@@ -183,7 +188,7 @@ export function BattleArena({
     if (!claimData || !c) return;
     setErr(null);
     setOk(null);
-    setBusy("Sende Belohnung…");
+    setBusy(t("select.sendingReward"));
     try {
       if (claimData.battleClaim && c.PetProgression) {
         const bc = claimData.battleClaim;
@@ -212,24 +217,24 @@ export function BattleArena({
             args: [...args],
             value,
           });
-          setOk(`+${bc.result.xp} XP gutgeschrieben!`);
+          setOk(t("select.credited", { xp: bc.result.xp }));
           setClaimData(null);
           qc.invalidateQueries();
         } else {
-          const done = await tx.send(`Kampf-Belohnung (+${bc.result.xp} XP)`, {
+          const done = await tx.send(t("select.rewardTx", { xp: bc.result.xp }), {
             ...c.PetProgression,
             functionName: "claimBattle",
             args,
             value,
           });
           if (done) {
-            setOk(`+${bc.result.xp} XP gutgeschrieben!`);
+            setOk(t("select.credited", { xp: bc.result.xp }));
             setClaimData(null);
           }
         }
       } else if (claimData.fallbackVoucher && mode === "wallet") {
         const fv = claimData.fallbackVoucher;
-        const done = await tx.send(`Kampf-XP (+${fv.v.xp} XP)`, {
+        const done = await tx.send(t("select.xpTx", { xp: fv.v.xp }), {
           ...c.PetGames,
           functionName: "claim",
           args: [
@@ -247,11 +252,11 @@ export function BattleArena({
           ],
         });
         if (done) {
-          setOk(`+${fv.v.xp} XP gutgeschrieben!`);
+          setOk(t("select.credited", { xp: fv.v.xp }));
           setClaimData(null);
         }
       } else {
-        setErr("PetProgression-Contract ist auf diesem Netzwerk noch nicht deployed – bitte am PC einlösen oder deployen.");
+        setErr(t("select.noProgression"));
       }
     } catch (e) {
       setErr((e as Error).message);
@@ -278,22 +283,20 @@ export function BattleArena({
       {!run && !summary && (
         <>
           <div className="muted boss-intro-copy" style={{ fontSize: 13 }}>
-            <strong>Echtzeit Boss-Arena:</strong> Steuere {pet.name} frei durch die Arena, weiche
-            Boss-Attacken mit <strong>Dash</strong> aus, sammle <strong>XP-Gems</strong> und wähle bei jedem{" "}
-            <strong>Level-Up</strong> mächtige Waffen-Upgrades (Fächer-Schuss, Kreisende Klingen, Ketten-Blitz, Feuer-Nova)!
+            <Trans t={t} i18nKey="select.intro" values={{ pet: pet.name }} components={{ b: <strong /> }} />
           </div>
 
           <div className="hybrid-deck-banner">
             <PixelIcon name={equipCount > 0 ? "crown" : "bag"} size={16} />
             {equipCount > 0 ? (
               <span>
-                <strong>Kleidungs-Perks ({equipCount} Teile):</strong>{" "}
-                {equipCount >= 1 && "+10% Feuerrate"}
-                {equipCount >= 3 && " · +1 Start-Schutzschild"}
-                {equipCount >= 5 && " · +15% Schaden"}
+                <Trans t={t} i18nKey="select.perks" values={{ count: equipCount }} components={{ b: <strong /> }} />
+                {equipCount >= 1 && t("select.perkFire")}
+                {equipCount >= 3 && t("select.perkShield")}
+                {equipCount >= 5 && t("select.perkDamage")}
               </span>
             ) : (
-              <span>Tipp: Zieh {pet.name} Kleidung an (1 / 3 / 5 Teile) für Start-Boni in der Boss-Arena!</span>
+              <span>{t("select.perkTip", { pet: pet.name })}</span>
             )}
           </div>
 
@@ -307,14 +310,7 @@ export function BattleArena({
                     : b.difficulty === 2
                       ? "tier-hard"
                       : "tier-nightmare";
-              const tierLabel =
-                b.difficulty === 0
-                  ? "LEICHT"
-                  : b.difficulty === 1
-                    ? "MITTEL"
-                    : b.difficulty === 2
-                      ? "SCHWER"
-                      : "ALPTRAUM";
+              const tierLabel = t(`select.tiers.${b.difficulty}` as "select.tiers.0");
               const stars =
                 b.difficulty === 3 ? "★★★★" : "★".repeat(b.difficulty + 1) + "☆".repeat(2 - b.difficulty);
               const maxWinXp = Math.min(300, b.baseWinXp + 20 + b.difficulty * 8);
@@ -333,17 +329,19 @@ export function BattleArena({
                   <div className="boss-sprite-wrap">
                     <BossSpritePreview difficulty={b.difficulty} />
                   </div>
-                  <div className="boss-name">{b.name}</div>
-                  <div className="boss-desc">{b.desc}</div>
+                  <div className="boss-name">{bossText(b.difficulty, "name")}</div>
+                  <div className="boss-desc">{bossText(b.difficulty, "desc")}</div>
                   <div className="boss-meta">
-                    <span className="badge">{bossMaxHpFor(b.difficulty, statsTuple)} HP</span>
+                    <span className="badge">{t("select.hp", { hp: bossMaxHpFor(b.difficulty, statsTuple) })}</span>
                     <span className="badge ok">
-                      {b.baseWinXp === maxWinXp ? `+${maxWinXp} XP` : `+${b.baseWinXp}–${maxWinXp} XP`}
+                      {b.baseWinXp === maxWinXp
+                        ? t("select.xp", { xp: maxWinXp })
+                        : t("select.xpRange", { min: b.baseWinXp, max: maxWinXp })}
                     </span>
                   </div>
                   <div className="boss-card-foot">
                     <span className="boss-fee">{b.feeEth} ETH</span>
-                    <span className="boss-cta">KÄMPFEN ▶</span>
+                    <span className="boss-cta">{t("select.fight")}</span>
                   </div>
                 </button>
               );
@@ -390,17 +388,19 @@ export function BattleArena({
                   <div className="rpg-hp-bar">
                     <div className="rpg-hp-fill pet-fill" style={{ width: `${petHpPct}%` }} />
                   </div>
-                  <span className="xs muted">{summary.petHp} / {summary.petMaxHp} HP</span>
+                  <span className="xs muted">{t("result.hp", { hp: summary.petHp, max: summary.petMaxHp })}</span>
                 </div>
               </div>
 
               <div className="brc-center">
                 <div className={`brc-eyebrow ${summary.won ? "win" : "lose"}`}>
                   <PixelIcon name={summary.won ? "trophy" : "grave"} size={15} />
-                  <span>{summary.won ? "SIEG!" : "NIEDERLAGE"}</span>
+                  <span>{summary.won ? t("result.won") : t("result.lost")}</span>
                 </div>
                 <h3 className="brc-title">
-                  {summary.won ? `${boss.name} besiegt!` : `Besiegt von ${boss.name}`}
+                  {summary.won
+                    ? t("result.bossDefeated", { boss: bossText(difficulty, "name") })
+                    : t("result.defeatedBy", { boss: bossText(difficulty, "name") })}
                 </h3>
                 <div className="brc-xp-hero">
                   <PixelIcon name="star" size={16} />
@@ -412,45 +412,46 @@ export function BattleArena({
                 <div className="brc-avatar-frame boss">
                   <BossSpritePreview difficulty={difficulty} size={74} />
                 </div>
-                <strong className="brc-side-name">{boss.name}</strong>
+                <strong className="brc-side-name">{bossText(difficulty, "name")}</strong>
                 <div className="brc-side-hp">
                   <div className="rpg-hp-bar">
                     <div className="rpg-hp-fill boss-fill" style={{ width: `${bossHpPct}%` }} />
                   </div>
-                  <span className="xs muted">{summary.bossHp} / {summary.bossMaxHp} HP</span>
+                  <span className="xs muted">{t("result.hp", { hp: summary.bossHp, max: summary.bossMaxHp })}</span>
                 </div>
               </div>
             </div>
 
             <div className="brc-stats-grid">
               <div className="brc-stat">
-                <span className="brc-stat-label">Zeit</span>
+                <span className="brc-stat-label">{t("result.time")}</span>
                 <strong className="brc-stat-val">{Math.round(summary.elapsedMs / 1000)}s</strong>
               </div>
               <div className="brc-stat">
-                <span className="brc-stat-label">Arena-Level</span>
-                <strong className="brc-stat-val">Lv {summary.levelReached}</strong>
+                <span className="brc-stat-label">{t("result.arenaLevel")}</span>
+                <strong className="brc-stat-val">{t("common:level", { level: summary.levelReached })}</strong>
               </div>
               <div className="brc-stat">
-                <span className="brc-stat-label">Schaden</span>
-                <strong className="brc-stat-val">{summary.dmgDealt.toLocaleString("de-CH")}</strong>
+                <span className="brc-stat-label">{t("result.damage")}</span>
+                <strong className="brc-stat-val">{fmtNumber(summary.dmgDealt)}</strong>
               </div>
               <div className="brc-stat">
-                <span className="brc-stat-label">Minions</span>
+                <span className="brc-stat-label">{t("result.minions")}</span>
                 <strong className="brc-stat-val">{summary.kills}</strong>
               </div>
             </div>
 
             {groupedUpgrades.length > 0 && (
               <div className="brc-build">
-                <div className="brc-build-label">Build ({summary.upgradesPicked.length} Upgrades)</div>
+                <div className="brc-build-label">{t("result.build", { count: summary.upgradesPicked.length })}</div>
                 <div className="va-active-upgrades" style={{ justifyContent: "center" }}>
                   {groupedUpgrades.map(([uid, count]) => {
                     const def = ARENA_UPGRADES.find((u) => u.id === uid);
                     if (!def) return null;
                     return (
                       <span key={uid} className="va-up-chip" style={{ borderColor: def.color }}>
-                        <PixelIcon name={def.icon} size={12} /> {def.name}
+                        <PixelIcon name={def.icon} size={12} />{" "}
+                        {t(`upgrades.${def.id}.name` as "upgrades.multishot.name", { defaultValue: def.name })}
                         {count > 1 && <strong style={{ color: def.color, marginLeft: 3 }}>×{count}</strong>}
                       </span>
                     );
@@ -462,7 +463,7 @@ export function BattleArena({
             <div className="brc-actions">
               {claimData && (
                 <button type="button" className="btn primary brc-claim-btn" disabled={!!busy} onClick={submitReward}>
-                  <PixelIcon name="star" size={14} /> {busy ?? `+${summary.xp} XP einlösen (${boss.feeEth} ETH)`}
+                  <PixelIcon name="star" size={14} /> {busy ?? t("result.claim", { xp: summary.xp, fee: boss.feeEth })}
                 </button>
               )}
               <div className="brc-actions-secondary">
@@ -478,7 +479,7 @@ export function BattleArena({
                       startBattle(nextDiff);
                     }}
                   >
-                    Nächster Boss ▶
+                    {t("result.nextBoss")}
                   </button>
                 )}
                 <button
@@ -491,7 +492,7 @@ export function BattleArena({
                     startBattle(difficulty);
                   }}
                 >
-                  Nochmal
+                  {t("result.again")}
                 </button>
                 <button
                   type="button"
@@ -503,7 +504,7 @@ export function BattleArena({
                     setErr(null);
                   }}
                 >
-                  Alle Bosse
+                  {t("result.allBosses")}
                 </button>
               </div>
             </div>

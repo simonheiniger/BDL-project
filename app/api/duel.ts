@@ -250,12 +250,12 @@ export async function POST(request: Request): Promise<Response> {
     const sig = String(body.sig ?? "") as `0x${string}`;
     const now = Math.floor(Date.now() / 1000);
     if (!/^0x[0-9a-fA-F]{40}$/.test(owner) || !/^0x[0-9a-fA-F]{40}$/.test(signer)) return json({ error: "ungueltige Adresse" }, 400);
-    if (!Number.isFinite(until) || until < now || until > now + 25 * 3600) return json({ error: "Signatur abgelaufen" }, 401);
+    if (!Number.isFinite(until) || until < now || until > now + 25 * 3600) return json({ code: "SCORES_SIGNATURE_EXPIRED", error: "Signatur abgelaufen" }, 401);
     const valid = await verifyMessage({ address: signer as Address, message: myScoresMessage(owner, until), signature: sig }).catch(
       () => false,
     );
     if (!valid || !(await mayViewScores(chainId, owner as Address, signer as Address))) {
-      return json({ error: "nicht berechtigt" }, 403);
+      return json({ code: "SCORES_FORBIDDEN", error: "nicht berechtigt" }, 403);
     }
     const ids = Array.isArray(body.duelIds) ? body.duelIds.slice(0, 40).map((x) => String(x)) : [];
     const rawList = await kvMGet(ids.map((id) => `bdl:duel:${chainId}:${id}`));
@@ -286,7 +286,7 @@ export async function POST(request: Request): Promise<Response> {
     const duelId = String(BigInt(String(body.duelId)));
     const seedHash = String(body.seedHash) as `0x${string}`;
     const seed = await kvGet(`bdl:duel:seed:${seedHash}`);
-    if (!seed) return json({ error: "Duell-Seed nicht gefunden" }, 404);
+    if (!seed) return json({ code: "DUEL_SEED_MISSING", error: "Duell-Seed nicht gefunden" }, 404);
     const score = Math.max(0, Math.min(10000, Math.floor(Number(body.score) || 0)));
     const rawTarget = typeof body.targetAddress === "string" ? body.targetAddress.trim() : "";
     const targetAddress = /^0x[0-9a-fA-F]{40}$/.test(rawTarget) ? rawTarget.toLowerCase() : null;
@@ -336,7 +336,7 @@ export async function POST(request: Request): Promise<Response> {
     const chainId = Number(body.chainId);
     const duelId = String(BigInt(String(body.duelId)));
     const raw = await kvGet(`bdl:duel:${chainId}:${duelId}`);
-    if (!raw) return json({ error: "Duell-Daten noch nicht bereit (Ersteller hat seinen Lauf evtl. noch nicht beendet)" }, 404);
+    if (!raw) return json({ code: "DUEL_NOT_READY", error: "Duell-Daten noch nicht bereit (Ersteller hat seinen Lauf evtl. noch nicht beendet)" }, 404);
     const rec = JSON.parse(raw) as DuelRecord;
     return json({ seed: rec.seed, gameKind: rec.gameKind });
   }
@@ -346,7 +346,7 @@ export async function POST(request: Request): Promise<Response> {
     const chainId = Number(body.chainId);
     const duelId = String(BigInt(String(body.duelId)));
     const raw = await kvGet(`bdl:duel:${chainId}:${duelId}`);
-    if (!raw) return json({ error: "Duell nicht gefunden" }, 404);
+    if (!raw) return json({ code: "DUEL_NOT_FOUND", error: "Duell nicht gefunden" }, 404);
     const rec = JSON.parse(raw) as DuelRecord;
     const challengerPet = String(BigInt(String(body.challengerPet)));
     const challengerScore = Math.max(0, Math.min(10000, Math.floor(Number(body.score) || 0)));

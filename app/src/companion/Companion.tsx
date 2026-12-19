@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import i18n, { fmtDate } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
@@ -68,37 +70,33 @@ function IosHints() {
       return false;
     }
   });
+  const { t } = useTranslation(["companion", "common"]);
   if (!isWebCompanion() || hidden) return null;
   return (
     <section className="card subtle stack-sm">
-      <strong className="small">BDL Pets auf dem iPhone</strong>
+      <strong className="small">{t("ios.title")}</strong>
       {inSafariTab() && (
         <div className="stack-sm">
           <p className="xs mb-0">
-            <strong>App-Icon &amp; Push-Nachrichten einrichten (3 Schritte):</strong>
+            <strong>{t("ios.setupTitle")}</strong>
           </p>
           <ol className="xs mb-0" style={{ paddingLeft: 18, margin: 0, display: "grid", gap: 3 }}>
             <li>
-              Tippe unten in Safari auf <strong>Teilen</strong> (Viereck mit Pfeil nach oben).
+              <Trans t={t} i18nKey="ios.step1" components={{ b: <strong />, i: <em /> }} />
             </li>
             <li>
-              Wähle <strong>„Zum Home-Bildschirm“</strong> und tippe auf <strong>Hinzufügen</strong>.
+              <Trans t={t} i18nKey="ios.step2" components={{ b: <strong />, i: <em /> }} />
             </li>
             <li>
-              Öffne BDL Pets über das neue <strong>App-Icon</strong> und aktiviere unter{" "}
-              <strong>Handy → Gerät &amp; Push</strong> die Benachrichtigungen.
+              <Trans t={t} i18nKey="ios.step3" components={{ b: <strong />, i: <em /> }} />
             </li>
           </ol>
         </div>
       )}
       <p className="xs mb-0">
-        <strong>NFC:</strong> Entsperre dein iPhone und halte den <strong>oberen Rand</strong> an den Chip. Es erscheint
-        eine Mitteilung – antippen, Safari öffnet BDL Pets und entsperrt das Haus. (iPhone XS oder neuer; ältere Modelle:
-        im Kontrollzentrum „NFC-Tag-Lesegerät“.)
+        <Trans t={t} i18nKey="ios.nfc" components={{ b: <strong />, i: <em /> }} />
       </p>
-      <p className="xs muted mb-0">
-        Safari löscht Daten von Seiten, die länger als 7 Tage nicht geöffnet wurden – dann einfach neu mit dem PC koppeln.
-      </p>
+      <p className="xs muted mb-0">{t("ios.dataLoss")}</p>
       <button
         type="button"
         className="btn ghost small"
@@ -111,7 +109,7 @@ function IosHints() {
           }
         }}
       >
-        Verstanden
+        {t("common:understood")}
       </button>
     </section>
   );
@@ -169,12 +167,11 @@ function useSelectedPet(): [string, (id: string) => void] {
 
 function friendlyCaretakerError(e: unknown): string {
   const raw = e instanceof Error ? `${e.message}` : String(e);
-  if (/NotPetOwner/.test(raw)) return "Die Handy-Freigabe ist abgelaufen. Bitte am PC unter „Handy“ neu freigeben.";
-  if (/Cooldown/.test(raw)) return "Dein Pet ruht sich noch kurz aus – bitte ein paar Sekunden warten.";
-  if (/DailyLimit/.test(raw)) return "Diese Pflege-Aktion hast du heute schon gemacht. Probier eine andere!";
-  if (/insufficient funds|exceeds the balance/i.test(raw)) {
-    return "Pflege-Guthaben auf dem Handy ist leer. Am PC auf „Handy“ klicken und etwas Test-ETH aufladen.";
-  }
+  const t = i18n.getFixedT(null, "companion");
+  if (/NotPetOwner/.test(raw)) return t("errors.grantExpired");
+  if (/Cooldown/.test(raw)) return t("errors.cooldown");
+  if (/DailyLimit/.test(raw)) return t("errors.dailyLimit");
+  if (/insufficient funds|exceeds the balance/i.test(raw)) return t("errors.noFunds");
   return friendlyError(e);
 }
 
@@ -196,6 +193,7 @@ function PocketPetStage({
   house: HouseView | null;
   targets: { id: bigint; tier: number }[];
 }) {
+  const { t } = useTranslation(["companion", "common"]);
   const { view, mood } = bundle;
   const houseId = house?.id ?? 0n;
   const c = useContracts();
@@ -260,7 +258,7 @@ function PocketPetStage({
       await qc.invalidateQueries();
       sfx.coin();
       haptic(18);
-      setOk(`${label} erfolgreich!`);
+      setOk(t("stage.moveDone", { label }));
       setConfirmOut(false);
       setShowMenu(false);
     } catch (e) {
@@ -278,7 +276,7 @@ function PocketPetStage({
     haptic(12);
     try {
       const h = await loadHouse(pc, c, houseId);
-      if (!h) throw new Error("Haus nicht gefunden");
+      if (!h) throw new Error(t("errors.houseNotFound"));
       const expiry = await scanExpiry(pc);
       const signature = await signScanWithKey(scanKey, {
         chainId,
@@ -295,7 +293,7 @@ function PocketPetStage({
       sfx.win();
       haptic(25);
       setAwake(true);
-      setFloatPop(`${label}! +XP`);
+      setFloatPop(t("stage.carePop", { label }));
     } catch (e) {
       sfx.miss();
       setErr(friendlyCaretakerError(e));
@@ -316,10 +314,10 @@ function PocketPetStage({
             <strong className="pixel-font gm-pet-name">{view.name}</strong>
             {view.dead ? (
               <span className="badge danger row">
-                <PixelIcon name="grave" size={11} /> R.I.P.
+                <PixelIcon name="grave" size={11} /> {t("common:rip")}
               </span>
             ) : (
-              <span className={`lv tier-${rarityCls}`}>Lv {Number(view.pet.level)}</span>
+              <span className={`lv tier-${rarityCls}`}>{t("common:level", { level: Number(view.pet.level) })}</span>
             )}
           </div>
 
@@ -327,18 +325,18 @@ function PocketPetStage({
             {housed && house ? (
               <span className={`badge ${scan ? "ok" : "danger"} row`} style={{ fontSize: "0.56rem" }}>
                 <PixelIcon name={scan ? "unlock" : "lock"} size={11} />
-                {scan ? `Haus #${house.id} · ${minsLeft}m` : `Haus #${house.id}`}
+                {scan ? t("stage.houseUnlocked", { id: house.id.toString(), mins: minsLeft }) : t("common:house", { id: house.id.toString() })}
               </span>
             ) : (
               <span className="badge danger" style={{ fontSize: "0.56rem" }}>
-                Kein Haus
+                {t("stage.noHouse")}
               </span>
             )}
             {housed && !view.dead && (
               <button
                 type="button"
                 className="gm-more-btn"
-                aria-label="Pet-Optionen"
+                aria-label={t("stage.petOptions")}
                 onClick={() => {
                   sfx.tap();
                   setShowMenu((v) => !v);
@@ -361,21 +359,21 @@ function PocketPetStage({
                 disabled={!!busy}
                 onClick={() => setConfirmOut(true)}
               >
-                Aus Haus #{houseId.toString()} ausziehen
+                {t("stage.moveOutOf", { id: houseId.toString() })}
               </button>
             ) : (
               <div className="row wrap" style={{ gap: 6 }}>
-                <span className="xs warn-text">Wirklich ausziehen?</span>
+                <span className="xs warn-text">{t("stage.confirmMoveOut")}</span>
                 <button
                   type="button"
                   className="btn danger small"
                   disabled={!!busy}
-                  onClick={() => move("Ausziehen", "moveOut", [view.id])}
+                  onClick={() => move(t("stage.moveOut"), "moveOut", [view.id])}
                 >
-                  Ja
+                  {t("common:yes")}
                 </button>
                 <button type="button" className="btn ghost small" onClick={() => setConfirmOut(false)}>
-                  Nein
+                  {t("common:no")}
                 </button>
               </div>
             )}
@@ -406,7 +404,8 @@ function PocketPetStage({
           </div>
         ) : (
           <div className="xs muted" style={{ textAlign: "center" }}>
-            Geist{view.attrs.Spezies ? ` · ${String(view.attrs.Spezies)}` : ""}
+            {t("stage.ghost")}
+            {view.attrs.Spezies ? ` · ${String(view.attrs.Spezies)}` : ""}
           </div>
         )}
       </section>
@@ -415,35 +414,33 @@ function PocketPetStage({
       {view.egg && (
         <div className="gm-info-pill">
           <PixelIcon name="egg" size={14} />
-          <span>Mystery-Ei – erst am PC unter „Pets“ ausbrüten.</span>
+          <span>{t("stage.egg")}</span>
         </div>
       )}
 
       {view.dead && (
         <div className="card danger-zone mb-0 stack-sm">
           <strong className="small row">
-            <PixelIcon name="candle" size={14} /> {view.name} ist für immer eingeschlafen
+            <PixelIcon name="candle" size={14} /> {t("stage.deadTitle", { name: view.name })}
           </strong>
           <p className="xs muted mb-0">{graveText(view.attrs.Spezies, view.name)}</p>
           <p className="xs muted mb-0">
-            {revivePrice != null
-              ? `Am PC unter „Pets“ wiederbelebbar (${formatEther(revivePrice)} ETH) oder freilassen.`
-              : `Am PC unter „Pets“ → „Steckbrief“ freilassen.`}
+            {revivePrice != null ? t("stage.revivable", { price: formatEther(revivePrice) }) : t("stage.releaseOnly")}
           </p>
         </div>
       )}
 
       {housed && !view.egg && !view.dead && mood < 50 && (
         <div className="gm-info-pill warn">
-          <span>Laune unter 50% — Pflege gibt +25% Laune!</span>
+          <span>{t("stage.lowMood")}</span>
         </div>
       )}
 
       {housed && scanKey && !view.dead && cdLeft > 0 && (
         <div className="gm-info-pill">
           <span>
-            Pause: <strong>{formatDuration(cdLeft)}</strong>
-            {careInfo && careInfo.products > 0n ? " (¼ Zeit aktiv)" : ""}
+            <Trans t={t} i18nKey="stage.pause" values={{ time: formatDuration(cdLeft) }} components={{ b: <strong />, i: <em /> }} />
+            {careInfo && careInfo.products > 0n ? t("stage.pauseQuarter") : ""}
           </span>
         </div>
       )}
@@ -454,21 +451,22 @@ function PocketPetStage({
           {ACTIONS.map((a, i) => {
             const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;
             const disabled = !!busy || doneToday;
+            const label = t(`common:actions.${a.key}`);
             return (
               <button
-                key={a.label}
+                key={a.key}
                 type="button"
                 className={`gm-action-btn ${doneToday ? "done" : ""}`}
                 disabled={disabled}
-                onClick={() => care(i, a.label)}
+                onClick={() => care(i, label)}
               >
                 <div className="gm-action-icon">
                   <PixelIcon name={a.icon} size={22} />
                 </div>
                 <div className="gm-action-meta">
-                  <strong className="pixel-font">{a.label}</strong>
+                  <strong className="pixel-font">{label}</strong>
                   <span className="xs muted">
-                    {doneToday ? "✓ Erledigt" : `+${a.stat} · Fokus ${Number(view.pet.focus[i])}`}
+                    {doneToday ? t("stage.done") : t("stage.actionMeta", { stat: a.stat, focus: Number(view.pet.focus[i]) })}
                   </span>
                 </div>
               </button>
@@ -485,9 +483,9 @@ function PocketPetStage({
           </div>
           <div className="grow">
             <strong className="pixel-font small" style={{ display: "block", color: "var(--accent)" }}>
-              Haus #{houseId.toString()} entsperren
+              {t("stage.unlockHouse", { id: houseId.toString() })}
             </strong>
-            <span className="xs muted">Handy an den NFC-Chip halten → 15 Min. pflegen!</span>
+            <span className="xs muted">{t("stage.unlockHint")}</span>
           </div>
         </div>
       )}
@@ -496,15 +494,15 @@ function PocketPetStage({
       {!housed && !view.dead && (
         <div className="stack-sm">
           {targets.length > 0 ? (
-            targets.map((t) => (
+            targets.map((target) => (
               <button
-                key={t.id.toString()}
+                key={target.id.toString()}
                 type="button"
                 className="btn primary full"
                 disabled={!!busy}
-                onClick={() => move(`Einziehen in Haus #${t.id}`, "moveIn", [view.id, t.id])}
+                onClick={() => move(t("stage.moveInto", { id: target.id.toString() }), "moveIn", [view.id, target.id])}
               >
-                Einziehen in {tierInfo(t.tier).name} #{t.id.toString()}
+                {t("stage.moveIntoTier", { tier: tierInfo(target.tier).name, id: target.id.toString() })}
               </button>
             ))
           ) : (
@@ -512,7 +510,7 @@ function PocketPetStage({
               <div className="gm-nfc-pulse">
                 <PixelIcon name="house" size={20} />
               </div>
-              <span className="xs muted">Scanne den NFC-Chip eines Hauses mit freiem Platz zum Einziehen.</span>
+              <span className="xs muted">{t("stage.moveInHint")}</span>
             </div>
           )}
         </div>
@@ -534,14 +532,11 @@ function PocketPetStage({
 }
 
 /** Alle Pets eines freigegebenen Kontos, sauber nach Haeusern gruppiert */
-const ALERT_OPTIONS: { mode: AlertMode; label: string }[] = [
-  { mode: "all", label: "Alle" },
-  { mode: "near", label: "Nur in der Nähe" },
-  { mode: "off", label: "Aus" },
-];
+const ALERT_MODES: AlertMode[] = ["all", "near", "off"];
 
 /** Turnier- & Duell-Benachrichtigungen (Android Native Push + iOS Home-Screen PWA / Web Push) */
 function TurnierAlarmCard({ owners }: { owners: string[] }) {
+  const { t } = useTranslation(["companion", "common"]);
   const [mode, setMode] = useState<AlertMode>(getAlertMode);
   const [zone, setZone] = useState<string | null>(getAlertZone);
   const [busy, setBusy] = useState(false);
@@ -560,9 +555,9 @@ function TurnierAlarmCard({ owners }: { owners: string[] }) {
       if (next !== "off" && owners.length > 0) {
         subscribePlayerTopics(owners);
       }
-      if (next === "off") setMsg({ kind: "ok", text: "Benachrichtigungen ausgeschaltet." });
-      else if (!z && next === "near") setMsg({ kind: "warn", text: "Standort nicht verfügbar – ohne Standort gibt es keine Meldungen „in der Nähe“. Erlaube den Standort oder wähle „Alle“." });
-      else setMsg({ kind: "ok", text: next === "all" ? "Du wirst bei jedem neuen Turnier & 1v1-Duell benachrichtigt." : `Du wirst bei Turnieren in deiner Zone ${z} & bei 1v1-Duellen benachrichtigt.` });
+      if (next === "off") setMsg({ kind: "ok", text: t("alerts.turnedOff") });
+      else if (!z && next === "near") setMsg({ kind: "warn", text: t("alerts.noLocation") });
+      else setMsg({ kind: "ok", text: next === "all" ? t("alerts.onAll") : t("alerts.onNear", { zone: z }) });
     } catch (e) {
       setMsg({ kind: "err", text: (e as Error).message });
     } finally {
@@ -572,45 +567,43 @@ function TurnierAlarmCard({ owners }: { owners: string[] }) {
 
   return (
     <section className="card">
-      <h3>Benachrichtigungen</h3>
+      <h3>{t("alerts.title")}</h3>
       {iosNeedsInstall ? (
         <StatusBanner kind="info">
           <div className="stack-sm">
-            <strong>Push-Nachrichten auf dem iPhone aktivieren:</strong>
+            <strong>{t("alerts.iosTitle")}</strong>
             <ol className="xs mb-0" style={{ paddingLeft: 18, margin: 0, display: "grid", gap: 3 }}>
               <li>
-                Tippe unten in Safari auf <strong>Teilen</strong> (Viereck mit Pfeil nach oben).
+                <Trans t={t} i18nKey="ios.step1" components={{ b: <strong />, i: <em /> }} />
               </li>
               <li>
-                Wähle <strong>„Zum Home-Bildschirm“</strong> → <strong>Hinzufügen</strong>.
+                <Trans t={t} i18nKey="alerts.iosStep2" components={{ b: <strong />, i: <em /> }} />
               </li>
               <li>
-                Öffne BDL Pets über das neue <strong>App-Icon</strong> und tippe hier auf <strong>„Alle“</strong>.
+                <Trans t={t} i18nKey="alerts.iosStep3" components={{ b: <strong />, i: <em /> }} />
               </li>
             </ol>
           </div>
         </StatusBanner>
       ) : webUnsupported ? (
-        <p className="xs muted mb-0">
-          Dieser Browser unterstützt keine Push-Benachrichtigungen.
-        </p>
+        <p className="xs muted mb-0">{t("alerts.unsupported")}</p>
       ) : (
         <>
           <div className="row wrap">
-            {ALERT_OPTIONS.map((o) => (
+            {ALERT_MODES.map((m) => (
               <button
-                key={o.mode}
-                className={`btn small ${mode === o.mode ? "" : "ghost"}`}
+                key={m}
+                className={`btn small ${mode === m ? "" : "ghost"}`}
                 disabled={busy}
-                onClick={() => choose(o.mode)}
+                onClick={() => choose(m)}
               >
-                {o.label}
+                {t(`alerts.${m}`)}
               </button>
             ))}
           </div>
           <p className="xs muted mt-1 mb-0">
-            Neues Turnier oder 1v1-Duell-Herausforderung → Nachricht aufs Handy, auch wenn die App zu ist.
-            {zone ? ` „In der Nähe“ = deine Zone ${zone} (ca. 20–40 km), aktualisiert bei jedem Öffnen der App.` : ""}
+            {t("alerts.explain")}
+            {zone ? t("alerts.explainZone", { zone }) : ""}
           </p>
         </>
       )}
@@ -626,6 +619,7 @@ function TurnierAlarmCard({ owners }: { owners: string[] }) {
 }
 
 function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }) {
+  const { t } = useTranslation(["companion", "common"]);
   const chainId = useChainId();
   const { data: ids } = useMyPets(owner);
 
@@ -695,16 +689,14 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   const [pdMsg, setPdMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [selectedPetId, setSelectedPetId] = useSelectedPet();
 
-  if (isLoading || !grouped) return <p className="muted small">Lade deine Pets…</p>;
+  if (isLoading || !grouped) return <p className="muted small">{t("common:loadingPets")}</p>;
 
   if (grouped.bundles.length === 0) {
     return (
       <section className="card highlight" style={{ textAlign: "center" }}>
         <div style={{ fontSize: "2.2rem" }}></div>
-        <h3>Noch keine Pets</h3>
-        <p className="small muted mb-0">
-          Schlüpfe dein erstes Pet am PC auf der Startseite – danach erscheint es automatisch hier!
-        </p>
+        <h3>{t("care.noPetsTitle")}</h3>
+        <p className="small muted mb-0">{t("care.noPetsText")}</p>
       </section>
     );
   }
@@ -713,11 +705,11 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
 
   async function doPlaydate(visitorPet: PetView, host: { house: HouseView; key: `0x${string}`; hostPet: PetView }) {
     if (!c?.PetProgression || !pc) {
-      setPdMsg({ kind: "err", text: "PetProgression-Contract ist auf diesem Netzwerk noch nicht deployed." });
+      setPdMsg({ kind: "err", text: t("errors.noProgression") });
       return;
     }
     setPdMsg(null);
-    setPdBusy(`Playdate mit ${host.hostPet.name}…`);
+    setPdBusy(t("care.playdateBusy", { name: host.hostPet.name }));
     try {
       const block = await pc.getBlock();
       const day = block.timestamp / 86400n;
@@ -753,7 +745,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       await qc.invalidateQueries();
       setPdMsg({
         kind: "ok",
-        text: `Playdate erfolgreich! ${visitorPet.name} & ${host.hostPet.name} erhalten je +30 XP + Freundschafts-Souvenir!`,
+        text: t("care.playdateDone", { visitor: visitorPet.name, host: host.hostPet.name }),
       });
     } catch (e) {
       setPdMsg({ kind: "err", text: friendlyCaretakerError(e) });
@@ -784,8 +776,8 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       {grouped.playdateHosts.length > 0 && living.length > 0 && (
         <section className="card highlight stack-sm mb-0">
           <div className="row between">
-            <strong className="pixel-font small">Soziales NFC-Playdate!</strong>
-            <span className="badge ok">+30 XP &amp; Souvenir</span>
+            <strong className="pixel-font small">{t("care.playdateTitle")}</strong>
+            <span className="badge ok">{t("care.playdateBadge")}</span>
           </div>
           {pdBusy && <TxStatus pending={pdBusy} error={null} />}
           {pdMsg && (
@@ -799,9 +791,9 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
                 <img src={host.hostPet.image} alt={host.hostPet.name} width={44} height={44} className="pixel" />
                 <div className="grow">
                   <strong className="small">
-                    Zu Besuch bei Haus #{host.house.id.toString()} ({host.hostPet.name})
+                    {t("care.playdateVisit", { id: host.house.id.toString(), name: host.hostPet.name })}
                   </strong>
-                  <div className="xs muted">Beide Pets erhalten +30 XP &amp; ein gemeinsames Souvenir-Item!</div>
+                  <div className="xs muted">{t("care.playdateHint")}</div>
                 </div>
               </div>
               <button
@@ -810,7 +802,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
                 disabled={!!pdBusy}
                 onClick={() => doPlaydate(living[0].view, host)}
               >
-                Playdate mit {living[0].view.name} starten
+                {t("care.playdateStart", { name: living[0].view.name })}
               </button>
             </div>
           ))}
@@ -819,7 +811,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
 
       {/* HORIZONTALER PET-SWITCHER (kein endloses Scrollen!) */}
       {orderedBundles.length > 1 && (
-        <div className="gm-pet-strip" role="tablist" aria-label="Pet auswählen">
+        <div className="gm-pet-strip" role="tablist" aria-label={t("care.choosePet")}>
           {orderedBundles.map((b) => {
             const isSel = activeBundle?.view.id === b.view.id;
             const unlocked = b.houseId > 0n && !!loadScan(chainId, b.houseId);
@@ -847,7 +839,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
                 <img src={b.view.image} alt={b.view.name} className="pixel" width={26} height={26} />
                 <div className="gm-pet-pill-txt">
                   <strong>{b.view.name}</strong>
-                  <span>{b.view.dead ? "R.I.P." : `Lv ${Number(b.view.pet.level)}`}</span>
+                  <span>{b.view.dead ? t("common:rip") : t("common:level", { level: Number(b.view.pet.level) })}</span>
                 </div>
               </button>
             );
@@ -870,6 +862,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
 
 /** KI-Taktikkampf-Tab fuer die Handy-App (Caretaker zahlt kleine Kampf-Gebuehr direkt aus Pflege-Guthaben) */
 function OwnerBattleView({ owner }: { owner: Address }) {
+  const { t } = useTranslation(["companion", "common"]);
   const { data: ids } = useMyPets(owner);
   const { data: pets } = useChainQuery<PetView[]>(
     ["companionBattlePets", owner, ids?.join(",")],
@@ -881,13 +874,13 @@ function OwnerBattleView({ owner }: { owner: Address }) {
   const [subTab, setSubTab] = useState<"duels" | "bosses">("duels");
   const active = pets?.find((p) => p.id.toString() === selectedId) ?? pets?.[0] ?? null;
 
-  if (!pets) return <p className="muted small">Lade deine Pets…</p>;
-  if (!active) return <p className="muted small">Kein lebendes Pet zum Kämpfen verfügbar.</p>;
+  if (!pets) return <p className="muted small">{t("common:loadingPets")}</p>;
+  if (!active) return <p className="muted small">{t("battle.noFighter")}</p>;
 
   return (
     <div className="stack-sm gm-battle-shell">
       {/* Sauberer Modus-Umschalter: 1v1-Duelle & PvE-Bosse */}
-      <div className="arena-tabs" role="tablist" aria-label="Kampf-Modus">
+      <div className="arena-tabs" role="tablist" aria-label={t("battle.mode")}>
         <button
           type="button"
           role="tab"
@@ -900,7 +893,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
           }}
         >
           <PixelIcon name="duel" size={16} />
-          <span>1v1-Duelle</span>
+          <span>{t("battle.duels")}</span>
         </button>
         <button
           type="button"
@@ -914,14 +907,14 @@ function OwnerBattleView({ owner }: { owner: Address }) {
           }}
         >
           <PixelIcon name="sword" size={16} />
-          <span>PvE-Bosse</span>
+          <span>{t("battle.bosses")}</span>
         </button>
       </div>
 
       {subTab === "bosses" ? (
         <div className="stack-sm">
           {pets.length > 1 && (
-            <div className="gm-pet-strip" role="tablist" aria-label="Kämpfer auswählen">
+            <div className="gm-pet-strip" role="tablist" aria-label={t("battle.chooseFighter")}>
               {pets.map((p) => (
                 <button
                   key={p.id.toString()}
@@ -938,7 +931,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
                   <img src={p.image} alt={p.name} className="pixel" width={24} height={24} />
                   <div className="gm-pet-pill-txt">
                     <strong>{p.name}</strong>
-                    <span>Lv {Number(p.pet.level)}</span>
+                    <span>{t("common:level", { level: Number(p.pet.level) })}</span>
                   </div>
                 </button>
               ))}
@@ -957,6 +950,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
 
 /** Liste aller eigenen Haeuser fuer den NFC-Tab (inkl. Entsperrt-Status) */
 function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: number }) {
+  const { t } = useTranslation(["companion", "common"]);
   const chainId = useChainId();
   const { data: houses } = useChainQuery(
     ["companionAllHouses", owners.join(","), scanTick],
@@ -989,37 +983,35 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
     owners.length > 0,
   );
 
-  if (!houses) return <p className="muted small mb-0">Lade deine Häuser…</p>;
+  if (!houses) return <p className="muted small mb-0">{t("houses.loading")}</p>;
   if (houses.length === 0) {
-    return <p className="muted small mb-0">Noch keine Häuser in deinem Konto.</p>;
+    return <p className="muted small mb-0">{t("houses.none")}</p>;
   }
   return (
     <div className="stack-sm">
       {houses.map((h) => {
-        const t = tierInfo(h.tier);
+        const tier = tierInfo(h.tier);
         const s = loadScan(chainId, h.id);
         const mins = s ? Math.max(0, Math.ceil((s.expiresAt - Date.now()) / 60000)) : 0;
         return (
           <div key={h.id.toString()} className="card subtle mb-0 stack-sm">
             <div className="row">
-              <span style={{ fontSize: "1.45rem" }}>{t.emoji}</span>
+              <span style={{ fontSize: "1.45rem" }}>{tier.emoji}</span>
               <div>
                 <strong className="small">
-                  {t.name} #{h.id.toString()}
+                  {tier.name} #{h.id.toString()}
                 </strong>
                 <div className="row xs muted">
-                  <SlotPips used={h.occupants} total={t.capacity} />
-                  <span>
-                    {h.occupants}/{t.capacity} belegt
-                  </span>
+                  <SlotPips used={h.occupants} total={tier.capacity} />
+                  <span>{t("houses.occupied", { used: h.occupants, total: tier.capacity })}</span>
                 </div>
               </div>
             </div>
             <div>
               {s ? (
-                <span className="badge ok">Entsperrt · {mins}m</span>
+                <span className="badge ok">{t("houses.unlocked", { mins })}</span>
               ) : (
-                <span className="badge">Bereit zum Scannen</span>
+                <span className="badge">{t("houses.ready")}</span>
               )}
             </div>
           </div>
@@ -1034,6 +1026,7 @@ const SWEEP_MIN = 100_000_000_000_000n; // 0.0001 ETH
 
 /** Restguthaben dieses Handys an ein verbundenes Konto zuruecksenden (vor Handywechsel / Abmelden) */
 function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?: bigint; onDone: () => void }) {
+  const { t } = useTranslation(["companion", "common"]);
   const chainId = useChainId();
   const pc = usePublicClient();
   const [confirm, setConfirm] = useState<Address | null>(null);
@@ -1048,7 +1041,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
     try {
       const chain = config.chains.find((x) => x.id === chainId)!;
       const sent = await sweepToOwner({ pc, chain, to });
-      setMsg({ ok: true, text: `${Number(formatEther(sent)).toFixed(4)} ETH an ${short(to)} zurückgesendet.` });
+      setMsg({ ok: true, text: t("sweep.sent", { amount: Number(formatEther(sent)).toFixed(4), to: short(to) }) });
       setConfirm(null);
       onDone();
     } catch (e) {
@@ -1063,22 +1056,21 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
       {confirm ? (
         <div className="card warn mb-0 stack-sm">
           <span className="xs">
-            Ganzes Guthaben an <strong>{short(confirm)}</strong> zurücksenden? Danach kann dieses Handy erst wieder
-            pflegen, wenn es am PC neu aufgeladen wird.
+            <Trans t={t} i18nKey="sweep.confirm" values={{ to: short(confirm) }} components={{ b: <strong />, i: <em /> }} />
           </span>
           <div className="row wrap">
             <button className="btn primary small" disabled={busy} onClick={() => sweep(confirm)}>
-              {busy ? "Sende…" : "Ja, zurücksenden"}
+              {busy ? t("sweep.sending") : t("sweep.yes")}
             </button>
             <button className="btn ghost small" disabled={busy} onClick={() => setConfirm(null)}>
-              Abbrechen
+              {t("common:cancel")}
             </button>
           </div>
         </div>
       ) : (
         owners.map((o) => (
           <button key={o} className="btn secondary small" onClick={() => setConfirm(o)}>
-            Guthaben an {owners.length > 1 ? short(o) : "mein Konto"} zurücksenden
+            {t("sweep.toAccount", { to: owners.length > 1 ? short(o) : t("sweep.myAccount") })}
           </button>
         ))
       )}
@@ -1088,6 +1080,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
 }
 
 export default function Companion() {
+  const { t } = useTranslation(["companion", "common"]);
   const [identity, setIdentity] = useState(0);
   const me = caretakerAddress();
   void identity;
@@ -1125,7 +1118,7 @@ export default function Companion() {
       } else {
         const id = pairIdFrom(cleaned);
         if (!id || !isPairId(id)) {
-          throw new Error("Bitte gib den 8-stelligen Zahlen-Code vom PC ein (oder füge den Kopplungs-Link ein).");
+          throw new Error(t("pairing.badCode"));
         }
         await register(id);
       }
@@ -1139,7 +1132,7 @@ export default function Companion() {
     resetCaretakerKey();
     clearPhonePair();
     for (const k of Object.keys(localStorage)) if (k.startsWith("bdl.scan.")) localStorage.removeItem(k);
-    setBanner({ kind: "info", text: "Abgemeldet. Du kannst jetzt ein neues Konto verbinden." });
+    setBanner({ kind: "info", text: t("pairing.loggedOut") });
     setConfirmLogout(false);
     setTab("care");
     setIdentity((n) => n + 1);
@@ -1151,12 +1144,12 @@ export default function Companion() {
       await phoneRegister(id, me);
       setBanner({
         kind: "ok",
-        text: `Mit dem PC verbunden! Prüfe am PC den Code ${fingerprint(me)} und klicke dort auf „Handy freigeben“.`,
+        text: t("pairing.connected", { code: fingerprint(me) }),
       });
     } catch (e) {
       setBanner({
         kind: "err",
-        text: `${(e as Error).message}. Bitte am PC einen neuen QR-Code / Code erzeugen.`,
+        text: t("pairing.registerFailed", { error: (e as Error).message }),
       });
     }
   }
@@ -1175,17 +1168,17 @@ export default function Companion() {
       if (!house) {
         setBanner({
           kind: "err",
-          text: `Haus #${houseId} existiert auf diesem Netzwerk nicht. Der NFC-Chip gehört evtl. zu einer älteren Test-Version.`,
+          text: t("pairing.houseMissing", { id: houseId.toString() }),
         });
       } else if (keyAddress(key).toLowerCase() === house.tag.toLowerCase()) {
         saveScan(chainId, houseId, key);
         setScanTick((n) => n + 1);
         setTab("care");
-        setBanner({ kind: "ok", text: `Haus #${houseId} entsperrt! Du kannst jetzt 15 Minuten lang pflegen.` });
+        setBanner({ kind: "ok", text: t("pairing.houseUnlocked", { id: houseId.toString() }) });
       } else {
         setBanner({
           kind: "err",
-          text: `Dieser NFC-Chip passt nicht zu Haus #${houseId}. Bitte wende dich an den Haus-Besitzer oder Admin.`,
+          text: t("pairing.chipMismatch", { id: houseId.toString() }),
         });
       }
     });
@@ -1229,7 +1222,7 @@ export default function Companion() {
                 setTab("settings");
                 setHandySub("device");
               }}
-              title="Pflege-Guthaben"
+              title={t("app.balance")}
             >
               <PixelIcon name="coin" size={13} />
               <span>{bal ? `${Number(formatEther(bal.value)).toFixed(3)}` : "…"}</span>
@@ -1242,14 +1235,14 @@ export default function Companion() {
                 setTab("settings");
                 setHandySub("nfc");
               }}
-              title="NFC-Status"
+              title={t("app.nfcStatus")}
             >
               <PixelIcon name={scans.length > 0 ? "unlock" : "lock"} size={12} />
               <span>{scans.length > 0 ? `${bestScanMins}m` : "NFC"}</span>
             </button>
           </div>
         ) : (
-          <span className="badge gold row">Koppeln</span>
+          <span className="badge gold row">{t("app.pair")}</span>
         )}
       </header>
 
@@ -1265,18 +1258,18 @@ export default function Companion() {
         <IosHints />
 
         {!c ? (
-          <StatusBanner kind="err">Auf diesem Netzwerk (Chain {chainId}) ist BDL Pets nicht verfügbar.</StatusBanner>
+          <StatusBanner kind="err">{t("app.noNetwork", { chainId })}</StatusBanner>
         ) : grantsError && !grants ? (
           <section className="card warn">
-            <p className="small">Keine Verbindung zum Server. Prüfe dein Internet / WLAN.</p>
+            <p className="small">{t("app.noServer")}</p>
             <button className="btn primary small" onClick={() => refetch()}>
-              Nochmal versuchen
+              {t("common:retry")}
             </button>
           </section>
         ) : !grants ? (
           <section className="card" style={{ textAlign: "center", padding: 28 }}>
             <div style={{ fontSize: "2rem" }}></div>
-            <p className="muted small mb-0">Verbinde mit BDL Pets…</p>
+            <p className="muted small mb-0">{t("app.connecting")}</p>
           </section>
         ) : !connected ? (
           /* -------------------- Gefuehrtes Onboarding (noch nicht gekoppelt) -------------------- */
@@ -1291,44 +1284,42 @@ export default function Companion() {
                 style={{ borderRadius: 6, border: "2px solid var(--accent)", background: "#131026" }}
               />
               <div>
-                <h2 style={{ margin: 0, color: "var(--accent)" }}>Handy verbinden</h2>
-                <div className="xs muted">Einmal einrichten – danach 30 Tage einfach pflegen!</div>
+                <h2 style={{ margin: 0, color: "var(--accent)" }}>{t("pairing.title")}</h2>
+                <div className="xs muted">{t("pairing.subtitle")}</div>
               </div>
             </div>
 
             {pair && (
               <StatusBanner kind="info">
-                <strong>Warte auf Bestätigung am PC…</strong>
+                <strong>{t("pairing.waiting")}</strong>
                 <div className="xs mt-1">
-                  Prüfe am PC, ob dort der Code <strong>{fingerprint(me)}</strong> steht, und klicke auf{" "}
-                  <strong>„Handy jetzt freigeben“</strong>.
+                  <Trans t={t} i18nKey="pairing.waitingHint" values={{ code: fingerprint(me) }} components={{ b: <strong />, i: <em /> }} />
                 </div>
                 <button className="btn secondary small mt-1" onClick={() => refetch()}>
-                  Status jetzt prüfen
+                  {t("pairing.checkNow")}
                 </button>
               </StatusBanner>
             )}
 
             <div className="card subtle mb-0" style={{ textAlign: "center" }}>
-              <div className="xs muted">Dein Sicherheits-Code für den PC:</div>
+              <div className="xs muted">{t("pairing.securityCode")}</div>
               <div style={{ margin: "8px 0" }}>
                 <span className="code-display">{fingerprint(me)}</span>
               </div>
-              <div className="xs muted">Diesen Code zeigst du in Schritt 3 mit dem PC ab.</div>
+              <div className="xs muted">{t("pairing.securityHint")}</div>
             </div>
 
             <div className="stack-sm">
               <div className="onboarding-step">
                 <span className="step-num">1</span>
                 <div className="small">
-                  Öffne BDL Pets am <strong>PC</strong> und klicke oben auf <strong>„Handy koppeln“</strong>.
+                  <Trans t={t} i18nKey="pairing.step1" components={{ b: <strong />, i: <em /> }} />
                 </div>
               </div>
               <div className="onboarding-step">
                 <span className="step-num">2</span>
                 <div className="small">
-                  <strong>QR-Code</strong> mit der Kamera scannen – <em>oder</em> den <strong>8-stelligen Code</strong>{" "}
-                  vom PC hier unten eintippen:
+                  <Trans t={t} i18nKey="pairing.step2" components={{ b: <strong />, i: <em /> }} />
                 </div>
               </div>
             </div>
@@ -1337,12 +1328,12 @@ export default function Companion() {
               <input
                 value={manual}
                 onChange={(e) => setManual(e.target.value)}
-                placeholder="8-stelliger Code (z.B. 1234 5678)"
+                placeholder={t("pairing.codePlaceholder")}
                 inputMode="numeric"
                 style={{ fontSize: "1.1rem", textAlign: "center", letterSpacing: "0.1em" }}
               />
               <button className="btn primary full" disabled={!manual.trim()} onClick={pairFromInput}>
-                Mit PC verbinden
+                {t("pairing.connect")}
               </button>
             </div>
           </section>
@@ -1373,34 +1364,30 @@ export default function Companion() {
                     className={`chip ${handySub === "nfc" ? "active" : ""}`}
                     onClick={() => setHandySub("nfc")}
                   >
-                    <PixelIcon name="nfc" size={14} /> NFC &amp; Häuser ({scans.length})
+                    <PixelIcon name="nfc" size={14} /> {t("menu.nfcHouses", { count: scans.length })}
                   </button>
                   <button
                     type="button"
                     className={`chip ${handySub === "device" ? "active" : ""}`}
                     onClick={() => setHandySub("device")}
                   >
-                    <PixelIcon name="gear" size={14} /> Gerät &amp; Push
+                    <PixelIcon name="gear" size={14} /> {t("menu.devicePush")}
                   </button>
                 </div>
 
                 {handySub === "nfc" ? (
                   <>
                     <section className="card highlight">
-                      <h3>NFC-Chip scannen</h3>
+                      <h3>{t("menu.scanTitle")}</h3>
                       <p className="small mb-0">
-                        Halte einfach {isWebCompanion() ? <>den <strong>oberen Rand deines iPhones</strong></> : <>die <strong>Rückseite deines Handys</strong></>} an den NFC-Sticker unter deinem 3D-Haus.
-                        {isWebCompanion() && " Tippe dann auf die Mitteilung, die erscheint."}
-                        {" "}Die App erkennt das Haus automatisch und schaltet die Pflege für <strong>15 Minuten</strong> frei.
+                        <Trans t={t} i18nKey={isWebCompanion() ? "menu.scanIos" : "menu.scanAndroid"} components={{ b: <strong />, i: <em /> }} />
                       </p>
                     </section>
 
                     <section className="card">
-                      <h3>Aktive Scans ({scans.length})</h3>
+                      <h3>{t("menu.activeScans", { count: scans.length })}</h3>
                       {scans.length === 0 ? (
-                        <p className="muted small mb-0">
-                          Gerade ist kein Haus entsperrt. Halte dein Handy an ein 3D-Haus, um loszulegen!
-                        </p>
+                        <p className="muted small mb-0">{t("menu.noScans")}</p>
                       ) : (
                         <div className="stack-sm">
                           {scans.map((s) => {
@@ -1410,8 +1397,8 @@ export default function Companion() {
                             return (
                               <div key={s.houseId.toString()} className="card subtle mb-0">
                                 <div className="row between small">
-                                  <strong>Haus #{s.houseId.toString()}</strong>
-                                  <span className="badge ok">noch {mins} min</span>
+                                  <strong>{t("common:house", { id: s.houseId.toString() })}</strong>
+                                  <span className="badge ok">{t("menu.minsLeft", { mins })}</span>
                                 </div>
                                 <div className="bar mt-1">
                                   <div style={{ width: `${pct}%`, backgroundColor: "var(--ok)" }} />
@@ -1423,57 +1410,51 @@ export default function Companion() {
                       )}
                     </section>
                     <section className="card">
-                      <h3>Deine Häuser</h3>
+                      <h3>{t("menu.yourHouses")}</h3>
                       <NfcHousesList owners={grants.map((g) => g.owner)} scanTick={scanTick} />
                     </section>
                   </>
                 ) : (
                   <>
                     <section className="card">
-                      <h3>Verbundene Konten</h3>
+                      <h3>{t("menu.accounts")}</h3>
                       {grants.map((g) => {
                         const days = Math.max(0, Math.ceil((g.until * 1000 - Date.now()) / 86_400_000));
                         return (
                           <div key={g.owner} className="card subtle mb-0 row between wrap">
                             <div>
                               <div className="small">
-                                <strong>Konto {short(g.owner)}</strong>
+                                <strong>{t("menu.account", { address: short(g.owner) })}</strong>
                               </div>
-                              <div className="xs muted">
-                                Freigegeben bis {new Date(g.until * 1000).toLocaleDateString("de-CH")}
-                              </div>
+                              <div className="xs muted">{t("menu.grantedUntil", { date: fmtDate(g.until * 1000) })}</div>
                             </div>
-                            <span className={`badge ${days <= 3 ? "danger" : "ok"}`}>noch {days} Tage</span>
+                            <span className={`badge ${days <= 3 ? "danger" : "ok"}`}>{t("menu.daysLeft", { days })}</span>
                           </div>
                         );
                       })}
                     </section>
 
                     <section className="card">
-                      <h3>Pflege-Guthaben</h3>
+                      <h3>{t("menu.balanceTitle")}</h3>
                       <div className="row between">
-                        <span className="small">Aktuelles Guthaben:</span>
+                        <span className="small">{t("menu.currentBalance")}</span>
                         <strong className="pixel-font ok-text">
                           {bal ? `${Number(formatEther(bal.value)).toFixed(4)} ETH` : "…"}
                         </strong>
                       </div>
-                      <p className="xs muted mt-1 mb-0">
-                        Gebühren füllt die BDL-Tankstelle automatisch nach, wenn das Guthaben knapp wird. Guthaben auf
-                        dem Handy geht beim Deinstallieren der App verloren.
-                      </p>
+                      <p className="xs muted mt-1 mb-0">{t("menu.balanceHint")}</p>
                       <SweepButtons owners={grants.map((g) => g.owner)} balance={bal?.value} onDone={() => refetchBal()} />
                     </section>
 
                     <TurnierAlarmCard owners={grants.map((g) => g.owner)} />
 
                     <section className="card">
-                      <h3>Dieses Gerät</h3>
+                      <h3>{t("menu.deviceTitle")}</h3>
                       <p className="xs muted">
-                        Dieses Handy darf <strong>nur deine Pets pflegen, kämpfen &amp; ein-/ausziehen</strong> – es kann
-                        nichts verkaufen oder übertragen.
+                        <Trans t={t} i18nKey="menu.deviceRights" components={{ b: <strong />, i: <em /> }} />
                       </p>
                       <div className="row between small">
-                        <span>Geräte-Code:</span>
+                        <span>{t("menu.deviceCode")}</span>
                         <strong>{fingerprint(me)}</strong>
                       </div>
                       <div className="row between wrap xs muted mt-1">
@@ -1487,48 +1468,48 @@ export default function Companion() {
                             setTimeout(() => setCopied(false), 2000);
                           }}
                         >
-                          {copied ? "Kopiert" : "Adresse kopieren"}
+                          {copied ? t("menu.copied") : t("menu.copyAddress")}
                         </button>
                       </div>
 
                       <details className="tech-box">
-                        <summary>Weiteres Konto koppeln / Abmelden</summary>
+                        <summary>{t("menu.morePairLogout")}</summary>
                         <div className="stack-sm">
                           <div className="row">
                             <input
                               className="grow"
                               value={manual}
                               onChange={(e) => setManual(e.target.value)}
-                              placeholder="8-stelliger Code vom PC"
+                              placeholder={t("menu.pcCode")}
                             />
                             <button className="btn secondary small" disabled={!manual.trim()} onClick={pairFromInput}>
-                              Koppeln
+                              {t("menu.pair")}
                             </button>
                           </div>
 
                           {!confirmLogout ? (
                             <button className="btn danger small" onClick={() => setConfirmLogout(true)}>
-                              Handy abmelden
+                              {t("menu.logout")}
                             </button>
                           ) : (
                             <div className="card warn mb-0 stack-sm">
-                              <span className="xs">
-                                Wirklich abmelden? Das Handy bekommt einen neuen Schlüssel und muss danach am PC neu
-                                freigegeben werden.
-                              </span>
+                              <span className="xs">{t("menu.logoutConfirm")}</span>
                               {bal && bal.value >= SWEEP_MIN && (
                                 <span className="xs">
-                                  <strong>Achtung:</strong> Auf diesem Handy liegen noch{" "}
-                                  {Number(formatEther(bal.value)).toFixed(4)} ETH. Nach dem Abmelden sind sie verloren –
-                                  zuerst oben unter „Pflege-Guthaben“ zurücksenden.
+                                  <Trans
+                                    t={t}
+                                    i18nKey="menu.logoutFunds"
+                                    values={{ amount: Number(formatEther(bal.value)).toFixed(4) }}
+                                    components={{ b: <strong />, i: <em /> }}
+                                  />
                                 </span>
                               )}
                               <div className="row wrap">
                                 <button className="btn danger small" onClick={doLogout}>
-                                  Ja, abmelden
+                                  {t("menu.logoutYes")}
                                 </button>
                                 <button className="btn ghost small" onClick={() => setConfirmLogout(false)}>
-                                  Abbrechen
+                                  {t("common:cancel")}
                                 </button>
                               </div>
                             </div>
@@ -1545,7 +1526,7 @@ export default function Companion() {
       </main>
 
       {connected && (
-        <nav className="bottom-nav gm-dock" aria-label="App-Navigation">
+        <nav className="bottom-nav gm-dock" aria-label={t("app.navigation")}>
           <button
             type="button"
             className={`bottom-nav-btn ${tab === "care" ? "active" : ""}`}
@@ -1559,7 +1540,7 @@ export default function Companion() {
               <PixelIcon name="paw" size={22} />
               {scans.length > 0 && <span className="gm-dock-dot ok" />}
             </span>
-            <span>Pflege</span>
+            <span>{t("app.tabCare")}</span>
           </button>
           <button
             type="button"
@@ -1573,7 +1554,7 @@ export default function Companion() {
             <span className="gm-dock-icon">
               <PixelIcon name="sword" size={22} />
             </span>
-            <span>Kampf</span>
+            <span>{t("app.tabBattle")}</span>
           </button>
           <button
             type="button"
@@ -1587,7 +1568,7 @@ export default function Companion() {
             <span className="gm-dock-icon">
               <PixelIcon name="gear" size={22} />
             </span>
-            <span>Menü</span>
+            <span>{t("app.tabMenu")}</span>
           </button>
         </nav>
       )}

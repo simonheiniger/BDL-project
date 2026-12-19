@@ -11,7 +11,8 @@
     "native:build": "node scripts/native-prepare.mjs",
     "native:apk": "cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../public/bdl-pets.apk",
     "dev:native": "vite --host --mode native --port 5173 --strictPort",
-    "native:dev": "node scripts/native-dev.mjs"
+    "native:dev": "node scripts/native-dev.mjs",
+    "i18n:check": "node scripts/check-i18n.mjs"
   },
   "dependencies": {
     "@capacitor-firebase/messaging": "^6.3.1",
@@ -20,9 +21,12 @@
     "@capacitor/core": "^6.2.3",
     "@tanstack/react-query": "^5.107.1",
     "firebase": "^11.10.0",
+    "i18next": "^26.7.2",
+    "i18next-browser-languagedetector": "^8.3.2",
     "qrcode": "^1.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-i18next": "^17.1.13",
     "react-router-dom": "^7.18.5",
     "viem": "^2.57.17",
     "wagmi": "^2.19.5"

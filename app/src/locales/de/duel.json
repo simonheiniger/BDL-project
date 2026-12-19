@@ -1,0 +1,120 @@
+{
+  "games": {
+    "0": { "title": "Reflex-Matrix", "desc": "15s Ziel-Raster auf demselben Seed – höchste Trefferzahl gewinnt!" },
+    "1": { "title": "Zahlen-Code Blitz", "desc": "Knacke denselben 4-stelligen Geheimcode schneller & in weniger Zügen!" },
+    "2": { "title": "Timber-Pet", "desc": "25s Holzhacken auf demselben Baum – mit Gold-Stämmen, Eis-Bonus & Fieber!" },
+    "3": { "title": "Sandsack-Kombo", "desc": "25s Schlag-Kombos & roter Konter-Block auf identischer Sequenz!" },
+    "4": { "title": "Snack-Koch", "desc": "32s Bestellungen & VIP-Gold-Menüs schneller nachbauen!" },
+    "5": { "title": "Pet-Angeln", "desc": "32s Fang-Duell mit 5 Fisch-Arten – wer zieht mehr Punkte an Land?" },
+    "6": { "title": "Wolken-Hüpfer", "desc": "Endlos-Doodle-Jump auf denselben Wolken – wer kommt höher?" },
+    "7": { "title": "Crossy-Pet", "desc": "35s über dieselben Straßen, Flüsse & Gold-Münzen hüpfen!" },
+    "8": { "title": "Wario-Blitz", "desc": "10 blitzschnelle Mikrospiele aus 8 Variationen auf demselben Seed!" },
+    "9": { "title": "Moorhuhn-Jagd", "desc": "60s schottische Moorhuhn-Jagd auf identischem Seed – wer trifft mehr?" },
+    "10": { "title": "Hex-Flow", "desc": "60s Flow-Free-Hexes auf identischen Sechseck-Boards – verbinde alle Farben ohne Kreuzung!" },
+    "11": { "title": "Pfeil-Flucht", "desc": "60s Arrow-Escape auf identischen Pfeil-Rätseln – befreie alle Pfeile ohne Herzen zu verlieren!" }
+  },
+  "reflex": {
+    "title": "REFLEX-DUELL",
+    "miss": "{{count}} MISS"
+  },
+  "code": {
+    "title": "CODE-DUELL",
+    "tries": "VERSUCHE",
+    "hint": "Errate die 4 verschiedenen Ziffern:",
+    "check": "PRÜFEN",
+    "exact": "{{count}} richtig",
+    "near": "{{count}} falsche Stelle"
+  },
+  "errors": {
+    "badStake": "Ungültiger Einsatz (z. B. 0.001).",
+    "phoneLimit": "Auf dem Handy gilt ein Sicherheitslimit von max. 0.05 ETH Einsatz.",
+    "createFailed": "Duell konnte nicht erstellt werden.",
+    "joinFailed": "Duell konnte nicht angenommen werden.",
+    "noDuelId": "Duell-ID konnte nicht ermittelt werden.",
+    "noProgression": "Der <b>PetProgression</b>-Contract ist auf diesem Netzwerk noch nicht aktiv."
+  },
+  "tx": {
+    "create": "1v1-Duell erstellen",
+    "join": "Duell #{{id}} annehmen",
+    "settle": "Duell #{{id}} auswerten",
+    "cancel": "Duell abbrechen",
+    "withdraw": "Gewinn auszahlen"
+  },
+  "busy": {
+    "saving": "Ergebnis wird gespeichert…",
+    "sending": "Herausforderung wird gesendet…",
+    "settling": "Duell wird ausgewertet…"
+  },
+  "hub": {
+    "winnings": "<b>{{amount}} ETH</b> Gewinne abholen",
+    "withdraw": "Auszahlen",
+    "onPc": "→ am PC",
+    "yourFighter": "Dein Kämpfer",
+    "challenge": "Herausfordern",
+    "list": "Herausforderungen",
+    "open": "Offen ({{count}})",
+    "history": "Verlauf ({{count}})",
+    "showScores": "Meine Punkte anzeigen (1× signieren, 24 h)",
+    "emptyOpen": "Gerade keine offenen Duelle – tippe oben auf „Herausfordern“!",
+    "emptyHistory": "Noch keine Duelle gespielt.",
+    "highStake": "Hoch!",
+    "toYou": "An dich!",
+    "waiting": " → {{opponent}} · wartet",
+    "everyone": "alle",
+    "myScore": "Du: {{score}}",
+    "cancelConfirm": "Abbrechen?",
+    "forOther": "Für {{name}}",
+    "play": "Spielen",
+    "win": "Sieg",
+    "winner": "Sieger: {{name}}",
+    "cancelled": "Abgebrochen",
+    "running": "Läuft…"
+  },
+  "wizard": {
+    "back": "← Zurück",
+    "changeGame": "← Spiel ändern",
+    "stepGame": "1. Spiel",
+    "stepGameDone": "1. {{game}}",
+    "stepStake": "2. Einsatz & Start",
+    "whichGame": "Welches Spiel willst du spielen?",
+    "potFree": "Gratis (nur XP)",
+    "pot": "{{amount}} ETH Pot",
+    "opponent": "Gegner",
+    "allPlayers": "Alle Spieler",
+    "openDuel": "Offenes Duell",
+    "howMuch": "Wie viel Einsatz?",
+    "phoneMax": "Max. 0.05 ETH auf dem Handy",
+    "customStake": "Eigener Einsatz in ETH",
+    "phoneMaxHint": "Auf dem Handy sind beim Herausfordern maximal <b>0.05 ETH</b> erlaubt (höhere Herausforderungen kannst du aber annehmen!).",
+    "whom": "Wen herausfordern? (optional)",
+    "openForAll": "Offen für alle",
+    "walletPlaceholder": "oder 0x… Wallet-Adresse eingeben",
+    "start": "Jetzt spielen & herausfordern ({{stake}})"
+  },
+  "play": {
+    "title": "1v1-Duell: {{game}}",
+    "yourRun": "Dein Lauf",
+    "openOpponent": "Offener Gegner"
+  },
+  "result": {
+    "titleSent": "Herausforderung gestartet!",
+    "titleWon": "Duell gewonnen!",
+    "titleEnded": "Duell beendet",
+    "scoreSet": "SCORE GESETZT!",
+    "win": "★ SIEG! ★",
+    "lose": "KNAPP VERLOREN",
+    "livePush": "Duell #{{id}} ist live – {{name}} wurde per Push herausgefordert!",
+    "liveOpen": "Duell #{{id}} ist offen – jetzt kann jeder deinen Score von {{score}} angreifen!",
+    "wonXp": "Stark! Du holst +{{xp}} XP!",
+    "wonXpPot": "Stark! Du holst +{{xp}} XP & den ETH-Pot!",
+    "lostXp": "Guter Versuch! Du bekommst +{{xp}} Trainings-XP.",
+    "next": "Weiter"
+  },
+  "highStake": {
+    "title": "Achtung: Hoher Einsatz!",
+    "amount": "{{amount}} ETH Einsatz",
+    "text": "Diese Herausforderung ({{game}}) hat einen <b>hohen Einsatz über 0.05 ETH</b>. Bist du sicher, dass du sie mit <b>{{pet}}</b> annehmen möchtest?",
+    "duel": "1v1-Duell",
+    "accept": "Ja, annehmen & spielen"
+  }
+}

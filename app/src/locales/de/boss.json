@@ -1,0 +1,347 @@
+{
+  "bosses": {
+    "0": {
+      "name": "Wald-Schleim",
+      "desc": "Spalt-Schleime, Gift-Pfützen, Hüpf-Bälle & Schleim-Beben"
+    },
+    "1": {
+      "name": "Giga-Staubsauger",
+      "desc": "Der Erzfeind jedes Haustiers: Saug-Sog, Staub-Mauer, Kabel-Laser & Staub-Flusen!"
+    },
+    "2": {
+      "name": "Dr. Pieks",
+      "desc": "Grusel-Tierarzt mit Spritzen-Sturzflug, Medizin-Nebel, Pillen-Schwarm & Spritzen-Hagel!"
+    },
+    "3": {
+      "name": "Schatten-Jäger",
+      "desc": "ALPTRAUM-BOSS: Meister-Tierfänger mit Schrotflinte, Bärenfallen, Rauchbombe, Fangnetz & bis zu 300 XP!"
+    }
+  },
+  "upgrades": {
+    "multishot": {
+      "name": "Fächer-Schuss",
+      "desc": "+1 Extra-Projektil pro Salve!"
+    },
+    "firerate": {
+      "name": "Schnellfeuer",
+      "desc": "+28% höhere Schuss-Geschwindigkeit!"
+    },
+    "orbit": {
+      "name": "Kreisende Klingen",
+      "desc": "Beschwört +2 rotierende Klingen um dein Pet!"
+    },
+    "lightning": {
+      "name": "Ketten-Blitz",
+      "desc": "Schlägt alle 2.4s automatisch in Boss & Minions ein!"
+    },
+    "nova": {
+      "name": "Feuer-Nova",
+      "desc": "Entfesselt alle 3.4s eine Feuer-Ringwelle um dich!"
+    },
+    "vampiric": {
+      "name": "Vampir-Kraft",
+      "desc": "+28% Schaden & XP-Gems heilen +3 HP!"
+    },
+    "boots": {
+      "name": "Turbo-Stiefel",
+      "desc": "+20% Lauf-Tempo & −25% Dash-Abklingzeit!"
+    },
+    "shield_heal": {
+      "name": "Heil-Schub & Schild",
+      "desc": "Heilt sofort +35% HP & gibt +1 Gratis-Schutzschild!"
+    },
+    "boomerang": {
+      "name": "Heiliges Kreuz",
+      "desc": "Wirft rotierende Bumerang-Kreuze, die doppelt treffen!"
+    },
+    "whip": {
+      "name": "Vampir-Peitsche",
+      "desc": "Peitscht links & rechts mit breiten Lichtbögen!"
+    },
+    "frost_lance": {
+      "name": "Eis-Speer",
+      "desc": "Durchschlagender Frost-Speer verlangsamt den Boss!"
+    },
+    "meteor": {
+      "name": "Kometen-Regen",
+      "desc": "Lässt Kometen krachen & hinterlässt brennende Lava!"
+    },
+    "garlic": {
+      "name": "Heilige Aura",
+      "desc": "Pulsierende Energie-Aura verbrennt alle nahen Gegner!"
+    },
+    "beam": {
+      "name": "Sonnen-Laser",
+      "desc": "Feuert alle 2.7s einen breiten durchschlagenden Laser!"
+    },
+    "drone": {
+      "name": "Kampf-Drohne",
+      "desc": "Beschwört schwebende Begleiter-Drohnen mit Auto-Feuer!"
+    },
+    "poison_flask": {
+      "name": "Gift-Kolben",
+      "desc": "Wirft Säure-Flaschen, die riesige Gift-Wolken bilden!"
+    },
+    "sawblade": {
+      "name": "Sägeblatt",
+      "desc": "Abprallende Metall-Sägeblätter schneiden durch alle Gegner!"
+    },
+    "homing_missiles": {
+      "name": "Seelen-Raketen",
+      "desc": "Zielsuchende Energie-Raketen jagen automatisch Boss & Mobs!"
+    },
+    "black_hole": {
+      "name": "Schatten-Strudel",
+      "desc": "Beschwört ein Schwarzes Loch, das Mobs ansaugt & zerquetscht!"
+    },
+    "holy_rain": {
+      "name": "Sternen-Hagel",
+      "desc": "Lässt goldene Sternschnuppen direkt auf Gegner krachen!"
+    },
+    "shock_mine": {
+      "name": "Schock-Mine",
+      "desc": "Legt beim Laufen Elektro-Minen, die bei Gegner-Kontakt explodieren!"
+    },
+    "flamethrower": {
+      "name": "Flammenwerfer",
+      "desc": "Sprüht einen extrem heißen Feuerkegel in Richtung nächstes Ziel!"
+    },
+    "spirit_wolf": {
+      "name": "Geister-Wölfe",
+      "desc": "Beschwört Geister-Begleiter, die selbstständig Gegner anspringen!"
+    },
+    "turret": {
+      "name": "Kristall-Geschütz",
+      "desc": "Stellt kleine Auto-Türme auf, die eigenständig auf Boss & Mobs feuern!"
+    },
+    "axe_arc": {
+      "name": "Wurf-Axt",
+      "desc": "Wirft schwere Äxte im hohen Bogen durch ganze Mob-Horden!"
+    },
+    "chakram": {
+      "name": "Ketten-Chakram",
+      "desc": "Glühende Wurfscheibe prallt automatisch von Gegner zu Gegner ab!"
+    },
+    "shadow_clone": {
+      "name": "Schatten-Klon",
+      "desc": "Ein leuchtender Geist-Klon deines Pets folgt dir & feuert mit!"
+    },
+    "clock_lancet": {
+      "name": "Eis-Uhr",
+      "desc": "Rotierender Eisstrahl friert Mobs komplett ein & bremst den Boss!"
+    },
+    "pentagram": {
+      "name": "Heiliges Pentagramm",
+      "desc": "Löscht alle ~15s alle Mobs & Boss-Projektile in XP-Gems aus!"
+    }
+  },
+  "evolutions": {
+    "barrage": {
+      "name": "MASCHINEN-SALVE",
+      "desc": "Durchschlagender goldener 5-fach Plasma-Sturm!"
+    },
+    "inferno_ring": {
+      "name": "INFERNO-RING",
+      "desc": "Riesige brennende Sensen mit Feuer-Spur!"
+    },
+    "blood_storm": {
+      "name": "BLUT-GEWITTER",
+      "desc": "3 rote Himmels-Blitze gleichzeitig + Lebensraub!"
+    },
+    "phantom_dash": {
+      "name": "PHANTOM-DASH",
+      "desc": "Jeder Dash zündet eine Explosions-Welle & lädt Schild!"
+    },
+    "holy_storm": {
+      "name": "HEILIGER STURM",
+      "desc": "Goldene Doppel-Peitschen & 2 Riesen-Bumerang-Kreuze!"
+    },
+    "cataclysm": {
+      "name": "KATAKLYSMUS",
+      "desc": "Eis- & Feuer-Meteore mit Frost-Lava & Eis-Verlangsamung!"
+    },
+    "soul_eater": {
+      "name": "SEELEN-FRESSER",
+      "desc": "Riesige blutrote Vampir-Aura, die permanent HP raubt!"
+    },
+    "sky_cannon": {
+      "name": "HIMMELS-KANONE",
+      "desc": "Doppelter Mega-Laser + Blitz-Einschlag auf einmal!"
+    },
+    "swarm_fleet": {
+      "name": "SCHWARM-FLOTTE",
+      "desc": "4 goldene Kampf-Drohnen mit Fächer-Dauerfeuer!"
+    },
+    "plague_inferno": {
+      "name": "SEUCHEN-INFERNO",
+      "desc": "Riesige toxische Feuer-Wolken verbrennen die ganze Arena!"
+    },
+    "turbo_saw": {
+      "name": "TURBO-KREISSÄGE",
+      "desc": "Riesige Doppel-Sägeblätter prallen 6× ultraschnell ab!"
+    },
+    "star_singularity": {
+      "name": "STERNEN-SINGULARITÄT",
+      "desc": "Schwarze Löcher ziehen Gegner direkt unter den Sternen-Hagel!"
+    },
+    "napalm_field": {
+      "name": "NAPALM-MINENFELD",
+      "desc": "Riesige Napalm-Minen explodieren in brennende Lava-Felder!"
+    },
+    "alpha_pack": {
+      "name": "ALPHA-RUDEL",
+      "desc": "Goldene Alpha-Wölfe & Schnellfeuer-Laser-Geschütze dominieren das Feld!"
+    },
+    "crimson_vortex": {
+      "name": "BLUT-WIRBEL",
+      "desc": "Riesige Doppel-Äxte & 7-fach abprallende Blut-Chakrams!"
+    },
+    "time_eclipse": {
+      "name": "ZEIT-EKLIPSE",
+      "desc": "Pentagramm friert den Boss ein & lädt 30% schneller auf!"
+    },
+    "phantom_army": {
+      "name": "GEISTER-ARMEE",
+      "desc": "2 leuchtende Pet-Klone mit Doppelfeuer & verstärkten Geister-Wölfen!"
+    }
+  },
+  "runMods": {
+    "normal": {
+      "label": "KLASSISCH",
+      "desc": "Standard-Regeln"
+    },
+    "bloodmoon": {
+      "label": "BLUTMOND",
+      "desc": "Schnellere Gegner, +50% XP!"
+    },
+    "glasscannon": {
+      "label": "GLASKANONE",
+      "desc": "+35% Schaden für beide Seiten!"
+    },
+    "turbodash": {
+      "label": "TURBO-DASH",
+      "desc": "Halbe Dash-Zeit, cleverer Boss!"
+    },
+    "treasure": {
+      "label": "SCHATZ-RAUSCH",
+      "desc": "Mehr Elites, Truhen & Schreine!"
+    }
+  },
+  "float": {
+    "rage": "WUT-PHASE!",
+    "shield": "SCHILD!",
+    "cableCurrent": "KABEL-STROM!",
+    "dustWall": "STAUB-MAUER!",
+    "suction": "SAUG-SOG!",
+    "vaccineFlight": "IMPFFLUG!",
+    "vaccineFlightDouble": "DOPPEL-IMPFFLUG!",
+    "pillSwarm": "PILLEN-SCHWARM!",
+    "syringeHail": "SPRITZEN-HAGEL!",
+    "smokeBomb": "RAUCHBOMBE!",
+    "shotgun": "SCHROTFLINTE!",
+    "net": "FANGNETZ!",
+    "bearTraps": "BÄRENFALLEN!",
+    "magnetChest": "MAGNET-TRUHE!",
+    "powerShrine": "KRAFT-SCHREIN!",
+    "healCircle": "HEIL-KREIS!",
+    "explosiveBarrels": "EXPLOSIV-FÄSSER!",
+    "magnetHeal": "MAGNET! +{{hp}} HP",
+    "chestUpgrade": "TRUHE: +1 {{name}}!",
+    "chestHeal": "TRUHE: +{{hp}} HP!",
+    "heal": "+{{hp}} HP",
+    "boom": "BOOM!",
+    "surrounded": "UMZINGELT!",
+    "eliteLeader": "ELITE-ANFÜHRER!",
+    "plusShield": "+1 SCHILD",
+    "superUlt": "SUPER-ULT!",
+    "pentagram": "PENTAGRAMM!",
+    "timeEclipse": "ZEIT-EKLIPSE!",
+    "eliteChest": "ELITE-TRUHE!",
+    "caught": "GEFANGEN!",
+    "narcosis": "NARKOSE!",
+    "snapped": "ZUGESCHNAPPT!"
+  },
+  "arena": {
+    "xpBarTitle": "Sammle Kristall-Gems für Level-Up-Upgrades!",
+    "level": "LV {{level}} · {{xp}}/{{next}} XP",
+    "soundOn": "Ton einschalten",
+    "soundOff": "Ton ausschalten",
+    "leave": "Kampf verlassen",
+    "leaveConfirm": "Wirklich verlassen? Nochmal tippen",
+    "quit": "BEENDEN?",
+    "mobWave": "MOB-WELLE",
+    "emptySlot": "Leerer Waffen-Slot",
+    "upgradeLevel": "{{name}} (LV {{level}})",
+    "fight": "FIGHT!",
+    "rotate": "Handy quer drehen für Vollbild!",
+    "awakens": "ACHTUNG: {{boss}} ERWACHT!",
+    "dash": "DASH",
+    "ult": "ULT!",
+    "levelUp": "LEVEL UP! WÄHLE EIN POWER-UP",
+    "evolution": "EVOLUTION!",
+    "new": "NEU!",
+    "levelStep": "LV {{from}} → {{to}}",
+    "combo": "★ KOMBO: {{name}}!",
+    "reroll": "↻ NEU WÜRFELN ({{count}})",
+    "dashDesktop": "DASH! (Leertaste)",
+    "dashPct": "Dash {{pct}}%",
+    "ultDesktop": "SUPER-ULT! (E)",
+    "ultPct": "ULT {{pct}}%",
+    "controls": "Steuerung: WASD / Pfeiltasten oder Maus ziehen · <b>Leertaste</b> = Dash · <b>E</b> = Super-ULT"
+  },
+  "end": {
+    "win": "SIEG!",
+    "lose": "NIEDERLAGE",
+    "wonText": "<b>{{pet}}</b> hat <b>{{boss}}</b> besiegt!",
+    "lostText": "<b>{{boss}}</b> war diesmal stärker – nächstes Mal!",
+    "time": "Zeit",
+    "damage": "Schaden",
+    "minions": "Minions",
+    "level": "Level",
+    "levelValue": "LV {{level}}",
+    "claim": "XP einlösen ▶",
+    "next": "Weiter ▶"
+  },
+  "select": {
+    "starting": "Starte Boss-Arena…",
+    "evaluating": "Werte Kampf aus…",
+    "sendingReward": "Sende Belohnung…",
+    "httpError": "Fehler {{status}}",
+    "rewardTx": "Kampf-Belohnung (+{{xp}} XP)",
+    "xpTx": "Kampf-XP (+{{xp}} XP)",
+    "credited": "+{{xp}} XP gutgeschrieben!",
+    "noProgression": "PetProgression-Contract ist auf diesem Netzwerk noch nicht deployed – bitte am PC einlösen oder deployen.",
+    "intro": "<b>Echtzeit Boss-Arena:</b> Steuere {{pet}} frei durch die Arena, weiche Boss-Attacken mit <b>Dash</b> aus, sammle <b>XP-Gems</b> und wähle bei jedem <b>Level-Up</b> mächtige Waffen-Upgrades (Fächer-Schuss, Kreisende Klingen, Ketten-Blitz, Feuer-Nova)!",
+    "perks": "<b>Kleidungs-Perks ({{count}} Teile):</b> ",
+    "perkFire": "+10% Feuerrate",
+    "perkShield": " · +1 Start-Schutzschild",
+    "perkDamage": " · +15% Schaden",
+    "perkTip": "Tipp: Zieh {{pet}} Kleidung an (1 / 3 / 5 Teile) für Start-Boni in der Boss-Arena!",
+    "tiers": {
+      "0": "LEICHT",
+      "1": "MITTEL",
+      "2": "SCHWER",
+      "3": "ALPTRAUM"
+    },
+    "hp": "{{hp}} HP",
+    "xp": "+{{xp}} XP",
+    "xpRange": "+{{min}}–{{max}} XP",
+    "fight": "KÄMPFEN ▶"
+  },
+  "result": {
+    "won": "SIEG!",
+    "lost": "NIEDERLAGE",
+    "bossDefeated": "{{boss}} besiegt!",
+    "defeatedBy": "Besiegt von {{boss}}",
+    "hp": "{{hp}} / {{max}} HP",
+    "time": "Zeit",
+    "arenaLevel": "Arena-Level",
+    "damage": "Schaden",
+    "minions": "Minions",
+    "build": "Build ({{count}} Upgrades)",
+    "claim": "+{{xp}} XP einlösen ({{fee}} ETH)",
+    "nextBoss": "Nächster Boss ▶",
+    "again": "Nochmal",
+    "allBosses": "Alle Bosse"
+  }
+}

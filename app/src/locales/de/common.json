@@ -1,0 +1,19 @@
+{
+  "cancel": "Abbrechen",
+  "yes": "Ja",
+  "no": "Nein",
+  "understood": "Verstanden",
+  "retry": "Nochmal versuchen",
+  "loadingPets": "Lade deine Pets…",
+  "rip": "R.I.P.",
+  "level": "Lv {{level}}",
+  "house": "Haus #{{id}}",
+  "free": "Gratis",
+  "eth": "{{amount}} ETH",
+  "actions": {
+    "train": "Trainieren",
+    "play": "Spielen",
+    "puzzle": "Rätseln",
+    "feed": "Füttern"
+  }
+}
