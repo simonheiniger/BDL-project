@@ -55,6 +55,7 @@ function memRun(cmd: Cmd): unknown {
 
 /** Mehrere Befehle in einem Aufruf ausfuehren, Ergebnisse in gleicher Reihenfolge */
 export async function kv(cmds: Cmd[]): Promise<unknown[]> {
+  if (cmds.length === 0) return []; // Upstash lehnt eine leere Pipeline mit 400 ab
   if (!URL_ || !TOKEN) return cmds.map(memRun);
   const r = await fetch(`${URL_}/pipeline`, {
     method: "POST",
