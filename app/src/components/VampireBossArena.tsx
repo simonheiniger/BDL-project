@@ -913,9 +913,9 @@ export function VampireBossArena({
       }
       if (g.bHp <= 0 && !g.ended && endless) {
         g.phase = "boss_dying";
-        g.transitionTotal = 1.15;
-        g.transitionLeft = 1.15;
-        g.deathBurstCd = 0.08;
+        g.transitionTotal = 1.5;
+        g.transitionLeft = 1.5;
+        g.deathBurstCd = 0.05;
         g.bChargeWarn = 0;
         g.bChargeLeft = 0;
         g.bChargeCombo = 0;
@@ -931,17 +931,13 @@ export function VampireBossArena({
           if (b.fromBoss) b.life = 0;
         }
         for (const m of g.minions) {
-          spawnParticles(m.x, m.y, m.color, 6, 85, 2.5);
+          spawnParticles(m.x, m.y, m.color, 5, 55, 2.2);
           g.gems.push({ x: m.x, y: m.y, val: m.elite ? 24 : 14, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
         }
         g.minions.length = 0;
-        g.invuln = Math.max(g.invuln, 2.6);
-        g.shake = 0.45;
-        g.screenFlash = 0.28;
-        g.screenFlashCol = "#fde047";
+        g.invuln = Math.max(g.invuln, 3.4);
+        g.shake = 0;
         sfx.win();
-        spawnParticles(g.bx, g.by, "#fde047", 26, 170, 4);
-        g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 135, color: "#fde047", life: 0.42, maxLife: 0.42 });
         addFloat(g.bx, g.by - g.bR - 18, tb("endless.bossDefeated"), "#fde047", true);
         return;
       }
@@ -1011,10 +1007,6 @@ export function VampireBossArena({
       g.arenaEvents.length = 0;
       g.ghosts.length = 0;
       g.pHp = Math.min(g.pMaxHp, g.pHp + g.pMaxHp * 0.25);
-      g.shake = 0.22;
-      g.screenFlash = 0.28;
-      g.screenFlashCol = "#38bdf8";
-      sfx.coin();
       addFloat(g.px, g.py - 34, tb("endless.waveUp", { wave: g.wave }), "#fde047", true);
       setCurDiff(difficulty);
       setCurSkin(g.skin);
@@ -2703,40 +2695,52 @@ export function VampireBossArena({
         } else if (g.phase === "boss_dying") {
           g.transitionLeft -= dt;
           g.deathBurstCd -= dt;
+          const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
           if (g.deathBurstCd <= 0) {
-            g.deathBurstCd = 0.13;
-            const ox = (Math.random() - 0.5) * g.bR * 1.8;
-            const oy = (Math.random() - 0.5) * g.bR * 1.8;
-            const cols = ["#fde047", "#f97316", "#ffffff", "#38bdf8"];
-            const col = cols[Math.floor(Math.random() * cols.length)];
-            spawnParticles(g.bx + ox, g.by + oy, col, 10, 145, 3.2);
-            g.novas.push({ x: g.bx + ox, y: g.by + oy, r: 4, maxR: 46, color: col, life: 0.26, maxLife: 0.26 });
-            g.shake = Math.max(g.shake, 0.1);
-            sfx.tap();
+            g.deathBurstCd = 0.06;
+            // Sanft aufsteigende Licht-Partikel entlang der Aufloesungskante (von unten nach oben)
+            const edgeY = g.by + g.bR - prog * g.bR * 2.1;
+            const cols = ["#fde047", "#ffffff", "#bae6fd", "#e9d5ff"];
+            for (let k = 0; k < 3; k++) {
+              g.particles.push({
+                x: g.bx + (Math.random() - 0.5) * g.bR * 1.7,
+                y: edgeY + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 24,
+                vy: -28 - Math.random() * 44,
+                size: 2.2 + Math.random() * 2.2,
+                color: cols[Math.floor(Math.random() * cols.length)],
+                life: 0.65 + Math.random() * 0.45,
+                maxLife: 1.1,
+              });
+            }
           }
           if (g.transitionLeft <= 0) {
-            // Finale Boss-Explosion -> Teleport in den naechsten Raum!
-            spawnParticles(g.bx, g.by, "#ffffff", 36, 230, 4.2);
-            spawnParticles(g.bx, g.by, "#fde047", 28, 190, 3.8);
-            g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 210, color: "#fde047", life: 0.5, maxLife: 0.5 });
+            // Boss komplett aufgeloest -> ruhiger Teleport-Uebergang in den naechsten Raum
             g.phase = "room_warp";
-            g.transitionTotal = 1.15;
-            g.transitionLeft = 1.15;
+            g.transitionTotal = 1.5;
+            g.transitionLeft = 1.5;
             g.warpSwapped = false;
-            g.shake = 0.35;
             sfx.teleport();
-            addFloat(g.px, g.py - 32, tb("endless.teleport"), "#38bdf8", true);
-            spawnParticles(g.px, g.py, "#38bdf8", 22, 130, 3);
+            addFloat(g.px, g.py - 32, tb("endless.teleport"), "#bae6fd", true);
           }
         } else if (g.phase === "room_warp") {
           g.transitionLeft -= dt;
           const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
+          if (Math.random() < dt * 18) {
+            g.particles.push({
+              x: g.px + (Math.random() - 0.5) * 28,
+              y: g.py + 10 + (Math.random() - 0.5) * 12,
+              vx: (Math.random() - 0.5) * 16,
+              vy: -32 - Math.random() * 38,
+              size: 2 + Math.random() * 1.8,
+              color: Math.random() < 0.5 ? "#7dd3fc" : "#e9d5ff",
+              life: 0.55,
+              maxLife: 0.55,
+            });
+          }
           if (prog >= 0.5 && !g.warpSwapped) {
             g.warpSwapped = true;
             nextWave();
-            g.novas.push({ x: g.px, y: g.py, r: 6, maxR: 120, color: "#38bdf8", life: 0.45, maxLife: 0.45 });
-            spawnParticles(g.px, g.py, "#38bdf8", 24, 150, 3.2);
-            spawnParticles(g.px, g.py, "#fde047", 14, 110, 2.8);
           }
           if (g.transitionLeft <= 0) {
             g.phase = "mobs";
@@ -5745,10 +5749,11 @@ export function VampireBossArena({
           }
         }
 
-        // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen oder gerade am Sterben ist!)
+        // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen oder sich gerade aufloest!)
         if (g.phase === "boss" || g.phase === "boss_dying") {
           const isDying = g.phase === "boss_dying";
           const dyingProg = isDying ? 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal)) : 0;
+          const dyingEase = dyingProg * dyingProg * (3 - 2 * dyingProg); // Smoothstep
           const bob = isDying ? 0 : Math.sin(g.elapsedMs * 0.007) * 3;
           // Wald-Schleim Sprung-Parabel beim Sprung-Beben!
           let jumpLift = 0;
@@ -5759,13 +5764,11 @@ export function VampireBossArena({
             jumpLift = arc * 36;
             jumpScale = 1 + arc * 0.24;
           }
-          const dyingJitterX = isDying ? (Math.random() - 0.5) * (1 - dyingProg * 0.35) * 10 : 0;
-          const dyingJitterY = isDying ? (Math.random() - 0.5) * (1 - dyingProg * 0.35) * 10 : 0;
-          const bx = g.bx + dyingJitterX;
-          const by = g.by + bob - jumpLift + dyingJitterY;
-          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Rauchbombe oder Tod!
-          let tpScale = isDying ? Math.max(0.06, 1 - dyingProg * 0.88) : 1;
-          let tpAlpha = isDying ? Math.max(0, 1 - Math.pow(dyingProg, 1.65)) : 1;
+          const bx = g.bx;
+          const by = g.by + bob - jumpLift - (isDying ? dyingEase * 14 : 0);
+          // Sanfte Aufloesung nach oben (ohne Hektik / Zittern)
+          let tpScale = isDying ? 1 : 1;
+          let tpAlpha = isDying ? Math.max(0, 1 - dyingEase * 0.92) : 1;
           if (!isDying && g.bTpLeft > 0) {
             if (!g.bTpMoved) {
               const t = Math.max(0, (g.bTpLeft - 0.24) / 0.36);
@@ -5778,10 +5781,11 @@ export function VampireBossArena({
             }
           }
           if (isDying) {
-            const glowR = g.bR * (0.7 + dyingProg * 1.45);
-            const core = ctx.createRadialGradient(bx, by, 2, bx, by, glowR);
-            core.addColorStop(0, `rgba(255, 255, 255, ${0.85 * (1 - dyingProg * 0.4)})`);
-            core.addColorStop(0.55, `rgba(253, 224, 71, ${0.55 * (1 - dyingProg * 0.5)})`);
+            const glowAlpha = Math.sin(dyingProg * Math.PI) * 0.52;
+            const glowR = g.bR * (1.1 + dyingEase * 0.7);
+            const core = ctx.createRadialGradient(bx, by, 4, bx, by, glowR);
+            core.addColorStop(0, `rgba(255, 255, 255, ${glowAlpha})`);
+            core.addColorStop(0.55, `rgba(253, 224, 71, ${glowAlpha * 0.65})`);
             core.addColorStop(1, "rgba(253, 224, 71, 0)");
             ctx.fillStyle = core;
             ctx.beginPath();
@@ -5796,15 +5800,17 @@ export function VampireBossArena({
             ctx.arc(bx, by, g.bR + 22, 0, Math.PI * 2);
             ctx.fill();
           }
-          const shadowScale = tpScale * (1 - (jumpLift / 36) * 0.35);
-          ctx.fillStyle = "rgba(0,0,0,0.48)";
-          ctx.beginPath();
-          ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05 * shadowScale, 9 * shadowScale, 0, 0, Math.PI * 2);
-          ctx.fill();
+          const shadowScale = (isDying ? Math.max(0, 1 - dyingEase) : tpScale) * (1 - (jumpLift / 36) * 0.35);
+          if (shadowScale > 0.02) {
+            ctx.fillStyle = "rgba(0,0,0,0.48)";
+            ctx.beginPath();
+            ctx.ellipse(g.bx, g.by + g.bR + 4, g.bR * 1.05 * shadowScale, 9 * shadowScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
           const framePeriod = g.enraged ? 210 : 340;
           const bossSprite =
-            g.bHitFlash > 0 || (isDying && Math.floor(g.elapsedMs / 55) % 2 === 0)
+            !isDying && g.bHitFlash > 0
               ? sprites.bossFlash
               : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
                 ? sprites.bossF1
@@ -5812,8 +5818,14 @@ export function VampireBossArena({
           ctx.save();
           ctx.globalAlpha = tpAlpha;
           ctx.translate(bx, by);
-          if (isDying) ctx.rotate(Math.sin(dyingProg * 28) * 0.16 * (1 - dyingProg));
           ctx.scale(tpScale * jumpScale, tpScale * jumpScale);
+          if (isDying) {
+            // Von unten nach oben sanft abschneiden -> echter Aufloesungs-Effekt
+            const visH = Math.max(0, bossSprite.height * (1 - dyingEase));
+            ctx.beginPath();
+            ctx.rect(-bossSprite.width / 2 - 4, -bossSprite.height / 2 - 4, bossSprite.width + 8, visH + 4);
+            ctx.clip();
+          }
           if (g.variant > 0) ctx.filter = VARIANT_FILTERS[g.variant] ?? "none";
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
           ctx.filter = "none";
@@ -6024,12 +6036,11 @@ export function VampireBossArena({
 
         if (isWarping || g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
           ctx.save();
-          ctx.translate(g.px, g.py + walkBob - warpIntensity * 14);
+          const warpEase = warpIntensity * warpIntensity * (3 - 2 * warpIntensity);
+          ctx.translate(g.px, g.py + walkBob - warpEase * 10);
           if (isWarping) {
-            ctx.globalAlpha = Math.max(0, 1 - Math.pow(warpIntensity, 1.35));
-            const sxWarp = Math.max(0.08, 1 - warpIntensity * 0.92);
-            const syWarp = 1 + warpIntensity * 1.15;
-            ctx.scale((g.facingLeft ? -1 : 1) * sxWarp, syWarp);
+            ctx.globalAlpha = Math.max(0, 1 - warpEase);
+            if (g.facingLeft) ctx.scale(-1, 1);
           } else if (g.facingLeft) {
             ctx.scale(-1, 1);
           }
@@ -6681,47 +6692,39 @@ export function VampireBossArena({
           ctx.globalAlpha = 1;
         }
 
-        // 15) Raum-Teleport-Uebergang (Iris-Warp + naechste Welle Banner)
+        // 15) Sanfte Raum-Ueberblendung (ruhiges Aufloesen in den naechsten Boss-Raum)
         if (g.phase === "room_warp") {
           const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
-          const warp = prog < 0.5 ? prog / 0.5 : 1 - (prog - 0.5) / 0.5; // 0 -> 1 -> 0
-          const maxR = Math.hypot(W, H) * 0.72;
-          const holeR = Math.max(0, maxR * (1 - Math.pow(warp, 0.85)));
+          const rawWarp = prog < 0.5 ? prog / 0.5 : 1 - (prog - 0.5) / 0.5; // 0 -> 1 -> 0
+          const warp = rawWarp * rawWarp * (3 - 2 * rawWarp); // Smoothstep
 
           ctx.save();
-          ctx.fillStyle = `rgba(7, 5, 20, ${Math.min(0.96, 0.25 + warp * 0.75)})`;
-          ctx.beginPath();
-          ctx.rect(0, 0, W, H);
-          if (holeR > 2) {
-            ctx.arc(g.px, g.py, holeR, 0, Math.PI * 2, true);
-          }
-          ctx.fill("evenodd");
+          ctx.fillStyle = `rgba(8, 6, 22, ${warp * 0.94})`;
+          ctx.fillRect(0, 0, W, H);
 
-          if (holeR > 2 && holeR < maxR * 0.98) {
-            ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + warp * 0.5})`;
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.arc(g.px, g.py, holeR, 0, Math.PI * 2);
-            ctx.stroke();
-          }
+          const aura = ctx.createRadialGradient(g.px, g.py, 4, g.px, g.py, 90 + warp * 50);
+          aura.addColorStop(0, `rgba(125, 211, 252, ${warp * 0.25})`);
+          aura.addColorStop(1, "rgba(125, 211, 252, 0)");
+          ctx.fillStyle = aura;
+          ctx.fillRect(0, 0, W, H);
 
-          if (warp > 0.35) {
-            const labelAlpha = Math.min(1, (warp - 0.35) / 0.35);
+          if (warp > 0.3) {
+            const labelAlpha = Math.min(1, (warp - 0.3) / 0.45);
             ctx.globalAlpha = labelAlpha;
             ctx.textAlign = "center";
             ctx.font = "bold 20px monospace";
             ctx.fillStyle = "#090714";
-            ctx.fillText(tb("endless.waveUp", { wave: g.warpSwapped ? g.wave : g.wave + 1 }), W / 2 + 2, H / 2 - 4);
-            ctx.fillStyle = "#fde047";
-            ctx.fillText(tb("endless.waveUp", { wave: g.warpSwapped ? g.wave : g.wave + 1 }), W / 2, H / 2 - 6);
             const nextWaveNum = g.warpSwapped ? g.wave : g.wave + 1;
+            ctx.fillText(tb("endless.waveUp", { wave: nextWaveNum }), W / 2 + 2, H / 2 - 4);
+            ctx.fillStyle = "#fde047";
+            ctx.fillText(tb("endless.waveUp", { wave: nextWaveNum }), W / 2, H / 2 - 6);
             const nSkin = endlessSkin(nextWaveNum);
             const nVar = endlessVariant(nextWaveNum);
             const nName =
               (nVar > 0 ? tb(`endless.variants.${nVar}`) : "") +
               tb(`bosses.${nSkin}.name`, { defaultValue: BOSSES[endlessBoss(nextWaveNum)].name });
             ctx.font = "bold 12px monospace";
-            ctx.fillStyle = "#38bdf8";
+            ctx.fillStyle = "#bae6fd";
             ctx.fillText(nName.toUpperCase(), W / 2, H / 2 + 16);
           }
           ctx.restore();
