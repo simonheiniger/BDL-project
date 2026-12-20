@@ -552,6 +552,126 @@ const MINION_DRAGON = [
   "..kkkk..",
 ];
 
+// Magma-Golem (Endlos-Boss 8)
+const MAGMA_PAL: Record<string, string> = {".": "", "k": "#090714", "d": "#292524", "s": "#57534e", "l": "#78716c", "o": "#f97316", "r": "#ef4444", "y": "#fde047", "w": "#ffffff"};
+const MAGMA_F1 = [
+  "....kk..kk..kk....",
+  "...koykkoykkoyk...",
+  "...krrkkrrkkrrk...",
+  "..kkddddddddddkk..",
+  ".kddssllssllssddk.",
+  ".kdsddooyyooddsdk.",
+  ".kdsdkywddwykdsdk.",
+  ".kdsddooyyooddsdk.",
+  "kkddddsroorsddddkk",
+  "kdsdskdroordksdsdk",
+  "kdsdsksroorsksdsdk",
+  ".kddskdsoosdksddk.",
+  "..kkskddooddkskk..",
+  "....kdddssdddk....",
+  "...kdddk..kdddk...",
+  "...koook..koook...",
+  "....kkk....kkk....",
+];
+const MINION_MAGMA = [
+  "..k..k..",
+  ".koyyok.",
+  "koryyrok",
+  "krwrrwrk",
+  ".krrrrk.",
+  "..kkkk..",
+];
+
+// Cyber-Spinne (Endlos-Boss 9)
+const SPIDER_PAL: Record<string, string> = {".": "", "k": "#090714", "b": "#0f172a", "s": "#334155", "c": "#22d3ee", "m": "#e879f9", "w": "#ffffff", "d": "#1e293b"};
+const SPIDER_F1 = [
+  "k................k",
+  ".kck...kkkk...kck.",
+  "..kskkkbbbbkkksk..",
+  "k..kbssbbbbssbk..k",
+  ".kckbsscmmcssbkck.",
+  "..ksbscmwwmcsbsk..",
+  "...kbssmmmmssbk...",
+  "kk.kbbccbbccbbk.kk",
+  ".kckbbbbccbbbbkck.",
+  "..ksbbssssssbbsk..",
+  ".ksk.kbbccbbk.ksk.",
+  "kck..kbsbbsbk..kck",
+  "k....kck..kck....k",
+  "....ksk....ksk....",
+  "...kck......kck...",
+  "...k..........k...",
+  "..................",
+];
+const MINION_SPIDER = [
+  "k..kk..k",
+  ".kbbcbk.",
+  "kbcmwcbk",
+  ".kbbbbk.",
+  "k.k..k.k",
+  "........",
+];
+
+// Zeit-Pharao (Endlos-Boss 10)
+const PHARAOH_PAL: Record<string, string> = {".": "", "k": "#090714", "g": "#f59e0b", "y": "#fde047", "b": "#1d4ed8", "c": "#38bdf8", "s": "#fef3c7", "d": "#92400e", "w": "#ffffff"};
+const PHARAOH_F1 = [
+  ".......kkkk.......",
+  "......kgyygk......",
+  "....kkkggggkkk....",
+  "...kggbbggbbggk...",
+  "..kggbggyyggbggk..",
+  "..kgbggssssggbgk..",
+  "..kgbgscwwcsgbgk..",
+  "..kggbssssssbggk..",
+  "..kggbgsddsgbggk..",
+  "...kggbsddsbggk...",
+  "..kssgggyygggssk..",
+  ".kssskgbbbbgksssk.",
+  ".kssskgyccygksssk.",
+  "..kkk.kgbbgk.kkk..",
+  "......kgssgk......",
+  ".....kggkkggk.....",
+  ".....kkk..kkk.....",
+];
+const MINION_PHARAOH = [
+  "..kkkk..",
+  ".kggggk.",
+  "kgcyycgk",
+  "kggggggk",
+  ".kgkkgk.",
+  "..k..k..",
+];
+
+// Kosmos-Auge (Endlos-Boss 11)
+const COSMOS_PAL: Record<string, string> = {".": "", "k": "#090714", "v": "#4c1d95", "p": "#a855f7", "c": "#38bdf8", "y": "#fde047", "w": "#ffffff", "m": "#f43f5e"};
+const COSMOS_F1 = [
+  "......kkkkkk......",
+  "....kkvvppvvkk....",
+  "..kkvppwwwwppvkk..",
+  ".kvppwwccccwwppvk.",
+  "kvppwccmmmmccwppvk",
+  "kvpwccmmyymmccwpvk",
+  "kvpwcmmywwymmcmwvk",
+  "kvpwccmmyymmccwpvk",
+  "kvppwccmmmmccwppvk",
+  ".kvppwwccccwwppvk.",
+  "..kkvppwwwwppvkk..",
+  "....kkvvppvvkk....",
+  "..kky..kkkk..ykk..",
+  ".kyk..kppppk..kyk.",
+  "..k...kcccck...k..",
+  ".......kkkk.......",
+  "..................",
+];
+const MINION_COSMOS = [
+  "...kk...",
+  "..kyyk..",
+  ".kpyypk.",
+  "kpcyycpk",
+  ".kppppk.",
+  "..kkkk..",
+];
+
 /** Zweites Animations-Frame: alles eine Zeile tiefer (Wippen) */
 const bob = (rows: string[]) => [".".repeat(rows[0].length), ...rows.slice(0, -1)];
 
@@ -560,6 +680,10 @@ const ENDLESS_SKINS: Record<number, { f1: string[]; minion: string[]; pal: Recor
   5: { f1: MOWER_F1, minion: MINION_MOWER, pal: MOWER_PAL },
   6: { f1: YETI_F1, minion: MINION_YETI, pal: YETI_PAL },
   7: { f1: DRAGON_F1, minion: MINION_DRAGON, pal: DRAGON_PAL },
+  8: { f1: MAGMA_F1, minion: MINION_MAGMA, pal: MAGMA_PAL },
+  9: { f1: SPIDER_F1, minion: MINION_SPIDER, pal: SPIDER_PAL },
+  10: { f1: PHARAOH_F1, minion: MINION_PHARAOH, pal: PHARAOH_PAL },
+  11: { f1: COSMOS_F1, minion: MINION_COSMOS, pal: COSMOS_PAL },
 };
 
 function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {
@@ -582,6 +706,14 @@ function renderMatrix(rows: string[], pal: Record<string, string>, scale: number
   }
   return c;
 }
+
+/** Endlos-Varianten: Farbfilter fuer das Boss-Sprite (Index = endlessVariant, 0 = Original) */
+export const VARIANT_FILTERS = [
+  "none",
+  "hue-rotate(160deg) saturate(1.4)",
+  "hue-rotate(300deg) saturate(1.6) brightness(1.1)",
+  "invert(0.85) hue-rotate(180deg)",
+] as const;
 
 export type BossSpritePack = {
   bossF1: HTMLCanvasElement;

@@ -10,6 +10,7 @@ import {
   bossMaxHpFor,
   computeArenaSummary,
   endlessBoss,
+  endlessBossScale,
   endlessScore,
   endlessScoreParts,
   endlessXp,
@@ -247,12 +248,15 @@ export async function POST(request: Request): Promise<Response> {
       const maxWave = 1 + Math.floor(serverElapsed / ENDLESS.minMsPerWave);
       const wave = Math.max(1, Math.min(maxWave, Math.round(Number(body.wave) || 1)));
       const maxKills = Math.ceil(serverElapsed / 1000) * 5; // mehr als 5 Kills pro Sekunde ist unplausibel
-      const base = computeArenaSummary(tok.difficulty, tok.stats, {
+      const waveDiff = endlessBoss(wave);
+      const waveBossMaxHp = Math.round(bossMaxHpFor(waveDiff, tok.stats) * endlessBossScale(wave));
+      const base = computeArenaSummary(waveDiff, tok.stats, {
         ...payload,
         won: false,
         kills: Math.min(payload.kills, maxKills),
       });
-      const summary = { ...base, won: false, wave, xp: endlessXp(wave, base.kills) };
+      const bossHp = Math.max(0, Math.min(waveBossMaxHp, Math.round(payload.bossHpLeft)));
+      const summary = { ...base, won: false, bossHp, bossMaxHp: waveBossMaxHp, wave, xp: endlessXp(wave, base.kills) };
       const claims = await signClaims({ ...tok, difficulty: ENDLESS.feeTier }, summary);
       const week = weekIndex();
       const key = endlessKey(tok.chainId, week);

@@ -31,6 +31,22 @@
     "7": {
       "name": "Kristall-Drache",
       "desc": "Kristall-Sturzflüge, Pillen-Schwärme und Fangnetze"
+    },
+    "8": {
+      "name": "Magma-Golem",
+      "desc": "Vulkan-Titan mit Meteor-Hagel, drehendem Lava-Kreuz, Feuer-Ringen & explosiven Imps"
+    },
+    "9": {
+      "name": "Cyber-Spinne",
+      "desc": "Neon-Arachnid mit Laser-Netz, Spinnen-Sprung, Elektro-Netzen & EMP-Spiralen"
+    },
+    "10": {
+      "name": "Zeit-Pharao",
+      "desc": "Chrono-Mumie mit Sonnen-Obelisken, Sandsturm-Sog, Zeit-Fallen & Skarabäus-Flut"
+    },
+    "11": {
+      "name": "Kosmos-Auge",
+      "desc": "Astral-Entität mit Supernova-Spirale, Sternen-Regen, Gravitations-Riss & Astral-Blinzeln"
     }
   },
   "upgrades": {
@@ -275,7 +291,28 @@
     "eliteChest": "ELITE-TRUHE!",
     "caught": "GEFANGEN!",
     "narcosis": "NARKOSE!",
-    "snapped": "ZUGESCHNAPPT!"
+    "snapped": "ZUGESCHNAPPT!",
+    "meteorHail": "METEOR-HAGEL!",
+    "lavaCross": "LAVA-KREUZ!",
+    "magmaSlam": "VULKAN-BEBEN!",
+    "fireImps": "FEUER-IMPS!",
+    "laserWeb": "LASER-NETZ!",
+    "webLeap": "NETZ-SPRUNG!",
+    "droneSwarm": "DROHNEN-SCHWARM!",
+    "empSpiral": "EMP-SPIRALE!",
+    "sandVortex": "SANDSTURM!",
+    "sunObelisk": "SONNEN-STRAHL!",
+    "timeTrap": "ZEIT-FALLE!",
+    "scarabFlood": "SKARABÄUS-FLUT!",
+    "cosmosSpiral": "SUPERNOVA!",
+    "starFall": "STERNEN-REGEN!",
+    "gravityRift": "GRAVITATIONS-RISS!",
+    "astralBlink": "ASTRAL-BLINZELN!",
+    "wavePincer": "ZANGEN-ANGRIFF!",
+    "waveDashers": "STURM-WELLE!",
+    "waveBombers": "BOMBER-SCHWARM!",
+    "waveOrbiters": "STERNEN-RING!",
+    "waveHazards": "GEFAHREN-ZONE!"
   },
   "arena": {
     "xpBarTitle": "Sammle Kristall-Gems für Level-Up-Upgrades!",
@@ -368,10 +405,12 @@
     },
     "wave": "WELLE {{wave}}",
     "waveUp": "WELLE {{wave}}!",
+    "bossDefeated": "BOSS BESIEGT!",
+    "teleport": "TELEPORT...",
     "reached": "WELLE {{wave}} ERREICHT",
     "overText": "<b>{{pet}}</b> ist gefallen – wie weit kommst du nächstes Mal?",
     "title": "ENDLOS-MODUS",
-    "desc": "Endlose Mob-Wellen, nach jeder Welle ein Boss – 8 verschiedene Bosse, dann als Frost-, Inferno- und Schatten-Varianten, immer stärker. Wie weit kommst du?",
+    "desc": "Endlose, abwechslungsreiche Mob-Wellen & 12 einzigartige Bosse (inkl. Magma-Golem, Cyber-Spinne, Zeit-Pharao & Kosmos-Auge), danach als Frost-, Inferno- und Schatten-Varianten!",
     "fight": "ENDLOS STARTEN ▶",
     "rewardInfo": "bis +{{max}} XP · Rangliste",
     "board": "Rangliste Boss-Endlos (diese Woche)",

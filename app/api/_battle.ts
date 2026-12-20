@@ -391,10 +391,24 @@ export const ENDLESS = {
 };
 
 /**
- * Boss-Aussehen ("Skin") pro Welle: 0-3 die Kampagnen-Bosse, 4-7 Endlos-Bosse (Gift-Krake, Robo-Maeher, Eis-Yeti,
- * Kristall-Drache). Ihr Kampfverhalten mischt zwei Kampagnen-Bosse: bei jedem Angriff wird eines gewaehlt.
+ * Boss-Aussehen ("Skin") pro Welle:
+ * 0-3 Kampagnen-Bosse, 4-7 Endlos-Bosse (Gift-Krake, Robo-Maeher, Eis-Yeti, Kristall-Drache),
+ * 8-11 Spezial-Endlos-Bosse (Magma-Golem, Cyber-Spinne, Zeit-Pharao, Kosmos-Auge) mit eigenen Faehigkeiten & Arenen.
  */
-export const SKIN_BEHAVIOR: readonly (readonly BossDifficulty[])[] = [[0], [1], [2], [3], [0, 2], [1, 3], [0, 3], [2, 3]];
+export const SKIN_BEHAVIOR: readonly (readonly BossDifficulty[])[] = [
+  [0],
+  [1],
+  [2],
+  [3],
+  [0, 2],
+  [1, 3],
+  [0, 3],
+  [2, 3],
+  [2], // 8: Magma-Golem (eigene Faehigkeiten)
+  [2], // 9: Cyber-Spinne (eigene Faehigkeiten)
+  [3], // 10: Zeit-Pharao (eigene Faehigkeiten)
+  [3], // 11: Kosmos-Auge (eigene Faehigkeiten)
+];
 export const endlessSkin = (wave: number) => (wave - 1) % SKIN_BEHAVIOR.length;
 /** Start-Verhalten (= Boss-Typ fuer HP, Groesse, Mobs) des Bosses der Welle */
 export const endlessBoss = (wave: number): BossDifficulty => {

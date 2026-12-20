@@ -13,19 +13,29 @@ import { StatusBanner, TxStatus } from "./common";
 import { PixelIcon } from "./PixelIcons";
 import { sfx } from "../sfx";
 import { VampireBossArena } from "./VampireBossArena";
-import { getBossSprites } from "./VampireBossSprites";
+import { VARIANT_FILTERS, getBossSprites } from "./VampireBossSprites";
 import {
   ARENA_UPGRADES,
   BOSSES,
   ENDLESS,
   bossMaxHpFor,
+  endlessSkin,
+  endlessVariant,
   type ArenaFinishPayload,
   type ArenaSummary,
   type BossDifficulty,
 } from "../../api/_battle";
 
 /** Rendert den echten 16-Bit Pixel-Art Boss-Sprite als gestochen scharfe Vorschau auf der Boss-Karte */
-export function BossSpritePreview({ difficulty, size }: { difficulty: BossDifficulty; size?: number }) {
+export function BossSpritePreview({
+  difficulty,
+  variant = 0,
+  size,
+}: {
+  difficulty: BossDifficulty | number;
+  variant?: number;
+  size?: number;
+}) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
     const cv = ref.current;
@@ -36,8 +46,10 @@ export function BossSpritePreview({ difficulty, size }: { difficulty: BossDiffic
     cv.height = sp.height;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.filter = variant > 0 ? (VARIANT_FILTERS[variant] ?? "none") : "none";
     ctx.drawImage(sp, 0, 0);
-  }, [difficulty]);
+    ctx.filter = "none";
+  }, [difficulty, variant]);
   return (
     <canvas
       ref={ref}
@@ -193,7 +205,7 @@ export function BattleArena({
   const boss = BOSSES[endlessRun ? ENDLESS.feeTier : difficulty];
   const { t } = useTranslation(["boss", "common"]);
   const bossText = (d: number, field: "name" | "desc") =>
-    t(`bosses.${d}.${field}` as "bosses.0.name", { defaultValue: BOSSES[d][field] });
+    t(`bosses.${d}.${field}` as "bosses.0.name", { defaultValue: BOSSES[d]?.[field] ?? "" });
   const s0 = Number(pet.pet.stats[0]);
   const s1 = Number(pet.pet.stats[1]);
   const s2 = Number(pet.pet.stats[2]);
@@ -490,6 +502,12 @@ export function BattleArena({
         );
         const petHpPct = Math.max(0, Math.min(100, Math.round((summary.petHp / Math.max(1, summary.petMaxHp)) * 100)));
         const bossHpPct = Math.max(0, Math.min(100, Math.round((summary.bossHp / Math.max(1, summary.bossMaxHp)) * 100)));
+        const resWave = endlessRun ? (summary.wave ?? endlessResult?.wave ?? 1) : null;
+        const resSkin = resWave !== null ? endlessSkin(resWave) : difficulty;
+        const resVariant = resWave !== null ? endlessVariant(resWave) : 0;
+        const resBossName =
+          (resVariant > 0 ? t(`endless.variants.${resVariant}` as "endless.variants.1") : "") +
+          bossText(resSkin, "name");
         return (
           <div className={`battle-result-card ${summary.won ? "win" : "lose"}`}>
             <div className="brc-stage">
@@ -527,9 +545,9 @@ export function BattleArena({
 
               <div className={`brc-side ${summary.won ? "fallen" : "victor"}`}>
                 <div className="brc-avatar-frame boss">
-                  <BossSpritePreview difficulty={difficulty} size={74} />
+                  <BossSpritePreview difficulty={resSkin} variant={resVariant} size={74} />
                 </div>
-                <strong className="brc-side-name">{bossText(difficulty, "name")}</strong>
+                <strong className="brc-side-name">{resBossName}</strong>
                 <div className="brc-side-hp">
                   <div className="rpg-hp-bar">
                     <div className="rpg-hp-fill boss-fill" style={{ width: `${bossHpPct}%` }} />

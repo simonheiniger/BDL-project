@@ -27,6 +27,7 @@ import {
   type UpgradeId,
 } from "../../api/_battle";
 import {
+  VARIANT_FILTERS,
   activeEvolutionsFor,
   evolutionUnlockedBy,
   getBossSprites,
@@ -156,9 +157,6 @@ const RUN_MODS: Record<RunModId, { color: string }> = {
   treasure: { color: "#fde047" },
 };
 
-/** Endlos-Varianten: Farbfilter fuer das Boss-Sprite (Index = endlessVariant, 0 = Original) */
-const VARIANT_FILTERS = ["none", "hue-rotate(160deg) saturate(1.4)", "hue-rotate(300deg) saturate(1.6) brightness(1.1)", "invert(0.85) hue-rotate(180deg)"];
-
 /** Texte der Boss-Arena (auch im Spiel-Loop ausserhalb von React nutzbar) */
 const tb = (key: string, opts?: Record<string, unknown>) =>
   (i18n.t as (k: string, o: object) => string)(key, { ns: "boss", ...opts });
@@ -253,6 +251,12 @@ type Minion = {
   hitFlash: number;
   freezeLeft?: number;
   elite?: boolean;
+  behavior?: "chase" | "dasher" | "bomber" | "orbiter" | "splitter";
+  dashCd?: number;
+  dashLeft?: number;
+  dashVx?: number;
+  dashVy?: number;
+  orbitDir?: number;
 };
 
 type HazardZone = {
@@ -321,7 +325,7 @@ type NovaFx = {
 type DashGhost = { x: number; y: number; facingLeft: boolean; life: number };
 
 type HudSnapshot = {
-  phase: "mobs" | "boss_intro" | "boss";
+  phase: "mobs" | "boss_intro" | "boss" | "boss_dying" | "room_warp";
   mobsKilled: number;
   mobsTotal: number;
   petHp: number;
@@ -541,12 +545,16 @@ export function VampireBossArena({
     paused: boolean;
     countdownActive: boolean;
     ended: boolean;
-    phase: "mobs" | "boss_intro" | "boss";
+    phase: "mobs" | "boss_intro" | "boss" | "boss_dying" | "room_warp";
     mobsSpawned: number;
     mobsKilled: number;
     mobsTotal: number;
     mobSpawnCd: number;
     bossIntroLeft: number;
+    transitionLeft: number;
+    transitionTotal: number;
+    deathBurstCd: number;
+    warpSwapped: boolean;
     elapsedMs: number;
     px: number;
     py: number;
@@ -692,7 +700,7 @@ export function VampireBossArena({
       paused: false,
       countdownActive: true,
       ended: false,
-      phase: "mobs" as "mobs" | "boss_intro" | "boss",
+      phase: "mobs" as "mobs" | "boss_intro" | "boss" | "boss_dying" | "room_warp",
       wave: 1,
       variant: 0,
       skin: startDifficulty as number,
@@ -701,6 +709,10 @@ export function VampireBossArena({
       mobsTotal: BOSSES[startDifficulty].mobWaveCount,
       mobSpawnCd: 0.4,
       bossIntroLeft: 0,
+      transitionLeft: 0,
+      transitionTotal: 1,
+      deathBurstCd: 0,
+      warpSwapped: false,
       elapsedMs: 0,
       px: W * 0.25,
       py: H * 0.5,
@@ -901,8 +913,34 @@ export function VampireBossArena({
         g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 165, color: "#ef4444", life: 0.48, maxLife: 0.48 });
       }
       if (g.bHp <= 0 && !g.ended && endless) {
-        spawnParticles(g.bx, g.by, "#fde047", 32, 190, 4);
-        nextWave();
+        g.phase = "boss_dying";
+        g.transitionTotal = 1.15;
+        g.transitionLeft = 1.15;
+        g.deathBurstCd = 0.08;
+        g.bChargeWarn = 0;
+        g.bChargeLeft = 0;
+        g.bChargeCombo = 0;
+        g.bTpLeft = 0;
+        g.bShotgunWarn = 0;
+        g.bShotgunBursts = 0;
+        g.bShotgunVisual = 0;
+        g.zones.length = 0;
+        g.lasers.length = 0;
+        g.smokeClouds.length = 0;
+        g.bullets = g.bullets.filter((b) => !b.fromBoss);
+        for (const m of g.minions) {
+          spawnParticles(m.x, m.y, m.color, 6, 85, 2.5);
+          g.gems.push({ x: m.x, y: m.y, val: m.elite ? 24 : 14, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
+        }
+        g.minions.length = 0;
+        g.invuln = Math.max(g.invuln, 2.6);
+        g.shake = 0.45;
+        g.screenFlash = 0.28;
+        g.screenFlashCol = "#fde047";
+        sfx.win();
+        spawnParticles(g.bx, g.by, "#fde047", 26, 170, 4);
+        g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 135, color: "#fde047", life: 0.42, maxLife: 0.42 });
+        addFloat(g.bx, g.by - g.bR - 18, tb("endless.bossDefeated"), "#fde047", true);
         return;
       }
       if (g.bHp <= 0 && !g.ended) {
@@ -924,6 +962,16 @@ export function VampireBossArena({
 
     /** Endlos: naechste Welle mit dem naechsten (staerkeren) Boss, Upgrades bleiben, +25 % Leben */
     function nextWave() {
+      // Verbliebene Gems im alten Raum vor dem Raumwechsel automatisch einsammeln
+      for (const gem of g.gems) {
+        if (gem.kind === "heart") {
+          g.pHp = Math.min(g.pMaxHp, g.pHp + Math.round(g.pMaxHp * 0.14));
+        } else {
+          g.xp += gem.val;
+        }
+      }
+      g.gems.length = 0;
+
       g.wave++;
       difficulty = endlessBoss(g.wave);
       g.skin = endlessSkin(g.wave);
@@ -934,6 +982,8 @@ export function VampireBossArena({
       g.bR = g.skin >= 4 ? 34 : difficulty === 0 ? 30 : difficulty === 1 ? 33 : 36;
       g.bx = W * 0.75;
       g.by = H * 0.5;
+      g.px = W * 0.28;
+      g.py = H * 0.5;
       g.enraged = false;
       g.bHitFlash = 0;
       g.bAttackCd = 1.4;
@@ -946,7 +996,6 @@ export function VampireBossArena({
       g.bShotgunWarn = 0;
       g.bShotgunBursts = 0;
       g.bShotgunVisual = 0;
-      g.phase = "mobs";
       g.mobsSpawned = 0;
       g.mobsKilled = 0;
       g.mobsTotal = Math.round(BOSSES[difficulty].mobWaveCount * Math.min(1.8, 0.7 + g.wave * 0.08));
@@ -954,19 +1003,25 @@ export function VampireBossArena({
       g.waveEventTriggered = 0;
       g.zones.length = 0;
       g.lasers.length = 0;
+      g.bullets.length = 0;
+      g.lavas.length = 0;
+      g.mines.length = 0;
+      g.arenaEvents.length = 0;
+      g.ghosts.length = 0;
       g.pHp = Math.min(g.pMaxHp, g.pHp + g.pMaxHp * 0.25);
-      g.shake = 0.3;
-      g.screenFlash = 0.35;
-      g.screenFlashCol = "#fde047";
-      sfx.win();
+      g.shake = 0.22;
+      g.screenFlash = 0.28;
+      g.screenFlashCol = "#38bdf8";
+      sfx.coin();
       addFloat(g.px, g.py - 34, tb("endless.waveUp", { wave: g.wave }), "#fde047", true);
       setCurDiff(difficulty);
       setCurSkin(g.skin);
       setCurVariant(g.variant);
+      if (g.xp >= g.xpNext) triggerLevelUp();
     }
 
     function damagePet(amount: number) {
-      if (g.ended || g.invuln > 0 || g.dashLeft > 0) return;
+      if (g.ended || g.invuln > 0 || g.dashLeft > 0 || g.phase === "boss_dying" || g.phase === "room_warp") return;
       if (g.shields > 0) {
         g.shields--;
         g.invuln = 0.65;
@@ -1014,12 +1069,46 @@ export function VampireBossArena({
       setLevelChoices(shuffled.slice(0, 3));
     }
 
-    function spawnMinion(x: number, y: number, elite = false, fromOutside = false, ignoreCap = false) {
+    function defaultMinionBehavior(elite: boolean): Minion["behavior"] {
+      if (!endless) return "chase";
+      if (g.skin === 8) return "bomber";
+      if (g.skin === 9 || g.skin === 10 || g.skin === 5) return "dasher";
+      if (g.skin === 7 || g.skin === 11) return "orbiter";
+      if (g.skin === 4) return elite ? "splitter" : "bomber";
+      if (g.skin === 6) return Math.random() < 0.5 ? "dasher" : "chase";
+      return "chase";
+    }
+
+    function spawnMinion(
+      x: number,
+      y: number,
+      elite = false,
+      fromOutside = false,
+      ignoreCap = false,
+      behaviorOverride?: Minion["behavior"],
+    ) {
       const cap = g.phase === "mobs" ? 10 : 9;
       if (!ignoreCap && g.minions.length >= cap) return;
       const mobScale = endless ? endlessMobScale(g.wave) : 1;
       const baseHp = Math.round((42 + difficulty * 24 + Math.round(str * 0.32)) * mobScale);
       const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
+      const behavior = behaviorOverride ?? defaultMinionBehavior(elite);
+      const skinColor =
+        g.skin === 8
+          ? "#f97316"
+          : g.skin === 9
+            ? "#22d3ee"
+            : g.skin === 10
+              ? "#fde047"
+              : g.skin === 11
+                ? "#c084fc"
+                : difficulty === 0
+                  ? "#4ade80"
+                  : difficulty === 1
+                    ? "#c084fc"
+                    : difficulty === 2
+                      ? "#38bdf8"
+                      : "#ef4444";
       g.minions.push({
         id: g.nextId++,
         x: fromOutside ? x : Math.max(WALL + 16, Math.min(W - WALL - 16, x)),
@@ -1029,12 +1118,17 @@ export function VampireBossArena({
         r: elite ? 16 : 12,
         speed:
           (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) *
+          (behavior === "dasher" ? 1.08 : behavior === "bomber" ? 1.12 : 1) *
           (elite ? 0.9 : 1) *
           (1 + (mobScale - 1) * 0.35),
-        color: elite ? "#fde047" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#c084fc" : difficulty === 2 ? "#38bdf8" : "#ef4444",
-        shootCd: difficulty === 1 || difficulty === 3 || elite ? 1.9 : 99,
+        color: elite ? "#fde047" : skinColor,
+        shootCd: behavior === "orbiter" ? 1.75 : difficulty === 1 || difficulty === 3 || elite ? 1.9 : 99,
         hitFlash: 0,
         elite,
+        behavior,
+        dashCd: behavior === "dasher" ? 1.4 + Math.random() * 1.1 : 99,
+        dashLeft: 0,
+        orbitDir: Math.random() < 0.5 ? 1 : -1,
       });
     }
 
@@ -1098,7 +1192,7 @@ export function VampireBossArena({
       // Endlos-Bosse 4-7 mischen zwei Vorbilder: pro Angriff eines davon (Muster, Tempo, Mobs)
       const mix = SKIN_BEHAVIOR[g.skin] ?? [difficulty];
       if (endless && mix.length > 1) difficulty = mix[Math.floor(Math.random() * mix.length)];
-      const patternCount = difficulty === 3 ? 6 : 4;
+      const patternCount = g.skin >= 8 ? 4 : difficulty === 3 ? 6 : 4;
       const p = pickBossPattern(patternCount);
       g.bPatternIdx++;
       const lead = leadPoint(0.32);
@@ -1106,6 +1200,414 @@ export function VampireBossArena({
       const angLead = Math.atan2(lead.y - g.by, lead.x - g.bx);
       const rage = g.enraged;
       const baseDmg = difficulty === 0 ? 20 : difficulty === 1 ? 28 : difficulty === 2 ? 34 : 40;
+
+      // === SPEZIAL-ENDLOS-BOSSE 8-11 MIT EINZIGARTIGEN FAEHIGKEITEN ===
+      if (g.skin === 8) {
+        // 8: MAGMA-GOLEM — Meteor-Hagel, Lava-Kreuz, Vulkan-Beben & Feuer-Imps
+        if (p === 0) {
+          const cnt = rage ? 6 : 4;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + Math.random() * 0.4;
+            const dist = i === 0 ? 12 : 60 + Math.random() * 65;
+            const zx = Math.max(WALL + 44, Math.min(W - WALL - 44, lead.x + Math.cos(a) * dist));
+            const zy = Math.max(WALL + 44, Math.min(H - WALL - 44, lead.y + Math.sin(a) * dist));
+            g.zones.push({ x: zx, y: zy, r: 42, warnLeft: 0.9, warnTotal: 0.9, activeLeft: 3.4, kind: "puddle", dmg: baseDmg + 4 });
+          }
+          g.shake = 0.25;
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.meteorHail"), "#f97316", true);
+          sfx.slimeSlam();
+        } else if (p === 1) {
+          const baseAng = g.elapsedMs * 0.002 + g.bPatternIdx * 0.45;
+          const layers = rage ? 5 : 4;
+          for (let arm = 0; arm < 4; arm++) {
+            const a = baseAng + (arm * Math.PI) / 2;
+            for (let k = 0; k < layers; k++) {
+              const spd = 125 + k * 34;
+              g.bullets.push({
+                x: g.bx,
+                y: g.by,
+                vx: Math.cos(a + k * 0.06) * spd,
+                vy: Math.sin(a + k * 0.06) * spd,
+                r: 7,
+                dmg: baseDmg,
+                fromBoss: true,
+                style: "flame",
+                color: k % 2 === 0 ? "#f97316" : "#fde047",
+                life: 3.4,
+              });
+            }
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 130, color: "#f97316", life: 0.4, maxLife: 0.4 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.lavaCross"), "#fde047", true);
+          sfx.shot();
+        } else if (p === 2) {
+          const ringCnt = rage ? 16 : 13;
+          const gapIdx = Math.floor(Math.random() * ringCnt);
+          for (let ring = 0; ring < 2; ring++) {
+            const spd = ring === 0 ? 135 : 195;
+            for (let i = 0; i < ringCnt; i++) {
+              if (i === gapIdx || i === (gapIdx + 1) % ringCnt) continue;
+              const a = (Math.PI * 2 * i) / ringCnt + ring * 0.14;
+              g.bullets.push({
+                x: g.bx,
+                y: g.by,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: 7.5,
+                dmg: baseDmg + 2,
+                fromBoss: true,
+                style: "flame",
+                color: ring === 0 ? "#ef4444" : "#fb923c",
+                life: 3.6,
+              });
+            }
+          }
+          g.shake = 0.35;
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 175, color: "#ef4444", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.magmaSlam"), "#ef4444", true);
+          sfx.slimeSlam();
+        } else {
+          const cnt = rage ? 4 : 3;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + Math.random() * 0.5;
+            spawnMinion(g.bx + Math.cos(a) * 52, g.by + Math.sin(a) * 52, i === 0 && rage, false, true, "bomber");
+          }
+          for (const off of [-0.2, 0, 0.2]) {
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(angLead + off) * 215,
+              vy: Math.sin(angLead + off) * 215,
+              r: 7.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "flame",
+              color: "#fde047",
+              life: 2.8,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.fireImps"), "#fb923c", true);
+          sfx.miss();
+        }
+        g.bAttackCd = rage ? 1.5 : 1.95;
+        return;
+      }
+
+      if (g.skin === 9) {
+        // 9: CYBER-SPINNE — Laser-Netz, Netz-Sprung, Drohnen-Schwarm & EMP-Spirale
+        if (p === 0) {
+          const beams = rage ? 3 : 2;
+          for (let i = 0; i < beams; i++) {
+            g.lasers.push({
+              angle: angToPet + (Math.PI * i) / beams + 0.25,
+              rotSpeed: (i % 2 === 0 ? 1 : -1) * (rage ? 0.65 : 0.48),
+              warnLeft: 0.95,
+              activeLeft: 2.2,
+              double: true,
+              kind: "electric",
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.laserWeb"), "#22d3ee", true);
+          sfx.electricBeam();
+        } else if (p === 1) {
+          g.bChargeWarn = 0.44;
+          g.bChargeLeft = 0.4;
+          g.bChargeTotal = 0.4;
+          g.bChargeTx = lead.x;
+          g.bChargeTy = lead.y;
+          for (let i = 0; i < 3; i++) {
+            const a = (Math.PI * 2 * i) / 3 + Math.random() * 0.6;
+            const nx = Math.max(WALL + 44, Math.min(W - WALL - 44, g.px + Math.cos(a) * 68));
+            const ny = Math.max(WALL + 44, Math.min(H - WALL - 44, g.py + Math.sin(a) * 58));
+            g.zones.push({ x: nx, y: ny, r: 38, warnLeft: 0.75, warnTotal: 0.75, activeLeft: 4.5, kind: "net", dmg: baseDmg - 4 });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.webLeap"), "#e879f9", true);
+          sfx.netSnap();
+        } else if (p === 2) {
+          const cnt = rage ? 7 : 5;
+          for (let i = 0; i < cnt; i++) {
+            const a = angToPet - 0.9 + (1.8 * i) / Math.max(1, cnt - 1);
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              r: 6.5,
+              dmg: baseDmg - 2,
+              fromBoss: true,
+              style: "spark",
+              homing: 1.45,
+              color: "#22d3ee",
+              life: 3.1,
+            });
+          }
+          for (let i = 0; i < 2; i++) {
+            spawnMinion(g.bx + (i === 0 ? -42 : 42), g.by + 28, false, false, true, "dasher");
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.droneSwarm"), "#38bdf8", true);
+          sfx.teleport();
+        } else {
+          const cnt = rage ? 16 : 12;
+          for (let i = 0; i < cnt; i++) {
+            const a1 = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.003;
+            const a2 = (Math.PI * 2 * i) / cnt - g.elapsedMs * 0.003 + 0.2;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a1) * 185,
+              vy: Math.sin(a1) * 185,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "plasma",
+              color: "#e879f9",
+              life: 3.4,
+            });
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a2) * 135,
+              vy: Math.sin(a2) * 135,
+              r: 6,
+              dmg: baseDmg - 2,
+              fromBoss: true,
+              style: "spark",
+              color: "#22d3ee",
+              life: 3.6,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 155, color: "#e879f9", life: 0.42, maxLife: 0.42 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.empSpiral"), "#e879f9", true);
+          sfx.bolaSpin();
+        }
+        g.bAttackCd = rage ? 1.48 : 1.9;
+        return;
+      }
+
+      if (g.skin === 10) {
+        // 10: ZEIT-PHARAO — Sonnen-Obelisken, Sandsturm-Sog, Zeit-Falle & Skarabaeus-Flut
+        if (p === 0) {
+          const beams = rage ? 3 : 2;
+          for (let i = 0; i < beams; i++) {
+            g.lasers.push({
+              angle: (Math.PI * i) / beams + g.elapsedMs * 0.001,
+              rotSpeed: rage ? 0.52 : 0.38,
+              warnLeft: 0.9,
+              activeLeft: 2.3,
+              double: true,
+              kind: "spotlight",
+            });
+          }
+          for (let i = 0; i < 8; i++) {
+            const a = (Math.PI * 2 * i) / 8 + angToPet;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 175,
+              vy: Math.sin(a) * 175,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: "#fde047",
+              life: 3.1,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.sunObelisk"), "#fde047", true);
+          sfx.spotlight();
+        } else if (p === 1) {
+          g.magnetPullLeft = rage ? 1.9 : 1.5;
+          const cnt = rage ? 16 : 12;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.002;
+            const spd = 125 + (i % 3) * 32;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: "#f59e0b",
+              life: 3.5,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 16, maxR: 165, color: "#f59e0b", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.sandVortex"), "#f59e0b", true);
+          sfx.vacuumSuck();
+        } else if (p === 2) {
+          const traps = rage ? 5 : 4;
+          for (let i = 0; i < traps; i++) {
+            const a = (Math.PI * 2 * i) / traps + Math.random() * 0.5;
+            const tx = Math.max(WALL + 42, Math.min(W - WALL - 42, lead.x + Math.cos(a) * 74));
+            const ty = Math.max(WALL + 42, Math.min(H - WALL - 42, lead.y + Math.sin(a) * 62));
+            g.zones.push({ x: tx, y: ty, r: 34, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 5.0, kind: "trap", dmg: baseDmg + 6 });
+          }
+          for (const off of [-0.16, 0, 0.16]) {
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(angLead + off) * 250,
+              vy: Math.sin(angLead + off) * 250,
+              r: 6.5,
+              dmg: baseDmg + 2,
+              fromBoss: true,
+              style: "arrow",
+              color: "#fde047",
+              life: 2.6,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.timeTrap"), "#fde047", true);
+          sfx.bearTrap();
+        } else {
+          g.bTpLeft = 0.55;
+          g.bTpMoved = false;
+          g.bTpToX = g.bx > W / 2 ? WALL + 78 : W - WALL - 78;
+          g.bTpToY = WALL + 68 + Math.random() * (H - WALL * 2 - 136);
+          const cnt = rage ? 4 : 3;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt;
+            spawnMinion(g.bx + Math.cos(a) * 48, g.by + Math.sin(a) * 48, i === 0 && rage, false, true, "dasher");
+          }
+          for (let i = -2; i <= 2; i++) {
+            const a = angToPet + i * 0.22;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 110,
+              vy: Math.sin(a) * 110,
+              ax: Math.cos(a) * 120,
+              ay: Math.sin(a) * 120,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: "#38bdf8",
+              life: 2.9,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.scarabFlood"), "#38bdf8", true);
+          sfx.teleport();
+        }
+        g.bAttackCd = rage ? 1.45 : 1.88;
+        return;
+      }
+
+      if (g.skin === 11) {
+        // 11: KOSMOS-AUGE — Supernova-Spirale, Sternen-Regen, Gravitations-Riss & Astral-Blinzeln
+        if (p === 0) {
+          const arms = 3;
+          const layers = rage ? 6 : 5;
+          const base = g.elapsedMs * 0.0025;
+          const cols = ["#a855f7", "#38bdf8", "#fde047"];
+          for (let arm = 0; arm < arms; arm++) {
+            for (let k = 0; k < layers; k++) {
+              const a = base + (Math.PI * 2 * arm) / arms + k * 0.22;
+              const spd = 115 + k * 28;
+              g.bullets.push({
+                x: g.bx,
+                y: g.by,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: 7,
+                dmg: baseDmg + 2,
+                fromBoss: true,
+                style: "crystal",
+                color: cols[(arm + k) % cols.length],
+                life: 3.7,
+              });
+            }
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 170, color: "#a855f7", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.cosmosSpiral"), "#c084fc", true);
+          sfx.bolaSpin();
+        } else if (p === 1) {
+          const count = rage ? 7 : 5;
+          const dir = Math.random() < 0.5 ? 1 : -1;
+          for (let i = 0; i < count; i++) {
+            const frac = i / Math.max(1, count - 1);
+            const zx = WALL + 64 + frac * (W - WALL * 2 - 128);
+            const zy = dir > 0 ? WALL + 55 + frac * (H - WALL * 2 - 110) : H - WALL - 55 - frac * (H - WALL * 2 - 110);
+            g.zones.push({
+              x: zx,
+              y: zy,
+              r: 40,
+              warnLeft: 0.65 + i * 0.14,
+              warnTotal: 0.65 + i * 0.14,
+              activeLeft: 2.6,
+              kind: "med_gas",
+              dmg: baseDmg + 4,
+            });
+          }
+          for (const off of [-0.18, 0, 0.18]) {
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(angLead + off) * 230,
+              vy: Math.sin(angLead + off) * 230,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "plasma",
+              color: "#fde047",
+              life: 2.8,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.starFall"), "#fde047", true);
+          sfx.syringeThrow();
+        } else if (p === 2) {
+          g.magnetPullLeft = rage ? 2.1 : 1.75;
+          const cnt = rage ? 10 : 8;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + angToPet;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 165,
+              vy: Math.sin(a) * 165,
+              r: 7,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              bounces: 2,
+              color: "#c084fc",
+              life: 4.0,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 16, maxR: 180, color: "#38bdf8", life: 0.48, maxLife: 0.48 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.gravityRift"), "#38bdf8", true);
+          sfx.vacuumSuck();
+        } else {
+          g.bTpLeft = 0.5;
+          g.bTpMoved = false;
+          g.bTpToX = g.px > W / 2 ? WALL + 74 : W - WALL - 74;
+          g.bTpToY = g.py > H / 2 ? WALL + 68 : H - WALL - 68;
+          for (let i = -2; i <= 2; i++) {
+            const a = angToPet + i * 0.2;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 225,
+              vy: Math.sin(a) * 225,
+              r: 6.5,
+              dmg: baseDmg + 2,
+              fromBoss: true,
+              style: "plasma",
+              color: "#38bdf8",
+              life: 2.9,
+            });
+          }
+          for (let i = 0; i < 2; i++) {
+            spawnMinion(g.bx + (i === 0 ? -44 : 44), g.by, false, false, true, "orbiter");
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.astralBlink"), "#a855f7", true);
+          sfx.teleport();
+        }
+        g.bAttackCd = rage ? 1.42 : 1.85;
+        return;
+      }
 
       if (difficulty === 0) {
         // 1. BOSS: WALD-SCHLEIM — Spalt-Schleim, Gift-Pfuetzen-Spur, Abprall-Schleime & Schleim-Sprung!
@@ -1541,8 +2043,10 @@ export function VampireBossArena({
         g.globalMagnetLeft = Math.max(0, g.globalMagnetLeft - dt);
 
         // Dynamische Arena-Events (Magnet-Truhe, Kraft-Schrein, Explosive Faesser!)
-        g.eventSpawnCd -= dt;
-        if (g.eventSpawnCd <= 0 && g.arenaEvents.length < 2) {
+        if (g.phase !== "boss_dying" && g.phase !== "room_warp") {
+          g.eventSpawnCd -= dt;
+        }
+        if (g.eventSpawnCd <= 0 && g.arenaEvents.length < 2 && g.phase !== "boss_dying" && g.phase !== "room_warp") {
           g.eventSpawnCd = runMod === "treasure" ? 18 : 26;
           const roll = Math.random();
           const ex = WALL + 75 + Math.random() * (W - WALL * 2 - 150);
@@ -1675,25 +2179,106 @@ export function VampireBossArena({
                 const isElite = g.mobsSpawned % eliteMod === 0;
                 spawnMinion(sx, sy, isElite, true);
               }
-              // Abwechslungsreiche Mob-Wellen-Formationen (Einkreisungs-Ring & Elite-Anfuehrer!)
+              // Abwechslungsreiche Mob-Wellen-Formationen (boss-spezifisch im Endlos-Modus!)
               if (g.waveEventTriggered === 0 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.35)) {
                 g.waveEventTriggered = 1;
-                addFloat(g.px, g.py - 32, tb("float.surrounded"), "#f87171", true);
-                g.novas.push({ x: g.px, y: g.py, r: 24, maxR: 155, color: "#ef4444", life: 0.45, maxLife: 0.45 });
-                for (let r = 0; r < 8; r++) {
-                  const a = (Math.PI * 2 * r) / 8;
-                  const rx = Math.max(WALL + 20, Math.min(W - WALL - 20, g.px + Math.cos(a) * 145));
-                  const ry = Math.max(WALL + 20, Math.min(H - WALL - 20, g.py + Math.sin(a) * 115));
-                  spawnMinion(rx, ry, false, false, true);
-                  spawnParticles(rx, ry, "#f87171", 6, 70, 2.4);
+                if (endless && (g.skin === 1 || g.skin === 5)) {
+                  // Zangen-Angriff von links und rechts
+                  addFloat(W / 2, H * 0.25, tb("float.wavePincer"), "#38bdf8", true);
+                  for (let r = 0; r < 4; r++) {
+                    const ry = WALL + 55 + r * ((H - WALL * 2 - 110) / 3);
+                    spawnMinion(WALL + 20, ry, r === 1, false, true, "dasher");
+                    spawnMinion(W - WALL - 20, ry, r === 2, false, true, "dasher");
+                  }
+                  sfx.ecgWarn();
+                } else if (endless && (g.skin === 2 || g.skin === 9 || g.skin === 10)) {
+                  // Sturm-Welle von oben und unten
+                  addFloat(W / 2, H * 0.25, tb("float.waveDashers"), "#22d3ee", true);
+                  for (let c = 0; c < 4; c++) {
+                    const cx = WALL + 95 + c * ((W - WALL * 2 - 190) / 3);
+                    spawnMinion(cx, WALL + 20, c === 1, false, true, "dasher");
+                    spawnMinion(cx, H - WALL - 20, c === 2, false, true, "dasher");
+                  }
+                  sfx.teleport();
+                } else if (endless && g.skin === 8) {
+                  // Bomber-Schwarm + Lava-Warnzonen
+                  addFloat(W / 2, H * 0.25, tb("float.waveBombers"), "#f97316", true);
+                  for (let r = 0; r < 6; r++) {
+                    const a = (Math.PI * 2 * r) / 6;
+                    const rx = Math.max(WALL + 22, Math.min(W - WALL - 22, g.px + Math.cos(a) * 145));
+                    const ry = Math.max(WALL + 22, Math.min(H - WALL - 22, g.py + Math.sin(a) * 110));
+                    spawnMinion(rx, ry, r === 0, false, true, "bomber");
+                  }
+                  for (let z = 0; z < 3; z++) {
+                    g.zones.push({
+                      x: WALL + 90 + Math.random() * (W - WALL * 2 - 180),
+                      y: WALL + 60 + Math.random() * (H - WALL * 2 - 120),
+                      r: 38,
+                      warnLeft: 0.95,
+                      warnTotal: 0.95,
+                      activeLeft: 3.0,
+                      kind: "puddle",
+                      dmg: 18,
+                    });
+                  }
+                  sfx.slimeSlam();
+                } else if (endless && (g.skin === 7 || g.skin === 11)) {
+                  // Sternen-Ring aus allen 4 Ecken (Orbiter)
+                  addFloat(W / 2, H * 0.25, tb("float.waveOrbiters"), "#c084fc", true);
+                  const pts = [
+                    [WALL + 28, WALL + 28],
+                    [W - WALL - 28, WALL + 28],
+                    [WALL + 28, H - WALL - 28],
+                    [W - WALL - 28, H - WALL - 28],
+                  ];
+                  for (let idx = 0; idx < pts.length; idx++) {
+                    const [cx, cy] = pts[idx];
+                    spawnMinion(cx, cy, idx % 2 === 0, false, true, "orbiter");
+                    spawnMinion(cx + (cx < W / 2 ? 26 : -26), cy, false, false, true, "orbiter");
+                  }
+                  sfx.teleport();
+                } else if (endless && (g.skin === 4 || g.skin === 6)) {
+                  // Gefahren-Zone + Splitter/Stuermer
+                  addFloat(W / 2, H * 0.25, tb("float.waveHazards"), "#a3e635", true);
+                  for (let z = 0; z < 3; z++) {
+                    g.zones.push({
+                      x: WALL + 80 + z * ((W - WALL * 2 - 160) / 2),
+                      y: H * (z === 1 ? 0.32 : 0.68),
+                      r: 40,
+                      warnLeft: 0.9,
+                      warnTotal: 0.9,
+                      activeLeft: 3.6,
+                      kind: g.skin === 4 ? "puddle" : "trap",
+                      dmg: 18,
+                    });
+                  }
+                  spawnMinion(WALL + 30, H * 0.5, true, false, true, g.skin === 4 ? "splitter" : "dasher");
+                  spawnMinion(W - WALL - 30, H * 0.5, true, false, true, g.skin === 4 ? "splitter" : "dasher");
+                  sfx.ecgWarn();
+                } else {
+                  addFloat(g.px, g.py - 32, tb("float.surrounded"), "#f87171", true);
+                  g.novas.push({ x: g.px, y: g.py, r: 24, maxR: 155, color: "#ef4444", life: 0.45, maxLife: 0.45 });
+                  for (let r = 0; r < 8; r++) {
+                    const a = (Math.PI * 2 * r) / 8;
+                    const rx = Math.max(WALL + 20, Math.min(W - WALL - 20, g.px + Math.cos(a) * 145));
+                    const ry = Math.max(WALL + 20, Math.min(H - WALL - 20, g.py + Math.sin(a) * 115));
+                    spawnMinion(rx, ry, false, false, true);
+                    spawnParticles(rx, ry, "#f87171", 6, 70, 2.4);
+                  }
+                  sfx.ecgWarn();
                 }
-                sfx.ecgWarn();
               } else if (g.waveEventTriggered === 1 && g.mobsSpawned >= Math.floor(g.mobsTotal * 0.7)) {
                 g.waveEventTriggered = 2;
                 addFloat(W / 2, H * 0.25, tb("float.eliteLeader"), "#fde047", true);
-                spawnMinion(W - WALL - 30, H * 0.5, true, false, true);
-                spawnMinion(W - WALL - 30, H * 0.35, false, false, true);
-                spawnMinion(W - WALL - 30, H * 0.65, false, false, true);
+                if (endless && g.skin >= 8) {
+                  spawnMinion(WALL + 30, H * 0.35, true, false, true);
+                  spawnMinion(W - WALL - 30, H * 0.65, true, false, true);
+                  spawnMinion(W * 0.5, WALL + 24, false, false, true);
+                } else {
+                  spawnMinion(W - WALL - 30, H * 0.5, true, false, true);
+                  spawnMinion(W - WALL - 30, H * 0.35, false, false, true);
+                  spawnMinion(W - WALL - 30, H * 0.65, false, false, true);
+                }
                 sfx.miss();
               }
             }
@@ -1740,6 +2325,48 @@ export function VampireBossArena({
               spawnMinion(sx, sy, isElite, true);
             }
           }
+        } else if (g.phase === "boss_dying") {
+          g.transitionLeft -= dt;
+          g.deathBurstCd -= dt;
+          if (g.deathBurstCd <= 0) {
+            g.deathBurstCd = 0.13;
+            const ox = (Math.random() - 0.5) * g.bR * 1.8;
+            const oy = (Math.random() - 0.5) * g.bR * 1.8;
+            const cols = ["#fde047", "#f97316", "#ffffff", "#38bdf8"];
+            const col = cols[Math.floor(Math.random() * cols.length)];
+            spawnParticles(g.bx + ox, g.by + oy, col, 10, 145, 3.2);
+            g.novas.push({ x: g.bx + ox, y: g.by + oy, r: 4, maxR: 46, color: col, life: 0.26, maxLife: 0.26 });
+            g.shake = Math.max(g.shake, 0.1);
+            sfx.tap();
+          }
+          if (g.transitionLeft <= 0) {
+            // Finale Boss-Explosion -> Teleport in den naechsten Raum!
+            spawnParticles(g.bx, g.by, "#ffffff", 36, 230, 4.2);
+            spawnParticles(g.bx, g.by, "#fde047", 28, 190, 3.8);
+            g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 210, color: "#fde047", life: 0.5, maxLife: 0.5 });
+            g.phase = "room_warp";
+            g.transitionTotal = 1.15;
+            g.transitionLeft = 1.15;
+            g.warpSwapped = false;
+            g.shake = 0.35;
+            sfx.teleport();
+            addFloat(g.px, g.py - 32, tb("endless.teleport"), "#38bdf8", true);
+            spawnParticles(g.px, g.py, "#38bdf8", 22, 130, 3);
+          }
+        } else if (g.phase === "room_warp") {
+          g.transitionLeft -= dt;
+          const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
+          if (prog >= 0.5 && !g.warpSwapped) {
+            g.warpSwapped = true;
+            nextWave();
+            g.novas.push({ x: g.px, y: g.py, r: 6, maxR: 120, color: "#38bdf8", life: 0.45, maxLife: 0.45 });
+            spawnParticles(g.px, g.py, "#38bdf8", 24, 150, 3.2);
+            spawnParticles(g.px, g.py, "#fde047", 14, 110, 2.8);
+          }
+          if (g.transitionLeft <= 0) {
+            g.phase = "mobs";
+            g.invuln = Math.max(g.invuln, 0.8);
+          }
         }
         for (const a of g.ambient) {
           a.x += a.vx * dt;
@@ -1780,6 +2407,13 @@ export function VampireBossArena({
           my /= len;
         }
 
+        if (g.phase === "room_warp") {
+          mx = 0;
+          my = 0;
+          g.wantDash = false;
+          g.wantUlt = false;
+          g.dashLeft = 0;
+        }
         if (mx !== 0 || my !== 0) {
           g.dashDx = mx;
           g.dashDy = my;
@@ -2957,13 +3591,46 @@ export function VampireBossArena({
               }
             }
             const mobSpd = m.speed * (runMod === "bloodmoon" ? 1.14 : 1);
-            m.x += ((dx / d) * mobSpd + sepX * 95) * dt;
-            m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
+            if (m.behavior === "dasher") {
+              if ((m.dashLeft ?? 0) > 0) {
+                m.dashLeft = Math.max(0, (m.dashLeft ?? 0) - dt);
+                m.x += ((m.dashVx ?? 0) + sepX * 40) * dt;
+                m.y += ((m.dashVy ?? 0) + sepY * 40) * dt;
+                if (Math.random() < 0.35) spawnParticles(m.x, m.y, m.color, 1, 30, 2);
+              } else {
+                m.dashCd = (m.dashCd ?? 2.2) - dt;
+                if (m.dashCd <= 0 && d < 245 && d > 45) {
+                  m.dashCd = 2.4 + Math.random() * 0.8;
+                  m.dashLeft = 0.34;
+                  m.dashVx = (dx / d) * mobSpd * 2.55;
+                  m.dashVy = (dy / d) * mobSpd * 2.55;
+                  spawnParticles(m.x, m.y, "#fde047", 5, 65, 2.2);
+                } else {
+                  m.x += ((dx / d) * mobSpd + sepX * 95) * dt;
+                  m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
+                }
+              }
+            } else if (m.behavior === "orbiter") {
+              const dir = m.orbitDir ?? 1;
+              if (d > 145) {
+                m.x += ((dx / d) * mobSpd + sepX * 95) * dt;
+                m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
+              } else if (d < 95) {
+                m.x += (-(dx / d) * mobSpd * 0.7 + (-dy / d) * dir * mobSpd * 0.85 + sepX * 95) * dt;
+                m.y += (-(dy / d) * mobSpd * 0.7 + (dx / d) * dir * mobSpd * 0.85 + sepY * 95) * dt;
+              } else {
+                m.x += ((-dy / d) * dir * mobSpd * 1.15 + sepX * 95) * dt;
+                m.y += ((dx / d) * dir * mobSpd * 1.15 + sepY * 95) * dt;
+              }
+            } else {
+              m.x += ((dx / d) * mobSpd + sepX * 95) * dt;
+              m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
+            }
           }
           if (d < m.r + 12 && !isFrozen) damagePet(10 + difficulty * 3);
 
           const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
-          if (!isFrozen && (difficulty === 1 || difficulty === 3 || m.elite) && inArena) {
+          if (!isFrozen && (m.behavior === "orbiter" || difficulty === 1 || difficulty === 3 || m.elite) && inArena) {
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
               m.shootCd = difficulty === 3 ? (m.elite ? 1.85 : 2.25) : 2.4;
@@ -2997,6 +3664,29 @@ export function VampireBossArena({
             const gx = Math.max(WALL + 14, Math.min(W - WALL - 14, m.x));
             const gy = Math.max(WALL + 14, Math.min(H - WALL - 14, m.y));
             spawnParticles(gx, gy, m.color, m.elite ? 16 : 10, 100, 3);
+            if (m.behavior === "bomber") {
+              // Explosiver Bomber: zerplatzt in 4 diagonale Feuer-Splitter!
+              g.novas.push({ x: gx, y: gy, r: 6, maxR: 48, color: m.color, life: 0.28, maxLife: 0.28 });
+              for (let k = 0; k < 4; k++) {
+                const a = Math.PI / 4 + (Math.PI / 2) * k;
+                g.bullets.push({
+                  x: gx,
+                  y: gy,
+                  vx: Math.cos(a) * 125,
+                  vy: Math.sin(a) * 125,
+                  r: 5.5,
+                  dmg: 14,
+                  fromBoss: true,
+                  style: g.skin === 4 ? "slime" : "flame",
+                  color: m.color,
+                  life: 1.5,
+                });
+              }
+            } else if (m.behavior === "splitter" && m.elite) {
+              // Elite-Splitter teilt sich in 2 flinke Mini-Mobs
+              spawnMinion(gx - 16, gy, false, false, true, "chase");
+              spawnMinion(gx + 16, gy, false, false, true, "chase");
+            }
             g.gems.push({ x: gx, y: gy, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
             if (m.elite || Math.random() < 0.16) {
               g.gems.push({ x: gx + 8, y: gy - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
@@ -3357,7 +4047,171 @@ export function VampireBossArena({
           [W - WALL - 10, H - WALL - 10],
         ];
 
-        if (difficulty === 0) {
+        if (g.skin === 8) {
+          // === ENDLOS-ARENA 8: VULKAN-SCHMIEDE (MAGMA-GOLEM) ===
+          ctx.fillStyle = "#160a08";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              const h = (gx * 31 + gy * 67) % 17;
+              ctx.fillStyle = h < 6 ? "#1e110e" : h < 13 ? "#261512" : "#1a0e0c";
+              ctx.fillRect(tx, ty, tile, tile);
+              if (h === 4 || h === 12) {
+                ctx.fillStyle = "rgba(249, 115, 22, 0.28)";
+                ctx.fillRect(tx + 6, ty + 14, 18, 2);
+                ctx.fillRect(tx + 14, ty + 14, 2, 10);
+              }
+            }
+          }
+          ctx.strokeStyle = "rgba(239, 68, 68, 0.22)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 74, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#3b1710";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#090404";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 64 + flicker);
+            grad.addColorStop(0, "rgba(249, 115, 22, 0.45)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 64 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (g.skin === 9) {
+          // === ENDLOS-ARENA 9: NEON-CYBER-GRID (CYBER-SPINNE) ===
+          ctx.fillStyle = "#070b18";
+          ctx.fillRect(0, 0, W, H);
+          ctx.strokeStyle = "rgba(34, 211, 238, 0.14)";
+          ctx.lineWidth = 1;
+          for (let tx = WALL; tx <= W - WALL; tx += 32) {
+            ctx.beginPath();
+            ctx.moveTo(tx, WALL);
+            ctx.lineTo(tx, H - WALL);
+            ctx.stroke();
+          }
+          for (let ty = WALL; ty <= H - WALL; ty += 32) {
+            ctx.beginPath();
+            ctx.moveTo(WALL, ty);
+            ctx.lineTo(W - WALL, ty);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(232, 121, 249, 0.22)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(W / 2 - 90, H / 2 - 58, 180, 116);
+          ctx.strokeStyle = "#162447";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 58 + flicker);
+            grad.addColorStop(0, "rgba(34, 211, 238, 0.42)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 58 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#e879f9";
+            ctx.fillRect(tx - 4, ty - 4, 8, 8);
+          }
+        } else if (g.skin === 10) {
+          // === ENDLOS-ARENA 10: GOLDENE PYRAMIDEN-KAMMER (ZEIT-PHARAO) ===
+          ctx.fillStyle = "#1c160b";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              ctx.fillStyle = (gx + gy) % 2 === 0 ? "#282010" : "#221a0d";
+              ctx.fillRect(tx, ty, tile - 1, tile - 1);
+            }
+          }
+          ctx.strokeStyle = "rgba(253, 224, 71, 0.2)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 72, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(W / 2 - 72, H / 2);
+          ctx.lineTo(W / 2 + 72, H / 2);
+          ctx.moveTo(W / 2, H / 2 - 72);
+          ctx.lineTo(W / 2, H / 2 + 72);
+          ctx.stroke();
+          ctx.strokeStyle = "#4d3815";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#f59e0b";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 60 + flicker);
+            grad.addColorStop(0, "rgba(253, 224, 71, 0.42)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 60 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (g.skin === 11) {
+          // === ENDLOS-ARENA 11: KOSMOS-OBSERVATORIUM (KOSMOS-AUGE) ===
+          ctx.fillStyle = "#080417";
+          ctx.fillRect(0, 0, W, H);
+          const neb = ctx.createRadialGradient(W / 2, H / 2, 14, W / 2, H / 2, 230);
+          neb.addColorStop(0, "rgba(168, 85, 247, 0.22)");
+          neb.addColorStop(0.55, "rgba(56, 189, 248, 0.1)");
+          neb.addColorStop(1, "rgba(8, 4, 23, 0)");
+          ctx.fillStyle = neb;
+          ctx.fillRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (let s = 0; s < 38; s++) {
+            const sx2 = WALL + ((s * 97 + 19) % (W - WALL * 2));
+            const sy2 = WALL + ((s * 61 + 37) % (H - WALL * 2));
+            ctx.fillStyle = s % 3 === 0 ? "rgba(253, 224, 71, 0.55)" : "rgba(226, 232, 240, 0.45)";
+            ctx.fillRect(sx2, sy2, s % 4 === 0 ? 3 : 2, s % 4 === 0 ? 3 : 2);
+          }
+          ctx.strokeStyle = "rgba(192, 132, 252, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 86, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#1e123b";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#a855f7";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker);
+            grad.addColorStop(0, "rgba(168, 85, 247, 0.45)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 62 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#38bdf8";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (difficulty === 0) {
           // === ARENA 1: MOOS-WALD / SUMPF-LICHTUNG (WALD-SCHLEIM) ===
           ctx.fillStyle = "#0e1a13";
           ctx.fillRect(0, 0, W, H);
@@ -4355,24 +5209,28 @@ export function VampireBossArena({
           }
         }
 
-        // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen ist!)
-        if (g.phase === "boss") {
-          const bob = Math.sin(g.elapsedMs * 0.007) * 3;
+        // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen oder gerade am Sterben ist!)
+        if (g.phase === "boss" || g.phase === "boss_dying") {
+          const isDying = g.phase === "boss_dying";
+          const dyingProg = isDying ? 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal)) : 0;
+          const bob = isDying ? 0 : Math.sin(g.elapsedMs * 0.007) * 3;
           // Wald-Schleim Sprung-Parabel beim Sprung-Beben!
           let jumpLift = 0;
           let jumpScale = 1;
-          if (difficulty === 0 && g.bChargeWarn <= 0 && g.bChargeLeft > 0) {
+          if (!isDying && difficulty === 0 && g.bChargeWarn <= 0 && g.bChargeLeft > 0) {
             const prog = 1 - Math.max(0, g.bChargeLeft / Math.max(0.01, g.bChargeTotal));
             const arc = Math.sin(prog * Math.PI);
             jumpLift = arc * 36;
             jumpScale = 1 + arc * 0.24;
           }
-          const bx = g.bx;
-          const by = g.by + bob - jumpLift;
-          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Rauchbombe!
-          let tpScale = 1;
-          let tpAlpha = 1;
-          if (g.bTpLeft > 0) {
+          const dyingJitterX = isDying ? (Math.random() - 0.5) * (1 - dyingProg * 0.35) * 10 : 0;
+          const dyingJitterY = isDying ? (Math.random() - 0.5) * (1 - dyingProg * 0.35) * 10 : 0;
+          const bx = g.bx + dyingJitterX;
+          const by = g.by + bob - jumpLift + dyingJitterY;
+          // Sanfte Aufloesungs- / Materialisierungs-Skalierung waehrend Rauchbombe oder Tod!
+          let tpScale = isDying ? Math.max(0.06, 1 - dyingProg * 0.88) : 1;
+          let tpAlpha = isDying ? Math.max(0, 1 - Math.pow(dyingProg, 1.65)) : 1;
+          if (!isDying && g.bTpLeft > 0) {
             if (!g.bTpMoved) {
               const t = Math.max(0, (g.bTpLeft - 0.24) / 0.36);
               tpScale = 0.1 + 0.9 * t;
@@ -4383,7 +5241,17 @@ export function VampireBossArena({
               tpAlpha = 0.2 + 0.8 * t;
             }
           }
-          if (g.enraged) {
+          if (isDying) {
+            const glowR = g.bR * (0.7 + dyingProg * 1.45);
+            const core = ctx.createRadialGradient(bx, by, 2, bx, by, glowR);
+            core.addColorStop(0, `rgba(255, 255, 255, ${0.85 * (1 - dyingProg * 0.4)})`);
+            core.addColorStop(0.55, `rgba(253, 224, 71, ${0.55 * (1 - dyingProg * 0.5)})`);
+            core.addColorStop(1, "rgba(253, 224, 71, 0)");
+            ctx.fillStyle = core;
+            ctx.beginPath();
+            ctx.arc(bx, by, glowR, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (g.enraged) {
             const aura = ctx.createRadialGradient(bx, by, g.bR * 0.5, bx, by, g.bR + 22);
             aura.addColorStop(0, "rgba(239,68,68,0.5)");
             aura.addColorStop(1, "rgba(239,68,68,0)");
@@ -4400,7 +5268,7 @@ export function VampireBossArena({
 
           const framePeriod = g.enraged ? 210 : 340;
           const bossSprite =
-            g.bHitFlash > 0
+            g.bHitFlash > 0 || (isDying && Math.floor(g.elapsedMs / 55) % 2 === 0)
               ? sprites.bossFlash
               : Math.floor(g.elapsedMs / framePeriod) % 2 === 0
                 ? sprites.bossF1
@@ -4408,6 +5276,7 @@ export function VampireBossArena({
           ctx.save();
           ctx.globalAlpha = tpAlpha;
           ctx.translate(bx, by);
+          if (isDying) ctx.rotate(Math.sin(dyingProg * 28) * 0.16 * (1 - dyingProg));
           ctx.scale(tpScale * jumpScale, tpScale * jumpScale);
           if (g.variant > 0) ctx.filter = VARIANT_FILTERS[g.variant] ?? "none";
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
@@ -4582,15 +5451,52 @@ export function VampireBossArena({
 
         // 8) Transparentes Pet-Sprite (OHNE Hintergrund!) + Mini-HP-Balken darunter!
         const walkBob = Math.sin(g.walkPhase) * 2;
+        const isWarping = g.phase === "room_warp";
+        const warpProg = isWarping ? 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal)) : 0;
+        const warpIntensity = isWarping ? (warpProg < 0.5 ? warpProg / 0.5 : 1 - (warpProg - 0.5) / 0.5) : 0;
+
+        if (isWarping) {
+          // Leuchtender Teleport-Runenkreis & Lichtstrahl unter dem Pet
+          const ringR = 16 + warpIntensity * 14;
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.4 + warpIntensity * 0.55})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(g.px, g.py + 12, ringR, ringR * 0.42, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = `rgba(192, 132, 252, ${0.35 + warpIntensity * 0.55})`;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.ellipse(g.px, g.py + 12, ringR * 0.72, ringR * 0.3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          const beamW = 8 + warpIntensity * 26;
+          const beamGrad = ctx.createLinearGradient(g.px - beamW / 2, 0, g.px + beamW / 2, 0);
+          beamGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+          beamGrad.addColorStop(0.5, `rgba(186, 230, 253, ${0.22 + warpIntensity * 0.55})`);
+          beamGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(g.px - beamW / 2, 0, beamW, g.py + 14);
+          ctx.restore();
+        }
+
         ctx.fillStyle = "rgba(0,0,0,0.45)";
         ctx.beginPath();
-        ctx.ellipse(g.px, g.py + 13, 11, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(g.px, g.py + 13, 11 * (1 - warpIntensity * 0.7), 4 * (1 - warpIntensity * 0.7), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
+        if (isWarping || g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
           ctx.save();
-          ctx.translate(g.px, g.py + walkBob);
-          if (g.facingLeft) ctx.scale(-1, 1);
+          ctx.translate(g.px, g.py + walkBob - warpIntensity * 14);
+          if (isWarping) {
+            ctx.globalAlpha = Math.max(0, 1 - Math.pow(warpIntensity, 1.35));
+            const sxWarp = Math.max(0.08, 1 - warpIntensity * 0.92);
+            const syWarp = 1 + warpIntensity * 1.15;
+            ctx.scale((g.facingLeft ? -1 : 1) * sxWarp, syWarp);
+          } else if (g.facingLeft) {
+            ctx.scale(-1, 1);
+          }
           if (petImgRef.current) {
             drawPet(ctx, petImgRef.current, -16, -18, 32);
           } else {
@@ -5197,15 +6103,23 @@ export function VampireBossArena({
           ctx.fillText(f.text, f.x, f.y);
         }
 
-        // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken / Blut-Funken) + Vignette + Screen-Flash
+        // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken / Blut-Funken / Spezial-Arenen) + Vignette + Screen-Flash
         ctx.fillStyle =
-          difficulty === 0
-            ? "rgba(134,239,172,0.38)"
-            : difficulty === 1
-              ? "rgba(226,232,240,0.34)"
-              : difficulty === 2
-                ? "rgba(94,234,212,0.38)"
-                : "rgba(251,191,36,0.42)";
+          g.skin === 8
+            ? "rgba(249,115,22,0.48)"
+            : g.skin === 9
+              ? "rgba(34,211,238,0.42)"
+              : g.skin === 10
+                ? "rgba(253,224,71,0.42)"
+                : g.skin === 11
+                  ? "rgba(192,132,252,0.48)"
+                  : difficulty === 0
+                    ? "rgba(134,239,172,0.38)"
+                    : difficulty === 1
+                      ? "rgba(226,232,240,0.34)"
+                      : difficulty === 2
+                        ? "rgba(94,234,212,0.38)"
+                        : "rgba(251,191,36,0.42)";
         for (const a of g.ambient) {
           ctx.fillRect(a.x, a.y, a.s, a.s);
         }
@@ -5221,6 +6135,52 @@ export function VampireBossArena({
           ctx.globalAlpha = g.screenFlash * 0.45;
           ctx.fillRect(0, 0, W, H);
           ctx.globalAlpha = 1;
+        }
+
+        // 15) Raum-Teleport-Uebergang (Iris-Warp + naechste Welle Banner)
+        if (g.phase === "room_warp") {
+          const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
+          const warp = prog < 0.5 ? prog / 0.5 : 1 - (prog - 0.5) / 0.5; // 0 -> 1 -> 0
+          const maxR = Math.hypot(W, H) * 0.72;
+          const holeR = Math.max(0, maxR * (1 - Math.pow(warp, 0.85)));
+
+          ctx.save();
+          ctx.fillStyle = `rgba(7, 5, 20, ${Math.min(0.96, 0.25 + warp * 0.75)})`;
+          ctx.beginPath();
+          ctx.rect(0, 0, W, H);
+          if (holeR > 2) {
+            ctx.arc(g.px, g.py, holeR, 0, Math.PI * 2, true);
+          }
+          ctx.fill("evenodd");
+
+          if (holeR > 2 && holeR < maxR * 0.98) {
+            ctx.strokeStyle = `rgba(56, 189, 248, ${0.45 + warp * 0.5})`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(g.px, g.py, holeR, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (warp > 0.35) {
+            const labelAlpha = Math.min(1, (warp - 0.35) / 0.35);
+            ctx.globalAlpha = labelAlpha;
+            ctx.textAlign = "center";
+            ctx.font = "bold 20px monospace";
+            ctx.fillStyle = "#090714";
+            ctx.fillText(tb("endless.waveUp", { wave: g.warpSwapped ? g.wave : g.wave + 1 }), W / 2 + 2, H / 2 - 4);
+            ctx.fillStyle = "#fde047";
+            ctx.fillText(tb("endless.waveUp", { wave: g.warpSwapped ? g.wave : g.wave + 1 }), W / 2, H / 2 - 6);
+            const nextWaveNum = g.warpSwapped ? g.wave : g.wave + 1;
+            const nSkin = endlessSkin(nextWaveNum);
+            const nVar = endlessVariant(nextWaveNum);
+            const nName =
+              (nVar > 0 ? tb(`endless.variants.${nVar}`) : "") +
+              tb(`bosses.${nSkin}.name`, { defaultValue: BOSSES[endlessBoss(nextWaveNum)].name });
+            ctx.font = "bold 12px monospace";
+            ctx.fillStyle = "#38bdf8";
+            ctx.fillText(nName.toUpperCase(), W / 2, H / 2 + 16);
+          }
+          ctx.restore();
         }
 
         ctx.restore();
@@ -5333,7 +6293,7 @@ export function VampireBossArena({
       return;
     }
     setArenaMusicState({
-      mode: hud.phase === "mobs" ? "mobs" : "boss",
+      mode: hud.phase === "mobs" || hud.phase === "room_warp" ? "mobs" : "boss",
       enraged: hud.enraged,
       ducked: !!levelChoices,
     });
@@ -5420,7 +6380,7 @@ export function VampireBossArena({
           </div>
 
           <div className="va-bar-col">
-            {hud.phase === "boss" ? (
+            {hud.phase === "boss" || hud.phase === "boss_dying" ? (
               <>
                 <div className="va-bar-label">
                   <strong>
