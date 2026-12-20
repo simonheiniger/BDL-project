@@ -881,7 +881,7 @@ function OwnerBattleView({ owner }: { owner: Address }) {
   return (
     <div className="stack-sm gm-battle-shell">
       {/* Sauberer Modus-Umschalter: 1v1-Duelle & PvE-Bosse */}
-      <div className="arena-tabs" role="tablist" aria-label={t("battle.mode")}>
+      <div className="arena-tabs arena-tabs-3 arena-tabs-stacked" role="tablist" aria-label={t("battle.mode")}>
         <button
           type="button"
           role="tab"
@@ -1375,20 +1375,26 @@ export default function Companion() {
 
             {tab === "settings" && (
               <div className="stack">
-                <div className="row wrap" style={{ gap: 8 }}>
+                <div className="arena-tabs arena-tabs-stacked" role="tablist">
                   <button
                     type="button"
-                    className={`chip ${handySub === "nfc" ? "active" : ""}`}
+                    role="tab"
+                    aria-selected={handySub === "nfc"}
+                    className={`arena-tab ${handySub === "nfc" ? "active" : ""}`}
                     onClick={() => setHandySub("nfc")}
                   >
-                    <PixelIcon name="nfc" size={14} /> {t("menu.nfcHouses", { count: scans.length })}
+                    <PixelIcon name="nfc" size={16} />
+                    <span>{t("menu.nfcHouses", { count: scans.length })}</span>
                   </button>
                   <button
                     type="button"
-                    className={`chip ${handySub === "device" ? "active" : ""}`}
+                    role="tab"
+                    aria-selected={handySub === "device"}
+                    className={`arena-tab ${handySub === "device" ? "active" : ""}`}
                     onClick={() => setHandySub("device")}
                   >
-                    <PixelIcon name="gear" size={14} /> {t("menu.devicePush")}
+                    <PixelIcon name="gear" size={16} />
+                    <span>{t("menu.devicePush")}</span>
                   </button>
                 </div>
 

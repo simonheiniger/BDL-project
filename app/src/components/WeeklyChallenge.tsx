@@ -278,19 +278,17 @@ export function WeeklyChallenge({
 
       {/* Spiel der Woche */}
       <section className="weekly-hero" style={{ ["--gcol" as string]: game?.color ?? "#fde047" }}>
-        <div className="row between wrap">
-          <span className="xs muted">{t("weekly.gameOfWeek")}</span>
-          <span className="badge gold">{t("weekly.endsIn", { time: timeLeft })}</span>
-        </div>
         <div className="row" style={{ gap: 12 }}>
           <span className="arcade-card-icon" style={{ ["--gcol" as string]: game?.color }}>
             <PixelIcon name={game?.icon ?? "star"} size={30} />
           </span>
           <div className="grow">
+            <span className="xs muted">{t("weekly.gameOfWeek")}</span>
             <strong className="pixel-font weekly-game-name">{gameName(data.game)}</strong>
-            <div className="xs muted">{t("weekly.intro")}</div>
           </div>
         </div>
+        <span className="badge gold weekly-ends">{t("weekly.endsIn", { time: timeLeft })}</span>
+        <div className="xs muted">{t("weekly.intro")}</div>
         <div className="small">
           {myBest ? (
             <Trans

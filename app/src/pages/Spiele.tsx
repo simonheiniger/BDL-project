@@ -2673,6 +2673,42 @@ function TetrisGame({
     lockCurrent();
   };
 
+  // Touch auf dem Brett: ziehen = seitlich, schnell nach unten wischen = fallen, tippen = drehen
+  const swipeRef = useRef<{ x: number; y: number; t: number; cols: number; moved: boolean } | null>(null);
+  const onBoardDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const wasRunning = running;
+    ensureStarted();
+    if (!wasRunning) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    swipeRef.current = { x: e.clientX, y: e.clientY, t: performance.now(), cols: 0, moved: false };
+  };
+  const onBoardMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    if (!sw) return;
+    const cell = e.currentTarget.getBoundingClientRect().width / 10;
+    const cols = Math.trunc((e.clientX - sw.x) / cell);
+    while (sw.cols !== cols) {
+      const dir = cols > sw.cols ? 1 : -1;
+      if (tryMove(dir, 0)) sfx.tap();
+      sw.cols += dir;
+      sw.moved = true;
+    }
+  };
+  const onBoardUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const sw = swipeRef.current;
+    swipeRef.current = null;
+    if (!sw) return;
+    const dy = e.clientY - sw.y;
+    const dt = performance.now() - sw.t;
+    if (dy > 60 && dy / Math.max(1, dt) > 0.5) {
+      sfx.chop();
+      hardDrop();
+    } else if (!sw.moved && Math.abs(dy) < 12) {
+      sfx.rotate();
+      tryRotate(1);
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "ArrowLeft" || e.code === "KeyA") {
@@ -2835,7 +2871,13 @@ function TetrisGame({
         scoreLabel="REIHEN"
       />
       <div className="tetris-wrap">
-        <div className="canvas-stage arc-screen" style={{ width: 244 }} onPointerDown={ensureStarted}>
+        <div
+          className="canvas-stage arc-screen tetris-stage"
+          onPointerDown={onBoardDown}
+          onPointerMove={onBoardMove}
+          onPointerUp={onBoardUp}
+          onPointerCancel={() => (swipeRef.current = null)}
+        >
           <canvas ref={canvasRef} width={240} height={432} className="retro-canvas" />
           {!running && !g.current.done && (
             <div className="game-overlay">
@@ -2857,7 +2899,7 @@ function TetrisGame({
             </div>
             <strong>+{hud.xp} XP</strong>
           </div>
-          <div className="tetris-panel xs">
+          <div className="tetris-panel tetris-stats xs">
             <div>
               Reihen: <strong>{hud.lines}</strong>
             </div>
