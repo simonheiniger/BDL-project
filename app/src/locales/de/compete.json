@@ -25,6 +25,7 @@
     "claiming": "Belohnung wird abgeholt…",
     "claimingStep": "Belohnung wird abgeholt ({{step}}/{{total}})…",
     "claimed": "+{{xp}} XP gutgeschrieben!",
+    "dailyCapReached": "Noch +{{xp}} XP offen – Tageslimit (900 XP) erreicht, ab morgen 00:00 UTC abholbar.",
     "alreadyClaimed": "Abgeholt",
     "noXpOnPhone": "Auf dem Handy zählen die Läufe nur für die Rangliste. Normale Spiel-XP gibt es in der Spielhalle am PC.",
     "loading": "Lade Wochen-Challenge…",

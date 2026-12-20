@@ -47,11 +47,11 @@ export function rankValue(score: number, submittedAt: number, index: number): nu
 export const scoreFromRank = (value: number) => Math.floor(value / 1_000_000);
 
 /**
- * Bonus-XP fuer Platz 1, 2, 3 der Vorwoche (900 / 600 / 300 XP).
+ * Bonus-XP fuer Platz 1, 2, 3 der Vorwoche (1200 / 900 / 600 XP).
  * Ausgezahlt in 300-XP-Paketen als BattleResult (PetProgression.claimBattle, max. 300 XP pro Call, 900 XP/Tag),
  * weil das auch das Handy (Caretaker) einloesen darf; kostet die Kampf-Gebuehr der Stufe 0 pro Paket.
  */
-export const WEEKLY_REWARD_XP = [900, 600, 300] as const;
+export const WEEKLY_REWARD_XP = [1200, 900, 600] as const;
 export const WEEKLY_CHUNK_MAX_XP = 300;
 export function weeklyXpChunks(totalXp: number): number[] {
   const out: number[] = [];
