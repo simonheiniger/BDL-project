@@ -68,6 +68,8 @@ import {
   rankValue,
   scoreFromRank,
   weekEnd,
+  weeklyClaimNonceKey,
+  weeklyXpChunks,
   weekIndex,
   weeklyGame,
   type WeeklyGame,
@@ -213,8 +215,8 @@ async function handle(request: Request): Promise<Response> {
     });
   }
 
-  // Belohnung der Vorwoche abholen (Platz 1-3) als BattleResult, damit auch das Handy einloesen kann.
-  // player = Besitzer des Pets (prueft der Contract). Feste Nonce -> doppelt abholen scheitert (used[nonce]).
+  // Belohnung der Vorwoche abholen (Platz 1-3) als BattleResult-Pakete (max. 300 XP je Paket fuer PetProgression.claimBattle).
+  // player = Besitzer des Pets (prueft der Contract). Feste Nonces -> doppelt abholen scheitert (used[nonce]).
   if (body.op === "claimWeekly") {
     const chainId = Number(body.chainId);
     const progression = deployments[String(chainId)]?.PetProgression as Address | undefined;
@@ -223,35 +225,45 @@ async function handle(request: Request): Promise<Response> {
     const petId = String(BigInt(String(body.petId)));
     const entry = (await topOf(chainId, week, 3)).find((e) => e.petId === petId);
     if (!entry) return json({ code: "WEEKLY_NOT_RANKED", error: "Dieses Pet war letzte Woche nicht in den Top 3." }, 403);
-    const result = {
-      player: String(body.player) as Address,
-      petId: BigInt(petId),
-      difficulty: 0, // Gebuehrenstufe 0 (guenstigste)
-      won: false, // zaehlt nicht als PvE-Sieg
-      xp: WEEKLY_REWARD_XP[entry.rank - 1],
-      focusStat: WEEKLY_AGI.has(weeklyGame(week)) ? 1 : 2,
-      nonce: BigInt(keccak256(toBytes(`bdl-weekly:${chainId}:${week}:${petId}`))),
-      expiry: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S),
-    };
-    const sig = await privateKeyToAccount(KEY).signTypedData({
-      domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression },
-      types: {
-        BattleResult: [
-          { name: "player", type: "address" },
-          { name: "petId", type: "uint256" },
-          { name: "difficulty", type: "uint8" },
-          { name: "won", type: "bool" },
-          { name: "xp", type: "uint16" },
-          { name: "focusStat", type: "uint8" },
-          { name: "nonce", type: "uint256" },
-          { name: "expiry", type: "uint64" },
-        ],
-      },
-      primaryType: "BattleResult",
-      message: result,
-    });
-    const asStrings = Object.fromEntries(Object.entries(result).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
-    return json({ week, rank: entry.rank, battleClaim: { result: asStrings, sig } });
+    const totalXp = WEEKLY_REWARD_XP[entry.rank - 1];
+    const chunks = weeklyXpChunks(totalXp);
+    const focusStat = WEEKLY_AGI.has(weeklyGame(week)) ? 1 : 2;
+    const expiry = BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S);
+    const acct = privateKeyToAccount(KEY);
+    const battleClaims = await Promise.all(
+      chunks.map(async (chunkXp, idx) => {
+        const result = {
+          player: String(body.player) as Address,
+          petId: BigInt(petId),
+          difficulty: 0, // Gebuehrenstufe 0 (guenstigste)
+          won: false, // zaehlt nicht als PvE-Sieg
+          xp: chunkXp,
+          focusStat,
+          nonce: BigInt(keccak256(toBytes(weeklyClaimNonceKey(chainId, week, petId, idx)))),
+          expiry,
+        };
+        const sig = await acct.signTypedData({
+          domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression },
+          types: {
+            BattleResult: [
+              { name: "player", type: "address" },
+              { name: "petId", type: "uint256" },
+              { name: "difficulty", type: "uint8" },
+              { name: "won", type: "bool" },
+              { name: "xp", type: "uint16" },
+              { name: "focusStat", type: "uint8" },
+              { name: "nonce", type: "uint256" },
+              { name: "expiry", type: "uint64" },
+            ],
+          },
+          primaryType: "BattleResult",
+          message: result,
+        });
+        const asStrings = Object.fromEntries(Object.entries(result).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
+        return { result: asStrings, sig };
+      }),
+    );
+    return json({ week, rank: entry.rank, battleClaim: battleClaims[0], battleClaims, totalXp });
   }
 
   // Wochen-Liga abschliessen (Contract WeeklyLeague.settle): Trophaeen an die Top 3 der Rangliste,

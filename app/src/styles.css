@@ -10627,3 +10627,20 @@ nav.subnav a.active {
   font-size: 1.3rem;
   color: #e9d5ff;
 }
+.endless-board-card {
+  border-color: color-mix(in srgb, #a855f7 55%, var(--border, #2e2652));
+  background: linear-gradient(180deg, rgba(168, 85, 247, 0.1) 0%, rgba(16, 12, 32, 0.92) 100%);
+}
+.weekly-rot-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.weekly-rot-row.active {
+  border-color: rgba(253, 224, 71, 0.45);
+  background: rgba(253, 224, 71, 0.06);
+}

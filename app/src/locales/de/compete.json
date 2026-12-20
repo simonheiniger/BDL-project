@@ -21,12 +21,19 @@
     "lastWeek": "Letzte Woche: {{game}}",
     "lastWeekEmpty": "Letzte Woche hat niemand gepunktet.",
     "claim": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP ({{fee}} ETH Gebühr)",
+    "claimMulti": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP ({{count}}× {{fee}} ETH)",
     "claiming": "Belohnung wird abgeholt…",
+    "claimingStep": "Belohnung wird abgeholt ({{step}}/{{total}})…",
     "claimed": "+{{xp}} XP gutgeschrieben!",
     "alreadyClaimed": "Abgeholt",
     "noXpOnPhone": "Auf dem Handy zählen die Läufe nur für die Rangliste. Normale Spiel-XP gibt es in der Spielhalle am PC.",
     "loading": "Lade Wochen-Challenge…",
     "rewardTx": "Wochen-Belohnung (+{{xp}} XP)",
+    "statBonus": "Bonus-Stat: +{{stat}}",
+    "top3Prizes": "Top 3: +{{first}} / +{{second}} / +{{third}} XP",
+    "rotationTitle": "Alle Wochen-Challenges (Rotation)",
+    "thisWeek": "DIESE WOCHE",
+    "nextWeek": "NÄCHSTE WOCHE",
     "time": {
       "days": "{{d}} T. {{h}} Std.",
       "hours": "{{h}} Std. {{m}} Min.",
@@ -40,6 +47,22 @@
     "space": "Space-Pet",
     "tower": "Pet-Turm",
     "flappy": "Flappy-Pet"
+  },
+  "gamesDesc": {
+    "snake": "Steuere dein Pet als Schlange über das Feld und sammle Äpfel, ohne Wand oder Schwanz zu berühren.",
+    "tetris": "Drehe und staple fallende Blöcke zu vollen Reihen, bevor das Spielfeld voll ist.",
+    "breakout": "Lenke den Ball mit dem Schläger ab und räume möglichst viele Stein-Reihen ab.",
+    "space": "Weiche Alien-Schüssen aus, schiesse Gegner-Wellen und Bonus-UFOs ab.",
+    "tower": "Lasse schwingende Blöcke im richtigen Moment fallen – je exakter, desto höher dein Turm.",
+    "flappy": "Tippe im richtigen Takt, um mit deinem Pet durch so viele Röhren wie möglich zu fliegen."
+  },
+  "gamesScore": {
+    "snake": "Wertung: Gesammelte Punkte",
+    "tetris": "Wertung: Linien- & Kombo-Punkte",
+    "breakout": "Wertung: Abgeräumte Steine",
+    "space": "Wertung: Kills ×10 · UFOs ×50 · Welle ×100",
+    "tower": "Wertung: Blöcke ×10 · Perfekt ×5",
+    "flappy": "Wertung: Durchflogene Röhren"
   },
   "league": {
     "pot": "Preisgeld-Pot: <b>{{amount}} ETH</b> · {{count}} Pets mit Startgeld",

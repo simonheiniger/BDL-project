@@ -15,7 +15,6 @@ import {
   ARENA_UPGRADES,
   BOSSES,
   bossMaxHpFor,
-  SKIN_BEHAVIOR,
   endlessBoss,
   endlessBossScale,
   endlessSkin,
@@ -927,7 +926,10 @@ export function VampireBossArena({
         g.zones.length = 0;
         g.lasers.length = 0;
         g.smokeClouds.length = 0;
-        g.bullets = g.bullets.filter((b) => !b.fromBoss);
+        // Boss-Projektile nur ablaufen lassen (Array-Laenge nicht innerhalb der Bullets-Schleife aendern!)
+        for (const b of g.bullets) {
+          if (b.fromBoss) b.life = 0;
+        }
         for (const m of g.minions) {
           spawnParticles(m.x, m.y, m.color, 6, 85, 2.5);
           g.gems.push({ x: m.x, y: m.y, val: m.elite ? 24 : 14, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
@@ -1031,7 +1033,7 @@ export function VampireBossArena({
         addFloat(g.px, g.py - 22, tb("float.shield"), "#38bdf8", true);
         return;
       }
-      const waveDmg = endless ? 1 + (g.wave - 1) * 0.08 : 1;
+      const waveDmg = endless ? 1 + (g.wave - 1) * 0.16 : 1;
       const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1) * waveDmg));
       g.pHp = Math.max(0, g.pHp - dmg);
       g.invuln = 0.6;
@@ -1087,28 +1089,44 @@ export function VampireBossArena({
       ignoreCap = false,
       behaviorOverride?: Minion["behavior"],
     ) {
-      const cap = g.phase === "mobs" ? 10 : 9;
+      const cap =
+        g.phase === "mobs"
+          ? endless
+            ? Math.min(18, 10 + Math.floor((g.wave - 1) * 1.2))
+            : 10
+          : endless
+            ? Math.min(13, 9 + Math.floor((g.wave - 1) * 0.6))
+            : 9;
       if (!ignoreCap && g.minions.length >= cap) return;
       const mobScale = endless ? endlessMobScale(g.wave) : 1;
+      const mobSpdScale = endless ? 1 + Math.min(0.65, (g.wave - 1) * 0.08) : 1;
       const baseHp = Math.round((42 + difficulty * 24 + Math.round(str * 0.32)) * mobScale);
-      const hp = elite ? Math.round(baseHp * 2.2) : baseHp;
+      const hp = elite ? Math.round(baseHp * 2.25) : baseHp;
       const behavior = behaviorOverride ?? defaultMinionBehavior(elite);
       const skinColor =
-        g.skin === 8
-          ? "#f97316"
-          : g.skin === 9
-            ? "#22d3ee"
-            : g.skin === 10
-              ? "#fde047"
-              : g.skin === 11
-                ? "#c084fc"
-                : difficulty === 0
-                  ? "#4ade80"
-                  : difficulty === 1
-                    ? "#c084fc"
-                    : difficulty === 2
-                      ? "#38bdf8"
-                      : "#ef4444";
+        g.skin === 4
+          ? "#a3e635"
+          : g.skin === 5
+            ? "#ef4444"
+            : g.skin === 6
+              ? "#7dd3fc"
+              : g.skin === 7
+                ? "#f472b6"
+                : g.skin === 8
+                  ? "#f97316"
+                  : g.skin === 9
+                    ? "#22d3ee"
+                    : g.skin === 10
+                      ? "#fde047"
+                      : g.skin === 11
+                        ? "#c084fc"
+                        : difficulty === 0
+                          ? "#4ade80"
+                          : difficulty === 1
+                            ? "#c084fc"
+                            : difficulty === 2
+                              ? "#38bdf8"
+                              : "#ef4444";
       g.minions.push({
         id: g.nextId++,
         x: fromOutside ? x : Math.max(WALL + 16, Math.min(W - WALL - 16, x)),
@@ -1119,8 +1137,8 @@ export function VampireBossArena({
         speed:
           (difficulty === 0 ? 54 : difficulty === 1 ? 48 : difficulty === 2 ? 66 : 72) *
           (behavior === "dasher" ? 1.08 : behavior === "bomber" ? 1.12 : 1) *
-          (elite ? 0.9 : 1) *
-          (1 + (mobScale - 1) * 0.35),
+          (elite ? 0.92 : 1) *
+          mobSpdScale,
         color: elite ? "#fde047" : skinColor,
         shootCd: behavior === "orbiter" ? 1.75 : difficulty === 1 || difficulty === 3 || elite ? 1.9 : 99,
         hitFlash: 0,
@@ -1189,10 +1207,8 @@ export function VampireBossArena({
     }
 
     function fireBossPattern() {
-      // Endlos-Bosse 4-7 mischen zwei Vorbilder: pro Angriff eines davon (Muster, Tempo, Mobs)
-      const mix = SKIN_BEHAVIOR[g.skin] ?? [difficulty];
-      if (endless && mix.length > 1) difficulty = mix[Math.floor(Math.random() * mix.length)];
-      const patternCount = g.skin >= 8 ? 4 : difficulty === 3 ? 6 : 4;
+      // Jeder Boss (0-3 Kampagne, 4-11 Endlos) hat sein eigenes festes Angriffsset (kein difficulty-Wechsel mehr!)
+      const patternCount = g.skin >= 4 ? 4 : difficulty === 3 ? 6 : 4;
       const p = pickBossPattern(patternCount);
       g.bPatternIdx++;
       const lead = leadPoint(0.32);
@@ -1200,6 +1216,361 @@ export function VampireBossArena({
       const angLead = Math.atan2(lead.y - g.by, lead.x - g.bx);
       const rage = g.enraged;
       const baseDmg = difficulty === 0 ? 20 : difficulty === 1 ? 28 : difficulty === 2 ? 34 : 40;
+      const waveCdMult = endless ? Math.max(0.68, 1 - (g.wave - 1) * 0.04) : 1;
+
+      // === ENDLOS-BOSSE 4-7 MIT EINZIGARTIGEN FAEHIGKEITEN ===
+      if (g.skin === 4) {
+        // 4: GIFT-KRAKE — Tentakel-Peitsche, Tinten-Wolke, Saeure-Geysir & Quallen-Brut
+        if (p === 0) {
+          const arms = rage ? 5 : 4;
+          for (let arm = 0; arm < arms; arm++) {
+            const baseA = angLead - 0.75 + (1.5 * arm) / Math.max(1, arms - 1);
+            for (let k = 0; k < 5; k++) {
+              const a = baseA + (k - 2) * 0.055;
+              const spd = 120 + k * 28;
+              g.bullets.push({
+                x: g.bx,
+                y: g.by,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: 6.5 + (k === 4 ? 2 : 0),
+                dmg: baseDmg,
+                fromBoss: true,
+                style: "slime",
+                color: k % 2 === 0 ? "#a3e635" : "#c084fc",
+                life: 3.1,
+              });
+            }
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.tentacleWhip"), "#a3e635", true);
+          sfx.slimePop();
+        } else if (p === 1) {
+          g.smokeClouds.push({ x: g.bx, y: g.by, r: 95, life: 4.5, maxLife: 4.5, seed: Math.random() * 100 });
+          g.smokeClouds.push({ x: g.px, y: g.py, r: 78, life: 4.0, maxLife: 4.0, seed: Math.random() * 100 });
+          for (let i = 0; i < (rage ? 4 : 3); i++) {
+            const a = (Math.PI * 2 * i) / (rage ? 4 : 3) + Math.random() * 0.5;
+            const zx = Math.max(WALL + 44, Math.min(W - WALL - 44, lead.x + Math.cos(a) * 68));
+            const zy = Math.max(WALL + 44, Math.min(H - WALL - 44, lead.y + Math.sin(a) * 58));
+            g.zones.push({ x: zx, y: zy, r: 40, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 4.2, kind: "puddle", dmg: baseDmg });
+          }
+          g.bChargeWarn = 0.48;
+          g.bChargeLeft = 0.42;
+          g.bChargeTotal = 0.42;
+          g.bChargeTx = lead.x;
+          g.bChargeTy = lead.y;
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.inkCloud"), "#c084fc", true);
+          sfx.smokeBomb();
+        } else if (p === 2) {
+          const cnt = rage ? 6 : 4;
+          for (let i = 0; i < cnt; i++) {
+            const a = angToPet - 0.9 + (1.8 * i) / Math.max(1, cnt - 1);
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * (rage ? 175 : 150),
+              vy: Math.sin(a) * (rage ? 175 : 150),
+              r: 11,
+              dmg: baseDmg + 3,
+              fromBoss: true,
+              style: "slime",
+              splitOnExpire: true,
+              color: "#22c55e",
+              life: 0.95,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.acidGeyser"), "#4ade80", true);
+          sfx.slimePuddle();
+        } else {
+          for (let i = 0; i < (rage ? 4 : 3); i++) {
+            const a = (Math.PI * 2 * i) / (rage ? 4 : 3);
+            spawnMinion(g.bx + Math.cos(a) * 48, g.by + Math.sin(a) * 48, i === 0 && rage, false, true, "bomber");
+          }
+          const ring = rage ? 14 : 10;
+          for (let i = 0; i < ring; i++) {
+            const a = (Math.PI * 2 * i) / ring;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 165,
+              vy: Math.sin(a) * 165,
+              r: 6.5,
+              dmg: baseDmg - 2,
+              fromBoss: true,
+              style: "slime",
+              color: "#a855f7",
+              life: 3.0,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.jellySwarm"), "#c084fc", true);
+          sfx.slimePop();
+        }
+        g.bAttackCd = (rage ? 1.55 : 2.0) * waveCdMult;
+        return;
+      }
+
+      if (g.skin === 5) {
+        // 5: ROBO-MAEHER — Klingen-Sturm, Turbo-Maeher, Saug-Schredder & Rasen-Salve
+        if (p === 0) {
+          const cnt = rage ? 8 : 6;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + angToPet;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * (rage ? 205 : 175),
+              vy: Math.sin(a) * (rage ? 205 : 175),
+              r: 8.5,
+              dmg: baseDmg + 2,
+              fromBoss: true,
+              style: "sawblade",
+              bounces: 3,
+              color: "#e2e8f0",
+              life: 4.2,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 135, color: "#ef4444", life: 0.4, maxLife: 0.4 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.bladeStorm"), "#f87171", true);
+          sfx.bolaSpin();
+        } else if (p === 1) {
+          g.bChargeWarn = 0.42;
+          g.bChargeLeft = 0.44;
+          g.bChargeTotal = 0.44;
+          g.bChargeCombo = rage ? 2 : 1;
+          g.bChargeTx = lead.x;
+          g.bChargeTy = lead.y;
+          for (let i = 0; i < 8; i++) {
+            const a = angToPet + Math.PI + (Math.random() - 0.5) * 1.4;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * (130 + Math.random() * 65),
+              vy: Math.sin(a) * (130 + Math.random() * 65),
+              r: 6,
+              dmg: baseDmg - 4,
+              fromBoss: true,
+              style: "spark",
+              color: "#4ade80",
+              life: 2.3,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.mowerCharge"), "#fde047", true);
+          sfx.ecgWarn();
+        } else if (p === 2) {
+          g.magnetPullLeft = rage ? 2.0 : 1.65;
+          for (let i = 0; i < 2; i++) {
+            g.lasers.push({
+              angle: angToPet + (Math.PI * i) / 2,
+              rotSpeed: (i === 0 ? 1 : -1) * (rage ? 0.58 : 0.42),
+              warnLeft: 0.9,
+              activeLeft: 2.1,
+              double: true,
+              kind: "electric",
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.shredderPull"), "#facc15", true);
+          sfx.vacuumSuck();
+        } else {
+          const cnt = rage ? 9 : 7;
+          for (let i = 0; i < cnt; i++) {
+            const a = angLead - 0.65 + (1.3 * i) / Math.max(1, cnt - 1);
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 235,
+              vy: Math.sin(a) * 235,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "spark",
+              color: i % 2 === 0 ? "#ef4444" : "#facc15",
+              life: 2.6,
+            });
+          }
+          spawnMinion(g.bx - 42, g.by, false, false, true, "dasher");
+          spawnMinion(g.bx + 42, g.by, false, false, true, "dasher");
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.grassBarrage"), "#4ade80", true);
+          sfx.shotgun();
+        }
+        g.bAttackCd = (rage ? 1.48 : 1.92) * waveCdMult;
+        return;
+      }
+
+      if (g.skin === 6) {
+        // 6: EIS-YETI — Lawinen-Beben, Eiszapfen-Welle, Blizzard & Frost-Rudel
+        if (p === 0) {
+          g.bChargeWarn = 0.48;
+          g.bChargeLeft = 0.46;
+          g.bChargeTotal = 0.46;
+          g.bChargeTx = lead.x;
+          g.bChargeTy = lead.y;
+          const zCnt = rage ? 5 : 4;
+          for (let i = 0; i < zCnt; i++) {
+            const a = (Math.PI * 2 * i) / zCnt + Math.random() * 0.4;
+            const zx = Math.max(WALL + 42, Math.min(W - WALL - 42, lead.x + Math.cos(a) * 76));
+            const zy = Math.max(WALL + 42, Math.min(H - WALL - 42, lead.y + Math.sin(a) * 62));
+            g.zones.push({ x: zx, y: zy, r: 38, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 4.0, kind: "trap", dmg: baseDmg + 4 });
+          }
+          g.shake = 0.32;
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.avalanche"), "#7dd3fc", true);
+          sfx.slimeSlam();
+        } else if (p === 1) {
+          const cnt = rage ? 11 : 8;
+          for (let waveIdx = 0; waveIdx < 2; waveIdx++) {
+            const spd = waveIdx === 0 ? 185 : 240;
+            for (let i = 0; i < cnt; i++) {
+              const a = angLead - 0.95 + (1.9 * i) / Math.max(1, cnt - 1) + waveIdx * 0.09;
+              g.bullets.push({
+                x: g.bx,
+                y: g.by,
+                vx: Math.cos(a) * spd,
+                vy: Math.sin(a) * spd,
+                r: 6.5,
+                dmg: baseDmg,
+                fromBoss: true,
+                style: "icicle",
+                color: waveIdx === 0 ? "#bae6fd" : "#38bdf8",
+                life: 2.8,
+              });
+            }
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.icicleFan"), "#38bdf8", true);
+          sfx.arrowShot();
+        } else if (p === 2) {
+          const cnt = rage ? 20 : 15;
+          for (let i = 0; i < cnt; i++) {
+            const a = (Math.PI * 2 * i) / cnt + g.elapsedMs * 0.0028;
+            const spd = 125 + (i % 3) * 35;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "icicle",
+              color: "#7dd3fc",
+              life: 3.5,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 12, maxR: 175, color: "#7dd3fc", life: 0.45, maxLife: 0.45 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.blizzard"), "#e0f2fe", true);
+          sfx.medGas();
+        } else {
+          for (let i = 0; i < (rage ? 4 : 3); i++) {
+            const a = (Math.PI * 2 * i) / (rage ? 4 : 3);
+            spawnMinion(g.bx + Math.cos(a) * 50, g.by + Math.sin(a) * 50, i === 0 && rage, false, true, "dasher");
+          }
+          for (let i = 0; i < 4; i++) {
+            const a = angToPet - 0.6 + (1.2 * i) / 3;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "icicle",
+              homing: 1.35,
+              color: "#60a5fa",
+              life: 3.1,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.frostPack"), "#60a5fa", true);
+          sfx.teleport();
+        }
+        g.bAttackCd = (rage ? 1.48 : 1.92) * waveCdMult;
+        return;
+      }
+
+      if (g.skin === 7) {
+        // 7: KRISTALL-DRACHE — Prisma-Strahl, Kristall-Atem, Drachen-Sturzflug & Splitter-Schwarm
+        if (p === 0) {
+          const beams = rage ? 3 : 2;
+          for (let i = 0; i < beams; i++) {
+            g.lasers.push({
+              angle: angToPet + (Math.PI * i) / beams,
+              rotSpeed: (i % 2 === 0 ? 1 : -1) * (rage ? 0.56 : 0.42),
+              warnLeft: 0.9,
+              activeLeft: 2.3,
+              double: true,
+              kind: "spotlight",
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.prismBeams"), "#f472b6", true);
+          sfx.spotlight();
+        } else if (p === 1) {
+          const cnt = rage ? 16 : 12;
+          for (let i = 0; i < cnt; i++) {
+            const a = angLead + (Math.random() - 0.5) * 0.85;
+            const spd = 160 + Math.random() * 105;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd,
+              r: 6.5,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              bounces: 1,
+              color: i % 2 === 0 ? "#2dd4bf" : "#f472b6",
+              life: 3.2,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.crystalBreath"), "#2dd4bf", true);
+          sfx.syringeThrow();
+        } else if (p === 2) {
+          g.bChargeWarn = 0.42;
+          g.bChargeLeft = 0.44;
+          g.bChargeTotal = 0.44;
+          g.bChargeTx = lead.x;
+          g.bChargeTy = lead.y;
+          for (let i = 0; i < (rage ? 5 : 4); i++) {
+            const frac = (i + 1) / (rage ? 6 : 5);
+            const zx = g.bx + (lead.x - g.bx) * frac + (Math.random() - 0.5) * 50;
+            const zy = g.by + (lead.y - g.by) * frac + (Math.random() - 0.5) * 50;
+            g.zones.push({
+              x: Math.max(WALL + 42, Math.min(W - WALL - 42, zx)),
+              y: Math.max(WALL + 42, Math.min(H - WALL - 42, zy)),
+              r: 38,
+              warnLeft: 0.75 + i * 0.1,
+              warnTotal: 0.75 + i * 0.1,
+              activeLeft: 2.8,
+              kind: "med_gas",
+              dmg: baseDmg + 3,
+            });
+          }
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.dragonDive"), "#fde047", true);
+          sfx.ecgWarn();
+        } else {
+          for (let i = 0; i < 2; i++) {
+            spawnMinion(g.bx + (i === 0 ? -44 : 44), g.by, rage && i === 0, false, true, "orbiter");
+          }
+          const ring = rage ? 16 : 12;
+          for (let i = 0; i < ring; i++) {
+            const a = (Math.PI * 2 * i) / ring + angToPet;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 190,
+              vy: Math.sin(a) * 190,
+              r: 7,
+              dmg: baseDmg,
+              fromBoss: true,
+              style: "crystal",
+              color: i % 2 === 0 ? "#99f6e4" : "#f472b6",
+              life: 3.1,
+            });
+          }
+          g.novas.push({ x: g.bx, y: g.by, r: 10, maxR: 155, color: "#2dd4bf", life: 0.42, maxLife: 0.42 });
+          addFloat(g.bx, g.by - g.bR - 14, tb("float.shardSwarm"), "#99f6e4", true);
+          sfx.bolaSpin();
+        }
+        g.bAttackCd = (rage ? 1.45 : 1.88) * waveCdMult;
+        return;
+      }
 
       // === SPEZIAL-ENDLOS-BOSSE 8-11 MIT EINZIGARTIGEN FAEHIGKEITEN ===
       if (g.skin === 8) {
@@ -2162,9 +2533,12 @@ export function VampireBossArena({
         if (g.phase === "mobs") {
           if (g.mobsSpawned < g.mobsTotal) {
             g.mobSpawnCd -= dt;
-            if (g.mobSpawnCd <= 0 && g.minions.length < 8) {
-              g.mobSpawnCd = Math.max(0.55, 1.05 - difficulty * 0.12);
-              const batch = Math.min(2, g.mobsTotal - g.mobsSpawned);
+            const liveCap = endless ? Math.min(16, 8 + Math.floor((g.wave - 1) * 1.1)) : 8;
+            if (g.mobSpawnCd <= 0 && g.minions.length < liveCap) {
+              g.mobSpawnCd = endless
+                ? Math.max(0.34, 0.98 - g.wave * 0.055)
+                : Math.max(0.55, 1.05 - difficulty * 0.12);
+              const batch = Math.min(endless && g.wave >= 4 ? 3 : 2, g.mobsTotal - g.mobsSpawned);
               for (let k = 0; k < batch; k++) {
                 const side = Math.floor(Math.random() * 4);
                 const off = 22;
@@ -2175,7 +2549,8 @@ export function VampireBossArena({
                 else if (side === 2) { sx = -off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
                 else { sx = W + off; sy = WALL + 24 + Math.random() * (H - WALL * 2 - 48); }
                 g.mobsSpawned++;
-                const eliteMod = runMod === "treasure" ? 3 : 5;
+                const baseElite = endless ? Math.max(3, 5 - Math.floor((g.wave - 1) / 3)) : 5;
+                const eliteMod = runMod === "treasure" ? Math.max(2, baseElite - 2) : baseElite;
                 const isElite = g.mobsSpawned % eliteMod === 0;
                 spawnMinion(sx, sy, isElite, true);
               }
@@ -3535,6 +3910,7 @@ export function VampireBossArena({
             const bossSpd =
               (difficulty === 0 ? 58 : difficulty === 1 ? 46 : difficulty === 2 ? 68 : 76) *
               (g.enraged ? 1.32 : 1) *
+              (endless ? 1 + Math.min(0.4, (g.wave - 1) * 0.045) : 1) *
               (runMod === "bloodmoon" ? 1.14 : 1) *
               (g.bossSlowLeft > 0 ? 0.55 : 1);
             if (dist > 95) {
@@ -3704,6 +4080,7 @@ export function VampireBossArena({
         // Projektile
         for (let i = g.bullets.length - 1; i >= 0; i--) {
           const b = g.bullets[i];
+          if (!b) continue;
           if (b.ax) b.vx += b.ax * dt;
           if (b.ay) b.vy += b.ay * dt;
           // Zielsuchende Boss- & Spieler-Projektile (Eis-Geister, Fledermaeuse & Seelen-Raketen)
@@ -4047,7 +4424,166 @@ export function VampireBossArena({
           [W - WALL - 10, H - WALL - 10],
         ];
 
-        if (g.skin === 8) {
+        if (g.skin === 4) {
+          // === ENDLOS-ARENA 4: TIEFSEE-GIFTGROTTE (GIFT-KRAKE) ===
+          ctx.fillStyle = "#110820";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              const h = (gx * 23 + gy * 41) % 15;
+              ctx.fillStyle = h < 5 ? "#190d2e" : h < 11 ? "#140a25" : "#1f1038";
+              ctx.fillRect(tx, ty, tile, tile);
+              if (h === 3 || h === 12) {
+                ctx.strokeStyle = "rgba(163, 230, 53, 0.2)";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(tx + 16, ty + 16, 6, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
+          }
+          ctx.strokeStyle = "rgba(163, 230, 53, 0.18)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(W / 2, H / 2, 78, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#2e1065";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#a3e635";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker);
+            grad.addColorStop(0, "rgba(163, 230, 53, 0.4)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 62 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#a3e635";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (g.skin === 5) {
+          // === ENDLOS-ARENA 5: GARTEN-RASEN & HECKEN (ROBO-MAEHER) ===
+          ctx.fillStyle = "#0e2214";
+          ctx.fillRect(0, 0, W, H);
+          const stripeW = 36;
+          for (let tx = WALL, idx = 0; tx < W - WALL; tx += stripeW, idx++) {
+            ctx.fillStyle = idx % 2 === 0 ? "#16351f" : "#1c4227";
+            ctx.fillRect(tx, WALL, Math.min(stripeW, W - WALL - tx), H - WALL * 2);
+          }
+          ctx.strokeStyle = "rgba(250, 204, 21, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 8]);
+          ctx.strokeRect(WALL + 46, WALL + 34, W - (WALL + 46) * 2, H - (WALL + 34) * 2);
+          ctx.setLineDash([]);
+          ctx.strokeStyle = "#1f3a25";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 58 + flicker);
+            grad.addColorStop(0, "rgba(250, 204, 21, 0.4)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 58 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(tx - 4, ty - 4, 8, 8);
+          }
+        } else if (g.skin === 6) {
+          // === ENDLOS-ARENA 6: GLETSCHER-EISHOEHLE (EIS-YETI) ===
+          ctx.fillStyle = "#0a1929";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              const h = (gx * 19 + gy * 37) % 13;
+              ctx.fillStyle = h < 5 ? "#102a43" : h < 10 ? "#163858" : "#0e2238";
+              ctx.fillRect(tx, ty, tile - 1, tile - 1);
+            }
+          }
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.22)";
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI * k) / 3;
+            ctx.beginPath();
+            ctx.moveTo(W / 2 - Math.cos(a) * 68, H / 2 - Math.sin(a) * 68);
+            ctx.lineTo(W / 2 + Math.cos(a) * 68, H / 2 + Math.sin(a) * 68);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "#1e3a5f";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#7dd3fc";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker);
+            grad.addColorStop(0, "rgba(125, 211, 252, 0.45)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 62 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#e0f2fe";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (g.skin === 7) {
+          // === ENDLOS-ARENA 7: KRISTALL-KATHEDRALE (KRISTALL-DRACHE) ===
+          ctx.fillStyle = "#081b1c";
+          ctx.fillRect(0, 0, W, H);
+          const tile = 32;
+          for (let ty = WALL; ty < H - WALL; ty += tile) {
+            for (let tx = WALL; tx < W - WALL; tx += tile) {
+              const gx = (tx / tile) | 0;
+              const gy = (ty / tile) | 0;
+              ctx.fillStyle = (gx + gy) % 2 === 0 ? "#0f2e30" : "#0b2426";
+              ctx.fillRect(tx, ty, tile - 1, tile - 1);
+            }
+          }
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.24)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(W / 2, H / 2 - 74);
+          ctx.lineTo(W / 2 + 96, H / 2);
+          ctx.lineTo(W / 2, H / 2 + 74);
+          ctx.lineTo(W / 2 - 96, H / 2);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.strokeStyle = "#134e4a";
+          ctx.lineWidth = WALL;
+          ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
+          ctx.strokeStyle = "#2dd4bf";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          for (const [tx, ty] of corners) {
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker);
+            grad.addColorStop(0, "rgba(244, 114, 182, 0.42)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(tx, ty, 62 + flicker, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#99f6e4";
+            ctx.beginPath();
+            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (g.skin === 8) {
           // === ENDLOS-ARENA 8: VULKAN-SCHMIEDE (MAGMA-GOLEM) ===
           ctx.fillStyle = "#160a08";
           ctx.fillRect(0, 0, W, H);
@@ -6105,8 +6641,16 @@ export function VampireBossArena({
 
         // 14) Schwebende Atmosphaere-Partikel (Sporen / Runen-Staub / Schneeflocken / Blut-Funken / Spezial-Arenen) + Vignette + Screen-Flash
         ctx.fillStyle =
-          g.skin === 8
-            ? "rgba(249,115,22,0.48)"
+          g.skin === 4
+            ? "rgba(163,230,53,0.44)"
+            : g.skin === 5
+              ? "rgba(250,204,21,0.4)"
+              : g.skin === 6
+                ? "rgba(224,242,254,0.52)"
+                : g.skin === 7
+                  ? "rgba(244,114,182,0.44)"
+                  : g.skin === 8
+                    ? "rgba(249,115,22,0.48)"
             : g.skin === 9
               ? "rgba(34,211,238,0.42)"
               : g.skin === 10

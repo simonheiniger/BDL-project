@@ -128,11 +128,18 @@ function EndlessBoard({ pet, refreshKey }: { pet: PetView; refreshKey: number })
   if (!data) return null;
   const mine = data.me[0];
   return (
-    <section className="card mb-0">
-      <h3 style={{ margin: 0 }}>{t("endless.board")}</h3>
-      {mine && (
-        <div className="small mt-1">{t("endless.yourBest", { name: pet.name, wave: mine.wave, rank: mine.rank })}</div>
-      )}
+    <section className="card mb-0 endless-board-card">
+      <div className="row between wrap" style={{ gap: 8, alignItems: "center" }}>
+        <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+          <PixelIcon name="trophy" size={16} />
+          <span>{t("endless.board")}</span>
+        </h3>
+        {mine && (
+          <span className="badge gold">
+            {t("endless.yourBest", { name: pet.name, wave: mine.wave, rank: mine.rank })}
+          </span>
+        )}
+      </div>
       {data.top.length === 0 ? (
         <p className="muted small mb-0">{t("endless.empty")}</p>
       ) : (
@@ -423,6 +430,12 @@ export function BattleArena({
             </div>
           </button>
 
+          <EndlessBoard pet={pet} refreshKey={boardKey} />
+
+          <h3 className="small muted" style={{ margin: "6px 0 0", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+            {t("select.campaignTitle")}
+          </h3>
+
           <div className="boss-grid">
             {BOSSES.map((b) => {
               const tierCls =
@@ -470,8 +483,6 @@ export function BattleArena({
               );
             })}
           </div>
-
-          <EndlessBoard pet={pet} refreshKey={boardKey} />
         </>
       )}
 

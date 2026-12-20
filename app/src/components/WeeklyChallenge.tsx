@@ -12,6 +12,7 @@ import { apiErrorText } from "../i18n";
 import { StatusBanner, TxStatus } from "./common";
 import { PixelIcon } from "./PixelIcons";
 import { GAMES, GameRound, addGameVoucher } from "../pages/Spiele";
+import { WEEKLY_AGI, WEEKLY_GAMES, weeklyClaimNonceKey, weeklyGame, weeklyXpChunks, type WeeklyGame } from "../../api/_challenge";
 
 type BoardEntry = { rank: number; petId: string; score: number };
 type Weekly = {
@@ -97,19 +98,26 @@ export function WeeklyChallenge({
     boardIds.length > 0,
   );
 
-  // Belohnung der Vorwoche: Gebuehr + ob schon abgeholt (used[nonce] im Contract)
+  // Belohnung der Vorwoche: Gebuehr + welche 300-XP-Pakete schon abgeholt wurden (used[nonce] im Contract)
   const myPrev = (data?.prev.top ?? []).filter((e) => pets.some((p) => p.id.toString() === e.petId));
   const { data: claimInfo, refetch: refetchClaim } = useChainQuery(
     ["weeklyClaim", data?.prev.week, myPrev.map((e) => e.petId).join(",")],
     async (client, ct) => {
-      if (!ct.PetProgression) return null;
-      const fee = (await client.readContract({ ...ct.PetProgression, functionName: "battleFee", args: [0] })) as bigint;
-      const used: Record<string, boolean> = {};
+      const prog = ct.PetProgression;
+      if (!prog) return null;
+      const fee = (await client.readContract({ ...prog, functionName: "battleFee", args: [0] })) as bigint;
+      const usedChunks: Record<string, boolean[]> = {};
       for (const e of myPrev) {
-        const nonce = BigInt(keccak256(toBytes(`bdl-weekly:${chainId}:${data!.prev.week}:${e.petId}`)));
-        used[e.petId] = (await client.readContract({ ...ct.PetProgression, functionName: "used", args: [nonce] })) as boolean;
+        const chunks = weeklyXpChunks(data!.rewards[e.rank - 1] ?? 0);
+        const states = await Promise.all(
+          chunks.map(async (_, idx) => {
+            const nonce = BigInt(keccak256(toBytes(weeklyClaimNonceKey(chainId, data!.prev.week, e.petId, idx))));
+            return (await client.readContract({ ...prog, functionName: "used", args: [nonce] })) as boolean;
+          }),
+        );
+        usedChunks[e.petId] = states;
       }
-      return { fee, used };
+      return { fee, usedChunks };
     },
     !!data && myPrev.length > 0,
   );
@@ -189,37 +197,49 @@ export function WeeklyChallenge({
     if (!c?.PetProgression || !pc || !claimInfo) return;
     setErr(null);
     setOk(null);
-    const xp = data!.rewards[entry.rank - 1];
     setBusy(t("weekly.claiming"));
     try {
-      const j = (await gameApi({ op: "claimWeekly", chainId, petId: entry.petId, player: owner })) as { battleClaim: BattleClaim };
-      const r = j.battleClaim.result;
-      const args = [
-        {
-          player: r.player as Address,
-          petId: BigInt(String(r.petId)),
-          difficulty: Number(r.difficulty),
-          won: Boolean(r.won),
-          xp: Number(r.xp),
-          focusStat: Number(r.focusStat),
-          nonce: BigInt(String(r.nonce)),
-          expiry: BigInt(String(r.expiry)),
-        },
-        j.battleClaim.sig,
-      ] as const;
-      if (mode === "caretaker") {
-        const chain = config.chains.find((x) => x.id === chainId)!;
-        await sendAsCaretaker({ pc, chain, target: c.PetProgression, functionName: "claimBattle", args: [...args], value: claimInfo.fee });
-      } else {
-        const done = await tx.send(t("weekly.rewardTx", { xp }), {
-          ...c.PetProgression,
-          functionName: "claimBattle",
-          args,
-          value: claimInfo.fee,
-        });
-        if (!done) return;
+      const j = (await gameApi({ op: "claimWeekly", chainId, petId: entry.petId, player: owner })) as {
+        battleClaim?: BattleClaim;
+        battleClaims?: BattleClaim[];
+      };
+      const allClaims = j.battleClaims?.length ? j.battleClaims : j.battleClaim ? [j.battleClaim] : [];
+      const states = claimInfo.usedChunks[entry.petId] ?? [];
+      const pending = allClaims.filter((_, idx) => !states[idx]);
+      let creditedXp = 0;
+      for (let i = 0; i < pending.length; i++) {
+        const bc = pending[i];
+        const r = bc.result;
+        const partXp = Number(r.xp);
+        if (pending.length > 1) setBusy(t("weekly.claimingStep", { step: i + 1, total: pending.length }));
+        const args = [
+          {
+            player: r.player as Address,
+            petId: BigInt(String(r.petId)),
+            difficulty: Number(r.difficulty),
+            won: Boolean(r.won),
+            xp: partXp,
+            focusStat: Number(r.focusStat),
+            nonce: BigInt(String(r.nonce)),
+            expiry: BigInt(String(r.expiry)),
+          },
+          bc.sig,
+        ] as const;
+        if (mode === "caretaker") {
+          const chain = config.chains.find((x) => x.id === chainId)!;
+          await sendAsCaretaker({ pc, chain, target: c.PetProgression, functionName: "claimBattle", args: [...args], value: claimInfo.fee });
+        } else {
+          const done = await tx.send(t("weekly.rewardTx", { xp: partXp }), {
+            ...c.PetProgression,
+            functionName: "claimBattle",
+            args,
+            value: claimInfo.fee,
+          });
+          if (!done) break;
+        }
+        creditedXp += partXp;
       }
-      setOk(t("weekly.claimed", { xp }));
+      if (creditedXp > 0) setOk(t("weekly.claimed", { xp: creditedXp }));
       void refetchClaim();
       void qc.invalidateQueries();
     } catch (e) {
@@ -233,6 +253,10 @@ export function WeeklyChallenge({
 
   const game = GAMES.find((g) => g.id === data.game);
   const gameName = (id: string) => t(`games.${id}` as "games.snake", { defaultValue: id });
+  const gameDesc = (id: string) => t(`gamesDesc.${id}` as "gamesDesc.snake", { defaultValue: "" });
+  const gameScore = (id: string) => t(`gamesScore.${id}` as "gamesScore.snake", { defaultValue: "" });
+  const nextGameId = weeklyGame(data.week + 1);
+  const statLabel = WEEKLY_AGI.has(data.game as WeeklyGame) ? "AGI" : "INT";
   const left = Math.max(0, data.endsAt - now);
   const d = Math.floor(left / 86_400_000);
   const h = Math.floor((left % 86_400_000) / 3_600_000);
@@ -288,6 +312,14 @@ export function WeeklyChallenge({
           </div>
         </div>
         <span className="badge gold weekly-ends">{t("weekly.endsIn", { time: timeLeft })}</span>
+        <div className="small">{gameDesc(data.game)}</div>
+        <div className="row wrap" style={{ gap: 6 }}>
+          <span className="badge cyan">{gameScore(data.game)}</span>
+          <span className="badge">{t("weekly.statBonus", { stat: statLabel })}</span>
+          <span className="badge ok">
+            {t("weekly.top3Prizes", { first: data.rewards[0], second: data.rewards[1], third: data.rewards[2] })}
+          </span>
+        </div>
         <div className="xs muted">{t("weekly.intro")}</div>
         <div className="small">
           {myBest ? (
@@ -350,18 +382,24 @@ export function WeeklyChallenge({
       {/* Belohnung der Vorwoche */}
       {myPrev.length > 0 &&
         claimInfo &&
-        myPrev.map((e) =>
-          claimInfo.used[e.petId] ? (
+        myPrev.map((e) => {
+          const chunks = weeklyXpChunks(data.rewards[e.rank - 1] ?? 0);
+          const states = claimInfo.usedChunks[e.petId] ?? [];
+          const remChunks = chunks.filter((_, idx) => !states[idx]);
+          const remXp = remChunks.reduce((sum, x) => sum + x, 0);
+          return remChunks.length === 0 ? (
             <div key={e.petId} className="badge ok">
               {t("weekly.alreadyClaimed")} · {boardPets?.[e.petId]?.name ?? `#${e.petId}`}
             </div>
           ) : (
             <button key={e.petId} type="button" className="btn primary full" disabled={!!busy || !!tx.pending} onClick={() => claim(e)}>
               <PixelIcon name="trophy" size={16} />{" "}
-              {t("weekly.claim", { rank: e.rank, xp: data.rewards[e.rank - 1], fee: formatEther(claimInfo.fee) })}
+              {remChunks.length > 1
+                ? t("weekly.claimMulti", { rank: e.rank, xp: remXp, count: remChunks.length, fee: formatEther(claimInfo.fee) })
+                : t("weekly.claim", { rank: e.rank, xp: remXp, fee: formatEther(claimInfo.fee) })}
             </button>
-          ),
-        )}
+          );
+        })}
 
       {/* Rangliste */}
       <section className="card mb-0">
@@ -409,6 +447,37 @@ export function WeeklyChallenge({
           </div>
         )}
       </section>
+
+      {/* Uebersicht: alle 6 Wochen-Challenges in Rotation */}
+      <details className="card subtle mb-0 weekly-rotation">
+        <summary className="small" style={{ cursor: "pointer", fontWeight: 700 }}>
+          {t("weekly.rotationTitle")}
+        </summary>
+        <div className="stack-sm mt-2">
+          {WEEKLY_GAMES.map((gid) => {
+            const gInfo = GAMES.find((x) => x.id === gid);
+            const isCur = gid === data.game;
+            const isNext = gid === nextGameId;
+            return (
+              <div key={gid} className={`weekly-rot-row ${isCur ? "active" : ""}`}>
+                <span className="arcade-card-icon" style={{ ["--gcol" as string]: gInfo?.color, width: 32, height: 32, flexShrink: 0 }}>
+                  <PixelIcon name={gInfo?.icon ?? "star"} size={18} />
+                </span>
+                <div className="grow">
+                  <div className="row wrap" style={{ gap: 6, alignItems: "center" }}>
+                    <strong className="small">{gameName(gid)}</strong>
+                    {isCur && <span className="badge gold">{t("weekly.thisWeek")}</span>}
+                    {isNext && <span className="badge cyan">{t("weekly.nextWeek")}</span>}
+                    <span className="xs muted">+{WEEKLY_AGI.has(gid) ? "AGI" : "INT"}</span>
+                  </div>
+                  <div className="xs muted">{gameDesc(gid)}</div>
+                  <div className="xs" style={{ color: "var(--accent, #38bdf8)" }}>{gameScore(gid)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </details>
     </div>
   );
 }

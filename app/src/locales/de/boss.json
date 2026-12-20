@@ -18,19 +18,19 @@
     },
     "4": {
       "name": "Gift-Krake",
-      "desc": "Tentakel-Hüpfer mit Gift-Pfützen und Spritzen-Hagel"
+      "desc": "Tiefsee-Krake mit Tentakel-Peitschen, Tinten-Wolke, Säure-Geysiren & explosiven Quallen"
     },
     "5": {
       "name": "Robo-Mäher",
-      "desc": "Rasenmäher-Roboter mit Saug-Sog, Kabel-Laser und Schrotflinte"
+      "desc": "Amok-Rasenmäher mit abprallenden Sägeblättern, Turbo-Rammstoss & Saug-Schredder"
     },
     "6": {
       "name": "Eis-Yeti",
-      "desc": "Springt wie ein Schleim, jagt wie ein Schatten-Jäger"
+      "desc": "Gletscher-Biest mit Lawinen-Beben, Eiszapfen-Wellen, Blizzard-Wirbel & Frost-Rudel"
     },
     "7": {
       "name": "Kristall-Drache",
-      "desc": "Kristall-Sturzflüge, Pillen-Schwärme und Fangnetze"
+      "desc": "Edelstein-Drache mit Prisma-Strahlen, Kristall-Atem, Sturzflug & Splitter-Schwarm"
     },
     "8": {
       "name": "Magma-Golem",
@@ -292,6 +292,22 @@
     "caught": "GEFANGEN!",
     "narcosis": "NARKOSE!",
     "snapped": "ZUGESCHNAPPT!",
+    "tentacleWhip": "TENTAKEL-PEITSCHE!",
+    "inkCloud": "TINTEN-WOLKE!",
+    "acidGeyser": "SÄURE-GEYSIR!",
+    "jellySwarm": "QUALLEN-BRUT!",
+    "bladeStorm": "KLINGEN-STURM!",
+    "mowerCharge": "TURBO-MÄHER!",
+    "shredderPull": "SAUG-SCHREDDER!",
+    "grassBarrage": "RASEN-SALVE!",
+    "avalanche": "LAWINEN-BEBEN!",
+    "icicleFan": "EISZAPFEN-WELLE!",
+    "blizzard": "BLIZZARD!",
+    "frostPack": "FROST-RUDEL!",
+    "prismBeams": "PRISMA-STRAHL!",
+    "crystalBreath": "KRISTALL-ATEM!",
+    "dragonDive": "DRACHEN-STURZFLUG!",
+    "shardSwarm": "SPLITTER-SCHWARM!",
     "meteorHail": "METEOR-HAGEL!",
     "lavaCross": "LAVA-KREUZ!",
     "magmaSlam": "VULKAN-BEBEN!",
@@ -379,7 +395,8 @@
     "hp": "{{hp}} HP",
     "xp": "+{{xp}} XP",
     "xpRange": "+{{min}}–{{max}} XP",
-    "fight": "KÄMPFEN ▶"
+    "fight": "KÄMPFEN ▶",
+    "campaignTitle": "Einzel-Bosse (Kampagne)"
   },
   "result": {
     "won": "SIEG!",

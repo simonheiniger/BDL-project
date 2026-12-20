@@ -47,9 +47,23 @@ export function rankValue(score: number, submittedAt: number, index: number): nu
 export const scoreFromRank = (value: number) => Math.floor(value / 1_000_000);
 
 /**
- * Bonus-XP fuer Platz 1, 2, 3 der Vorwoche. Ausgezahlt als BattleResult (PetProgression.claimBattle, max. 300 XP),
- * weil das auch das Handy (Caretaker) einloesen darf; kostet die Kampf-Gebuehr der Stufe 0.
+ * Bonus-XP fuer Platz 1, 2, 3 der Vorwoche (900 / 600 / 300 XP).
+ * Ausgezahlt in 300-XP-Paketen als BattleResult (PetProgression.claimBattle, max. 300 XP pro Call, 900 XP/Tag),
+ * weil das auch das Handy (Caretaker) einloesen darf; kostet die Kampf-Gebuehr der Stufe 0 pro Paket.
  */
-export const WEEKLY_REWARD_XP = [120, 80, 40] as const;
+export const WEEKLY_REWARD_XP = [900, 600, 300] as const;
+export const WEEKLY_CHUNK_MAX_XP = 300;
+export function weeklyXpChunks(totalXp: number): number[] {
+  const out: number[] = [];
+  let rem = Math.max(0, Math.round(totalXp));
+  while (rem > 0) {
+    const part = Math.min(WEEKLY_CHUNK_MAX_XP, rem);
+    out.push(part);
+    rem -= part;
+  }
+  return out;
+}
+export const weeklyClaimNonceKey = (chainId: number, week: number, petId: string, chunkIdx: number) =>
+  chunkIdx === 0 ? `bdl-weekly:${chainId}:${week}:${petId}` : `bdl-weekly:${chainId}:${week}:${petId}:${chunkIdx}`;
 /** Spiele, die AGI trainieren (focusStat 1), alle anderen INT (2) – wie AGI_GAMES in _games.ts */
 export const WEEKLY_AGI: ReadonlySet<WeeklyGame> = new Set(["snake", "breakout", "space", "tower", "flappy"]);
