@@ -2828,13 +2828,15 @@ export function VampireBossArena({
           my /= len;
         }
 
-        if (g.phase === "boss_dying" || g.phase === "room_warp") {
+        if (g.phase === "room_warp") {
           mx = 0;
           my = 0;
           g.wantDash = false;
           g.wantUlt = false;
           g.dashLeft = 0;
-          // Waehrend des ruhigen Boss-Aufloesens & Raumwechsels keine neuen Waffen/Schuesse ausloesen
+        }
+        if (g.phase === "boss_dying" || g.phase === "room_warp") {
+          // Waehrend des ruhigen Boss-Aufloesens & Raumwechsels keine neuen Waffen/Schuesse ausloesen (Laufen bleibt bei boss_dying frei!)
           g.fireCd = 0.25;
           g.lightningCd = Math.max(g.lightningCd, 0.25);
           g.novaCd = Math.max(g.novaCd, 0.25);
