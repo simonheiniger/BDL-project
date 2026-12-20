@@ -686,7 +686,7 @@ const ENDLESS_SKINS: Record<number, { f1: string[]; minion: string[]; pal: Recor
   11: { f1: COSMOS_F1, minion: MINION_COSMOS, pal: COSMOS_PAL },
 };
 
-function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, whiteFlash = false): HTMLCanvasElement {
+function renderMatrix(rows: string[], pal: Record<string, string>, scale: number, tintColor?: string): HTMLCanvasElement {
   const h = rows.length;
   const w = rows[0].length;
   const c = document.createElement("canvas");
@@ -700,7 +700,7 @@ function renderMatrix(rows: string[], pal: Record<string, string>, scale: number
       const ch = row[x];
       const col = pal[ch];
       if (!col) continue;
-      ctx.fillStyle = whiteFlash ? "#ffffff" : col;
+      ctx.fillStyle = tintColor ?? col;
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }
   }
@@ -719,61 +719,95 @@ export type BossSpritePack = {
   bossF1: HTMLCanvasElement;
   bossF2: HTMLCanvasElement;
   bossFlash: HTMLCanvasElement;
+  bossHurt: HTMLCanvasElement;
   minion: HTMLCanvasElement;
   minionFlash: HTMLCanvasElement;
 };
 
-const spriteCache = new Map<number, BossSpritePack>();
+const spriteCache = new Map<string, BossSpritePack>();
 
-/** skin: 0-3 Kampagnen-Bosse (= BossDifficulty), 4-7 Endlos-Bosse */
-export function getBossSprites(skin: BossDifficulty | number): BossSpritePack {
-  const difficulty = skin;
-  const cached = spriteCache.get(difficulty);
+function applyCanvasFilter(src: HTMLCanvasElement, filter: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.filter = filter;
+  ctx.drawImage(src, 0, 0);
+  ctx.filter = "none";
+  return c;
+}
+
+/** skin: 0-3 Kampagnen-Bosse (= BossDifficulty), 4-7 Endlos-Bosse; variant: 0-3 (vor-gefiltert gecacht) */
+export function getBossSprites(skin: BossDifficulty | number, variant = 0): BossSpritePack {
+  const key = `${skin}:${variant}`;
+  const cached = spriteCache.get(key);
   if (cached) return cached;
 
+  const difficulty = skin;
   let pack: BossSpritePack;
+  if (variant > 0) {
+    const base = getBossSprites(skin, 0);
+    const filter = VARIANT_FILTERS[variant] ?? "none";
+    pack =
+      filter === "none"
+        ? base
+        : {
+            ...base,
+            bossF1: applyCanvasFilter(base.bossF1, filter),
+            bossF2: applyCanvasFilter(base.bossF2, filter),
+          };
+    spriteCache.set(key, pack);
+    return pack;
+  }
+
   const extra = ENDLESS_SKINS[skin];
   if (extra) {
     pack = {
       bossF1: renderMatrix(extra.f1, extra.pal, 4),
       bossF2: renderMatrix(bob(extra.f1), extra.pal, 4),
-      bossFlash: renderMatrix(extra.f1, extra.pal, 4, true),
+      bossFlash: renderMatrix(extra.f1, extra.pal, 4, "#ffffff"),
+      bossHurt: renderMatrix(extra.f1, extra.pal, 4, "#ef4444"),
       minion: renderMatrix(extra.minion, extra.pal, 3),
-      minionFlash: renderMatrix(extra.minion, extra.pal, 3, true),
+      minionFlash: renderMatrix(extra.minion, extra.pal, 3, "#ffffff"),
     };
   } else if (difficulty === 0) {
     pack = {
       bossF1: renderMatrix(SLIME_F1, SLIME_PAL, 4),
       bossF2: renderMatrix(SLIME_F2, SLIME_PAL, 4),
-      bossFlash: renderMatrix(SLIME_F1, SLIME_PAL, 4, true),
+      bossFlash: renderMatrix(SLIME_F1, SLIME_PAL, 4, "#ffffff"),
+      bossHurt: renderMatrix(SLIME_F1, SLIME_PAL, 4, "#ef4444"),
       minion: renderMatrix(MINION_SLIME, SLIME_PAL, 3),
-      minionFlash: renderMatrix(MINION_SLIME, SLIME_PAL, 3, true),
+      minionFlash: renderMatrix(MINION_SLIME, SLIME_PAL, 3, "#ffffff"),
     };
   } else if (difficulty === 1) {
     pack = {
       bossF1: renderMatrix(VACUUM_F1, VACUUM_PAL, 4),
       bossF2: renderMatrix(VACUUM_F2, VACUUM_PAL, 4),
-      bossFlash: renderMatrix(VACUUM_F1, VACUUM_PAL, 4, true),
+      bossFlash: renderMatrix(VACUUM_F1, VACUUM_PAL, 4, "#ffffff"),
+      bossHurt: renderMatrix(VACUUM_F1, VACUUM_PAL, 4, "#ef4444"),
       minion: renderMatrix(MINION_DUST, VACUUM_PAL, 3),
-      minionFlash: renderMatrix(MINION_DUST, VACUUM_PAL, 3, true),
+      minionFlash: renderMatrix(MINION_DUST, VACUUM_PAL, 3, "#ffffff"),
     };
   } else if (difficulty === 2) {
     pack = {
       bossF1: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4),
       bossF2: renderMatrix(DOCTOR_F2, DOCTOR_PAL, 4),
-      bossFlash: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4, true),
+      bossFlash: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4, "#ffffff"),
+      bossHurt: renderMatrix(DOCTOR_F1, DOCTOR_PAL, 4, "#ef4444"),
       minion: renderMatrix(MINION_PILL, DOCTOR_PAL, 3),
-      minionFlash: renderMatrix(MINION_PILL, DOCTOR_PAL, 3, true),
+      minionFlash: renderMatrix(MINION_PILL, DOCTOR_PAL, 3, "#ffffff"),
     };
   } else {
     pack = {
       bossF1: renderMatrix(HUNTER_F1, HUNTER_PAL, 4),
       bossF2: renderMatrix(HUNTER_F2, HUNTER_PAL, 4),
-      bossFlash: renderMatrix(HUNTER_F1, HUNTER_PAL, 4, true),
+      bossFlash: renderMatrix(HUNTER_F1, HUNTER_PAL, 4, "#ffffff"),
+      bossHurt: renderMatrix(HUNTER_F1, HUNTER_PAL, 4, "#ef4444"),
       minion: renderMatrix(MINION_HOUND, HUNTER_PAL, 3),
-      minionFlash: renderMatrix(MINION_HOUND, HUNTER_PAL, 3, true),
+      minionFlash: renderMatrix(MINION_HOUND, HUNTER_PAL, 3, "#ffffff"),
     };
   }
-  spriteCache.set(difficulty, pack);
+  spriteCache.set(key, pack);
   return pack;
 }

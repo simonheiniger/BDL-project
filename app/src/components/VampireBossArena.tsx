@@ -26,7 +26,6 @@ import {
   type UpgradeId,
 } from "../../api/_battle";
 import {
-  VARIANT_FILTERS,
   activeEvolutionsFor,
   evolutionUnlockedBy,
   getBossSprites,
@@ -420,6 +419,7 @@ export function VampireBossArena({
   const joyPointerIdRef = useRef<number | null>(null);
   const joyCenterRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const joyVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
 
   const resetJoy = useCallback(() => {
     joyPointerIdRef.current = null;
@@ -2432,6 +2432,33 @@ export function VampireBossArena({
     let hudTimer = 0;
     let rafId = 0;
 
+    // Performance-Caches: statische Arena-Hintergruende & Vignette nur 1x rendern statt 60x/s!
+    const arenaBgCache = new Map<string, HTMLCanvasElement>();
+    const vignetteCanvas = document.createElement("canvas");
+    vignetteCanvas.width = W;
+    vignetteCanvas.height = H;
+    {
+      const vctx = vignetteCanvas.getContext("2d")!;
+      const vig = vctx.createRadialGradient(W / 2, H / 2, H * 0.38, W / 2, H / 2, W * 0.65);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, "rgba(5,3,12,0.45)");
+      vctx.fillStyle = vig;
+      vctx.fillRect(0, 0, W, H);
+    }
+
+    // Canvas-Groesse nur bei echtem Resize neu messen (kein getBoundingClientRect() bei 60 FPS!)
+    let canvasResizeDirty = true;
+    const markCanvasResize = () => {
+      canvasResizeDirty = true;
+    };
+    window.addEventListener("resize", markCanvasResize);
+    window.addEventListener("orientationchange", markCanvasResize);
+    const canvasRo =
+      typeof ResizeObserver !== "undefined" && canvasRef.current
+        ? new ResizeObserver(markCanvasResize)
+        : null;
+    if (canvasRo && canvasRef.current) canvasRo.observe(canvasRef.current);
+
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
@@ -4437,7 +4464,7 @@ export function VampireBossArena({
         }
 
         hudTimer += dt;
-        if (hudTimer >= 0.08) {
+        if (hudTimer >= 0.16) {
           hudTimer = 0;
           setHud({
             phase: g.phase,
@@ -4467,16 +4494,21 @@ export function VampireBossArena({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext("2d");
       if (canvas && ctx) {
-        // Automatische native Bildschirm-Aufloesung mit strikt einheitlichem 680:360 Seitenverhaeltnis (kein Verzerren!)
-        const rect = canvas.getBoundingClientRect();
-        if (rect.width > 20 && rect.height > 20) {
-          const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-          const scale = Math.max(1, Math.min(2400 / W, 1400 / H, (rect.width * dpr) / W, (rect.height * dpr) / H));
-          const tw = Math.round(W * scale);
-          const th = Math.round(H * scale);
-          if (Math.abs(canvas.width - tw) > 2 || Math.abs(canvas.height - th) > 2) {
-            canvas.width = tw;
-            canvas.height = th;
+        // Native Bildschirm-Aufloesung mit strikt einheitlichem 680:360 Seitenverhaeltnis (nur bei Resize messen!)
+        if (canvasResizeDirty || canvas.width < W) {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width > 20 && rect.height > 20) {
+            canvasResizeDirty = false;
+            const dpr = Math.min(isMobile ? 1.5 : 2, window.devicePixelRatio || 1);
+            const maxW = isMobile ? 1360 : 1920;
+            const maxH = isMobile ? 720 : 1080;
+            const scale = Math.max(1, Math.min(maxW / W, maxH / H, (rect.width * dpr) / W, (rect.height * dpr) / H));
+            const tw = Math.round(W * scale);
+            const th = Math.round(H * scale);
+            if (Math.abs(canvas.width - tw) > 2 || Math.abs(canvas.height - th) > 2) {
+              canvas.width = tw;
+              canvas.height = th;
+            }
           }
         }
         const sx = canvas.width / W;
@@ -4488,8 +4520,17 @@ export function VampireBossArena({
           ctx.translate((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
         }
 
-        // 1) Einzigartige, boss-spezifische Kampf-Arena!
-        const flicker = Math.sin(g.elapsedMs * 0.018) * 3;
+        // 1) Einzigartige, boss-spezifische Kampf-Arena (pro Skin in Offscreen-Canvas gecacht!)
+        const bgKey = `${g.skin}:${difficulty}`;
+        let bgCanvas = arenaBgCache.get(bgKey);
+        if (!bgCanvas) {
+          bgCanvas = document.createElement("canvas");
+          bgCanvas.width = W;
+          bgCanvas.height = H;
+          const bgCtx = bgCanvas.getContext("2d")!;
+          bgCtx.imageSmoothingEnabled = false;
+          ((ctx: CanvasRenderingContext2D) => {
+        const flicker = 0;
         const corners: readonly [number, number][] = [
           [WALL + 10, WALL + 10],
           [W - WALL - 10, WALL + 10],
@@ -5086,6 +5127,10 @@ export function VampireBossArena({
             ctx.fillRect(tx - 1, ty - 2, 2, 3);
           }
         }
+          })(bgCtx);
+          arenaBgCache.set(bgKey, bgCanvas);
+        }
+        ctx.drawImage(bgCanvas, 0, 0);
 
         // 2) Gefahren-Zonen (Magische Runen-Kreise, Fangnetze + Explosion)
         for (const z of g.zones) {
@@ -5786,7 +5831,7 @@ export function VampireBossArena({
         }
 
         // 5) 16-Bit Pixel-Art Minions (inkl. goldener Elite-Aura!)
-        const sprites = getBossSprites(g.skin);
+        const sprites = getBossSprites(g.skin, g.variant);
         for (const m of g.minions) {
           ctx.fillStyle = "rgba(0,0,0,0.45)";
           ctx.beginPath();
@@ -5883,12 +5928,12 @@ export function VampireBossArena({
             }
           }
           if (isDying) {
-            const glowAlpha = Math.sin(dyingProg * Math.PI) * 0.52;
-            const glowR = g.bR * (1.1 + dyingEase * 0.7);
+            const glowAlpha = Math.sin(dyingProg * Math.PI) * 0.4;
+            const glowR = g.bR * (1.1 + dyingEase * 0.65);
             const core = ctx.createRadialGradient(bx, by, 4, bx, by, glowR);
-            core.addColorStop(0, `rgba(255, 255, 255, ${glowAlpha})`);
-            core.addColorStop(0.55, `rgba(253, 224, 71, ${glowAlpha * 0.65})`);
-            core.addColorStop(1, "rgba(253, 224, 71, 0)");
+            core.addColorStop(0, `rgba(248, 113, 113, ${glowAlpha})`);
+            core.addColorStop(0.55, `rgba(239, 68, 68, ${glowAlpha * 0.5})`);
+            core.addColorStop(1, "rgba(239, 68, 68, 0)");
             ctx.fillStyle = core;
             ctx.beginPath();
             ctx.arc(bx, by, glowR, 0, Math.PI * 2);
@@ -5928,9 +5973,14 @@ export function VampireBossArena({
             ctx.rect(-bossSprite.width / 2 - 4, -bossSprite.height / 2 - 4, bossSprite.width + 8, visH + 4);
             ctx.clip();
           }
-          if (g.variant > 0) ctx.filter = VARIANT_FILTERS[g.variant] ?? "none";
           ctx.drawImage(bossSprite, -bossSprite.width / 2, -bossSprite.height / 2);
-          ctx.filter = "none";
+          if (isDying) {
+            // Sanftes rotes Schaden-Schimmern auf dem Boss waehrend des Aufloesens
+            const redPulse = 0.28 + Math.sin(dyingElapsed * 14) * 0.14;
+            ctx.globalAlpha = tpAlpha * redPulse;
+            ctx.drawImage(sprites.bossHurt, -bossSprite.width / 2, -bossSprite.height / 2);
+            ctx.globalAlpha = tpAlpha;
+          }
 
           // Pixelige 16-Bit Pump-Action Schrotflinte beim Schatten-Jaeger!
           if (difficulty === 3 && (g.bShotgunWarn > 0 || g.bShotgunBursts > 0 || g.bShotgunVisual > 0)) {
@@ -6137,7 +6187,7 @@ export function VampireBossArena({
         ctx.ellipse(g.px, g.py + 13, 11 * (1 - warpIntensity * 0.7), 4 * (1 - warpIntensity * 0.7), 0, 0, Math.PI * 2);
         ctx.fill();
 
-        if (isWarping || g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
+        if (isWarping || g.phase === "boss_dying" || g.invuln <= 0 || Math.floor(g.invuln * 16) % 2 === 0) {
           ctx.save();
           const warpEase = warpIntensity * warpIntensity * (3 - 2 * warpIntensity);
           ctx.translate(g.px, g.py + walkBob - warpEase * 10);
@@ -6782,11 +6832,7 @@ export function VampireBossArena({
           ctx.fillRect(a.x, a.y, a.s, a.s);
         }
 
-        const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.38, W / 2, H / 2, W * 0.65);
-        vig.addColorStop(0, "rgba(0,0,0,0)");
-        vig.addColorStop(1, "rgba(5,3,12,0.45)");
-        ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, W, H);
+        ctx.drawImage(vignetteCanvas, 0, 0);
 
         if (g.screenFlash > 0) {
           ctx.fillStyle = g.screenFlashCol;
@@ -6844,6 +6890,9 @@ export function VampireBossArena({
       cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("resize", markCanvasResize);
+      window.removeEventListener("orientationchange", markCanvasResize);
+      canvasRo?.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -6926,7 +6975,10 @@ export function VampireBossArena({
     const ky = Math.sin(ang) * clamped;
     const mag = dist < 6 ? 0 : Math.min(1, dist / maxR);
     joyVecRef.current = mag === 0 ? { x: 0, y: 0 } : { x: Math.cos(ang) * mag, y: Math.sin(ang) * mag };
-    setJoyState((prev) => (prev.active ? { ...prev, knobX: kx, knobY: ky } : prev));
+    // Direktes DOM-Transform statt React setState bei 60-120Hz Touch-Events (kein UI-Lag!)
+    if (joyKnobRef.current) {
+      joyKnobRef.current.style.transform = `translate3d(${kx}px, ${ky}px, 0)`;
+    }
   }
 
   const petPct = Math.max(0, Math.round((hud.petHp / hud.petMaxHp) * 100));
@@ -7165,10 +7217,7 @@ export function VampireBossArena({
                   className="va-joy-base active"
                   style={{ left: joyState.baseX, top: joyState.baseY }}
                 >
-                  <div
-                    className="va-joy-knob"
-                    style={{ transform: `translate(${joyState.knobX}px, ${joyState.knobY}px)` }}
-                  />
+                  <div ref={joyKnobRef} className="va-joy-knob" />
                 </div>
               )}
             </div>
