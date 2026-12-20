@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import type React from "react";
 import { AsciiPixelSvg } from "./Steckbrief";
 import { isNative, isWebCompanion } from "../native";
+import type { TxPhase } from "../hooks";
 
 export type NotifKind = "info" | "ok" | "warn" | "err" | "pending";
 type SpriteKey = "ticket" | "nfc" | "care" | "outfit" | "shop" | "ok" | "pending" | "info" | "warn" | "err";
@@ -324,19 +326,66 @@ const WALLET_HINT = isNative || isWebCompanion() ? "" : " (ggf. in MetaMask best
  */
 export function TxStatus({
   pending,
+  phase,
   error,
   success,
+  cancel,
   clear,
 }: {
   pending: string | null;
+  phase?: TxPhase;
   error: string | null;
   success?: string | null;
+  cancel?: () => void;
   clear?: () => void;
 }) {
+  const waitingWallet = !!pending && !isNative && !isWebCompanion() && (phase === "wallet" || phase === "switch");
+  const [slowWallet, setSlowWallet] = useState(false);
+
+  useEffect(() => {
+    if (!waitingWallet) {
+      setSlowWallet(false);
+      return;
+    }
+    const t = setTimeout(() => setSlowWallet(true), 6000);
+    return () => clearTimeout(t);
+  }, [waitingWallet, pending, phase]);
+
   if (pending) {
+    const text =
+      phase === "switch"
+        ? `${pending} … bitte in MetaMask bestätigen`
+        : phase === "estimate"
+          ? `${pending} … wird vorbereitet`
+          : phase === "wallet"
+            ? `${pending} … bitte in MetaMask bestätigen`
+            : phase === "confirm"
+              ? `${pending} … wird auf der Blockchain bestätigt`
+              : `${pending} … bitte kurz warten${WALLET_HINT}`;
     return (
-      <PixelNotifBox kind="pending" isToast role="status">
-        {`${pending} … bitte kurz warten${WALLET_HINT}`}
+      <PixelNotifBox
+        kind="pending"
+        isToast
+        role="status"
+        actions={
+          slowWallet && cancel ? (
+            <button type="button" className="btn ghost small" onClick={cancel}>
+              Abbrechen
+            </button>
+          ) : undefined
+        }
+      >
+        {slowWallet ? (
+          <div>
+            <div>{text}</div>
+            <div className="xs muted" style={{ marginTop: 4 }}>
+              MetaMask öffnet sich nicht? Klicke oben rechts auf das MetaMask-Fuchs-Symbol (oft wartet dort noch eine
+              offene Anfrage oder MetaMask ist gesperrt).
+            </div>
+          </div>
+        ) : (
+          text
+        )}
       </PixelNotifBox>
     );
   }

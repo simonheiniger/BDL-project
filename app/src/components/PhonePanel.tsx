@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { useAccount, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { useContracts } from "../contracts";
-import { useChainQuery, useTx } from "../hooks";
+import { friendlyError, useChainQuery, useTx } from "../hooks";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
 import { APK_URL } from "./AppGate";
 import { clearPcPair, newPcPair, pairUrl, requestPairCode, usePair, usePhoneStatus } from "../relay";
@@ -89,8 +89,18 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
 
   async function authorize() {
     if (!c || !pc || gasWei === null) return;
-    const now = (await pc.getBlock()).timestamp;
-    await tx.send(active ? "Verlängerung & Aufladung" : "Handy-Freigabe", {
+    const label = active ? "Verlängerung & Aufladung" : "Handy-Freigabe";
+    tx.setError(null);
+    tx.setPending(label);
+    let now: bigint;
+    try {
+      now = (await pc.getBlock()).timestamp;
+    } catch (e) {
+      tx.setPending(null);
+      tx.setError(friendlyError(e));
+      return;
+    }
+    await tx.send(label, {
       ...c.PetNFT,
       functionName: "authorizeCaretaker",
       args: [phone, now + GRANT_DAYS * 86400n],

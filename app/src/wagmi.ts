@@ -73,6 +73,50 @@ export const config = createConfig({
   },
 });
 
+/**
+ * Wechselt die Wallet-Chain auf `targetId` und fuegt unbekannte Chains (4902) automatisch mit HTTPS-Proxy (/api/rpc)
+ * hinzu. Wird sowohl vom ChainGuard-Banner als auch vor Transaktionen (useTx) genutzt.
+ */
+export async function ensureWalletChain(
+  targetId: number,
+  fallbackSwitch?: (args: { chainId: (typeof config.chains)[number]["id"] }) => Promise<unknown>,
+) {
+  const eth = (window as unknown as { ethereum?: { request: (a: unknown) => Promise<unknown> } }).ethereum;
+  const hexId = `0x${targetId.toString(16)}`;
+  if (eth) {
+    try {
+      await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
+      return;
+    } catch (switchErr) {
+      const code =
+        (switchErr as { code?: number; data?: { originalError?: { code?: number } } })?.code ??
+        (switchErr as { data?: { originalError?: { code?: number } } })?.data?.originalError?.code;
+      if (code === 4001 || code === -32002) throw switchErr; // User hat abgelehnt oder Request bereits offen
+      // Chain unbekannt (4902) -> automatisch hinzufuegen (mit HTTPS-Proxy auf Vercel!)
+      const target = config.chains.find((c) => c.id === targetId);
+      const rpcUrl =
+        targetId === 24888 && location.protocol === "https:"
+          ? `${location.origin}/api/rpc`
+          : target?.rpcUrls.default.http[0] ?? "http://185.48.228.49:8545";
+      await eth.request({
+        method: "wallet_addEthereumChain",
+        params: [
+          {
+            chainId: hexId,
+            chainName: targetId === 24888 ? "BDL-Test" : target?.name ?? `Chain ${targetId}`,
+            nativeCurrency: { name: "Test-Ether", symbol: "ETH", decimals: 18 },
+            rpcUrls: [rpcUrl],
+          },
+        ],
+      });
+      return;
+    }
+  }
+  if (fallbackSwitch) {
+    await fallbackSwitch({ chainId: targetId as (typeof config.chains)[number]["id"] });
+  }
+}
+
 declare module "wagmi" {
   interface Register {
     config: typeof config;

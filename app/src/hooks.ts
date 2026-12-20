@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useBlockNumber, useChainId, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { BaseError, encodeFunctionData, type Abi, type Address, type Hex, type PublicClient } from "viem";
@@ -6,6 +6,7 @@ import { useContracts, accountAbi, type Contracts, type Pet } from "./contracts"
 import { loadScan, scanExpiry, signScan } from "./scan";
 import { getPcPair, requestScanSignature } from "./relay";
 import { API_BASE } from "./native";
+import { ensureWalletChain } from "./wagmi";
 
 const ACTIVE_PET_KEY = "bdl.activePetId";
 
@@ -749,6 +750,9 @@ export function friendlyError(e: unknown): string {
     return "Die Transaktion wurde vorab abgelehnt (ungültige Parameter oder fehlende Berechtigung – MetaMask konnte das Gas nicht schätzen).";
   }
   if (/insufficient funds/i.test(raw)) return "Zu wenig TEST-ETH auf diesem Account.";
+  if (/already pending|-32002/i.test(raw)) {
+    return "In MetaMask wartet bereits eine offene Anfrage. Klicke oben rechts auf das MetaMask-Fuchs-Symbol und bestätige oder lehne sie dort ab.";
+  }
   if (/user rejected|denied/i.test(raw)) return "In MetaMask abgebrochen.";
   return e instanceof BaseError ? e.shortMessage : (e as Error).message;
 }
@@ -807,6 +811,8 @@ export async function waitReceipt(pc: PublicClient, hash: `0x${string}`) {
 /** Gas-Obergrenze pro Transaktion seit dem Osaka-Hardfork (EIP-7825) */
 const TX_GAS_CAP = 16_777_216n;
 
+export type TxPhase = "switch" | "estimate" | "wallet" | "confirm" | null;
+
 export function useTx() {
   const { writeContractAsync } = useWriteContract();
   const { switchChainAsync } = useSwitchChain();
@@ -815,48 +821,70 @@ export function useTx() {
   const pc = usePublicClient();
   const qc = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
+  const [phase, setPhase] = useState<TxPhase>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const runId = useRef(0);
 
   // Eigener Request-Typ: ABIs kommen als JSON, viem kann "payable" darum nicht statisch ableiten
   type Req = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint };
   async function send(label: string, req: Req) {
+    const id = ++runId.current;
     setError(null);
     setSuccess(null);
     setPending(label);
+    setPhase("estimate");
     try {
       // Sicherheit: Wallet muss auf derselben Chain sein, von der die App liest.
       // Sonst wuerde die Tx z.B. im Ethereum-Mainnet landen (echtes Geld, Contract existiert dort nicht).
       if (walletChain !== appChain) {
+        setPhase("switch");
         setPending("Netzwerk in MetaMask wechseln");
-        await switchChainAsync({ chainId: appChain });
+        await ensureWalletChain(appChain, switchChainAsync);
+        if (runId.current !== id) return null;
         setPending(label);
       }
       // Gas selbst schaetzen: MetaMask setzt sonst 35 % des Block-Gaslimits (60 Mio -> 21 Mio) ein,
       // und die Chain (Osaka, EIP-7825) lehnt alles ueber 2^24 Gas pro Transaktion ab.
+      setPhase("estimate");
       const est = await pc!.estimateContractGas({ ...req, account: address! } as Parameters<PublicClient["estimateContractGas"]>[0]);
+      if (runId.current !== id) return null;
       const gas = est + est / 5n < TX_GAS_CAP ? est + est / 5n : TX_GAS_CAP;
+      setPhase("wallet");
       const hash = await writeContractAsync({ ...req, gas, chainId: appChain } as Parameters<typeof writeContractAsync>[0]);
+      if (runId.current !== id) return null;
+      setPhase("confirm");
       const rc = await waitReceipt(pc!, hash);
+      if (runId.current !== id) return null;
       if (rc.status !== "success") throw new Error("Transaktion wurde abgelehnt");
       const STATIC_KEYS = new Set(["itemSpriteData", "petMaxLevel", "canMintNav", "globalRanking"]);
       await qc.invalidateQueries({
         predicate: (q) => !STATIC_KEYS.has(String(q.queryKey[1] ?? q.queryKey[0])),
       });
+      if (runId.current !== id) return null;
       setSuccess(`${label} erfolgreich!`);
       return rc;
     } catch (e) {
+      if (runId.current !== id) return null;
       setError(friendlyError(e));
       return null;
     } finally {
-      setPending(null);
+      if (runId.current === id) {
+        setPending(null);
+        setPhase(null);
+      }
     }
   }
+  const cancel = () => {
+    runId.current++;
+    setPending(null);
+    setPhase(null);
+  };
   const clear = () => {
     setError(null);
     setSuccess(null);
   };
-  return { send, pending, error, success, setError, setPending, setSuccess, clear };
+  return { send, pending, phase, error, success, setError, setPending, setSuccess, cancel, clear };
 }
 
 /**

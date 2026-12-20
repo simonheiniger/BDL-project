@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAccount, useChainId, useConnect, useDisconnect, useSwitchChain, useBalance } from "wagmi";
 import { formatEther } from "viem";
 import { useContracts } from "./contracts";
-import { config, local, demoWallet } from "./wagmi";
+import { config, local, demoWallet, ensureWalletChain } from "./wagmi";
 import { useChainQuery } from "./hooks";
 import Home from "./pages/Home";
 import PhonePage, { PhoneSigner } from "./pages/Phone";
@@ -175,38 +175,8 @@ function ChainGuard() {
 
   async function doSwitch(targetId: number) {
     setErr(null);
-    const eth = (window as unknown as { ethereum?: { request: (a: unknown) => Promise<unknown> } }).ethereum;
-    const hexId = `0x${targetId.toString(16)}`;
     try {
-      if (eth) {
-        try {
-          await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
-          return;
-        } catch (switchErr) {
-          const code = (switchErr as { code?: number; data?: { originalError?: { code?: number } } })?.code ??
-            (switchErr as { data?: { originalError?: { code?: number } } })?.data?.originalError?.code;
-          if (code === 4001) throw switchErr; // User hat abgelehnt
-          // Chain unbekannt (4902) -> automatisch hinzufuegen (mit HTTPS-Proxy auf Vercel!)
-          const target = config.chains.find((c) => c.id === targetId);
-          const rpcUrl =
-            targetId === 24888 && location.protocol === "https:"
-              ? `${location.origin}/api/rpc`
-              : target?.rpcUrls.default.http[0] ?? "http://185.48.228.49:8545";
-          await eth.request({
-            method: "wallet_addEthereumChain",
-            params: [
-              {
-                chainId: hexId,
-                chainName: targetId === 24888 ? "BDL-Test" : target?.name ?? `Chain ${targetId}`,
-                nativeCurrency: { name: "Test-Ether", symbol: "ETH", decimals: 18 },
-                rpcUrls: [rpcUrl],
-              },
-            ],
-          });
-          return;
-        }
-      }
-      await switchChainAsync({ chainId: targetId as (typeof config.chains)[number]["id"] });
+      await ensureWalletChain(targetId, switchChainAsync);
     } catch (e) {
       setErr((e as Error)?.message || "Netzwerkwechsel fehlgeschlagen – bitte direkt in MetaMask wechseln.");
     }
