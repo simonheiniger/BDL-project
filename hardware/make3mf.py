@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Baut aus den 4 Farbslot-STLs (out/<name>_c1..c4.stl) EINE 3MF mit 4 Teilen (Extruder 1..4).
 Bambu-Format (Komponenten + Metadata/model_settings.config): Bambu Studio / OrcaSlicer zeigen 4 Teile, Teil -> Filament 1..4.
-Aufruf: make3mf.py <name> [bett_x bett_y]   (Default Bett 256x256 = Bambu Lab A1)"""
-import sys, zipfile
+Metadata/project_settings.config kommt aus bambu_p2s_project_settings.config (echtes Bambu-Studio-Projekt, P2S, 4x PLA Basic);
+ohne sie laedt Bambu Studio nur die Geometrie. Die Filamentfarben werden aus COLORS gesetzt.
+Aufruf: make3mf.py <name> [bett_x bett_y]   (Default Bett 256x256 = Bambu Lab P2S / A1)"""
+import json, sys, zipfile
 from pathlib import Path
 
 NAMES = ["Stein-Sockel", "Waende", "Dach", "Akzente"]
@@ -49,7 +51,7 @@ def main():
     comps = "".join(f'<component objectid="{i}"/>' for i in range(1, 5))
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
              'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n'
-             '<metadata name="Application">BambuStudio-01.10.00.00</metadata>\n<metadata name="BambuStudio:3mfVersion">1</metadata>\n'
+             '<metadata name="Application">BambuStudio-02.08.02.61</metadata>\n<metadata name="BambuStudio:3mfVersion">1</metadata>\n'
              '<resources>\n' + "\n".join(objs)
              + f'\n<object id="5" type="model"><components>{comps}</components></object></resources>\n'
              '<build><item objectid="5" printable="1"/></build></model>')
@@ -68,12 +70,16 @@ def main():
           '<Default Extension="config" ContentType="text/xml"/></Types>')
     rels = ('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             '<Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+    settings = json.loads(Path(__file__).with_name("bambu_p2s_project_settings.config").read_text())
+    settings["filament_colour"] = COLORS
+    settings["filament_multi_colour"] = COLORS
     out = f"out/{name}.3mf"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", ct)
         z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", model)
         z.writestr("Metadata/model_settings.config", cfg)
+        z.writestr("Metadata/project_settings.config", json.dumps(settings, indent=4))
     print(f"{out}: {ntri} Dreiecke, Groesse {mx[0]-mn[0]:.0f}x{mx[1]-mn[1]:.0f}x{mx[2]-mn[2]:.0f} mm")
 
 main()
