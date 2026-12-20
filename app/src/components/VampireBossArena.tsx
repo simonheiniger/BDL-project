@@ -401,6 +401,7 @@ export function VampireBossArena({
   );
   const [countdown, setCountdown] = useState<"3" | "2" | "1" | "FIGHT!" | null>("3");
   const [bossIntroBanner, setBossIntroBanner] = useState(false);
+  const [manualPaused, setManualPaused] = useState(false);
   const [muted, setMuted] = useState(isSfxMuted);
   // X braucht einen zweiten Tap innerhalb von 3 s -> kein versehentliches Verlassen neben dem Ton-Knopf
   const [confirmExit, setConfirmExit] = useState(false);
@@ -488,6 +489,26 @@ export function VampireBossArena({
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
   const [rerollsLeft, setRerollsLeft] = useState(2);
   const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
+
+  const togglePause = useCallback(() => {
+    const g = gRef.current;
+    if (!g || g.ended || g.countdownActive) return;
+    setLevelChoices((lc) => {
+      if (lc) return lc; // waehrend Level-Up-Auswahl nicht manuell entpausieren
+      setManualPaused((prev) => {
+        const next = !prev;
+        g.paused = next;
+        if (next) {
+          g.keys.clear();
+          resetJoy();
+        }
+        return next;
+      });
+      return lc;
+    });
+  }, [resetJoy]);
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
 
   // Joystick sicher zuruecksetzen bei Level-Up, Kampfende, Fenster-Blur oder globalem Pointer-Ende
   useEffect(() => {
@@ -843,6 +864,11 @@ export function VampireBossArena({
 
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
+      if (k === "p" || k === "escape") {
+        e.preventDefault();
+        togglePauseRef.current();
+        return;
+      }
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d", " "].includes(k)) {
         e.preventDefault();
       }
@@ -913,8 +939,8 @@ export function VampireBossArena({
       }
       if (g.bHp <= 0 && !g.ended && endless) {
         g.phase = "boss_dying";
-        g.transitionTotal = 1.5;
-        g.transitionLeft = 1.5;
+        g.transitionTotal = 2.2; // 1.5s ruhiges Aufloesen + 0.7s stiller Moment vor Raumwechsel
+        g.transitionLeft = 2.2;
         g.deathBurstCd = 0.05;
         g.bChargeWarn = 0;
         g.bChargeLeft = 0;
@@ -926,17 +952,27 @@ export function VampireBossArena({
         g.zones.length = 0;
         g.lasers.length = 0;
         g.smokeClouds.length = 0;
-        // Boss-Projektile nur ablaufen lassen (Array-Laenge nicht innerhalb der Bullets-Schleife aendern!)
+        g.lavas.length = 0;
+        g.mines.length = 0;
+        g.novas.length = 0;
+        g.lightnings.length = 0;
+        g.pBeams.length = 0;
+        g.whips.length = 0;
+        g.ghosts.length = 0;
+        g.wolves.length = 0;
+        g.turrets.length = 0;
+        // Alle Projektile sauber ablaufen lassen (Array-Laenge nicht in der Schleife aendern!)
         for (const b of g.bullets) {
-          if (b.fromBoss) b.life = 0;
+          b.life = 0;
         }
         for (const m of g.minions) {
-          spawnParticles(m.x, m.y, m.color, 5, 55, 2.2);
+          spawnParticles(m.x, m.y, m.color, 4, 45, 2.0);
           g.gems.push({ x: m.x, y: m.y, val: m.elite ? 24 : 14, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
         }
         g.minions.length = 0;
-        g.invuln = Math.max(g.invuln, 3.4);
+        g.invuln = Math.max(g.invuln, 4.2);
         g.shake = 0;
+        g.screenFlash = 0;
         sfx.win();
         addFloat(g.bx, g.by - g.bR - 18, tb("endless.bossDefeated"), "#fde047", true);
         return;
@@ -1065,11 +1101,16 @@ export function VampireBossArena({
 
     function defaultMinionBehavior(elite: boolean): Minion["behavior"] {
       if (!endless) return "chase";
-      if (g.skin === 8) return "bomber";
-      if (g.skin === 9 || g.skin === 10 || g.skin === 5) return "dasher";
-      if (g.skin === 7 || g.skin === 11) return "orbiter";
+      if (g.skin === 0) return elite ? "splitter" : "chase";
+      if (g.skin === 1) return "orbiter";
+      if (g.skin === 2) return "dasher";
+      if (g.skin === 3) return Math.random() < 0.5 ? "dasher" : "bomber";
       if (g.skin === 4) return elite ? "splitter" : "bomber";
+      if (g.skin === 5) return "dasher";
       if (g.skin === 6) return Math.random() < 0.5 ? "dasher" : "chase";
+      if (g.skin === 7 || g.skin === 11) return "orbiter";
+      if (g.skin === 8) return "bomber";
+      if (g.skin === 9 || g.skin === 10) return "dasher";
       return "chase";
     }
 
@@ -2695,30 +2736,31 @@ export function VampireBossArena({
         } else if (g.phase === "boss_dying") {
           g.transitionLeft -= dt;
           g.deathBurstCd -= dt;
-          const prog = 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal));
-          if (g.deathBurstCd <= 0) {
-            g.deathBurstCd = 0.06;
+          const elapsed = Math.max(0, g.transitionTotal - g.transitionLeft);
+          const dissolveProg = Math.min(1, elapsed / 1.5); // 0..1 in den ersten 1.5s, danach 0.7s ruhiger Stopp
+          if (dissolveProg < 1 && g.deathBurstCd <= 0) {
+            g.deathBurstCd = 0.07;
             // Sanft aufsteigende Licht-Partikel entlang der Aufloesungskante (von unten nach oben)
-            const edgeY = g.by + g.bR - prog * g.bR * 2.1;
+            const edgeY = g.by + g.bR - dissolveProg * g.bR * 2.1;
             const cols = ["#fde047", "#ffffff", "#bae6fd", "#e9d5ff"];
-            for (let k = 0; k < 3; k++) {
+            for (let k = 0; k < 2; k++) {
               g.particles.push({
-                x: g.bx + (Math.random() - 0.5) * g.bR * 1.7,
-                y: edgeY + (Math.random() - 0.5) * 10,
-                vx: (Math.random() - 0.5) * 24,
-                vy: -28 - Math.random() * 44,
-                size: 2.2 + Math.random() * 2.2,
+                x: g.bx + (Math.random() - 0.5) * g.bR * 1.6,
+                y: edgeY + (Math.random() - 0.5) * 8,
+                vx: (Math.random() - 0.5) * 18,
+                vy: -22 - Math.random() * 34,
+                size: 2.2 + Math.random() * 2.0,
                 color: cols[Math.floor(Math.random() * cols.length)],
-                life: 0.65 + Math.random() * 0.45,
-                maxLife: 1.1,
+                life: 0.75 + Math.random() * 0.45,
+                maxLife: 1.2,
               });
             }
           }
           if (g.transitionLeft <= 0) {
-            // Boss komplett aufgeloest -> ruhiger Teleport-Uebergang in den naechsten Raum
+            // Nach dem kurzen ruhigen Stopp sanft in den naechsten Raum ueberblenden
             g.phase = "room_warp";
-            g.transitionTotal = 1.5;
-            g.transitionLeft = 1.5;
+            g.transitionTotal = 1.4;
+            g.transitionLeft = 1.4;
             g.warpSwapped = false;
             sfx.teleport();
             addFloat(g.px, g.py - 32, tb("endless.teleport"), "#bae6fd", true);
@@ -2786,12 +2828,37 @@ export function VampireBossArena({
           my /= len;
         }
 
-        if (g.phase === "room_warp") {
+        if (g.phase === "boss_dying" || g.phase === "room_warp") {
           mx = 0;
           my = 0;
           g.wantDash = false;
           g.wantUlt = false;
           g.dashLeft = 0;
+          // Waehrend des ruhigen Boss-Aufloesens & Raumwechsels keine neuen Waffen/Schuesse ausloesen
+          g.fireCd = 0.25;
+          g.lightningCd = Math.max(g.lightningCd, 0.25);
+          g.novaCd = Math.max(g.novaCd, 0.25);
+          g.boomerangCd = Math.max(g.boomerangCd, 0.25);
+          g.whipCd = Math.max(g.whipCd, 0.25);
+          g.frostCd = Math.max(g.frostCd, 0.25);
+          g.meteorCd = Math.max(g.meteorCd, 0.25);
+          g.garlicTickCd = Math.max(g.garlicTickCd, 0.25);
+          g.beamCd = Math.max(g.beamCd, 0.25);
+          g.droneCd = Math.max(g.droneCd, 0.25);
+          g.poisonCd = Math.max(g.poisonCd, 0.25);
+          g.sawCd = Math.max(g.sawCd, 0.25);
+          g.missileCd = Math.max(g.missileCd, 0.25);
+          g.holeCd = Math.max(g.holeCd, 0.25);
+          g.rainCd = Math.max(g.rainCd, 0.25);
+          g.mineCd = Math.max(g.mineCd, 0.25);
+          g.flameCd = Math.max(g.flameCd, 0.25);
+          g.wolfCd = Math.max(g.wolfCd, 0.25);
+          g.turretCd = Math.max(g.turretCd, 0.25);
+          g.axeCd = Math.max(g.axeCd, 0.25);
+          g.chakramCd = Math.max(g.chakramCd, 0.25);
+          g.cloneFireCd = Math.max(g.cloneFireCd, 0.25);
+          g.clockCd = Math.max(g.clockCd, 0.25);
+          g.pentagramCd = Math.max(g.pentagramCd, 0.25);
         }
         if (mx !== 0 || my !== 0) {
           g.dashDx = mx;
@@ -5730,6 +5797,35 @@ export function VampireBossArena({
             ctx.arc(m.x, m.y, m.r + 3, 0, Math.PI * 2);
             ctx.stroke();
           }
+          // Klare visuelle Kennzeichnung je nach Mob-Verhalten (Stuermer / Bomber / Orbiter / Splitter)
+          if (m.behavior === "bomber") {
+            const pulse = 0.45 + 0.4 * Math.sin(g.elapsedMs * 0.014 + m.id);
+            ctx.strokeStyle = `rgba(249, 115, 22, ${pulse})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r + 2, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (m.behavior === "orbiter") {
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r + 3, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else if (m.behavior === "dasher" && ((m.dashLeft ?? 0) > 0 || (m.dashCd ?? 9) < 0.45)) {
+            ctx.strokeStyle = (m.dashLeft ?? 0) > 0 ? "#fde047" : "#f87171";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r + 4, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (m.behavior === "splitter" && m.elite) {
+            ctx.strokeStyle = "rgba(163, 230, 53, 0.85)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r + 6, 0, Math.PI * 2);
+            ctx.stroke();
+          }
           const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
           const sc = m.elite ? 1.35 : 1;
           const drawW = sp.width * sc;
@@ -5752,8 +5848,12 @@ export function VampireBossArena({
         // 6) 16-Bit Gothic Pixel-Art Boss (NUR wenn Boss erschienen oder sich gerade aufloest!)
         if (g.phase === "boss" || g.phase === "boss_dying") {
           const isDying = g.phase === "boss_dying";
-          const dyingProg = isDying ? 1 - Math.max(0, g.transitionLeft / Math.max(0.01, g.transitionTotal)) : 0;
+          const dyingElapsed = isDying ? Math.max(0, g.transitionTotal - g.transitionLeft) : 0;
+          const dyingProg = isDying ? Math.min(1, dyingElapsed / 1.5) : 0;
           const dyingEase = dyingProg * dyingProg * (3 - 2 * dyingProg); // Smoothstep
+          if (isDying && dyingProg >= 1) {
+            // Boss bereits vollstaendig aufgeloest — 0.7s ruhige Stille vor dem Raumwechsel
+          } else {
           const bob = isDying ? 0 : Math.sin(g.elapsedMs * 0.007) * 3;
           // Wald-Schleim Sprung-Parabel beim Sprung-Beben!
           let jumpLift = 0;
@@ -5884,12 +5984,13 @@ export function VampireBossArena({
             ctx.restore();
           }
           ctx.restore();
+          }
         }
 
         // 7) Kreisende Klingen (oder INFERNO-RING: riesige brennende Sensen!)
         const orbitLv = g.upgrades.orbit ?? 0;
         const hasInfernoDraw = orbitLv > 0 && (g.upgrades.nova ?? 0) > 0;
-        if (orbitLv > 0) {
+        if (orbitLv > 0 && g.phase !== "boss_dying" && g.phase !== "room_warp") {
           const bladeCount = orbitLv * 2 + (hasInfernoDraw ? 1 : 0);
           const orbitR = hasInfernoDraw ? 56 : 46;
           ctx.strokeStyle = hasInfernoDraw ? "rgba(251, 146, 60, 0.28)" : "rgba(56, 189, 248, 0.18)";
@@ -6842,9 +6943,9 @@ export function VampireBossArena({
     setArenaMusicState({
       mode: hud.phase === "mobs" || hud.phase === "room_warp" ? "mobs" : "boss",
       enraged: hud.enraged,
-      ducked: !!levelChoices,
+      ducked: !!levelChoices || manualPaused,
     });
-  }, [hud.phase, hud.enraged, levelChoices, endOverlay]);
+  }, [hud.phase, hud.enraged, levelChoices, manualPaused, endOverlay]);
 
   useEffect(() => {
     const onVisMusic = () => {
@@ -6872,6 +6973,16 @@ export function VampireBossArena({
               {hud.runMod !== "normal" ? ` · ${tb(`runMods.${hud.runMod}.label`)}` : ""}
             </span>
           </div>
+          <button
+            type="button"
+            className={`va-exit-btn va-pause-btn ${manualPaused ? "active" : ""}`}
+            disabled={!!countdown || !!levelChoices || !!endOverlay}
+            onClick={togglePause}
+            aria-label={manualPaused ? tb("arena.resume") : tb("arena.pause")}
+            title={manualPaused ? tb("arena.resume") : tb("arena.pause")}
+          >
+            {manualPaused ? "▶" : "⏸"}
+          </button>
           <button
             type="button"
             className={`va-exit-btn va-mute-btn ${muted ? "muted" : ""}`}
@@ -7089,6 +7200,38 @@ export function VampireBossArena({
           </div>
         )}
 
+        {/* PAUSE-OVERLAY */}
+        {manualPaused && !levelChoices && !endOverlay && (
+          <div className="va-upgrade-overlay">
+            <div className="vs-levelup-panel" style={{ maxWidth: 320, textAlign: "center" }}>
+              <div className="va-upgrade-title">{tb("arena.pausedTitle")}</div>
+              <div className="small muted" style={{ marginBottom: 14 }}>
+                {endless ? `${tb("endless.wave", { wave: hud.wave })} · ` : ""}
+                {tb("end.levelValue", { level: hud.level })} · {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:
+                {String(hud.elapsedSec % 60).padStart(2, "0")}
+              </div>
+              <div className="stack-sm">
+                <button type="button" className="btn primary full" onClick={togglePause}>
+                  {tb("arena.resume")}
+                </button>
+                {onCancel && (
+                  <button
+                    type="button"
+                    className="btn ghost full"
+                    onClick={() => {
+                      resetJoy();
+                      stopArenaMusic();
+                      setLandscapeMode(false);
+                      onCancel();
+                    }}
+                  >
+                    {tb("arena.leave")}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {levelChoices && (
           <div className="va-upgrade-overlay">
             <div className="vs-levelup-panel">

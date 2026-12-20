@@ -335,6 +335,9 @@
     "level": "LV {{level}} · {{xp}}/{{next}} XP",
     "soundOn": "Ton einschalten",
     "soundOff": "Ton ausschalten",
+    "pause": "Pause",
+    "resume": "Weiterspielen ▶",
+    "pausedTitle": "PAUSE",
     "leave": "Kampf verlassen",
     "leaveConfirm": "Wirklich verlassen? Nochmal tippen",
     "quit": "BEENDEN?",
@@ -356,7 +359,7 @@
     "dashPct": "Dash {{pct}}%",
     "ultDesktop": "SUPER-ULT! (E)",
     "ultPct": "ULT {{pct}}%",
-    "controls": "Steuerung: WASD / Pfeiltasten oder Maus ziehen · <b>Leertaste</b> = Dash · <b>E</b> = Super-ULT"
+    "controls": "Steuerung: WASD / Pfeiltasten oder Maus ziehen · <b>Leertaste</b> = Dash · <b>E</b> = Super-ULT · <b>P</b> = Pause"
   },
   "end": {
     "win": "SIEG!",
