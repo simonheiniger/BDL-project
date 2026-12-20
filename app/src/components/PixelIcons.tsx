@@ -40,6 +40,7 @@ export type PixelIconName =
   | "warn"
   | "check"
   | "play"
+  | "pause"
   | "brick"
   | "tower"
   | "paddle"
@@ -669,6 +670,21 @@ const SPRITES: Record<PixelIconName, { pal: Record<string, string>; rows: readon
       "..#GG#....",
       "..#G#.....",
       "..##......",
+      "..........",
+    ],
+  },
+  pause: {
+    pal: { "#": "#141020", S: "#e2e8f0", D: "#94a3b8" },
+    rows: [
+      "..........",
+      "####..####",
+      "#SS#..#SS#",
+      "#SS#..#SS#",
+      "#SS#..#SS#",
+      "#SS#..#SS#",
+      "#SS#..#SS#",
+      "#DD#..#DD#",
+      "####..####",
       "..........",
     ],
   },

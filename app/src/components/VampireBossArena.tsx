@@ -6983,7 +6983,7 @@ export function VampireBossArena({
             aria-label={manualPaused ? tb("arena.resume") : tb("arena.pause")}
             title={manualPaused ? tb("arena.resume") : tb("arena.pause")}
           >
-            {manualPaused ? "▶" : "⏸"}
+            <PixelIcon name={manualPaused ? "play" : "pause"} size={18} />
           </button>
           <button
             type="button"
