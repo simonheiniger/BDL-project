@@ -119,7 +119,7 @@ export default function Arena() {
 
   return (
     <div className="stack">
-      <div className="arena-tabs" role="tablist">
+      <div className="arena-tabs arena-tabs-3" role="tablist">
         {(["weekly", "endless", "events"] as const).map((k) => (
           <button
             key={k}
