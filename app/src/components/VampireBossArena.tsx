@@ -8897,68 +8897,96 @@ export function VampireBossArena({
         {/* PAUSE-OVERLAY */}
         {manualPaused && !levelChoices && !endOverlay && (() => {
           const seenEvos = new Set<string>();
-          const pauseCombos: { id: string; color: string; name: string; a: UpgradeDef; b: UpgradeDef; ownedA: boolean; ownedB: boolean }[] = [];
+          const activePause: { id: string; color: string; name: string; a: UpgradeDef; b: UpgradeDef }[] = [];
+          const almostPause: { id: string; color: string; name: string; owned: UpgradeDef; missing: UpgradeDef }[] = [];
           for (const u of activeUpgrades) {
             for (const { evo } of evolutionsForUpgrade(u.id)) {
               if (seenEvos.has(evo.id)) continue;
               seenEvos.add(evo.id);
               const a = UPGRADE_BY_ID[evo.pair[0]];
               const b = UPGRADE_BY_ID[evo.pair[1]];
-              pauseCombos.push({
-                id: evo.id,
-                color: evo.color,
-                name: tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name }),
-                a,
-                b,
-                ownedA: (hud.upgrades[a.id] ?? 0) > 0,
-                ownedB: (hud.upgrades[b.id] ?? 0) > 0,
-              });
+              const ownedA = (hud.upgrades[a.id] ?? 0) > 0;
+              const ownedB = (hud.upgrades[b.id] ?? 0) > 0;
+              const name = tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name });
+              if (ownedA && ownedB) {
+                activePause.push({ id: evo.id, color: evo.color, name, a, b });
+              } else {
+                almostPause.push({
+                  id: evo.id,
+                  color: evo.color,
+                  name,
+                  owned: ownedA ? a : b,
+                  missing: ownedA ? b : a,
+                });
+              }
             }
           }
-          pauseCombos.sort((x, y) => Number(y.ownedA && y.ownedB) - Number(x.ownedA && x.ownedB));
           return (
             <div className="va-upgrade-overlay">
-              <div className="vs-levelup-panel" style={{ maxWidth: 380, textAlign: "center" }}>
-                <div className="va-upgrade-title">{tb("arena.pausedTitle")}</div>
-                <div className="small muted" style={{ marginBottom: 12 }}>
+              <div className="vs-levelup-panel va-pause-panel">
+                <div className="va-upgrade-title" style={{ marginBottom: 4 }}>{tb("arena.pausedTitle")}</div>
+                <div className="small muted" style={{ marginBottom: 10 }}>
                   {endless ? `${tb("endless.wave", { wave: hud.wave })} · ` : ""}
                   {tb("end.levelValue", { level: hud.level })} · {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:
                   {String(hud.elapsedSec % 60).padStart(2, "0")}
                 </div>
-                {pauseCombos.length > 0 && (
+                {(activePause.length > 0 || almostPause.length > 0) && (
                   <div className="va-pause-combos">
-                    <div className="va-pause-combos-title">★ {tb("arena.comboPauseTitle")}</div>
-                    {pauseCombos.map((c) => {
-                      const active = c.ownedA && c.ownedB;
-                      return (
-                        <div key={c.id} className={`va-pause-combo-row ${active ? "is-active" : ""}`}>
-                          <span className={`va-uc-pair-chip ${c.ownedA ? "owned" : ""}`} style={{ borderColor: c.a.color }}>
-                            <PixelIcon name={c.a.icon} size={11} /> {upName(c.a.id, c.a.name)}
-                            {!c.ownedA ? ` (${tb("arena.comboMissing")})` : ""}
-                          </span>
-                          <span className="va-uc-pair-plus">+</span>
-                          <span className={`va-uc-pair-chip ${c.ownedB ? "owned" : ""}`} style={{ borderColor: c.b.color }}>
-                            <PixelIcon name={c.b.icon} size={11} /> {upName(c.b.id, c.b.name)}
-                            {!c.ownedB ? ` (${tb("arena.comboMissing")})` : ""}
-                          </span>
-                          <span className="va-uc-combo-arrow">→</span>
-                          <span className="va-uc-combo-res" style={{ color: c.color }}>
-                            {active ? "★ " : ""}
-                            {c.name}
-                          </span>
+                    {activePause.length > 0 && (
+                      <div className="va-cb-sec">
+                        <div className="va-cb-sec-title is-active">{tb("arena.comboSecActive", { count: activePause.length })}</div>
+                        <div className="va-cb-grid">
+                          {activePause.map((c) => (
+                            <div key={c.id} className="va-cb-card is-active" style={{ borderColor: c.color }}>
+                              <div className="va-cb-name" style={{ color: c.color }}>★ {c.name}</div>
+                              <div className="va-cb-pair">
+                                <span className="va-uc-pair-chip owned" style={{ borderColor: c.a.color }}>
+                                  <PixelIcon name={c.a.icon} size={11} /> {upName(c.a.id, c.a.name)} ✓
+                                </span>
+                                <span className="va-uc-pair-plus">+</span>
+                                <span className="va-uc-pair-chip owned" style={{ borderColor: c.b.color }}>
+                                  <PixelIcon name={c.b.icon} size={11} /> {upName(c.b.id, c.b.name)} ✓
+                                </span>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      );
-                    })}
+                      </div>
+                    )}
+                    {almostPause.length > 0 && (
+                      <div className="va-cb-sec">
+                        <div className="va-cb-sec-title is-almost">{tb("arena.comboSecAlmost", { count: almostPause.length })}</div>
+                        <div className="va-cb-grid">
+                          {almostPause.map((c) => (
+                            <div key={c.id} className="va-cb-card is-almost" style={{ borderColor: c.color }}>
+                              <div className="va-cb-name" style={{ color: c.color }}>→ {c.name}</div>
+                              <div className="va-cb-pair">
+                                <span className="va-uc-pair-chip owned" style={{ borderColor: c.owned.color }}>
+                                  <PixelIcon name={c.owned.icon} size={11} /> {upName(c.owned.id, c.owned.name)} ✓
+                                </span>
+                                <span className="va-uc-pair-plus">+</span>
+                                <span className="va-uc-pair-chip missing" style={{ borderColor: c.missing.color }}>
+                                  <PixelIcon name={c.missing.icon} size={11} /> {upName(c.missing.id, c.missing.name)}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
-                <div className="stack-sm">
-                  <button type="button" className="btn primary full" onClick={togglePause}>
+                <div className="va-pause-actions">
+                  <button type="button" className="btn primary" onClick={togglePause}>
                     {tb("arena.resume")}
+                  </button>
+                  <button type="button" className="btn ghost" onClick={openComboBook}>
+                    {tb("arena.comboBookBtn")}
                   </button>
                   {onCancel && (
                     <button
                       type="button"
-                      className="btn ghost full"
+                      className="btn ghost"
                       onClick={() => {
                         resetJoy();
                         stopArenaMusic();
