@@ -19,7 +19,14 @@ export type EvolutionId =
   | "alpha_pack"
   | "crimson_vortex"
   | "time_eclipse"
-  | "phantom_army";
+  | "phantom_army"
+  | "shadow_storm"
+  | "hyper_rail"
+  | "thunder_cyclone"
+  | "soul_shackle"
+  | "tectonic_rift"
+  | "tesla_orb"
+  | "missile_barrage";
 
 export type EvolutionDef = {
   id: EvolutionId;
@@ -148,6 +155,55 @@ export const WEAPON_EVOLUTIONS: readonly EvolutionDef[] = [
     pair: ["shadow_clone", "spirit_wolf"],
     color: "#c084fc",
     desc: "2 leuchtende Pet-Klone mit Doppelfeuer & verstärkten Geister-Wölfen!",
+  },
+  {
+    id: "shadow_storm",
+    name: "SCHATTEN-STURM",
+    pair: ["shuriken", "shadow_clone"],
+    color: "#e2e8f0",
+    desc: "5-fach goldene Shuriken-Salven von dir & deinen Schatten-Klonen!",
+  },
+  {
+    id: "hyper_rail",
+    name: "HYPER-RAILGUN",
+    pair: ["railgun", "beam"],
+    color: "#38bdf8",
+    desc: "Doppelter Mega-Railgun-Strahl mit Ketten-Explosion bei Treffer!",
+  },
+  {
+    id: "thunder_cyclone",
+    name: "DONNER-ZYKLON",
+    pair: ["tornado", "lightning"],
+    color: "#5eead4",
+    desc: "2 riesige Blitz-Tornados schießen permanent Blitze auf nahe Gegner!",
+  },
+  {
+    id: "soul_shackle",
+    name: "SEELEN-FESSEL",
+    pair: ["chain_hook", "vampiric"],
+    color: "#f43f5e",
+    desc: "Blutrote Lebensraub-Kette fesselt bis zu 3 Gegner gleichzeitig!",
+  },
+  {
+    id: "tectonic_rift",
+    name: "TEKTONIK-RISS",
+    pair: ["quake_stomp", "meteor"],
+    color: "#f59e0b",
+    desc: "Jedes Erdbeben lässt zusätzlich glühende Kometen einschlagen!",
+  },
+  {
+    id: "tesla_orb",
+    name: "TESLA-SPHÄRE",
+    pair: ["ricochet_orb", "orbit"],
+    color: "#818cf8",
+    desc: "2 riesige abprallende Tesla-Kugeln mit doppelter Blitz-Reichweite!",
+  },
+  {
+    id: "missile_barrage",
+    name: "RAKETEN-SCHWARM",
+    pair: ["homing_missiles", "drone"],
+    color: "#f472b6",
+    desc: "Deine Drohnen feuern zusätzlich zielsuchende Mini-Raketen!",
   },
 ];
 

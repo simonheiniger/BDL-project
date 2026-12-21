@@ -9233,6 +9233,82 @@ tr.mine {
 .va-pause-combo-row.is-active {
   color: #fef08a;
 }
+.va-cb-panel {
+  width: min(94vw, 660px);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.va-cb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.va-cb-scroll {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+}
+.va-cb-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.va-cb-sec-title {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.va-cb-sec-title.is-active {
+  color: #4ade80;
+}
+.va-cb-sec-title.is-almost {
+  color: #fde047;
+}
+.va-cb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+.va-cb-card {
+  padding: 7px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 7, 20, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.va-cb-card.is-active {
+  background: linear-gradient(180deg, rgba(74, 222, 128, 0.14), rgba(9, 7, 20, 0.82));
+}
+.va-cb-card.is-almost {
+  background: linear-gradient(180deg, rgba(253, 224, 71, 0.12), rgba(9, 7, 20, 0.82));
+}
+.va-cb-pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.va-cb-name {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+}
+.va-cb-desc {
+  font-size: 0.66rem;
+  color: #cbd5e1;
+  line-height: 1.3;
+}
+.va-combo-btn {
+  color: #fde047;
+}
 
 /* In-Arena Niederlage / Sieg Overlay (verhindert abruptes Seiten-Springen!) */
 .va-end-overlay {

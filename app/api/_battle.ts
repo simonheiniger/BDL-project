@@ -102,7 +102,13 @@ export type UpgradeId =
   | "chakram"
   | "shadow_clone"
   | "clock_lancet"
-  | "pentagram";
+  | "pentagram"
+  | "shuriken"
+  | "railgun"
+  | "tornado"
+  | "chain_hook"
+  | "quake_stomp"
+  | "ricochet_orb";
 
 export type UpgradeDef = {
   id: UpgradeId;
@@ -346,6 +352,54 @@ export const ARENA_UPGRADES: readonly UpgradeDef[] = [
     desc: "Löscht alle ~15s alle Mobs & Boss-Projektile in XP-Gems aus!",
     maxStacks: 3,
   },
+  {
+    id: "shuriken",
+    name: "Schatten-Shuriken",
+    icon: "star",
+    color: "#e2e8f0",
+    desc: "Wirft blitzschnelle 3-fach Ninja-Sterne, die Gegner durchschlagen!",
+    maxStacks: 3,
+  },
+  {
+    id: "railgun",
+    name: "Railgun-Schuss",
+    icon: "bolt",
+    color: "#38bdf8",
+    desc: "Durchbohrt die ganze Arena mit einem ultra-starken Crit-Strahl!",
+    maxStacks: 3,
+  },
+  {
+    id: "tornado",
+    name: "Wirbelsturm",
+    icon: "wing",
+    color: "#5eead4",
+    desc: "Beschwört wandernde Tornados, die Mobs ansaugen & zerwirbeln!",
+    maxStacks: 3,
+  },
+  {
+    id: "chain_hook",
+    name: "Seelen-Kette",
+    icon: "sword",
+    color: "#f472b6",
+    desc: "Verbindet dich mit dem nächsten Gegner & jagt Schockwellen durch die Kette!",
+    maxStacks: 3,
+  },
+  {
+    id: "quake_stomp",
+    name: "Erdbeben-Stampfer",
+    icon: "flame",
+    color: "#f59e0b",
+    desc: "Löst 3 gestaffelte Erdbeben-Ringe aus, die Gegner bremsen & zerschmettern!",
+    maxStacks: 3,
+  },
+  {
+    id: "ricochet_orb",
+    name: "Plasma-Kugel",
+    icon: "crown",
+    color: "#818cf8",
+    desc: "Große abprallende Energie-Kugel zapt permanent alle nahen Gegner!",
+    maxStacks: 3,
+  },
 ];
 
 export type ArenaFinishPayload = {
@@ -464,9 +518,9 @@ export function computeArenaSummary(
   // Focus-Stat aus gewaehlten Upgrades ableiten
   const statVotes: [number, number, number, number] = [0, 0, 0, 0];
   for (const u of payload.upgradesPicked ?? []) {
-    if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade" || u === "axe_arc" || u === "flamethrower") statVotes[0]++;
-    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles" || u === "chakram" || u === "spirit_wolf" || u === "shadow_clone") statVotes[1]++;
-    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain" || u === "shock_mine" || u === "turret" || u === "clock_lancet" || u === "pentagram") statVotes[2]++;
+    if (u === "multishot" || u === "vampiric" || u === "whip" || u === "sawblade" || u === "axe_arc" || u === "flamethrower" || u === "quake_stomp" || u === "chain_hook") statVotes[0]++;
+    else if (u === "firerate" || u === "boots" || u === "boomerang" || u === "drone" || u === "homing_missiles" || u === "chakram" || u === "spirit_wolf" || u === "shadow_clone" || u === "shuriken") statVotes[1]++;
+    else if (u === "lightning" || u === "nova" || u === "orbit" || u === "frost_lance" || u === "meteor" || u === "beam" || u === "poison_flask" || u === "black_hole" || u === "holy_rain" || u === "shock_mine" || u === "turret" || u === "clock_lancet" || u === "pentagram" || u === "railgun" || u === "tornado" || u === "ricochet_orb") statVotes[2]++;
     else if (u === "shield_heal" || u === "garlic") statVotes[3]++;
   }
   let focusStat: StatIdx = 0;

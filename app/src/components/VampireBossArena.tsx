@@ -26,6 +26,7 @@ import {
   type UpgradeId,
 } from "../../api/_battle";
 import {
+  WEAPON_EVOLUTIONS,
   activeEvolutionsFor,
   evolutionUnlockedBy,
   evolutionsForUpgrade,
@@ -141,7 +142,8 @@ type Bullet = {
     | "magma_rock"
     | "cyber_web"
     | "scarab"
-    | "star_orb";
+    | "star_orb"
+    | "shuriken";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -436,6 +438,7 @@ export function VampireBossArena({
   const [countdown, setCountdown] = useState<"3" | "2" | "1" | "FIGHT!" | null>("3");
   const [bossIntroBanner, setBossIntroBanner] = useState(false);
   const [manualPaused, setManualPaused] = useState(false);
+  const [comboBookOpen, setComboBookOpen] = useState(false);
   const [muted, setMuted] = useState(isSfxMuted);
   // X braucht einen zweiten Tap innerhalb von 3 s -> kein versehentliches Verlassen neben dem Ton-Knopf
   const [confirmExit, setConfirmExit] = useState(false);
@@ -522,6 +525,16 @@ export function VampireBossArena({
   }, [difficulty]);
 
   const [levelChoices, setLevelChoices] = useState<UpgradeDef[] | null>(null);
+  const openComboBook = useCallback(() => {
+    setComboBookOpen(true);
+    if (gRef.current) gRef.current.paused = true;
+  }, []);
+  const closeComboBook = useCallback(() => {
+    setComboBookOpen(false);
+    if (gRef.current && !manualPaused && !levelChoices) {
+      gRef.current.paused = false;
+    }
+  }, [manualPaused, levelChoices]);
   const [rerollsLeft, setRerollsLeft] = useState(2);
   const [endOverlay, setEndOverlay] = useState<ArenaFinishPayload | null>(null);
 
@@ -653,6 +666,12 @@ export function VampireBossArena({
     clockAngle: number;
     pentagramCd: number;
     pentagramFx: number;
+    shurikenCd: number;
+    railgunCd: number;
+    tornadoCd: number;
+    chainCd: number;
+    quakeCd: number;
+    orbCd: number;
     garlicTickCd: number;
     droneAngle: number;
     shieldRegenCd: number;
@@ -715,6 +734,8 @@ export function VampireBossArena({
     mines: PlayerMine[];
     turrets: PlayerTurret[];
     wolves: SpiritWolf[];
+    tornadoes: { x: number; y: number; vx: number; vy: number; r: number; life: number; maxLife: number; thunder: boolean; zapCd: number }[];
+    plasmaOrbs: { x: number; y: number; vx: number; vy: number; r: number; life: number; maxLife: number; tesla: boolean; zapCd: number }[];
     cloneTrail: { x: number; y: number; facingLeft: boolean }[];
     bullets: Bullet[];
     particles: Particle[];
@@ -825,6 +846,12 @@ export function VampireBossArena({
       clockAngle: 0,
       pentagramCd: 11,
       pentagramFx: 0,
+      shurikenCd: 0.7,
+      railgunCd: 2.2,
+      tornadoCd: 2.8,
+      chainCd: 1.3,
+      quakeCd: 2.6,
+      orbCd: 3.0,
       garlicTickCd: 0.35,
       droneAngle: 0,
       shieldRegenCd: 12,
@@ -887,6 +914,8 @@ export function VampireBossArena({
       mines: [] as PlayerMine[],
       turrets: [] as PlayerTurret[],
       wolves: [] as SpiritWolf[],
+      tornadoes: [] as { x: number; y: number; vx: number; vy: number; r: number; life: number; maxLife: number; thunder: boolean; zapCd: number }[],
+      plasmaOrbs: [] as { x: number; y: number; vx: number; vy: number; r: number; life: number; maxLife: number; tesla: boolean; zapCd: number }[],
       cloneTrail: [] as { x: number; y: number; facingLeft: boolean }[],
       bullets: [] as Bullet[],
       particles: [] as Particle[],
@@ -2566,6 +2595,8 @@ export function VampireBossArena({
           g.ghosts.length = 0;
           g.wolves.length = 0;
           g.turrets.length = 0;
+          g.tornadoes.length = 0;
+          g.plasmaOrbs.length = 0;
           g.bullets.length = 0;
           for (const m of g.minions) {
             spawnParticles(m.x, m.y, m.color, 4, 45, 2.0);
@@ -3043,6 +3074,12 @@ export function VampireBossArena({
           g.cloneFireCd = Math.max(g.cloneFireCd, 0.25);
           g.clockCd = Math.max(g.clockCd, 0.25);
           g.pentagramCd = Math.max(g.pentagramCd, 0.25);
+          g.shurikenCd = Math.max(g.shurikenCd, 0.25);
+          g.railgunCd = Math.max(g.railgunCd, 0.25);
+          g.tornadoCd = Math.max(g.tornadoCd, 0.25);
+          g.chainCd = Math.max(g.chainCd, 0.25);
+          g.quakeCd = Math.max(g.quakeCd, 0.25);
+          g.orbCd = Math.max(g.orbCd, 0.25);
         }
         if (mx !== 0 || my !== 0) {
           g.dashDx = mx;
@@ -3485,6 +3522,22 @@ export function VampireBossArena({
                   style: hasSwarmFleet ? "plasma" : "dagger",
                   color: "#facc15",
                   life: 1.4,
+                });
+              }
+              // KOMBI: RAKETEN-SCHWARM (Seelen-Raketen + Kampf-Drohne) -> Drohnen feuern zusaetzlich Ziel-Raketen!
+              if ((g.upgrades.homing_missiles ?? 0) > 0 && Math.random() < 0.45) {
+                g.bullets.push({
+                  x: dx,
+                  y: dy,
+                  vx: Math.cos(aim) * 210,
+                  vy: Math.sin(aim) * 210,
+                  r: 5,
+                  dmg: dDmg * 1.45,
+                  fromBoss: false,
+                  style: "missile",
+                  homing: 3.4,
+                  color: "#f472b6",
+                  life: 2.2,
                 });
               }
             }
@@ -3987,6 +4040,275 @@ export function VampireBossArena({
             }
             addFloat(g.px, g.py - 32, hasTimeEclipse ? tb("float.timeEclipse") : tb("float.pentagram"), hasTimeEclipse ? "#7dd3fc" : "#f43f5e", true);
           }
+        }
+
+        // === 6 NEUE EINZIGARTIGE SPIELER-WAFFEN + 6 NEUE KOMBIS ===
+        const shurikenLv = g.upgrades.shuriken ?? 0;
+        const railgunLv = g.upgrades.railgun ?? 0;
+        const tornadoLv = g.upgrades.tornado ?? 0;
+        const chainLv = g.upgrades.chain_hook ?? 0;
+        const quakeLv = g.upgrades.quake_stomp ?? 0;
+        const orbLv = g.upgrades.ricochet_orb ?? 0;
+        const hasShadowStorm = shurikenLv > 0 && cloneLv > 0;
+        const hasHyperRail = railgunLv > 0 && (g.upgrades.beam ?? 0) > 0;
+        const hasThunderCyclone = tornadoLv > 0 && (g.upgrades.lightning ?? 0) > 0;
+        const hasSoulShackle = chainLv > 0 && vampLv > 0;
+        const hasTectonicRift = quakeLv > 0 && (g.upgrades.meteor ?? 0) > 0;
+        const hasTeslaOrb = orbLv > 0 && (g.upgrades.orbit ?? 0) > 0;
+
+        // 3y) Schatten-Shuriken / SCHATTEN-STURM (blitzschnelle durchschlagende Ninja-Stern-Salven!)
+        if (shurikenLv > 0) {
+          g.shurikenCd -= dt;
+          if (g.shurikenCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.shurikenCd = hasShadowStorm ? 0.42 : Math.max(0.48, 0.85 - shurikenLv * 0.12);
+            const pt = primaryTarget();
+            const baseA = Math.atan2(pt.y - g.py, pt.x - g.px);
+            const count = hasShadowStorm ? 5 : 2 + shurikenLv;
+            const sDmg = (16 + agi * 0.22 + str * 0.12) * (1 + (shurikenLv - 1) * 0.28) * (1 + vampLv * 0.28) * (hasShadowStorm ? 1.3 : 1);
+            const origins = hasShadowStorm
+              ? [
+                  { x: g.px, y: g.py },
+                  g.cloneTrail[Math.min(14, g.cloneTrail.length - 1)] ?? { x: g.px - 22, y: g.py },
+                ]
+              : [{ x: g.px, y: g.py }];
+            for (const o of origins) {
+              for (let k = 0; k < count; k++) {
+                const spread = (k - (count - 1) / 2) * 0.19;
+                const a = baseA + spread;
+                g.bullets.push({
+                  x: o.x,
+                  y: o.y,
+                  vx: Math.cos(a) * 390,
+                  vy: Math.sin(a) * 390,
+                  r: hasShadowStorm ? 7.5 : 6.5,
+                  dmg: sDmg,
+                  fromBoss: false,
+                  style: "shuriken",
+                  pierce: true,
+                  color: hasShadowStorm ? "#fde047" : "#e2e8f0",
+                  life: 1.25,
+                });
+              }
+            }
+            sfx.tap();
+          }
+        }
+
+        // 3z) Railgun-Schuss / HYPER-RAILGUN (ultra-starker durchschlagender Crit-Strahl quer durch die Arena!)
+        if (railgunLv > 0) {
+          g.railgunCd -= dt;
+          if (g.railgunCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.railgunCd = hasHyperRail ? 1.85 : Math.max(2.0, 3.1 - railgunLv * 0.35);
+            const pt = primaryTarget();
+            const baseA = Math.atan2(pt.y - g.py, pt.x - g.px);
+            const rDmg = (72 + intel * 0.6 + str * 0.35) * (1 + (railgunLv - 1) * 0.38) * (1 + vampLv * 0.28) * (hasHyperRail ? 1.45 : 1);
+            const angles = hasHyperRail ? [baseA - 0.08, baseA + 0.08] : [baseA];
+            const col = hasHyperRail ? "#fde047" : "#38bdf8";
+            for (const a of angles) {
+              const x2 = g.px + Math.cos(a) * 760;
+              const y2 = g.py + Math.sin(a) * 760;
+              g.pBeams.push({ x1: g.px, y1: g.py, x2, y2, width: hasHyperRail ? 12 : 8, color: col, life: 0.3, maxLife: 0.3 });
+              const hitRail = (tx: number, ty: number, tr: number) => {
+                const dx = tx - g.px;
+                const dy = ty - g.py;
+                const proj = dx * Math.cos(a) + dy * Math.sin(a);
+                if (proj < 0) return false;
+                return Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) <= (hasHyperRail ? 16 : 12) + tr;
+              };
+              if (g.phase === "boss" && hitRail(g.bx, g.by, g.bR)) {
+                damageBoss(rDmg, col, g.bx, g.by);
+                if (hasHyperRail) {
+                  g.novas.push({ x: g.bx, y: g.by, r: 8, maxR: 85, color: "#fde047", life: 0.3, maxLife: 0.3 });
+                }
+              }
+              for (const m of g.minions) {
+                if (hitRail(m.x, m.y, m.r)) {
+                  m.hp -= rDmg * 1.25;
+                  m.hitFlash = 0.14;
+                  spawnParticles(m.x, m.y, col, 6, 110, 2.5);
+                }
+              }
+            }
+            g.shake = Math.max(g.shake, 0.16);
+            sfx.shot();
+          }
+        }
+
+        // 3za) Wirbelsturm / DONNER-ZYKLON (wandernde Tornados, die Mobs ansaugen & zerwirbeln!)
+        if (tornadoLv > 0) {
+          g.tornadoCd -= dt;
+          const maxT = hasThunderCyclone ? 2 : Math.min(2, tornadoLv);
+          if (g.tornadoCd <= 0 && g.tornadoes.length < maxT) {
+            g.tornadoCd = Math.max(2.6, 4.2 - tornadoLv * 0.45);
+            const pt = primaryTarget();
+            const a = Math.atan2(pt.y - g.py, pt.x - g.px);
+            g.tornadoes.push({
+              x: g.px + Math.cos(a) * 28,
+              y: g.py + Math.sin(a) * 28,
+              vx: Math.cos(a) * 105,
+              vy: Math.sin(a) * 105,
+              r: hasThunderCyclone ? 38 : 28 + tornadoLv * 3,
+              life: 6.5,
+              maxLife: 6.5,
+              thunder: hasThunderCyclone,
+              zapCd: 0.4,
+            });
+          }
+        }
+        for (let i = g.tornadoes.length - 1; i >= 0; i--) {
+          const tn = g.tornadoes[i];
+          if (!tn) continue;
+          tn.life -= dt;
+          tn.x += tn.vx * dt;
+          tn.y += tn.vy * dt;
+          if (tn.x < WALL + tn.r || tn.x > W - WALL - tn.r) tn.vx *= -1;
+          if (tn.y < WALL + tn.r || tn.y > H - WALL - tn.r) tn.vy *= -1;
+          const tDps = (36 + intel * 0.35 + agi * 0.15) * (1 + Math.max(0, tornadoLv - 1) * 0.3) * (1 + vampLv * 0.28) * (tn.thunder ? 1.35 : 1);
+          if (g.phase === "boss" && Math.hypot(g.bx - tn.x, g.by - tn.y) < tn.r + g.bR && Math.random() < dt * 4) {
+            damageBoss(tDps * 0.28, tn.thunder ? "#fde047" : "#5eead4", tn.x, tn.y);
+          }
+          for (const m of g.minions) {
+            const md = Math.hypot(m.x - tn.x, m.y - tn.y);
+            if (md < tn.r * 2.1 && md > 4) {
+              m.x += ((tn.x - m.x) / md) * 115 * dt;
+              m.y += ((tn.y - m.y) / md) * 115 * dt;
+            }
+            if (md < tn.r + m.r) m.hp -= tDps * dt;
+          }
+          if (tn.thunder) {
+            tn.zapCd -= dt;
+            if (tn.zapCd <= 0) {
+              tn.zapCd = 0.65;
+              const target =
+                g.phase === "boss" && Math.hypot(g.bx - tn.x, g.by - tn.y) < 170
+                  ? { x: g.bx, y: g.by, boss: true, m: null as Minion | null }
+                  : (() => {
+                      const m = g.minions.find((x) => Math.hypot(x.x - tn.x, x.y - tn.y) < 160);
+                      return m ? { x: m.x, y: m.y, boss: false, m } : null;
+                    })();
+              if (target) {
+                g.lightnings.push({
+                  segments: makeJaggedBolt(tn.x, tn.y, target.x, target.y),
+                  hits: [{ x: target.x, y: target.y }],
+                  life: 0.22,
+                });
+                if (target.boss) damageBoss(tDps * 0.55, "#fde047", target.x, target.y);
+                else if (target.m) target.m.hp -= tDps * 0.7;
+              }
+            }
+          }
+          if (tn.life <= 0) g.tornadoes.splice(i, 1);
+        }
+
+        // 3zb) Seelen-Kette / SEELEN-FESSEL (verbindet Pet mit naechsten Gegnern & jagt Schockwellen durch die Kette!)
+        if (chainLv > 0) {
+          g.chainCd -= dt;
+          if (g.chainCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.chainCd = hasSoulShackle ? 0.72 : Math.max(0.85, 1.35 - chainLv * 0.16);
+            const maxLinks = hasSoulShackle ? 3 : Math.min(2, chainLv);
+            const cDmg = (26 + str * 0.22 + intel * 0.2) * (1 + (chainLv - 1) * 0.3) * (1 + vampLv * 0.28) * (hasSoulShackle ? 1.35 : 1);
+            const targets: { x: number; y: number; boss: boolean; m: Minion | null; d: number }[] = [];
+            if (g.phase === "boss") {
+              targets.push({ x: g.bx, y: g.by, boss: true, m: null, d: Math.hypot(g.bx - g.px, g.by - g.py) });
+            }
+            for (const m of g.minions) {
+              targets.push({ x: m.x, y: m.y, boss: false, m, d: Math.hypot(m.x - g.px, m.y - g.py) });
+            }
+            targets.sort((a, b) => a.d - b.d);
+            const col = hasSoulShackle ? "#f43f5e" : "#f472b6";
+            for (const tg of targets.slice(0, maxLinks)) {
+              if (tg.d > 250) continue;
+              g.pBeams.push({ x1: g.px, y1: g.py, x2: tg.x, y2: tg.y, width: hasSoulShackle ? 5.5 : 4, color: col, life: 0.24, maxLife: 0.24 });
+              if (tg.boss) damageBoss(cDmg, col, tg.x, tg.y);
+              else if (tg.m) {
+                tg.m.hp -= cDmg * 1.25;
+                tg.m.hitFlash = 0.12;
+              }
+              if (hasSoulShackle) g.pHp = Math.min(g.pMaxHp, g.pHp + 2);
+            }
+          }
+        }
+
+        // 3zc) Erdbeben-Stampfer / TEKTONIK-RISS (3 gestaffelte Erdbeben-Ringe, die Gegner bremsen!)
+        if (quakeLv > 0) {
+          g.quakeCd -= dt;
+          if (g.quakeCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
+            g.quakeCd = hasTectonicRift ? 2.4 : Math.max(2.6, 3.8 - quakeLv * 0.4);
+            const qR = 115 + quakeLv * 18;
+            const qDmg = (34 + str * 0.35 + petStats[3] * 0.2) * (1 + (quakeLv - 1) * 0.32) * (1 + vampLv * 0.28) * (hasTectonicRift ? 1.35 : 1);
+            g.novas.push({ x: g.px, y: g.py, r: 10, maxR: qR, color: "#f59e0b", life: 0.42, maxLife: 0.42 });
+            g.novas.push({ x: g.px, y: g.py, r: 6, maxR: qR * 0.65, color: "#fde047", life: 0.32, maxLife: 0.32 });
+            if (g.phase === "boss" && Math.hypot(g.bx - g.px, g.by - g.py) < qR + g.bR) {
+              damageBoss(qDmg, "#f59e0b", g.bx, g.by);
+              g.bossSlowLeft = Math.max(g.bossSlowLeft, 1.2);
+            }
+            for (const m of g.minions) {
+              if (Math.hypot(m.x - g.px, m.y - g.py) < qR + m.r) {
+                m.hp -= qDmg * 1.3;
+                m.hitFlash = 0.14;
+                m.freezeLeft = Math.max(m.freezeLeft ?? 0, 0.55);
+              }
+            }
+            if (hasTectonicRift) {
+              const pt = primaryTarget();
+              g.lavas.push({ x: pt.x, y: pt.y, r: 44, life: 3.2, maxLife: 3.2, dps: 32 + intel * 0.3, kind: "fire" });
+              spawnParticles(pt.x, pt.y, "#f97316", 12, 130, 3);
+            }
+            g.shake = Math.max(g.shake, 0.2);
+            sfx.slimeSlam();
+          }
+        }
+
+        // 3zd) Plasma-Kugel / TESLA-SPHAERE (grosse abprallende Energie-Kugel zapt permanent nahe Gegner!)
+        if (orbLv > 0) {
+          g.orbCd -= dt;
+          const maxOrbs = hasTeslaOrb ? 2 : 1;
+          if (g.orbCd <= 0 && g.plasmaOrbs.length < maxOrbs) {
+            g.orbCd = Math.max(2.6, 4.4 - orbLv * 0.5);
+            const pt = primaryTarget();
+            const a = Math.atan2(pt.y - g.py, pt.x - g.px);
+            g.plasmaOrbs.push({
+              x: g.px,
+              y: g.py,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              r: hasTeslaOrb ? 20 : 15 + orbLv * 2,
+              life: 7.5,
+              maxLife: 7.5,
+              tesla: hasTeslaOrb,
+              zapCd: 0.25,
+            });
+          }
+        }
+        for (let i = g.plasmaOrbs.length - 1; i >= 0; i--) {
+          const orb = g.plasmaOrbs[i];
+          if (!orb) continue;
+          orb.life -= dt;
+          orb.x += orb.vx * dt;
+          orb.y += orb.vy * dt;
+          if (orb.x < WALL + orb.r || orb.x > W - WALL - orb.r) orb.vx *= -1;
+          if (orb.y < WALL + orb.r || orb.y > H - WALL - orb.r) orb.vy *= -1;
+          orb.zapCd -= dt;
+          if (orb.zapCd <= 0) {
+            orb.zapCd = orb.tesla ? 0.32 : 0.46;
+            const zapR = orb.tesla ? 135 : 88 + orbLv * 12;
+            const oDmg = (22 + intel * 0.26) * (1 + Math.max(0, orbLv - 1) * 0.3) * (1 + vampLv * 0.28) * (orb.tesla ? 1.4 : 1);
+            if (g.phase === "boss" && Math.hypot(g.bx - orb.x, g.by - orb.y) < zapR + g.bR) {
+              g.lightnings.push({ segments: makeJaggedBolt(orb.x, orb.y, g.bx, g.by), hits: [{ x: g.bx, y: g.by }], life: 0.16 });
+              damageBoss(oDmg, "#818cf8", g.bx, g.by);
+            }
+            let zaps = 0;
+            for (const m of g.minions) {
+              if (zaps >= (orb.tesla ? 4 : 2)) break;
+              if (Math.hypot(m.x - orb.x, m.y - orb.y) < zapR + m.r) {
+                g.lightnings.push({ segments: makeJaggedBolt(orb.x, orb.y, m.x, m.y), hits: [{ x: m.x, y: m.y }], life: 0.16 });
+                m.hp -= oDmg * 1.2;
+                m.hitFlash = 0.1;
+                zaps++;
+              }
+            }
+          }
+          if (orb.life <= 0) g.plasmaOrbs.splice(i, 1);
         }
 
         // Brennende Lava-, Frost-, Gift- & Schwarzes-Loch-Zonen updaten
@@ -6203,6 +6525,41 @@ export function VampireBossArena({
           ctx.fill();
           ctx.restore();
         }
+        // Wandernde Tornados (Wirbelsturm / DONNER-ZYKLON)
+        for (const tn of g.tornadoes) {
+          ctx.save();
+          ctx.translate(tn.x, tn.y);
+          const rot = g.elapsedMs * 0.014;
+          for (let ring = 0; ring < 3; ring++) {
+            const rr = tn.r * (0.45 + ring * 0.28);
+            ctx.strokeStyle = tn.thunder
+              ? ring === 2 ? "rgba(253, 224, 71, 0.85)" : "rgba(94, 234, 212, 0.7)"
+              : `rgba(94, 234, 212, ${0.75 - ring * 0.18})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, rot + ring * 2.1, rot + ring * 2.1 + Math.PI * 1.35);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        // Abprallende Plasma-Kugeln (Plasma-Kugel / TESLA-SPHAERE)
+        for (const orb of g.plasmaOrbs) {
+          ctx.save();
+          const grad = ctx.createRadialGradient(orb.x, orb.y, 2, orb.x, orb.y, orb.r + 8);
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.45, orb.tesla ? "#fde047" : "#818cf8");
+          grad.addColorStop(1, "rgba(129, 140, 248, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, orb.r + 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = orb.tesla ? "#fde047" : "#c7d2fe";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         for (const tr of g.turrets) {
           ctx.save();
           ctx.translate(tr.x, tr.y);
@@ -7009,6 +7366,33 @@ export function VampireBossArena({
             ctx.fillStyle = "#fde047";
             ctx.beginPath();
             ctx.arc(1, 0, b.r * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "shuriken") {
+            // 4-zackiger rotierender Ninja-Shuriken!
+            ctx.rotate(g.elapsedMs * 0.032);
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const a = (Math.PI * 2 * k) / 8;
+              const rad = k % 2 === 0 ? b.r + 3 : b.r * 0.38;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = b.color || "#e2e8f0";
+            ctx.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const a = (Math.PI * 2 * k) / 8;
+              const rad = k % 2 === 0 ? b.r + 1.5 : b.r * 0.32;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.arc(0, 0, 2, 0, Math.PI * 2);
             ctx.fill();
           } else if (b.style === "dagger") {
             // Leuchtender Magie-Dolch mit Schweif
@@ -7874,6 +8258,16 @@ export function VampireBossArena({
           </div>
           <button
             type="button"
+            className={`va-exit-btn va-combo-btn ${comboBookOpen ? "active" : ""}`}
+            disabled={!!countdown || !!endOverlay}
+            onClick={() => (comboBookOpen ? closeComboBook() : openComboBook())}
+            aria-label={tb("arena.comboBookTitle")}
+            title={tb("arena.comboBookTitle")}
+          >
+            <PixelIcon name="star" size={16} />
+          </button>
+          <button
+            type="button"
             className={`va-exit-btn va-pause-btn ${manualPaused ? "active" : ""}`}
             disabled={!!countdown || !!levelChoices || !!endOverlay}
             onClick={togglePause}
@@ -8227,18 +8621,20 @@ export function VampireBossArena({
                       {evo && evoPartner ? (
                         <div className="va-uc-evo-box is-unlock" style={{ borderColor: evo.color }}>
                           <div className="va-uc-evo-head" style={{ color: evo.color }}>
-                            ★ {tb("arena.comboUnlock", { name: tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name }) })}
+                            ⚡ {tb("arena.comboReady")}
                           </div>
                           <div className="va-uc-evo-pair">
                             <span className="va-uc-pair-chip" style={{ borderColor: u.color }}>
-                              <PixelIcon name={u.icon} size={11} /> {upName(u.id, u.name)}
+                              <PixelIcon name={u.icon} size={11} />
                             </span>
                             <span className="va-uc-pair-plus">+</span>
                             <span className="va-uc-pair-chip owned" style={{ borderColor: evoPartner.color }}>
                               <PixelIcon name={evoPartner.icon} size={11} /> {upName(evoPartner.id, evoPartner.name)}
                             </span>
                           </div>
-                          <div className="va-uc-evo-desc">{tb(`evolutions.${evo.id}.desc`, { defaultValue: evo.desc })}</div>
+                          <div className="va-uc-combo-res" style={{ color: evo.color, textAlign: "center" }}>
+                            ★ {tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name })}
+                          </div>
                         </div>
                       ) : relatedEvos.length > 0 ? (
                         <div className="va-uc-combo-hints">
@@ -8252,13 +8648,10 @@ export function VampireBossArena({
                                 className={`va-uc-combo-hint ${isActive ? "is-active" : ""}`}
                                 style={isActive ? { borderColor: rel.color } : undefined}
                               >
-                                <span>{isActive ? `★ ${tb("arena.comboActive")}:` : `${tb("arena.comboWith")}:`}</span>
+                                <span className="va-uc-combo-arrow">{isActive ? "★" : "+"}</span>
                                 <span className={`va-uc-pair-chip ${hasPartner ? "owned" : ""}`} style={{ borderColor: partner.color }}>
                                   <PixelIcon name={partner.icon} size={11} /> {upName(partner.id, partner.name)}
-                                </span>
-                                <span className="va-uc-combo-arrow">→</span>
-                                <span className="va-uc-combo-res" style={{ color: rel.color }}>
-                                  {tb(`evolutions.${rel.id}.name`, { defaultValue: rel.name })}
+                                  {hasPartner ? " ✓" : ""}
                                 </span>
                               </div>
                             );
@@ -8269,7 +8662,7 @@ export function VampireBossArena({
                   );
                 })}
               </div>
-              <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
+              <div style={{ display: "flex", justifyContent: "center", gap: 8, marginTop: 8 }}>
                 <button
                   type="button"
                   className="btn-ghost-sm"
@@ -8291,10 +8684,89 @@ export function VampireBossArena({
                 >
                   {tb("arena.reroll", { count: rerollsLeft })}
                 </button>
+                <button type="button" className="btn-ghost-sm" onClick={openComboBook}>
+                  {tb("arena.comboBookBtn")}
+                </button>
               </div>
             </div>
           </div>
         )}
+        {/* KOMBI-UEBERSICHT MODAL (gruppiert in Aktiv / Fehlt nur 1 Waffe / Alle) */}
+        {comboBookOpen && !endOverlay && (() => {
+          const activeList = WEAPON_EVOLUTIONS.filter(
+            (ev) => (hud.upgrades[ev.pair[0]] ?? 0) > 0 && (hud.upgrades[ev.pair[1]] ?? 0) > 0,
+          );
+          const almostList = WEAPON_EVOLUTIONS.filter((ev) => {
+            const a = (hud.upgrades[ev.pair[0]] ?? 0) > 0;
+            const b = (hud.upgrades[ev.pair[1]] ?? 0) > 0;
+            return (a && !b) || (!a && b);
+          });
+          const restList = WEAPON_EVOLUTIONS.filter(
+            (ev) => (hud.upgrades[ev.pair[0]] ?? 0) === 0 && (hud.upgrades[ev.pair[1]] ?? 0) === 0,
+          );
+          const renderCard = (ev: (typeof WEAPON_EVOLUTIONS)[number], state: "active" | "almost" | "rest") => {
+            const uA = UPGRADE_BY_ID[ev.pair[0]];
+            const uB = UPGRADE_BY_ID[ev.pair[1]];
+            const ownA = (hud.upgrades[uA.id] ?? 0) > 0;
+            const ownB = (hud.upgrades[uB.id] ?? 0) > 0;
+            return (
+              <div
+                key={ev.id}
+                className={`va-cb-card is-${state}`}
+                style={{ borderColor: state === "rest" ? "rgba(255,255,255,0.14)" : ev.color }}
+              >
+                <div className="va-cb-pair">
+                  <span className={`va-uc-pair-chip ${ownA ? "owned" : ""}`} style={{ borderColor: uA.color }}>
+                    <PixelIcon name={uA.icon} size={11} /> {upName(uA.id, uA.name)}
+                    {ownA ? " ✓" : ""}
+                  </span>
+                  <span className="va-uc-pair-plus">+</span>
+                  <span className={`va-uc-pair-chip ${ownB ? "owned" : ""}`} style={{ borderColor: uB.color }}>
+                    <PixelIcon name={uB.icon} size={11} /> {upName(uB.id, uB.name)}
+                    {ownB ? " ✓" : ""}
+                  </span>
+                </div>
+                <div className="va-cb-name" style={{ color: ev.color }}>
+                  {state === "active" ? "★ " : "→ "}
+                  {tb(`evolutions.${ev.id}.name`, { defaultValue: ev.name })}
+                </div>
+                <div className="va-cb-desc">{tb(`evolutions.${ev.id}.desc`, { defaultValue: ev.desc })}</div>
+              </div>
+            );
+          };
+          return (
+            <div className="va-upgrade-overlay" style={{ zIndex: 35 }} onClick={closeComboBook}>
+              <div className="vs-levelup-panel va-cb-panel" onClick={(e) => e.stopPropagation()}>
+                <div className="va-cb-header">
+                  <div className="va-upgrade-title" style={{ margin: 0 }}>
+                    <PixelIcon name="star" size={16} /> {tb("arena.comboBookTitle")}
+                  </div>
+                  <button type="button" className="btn-ghost-sm" onClick={closeComboBook}>
+                    ✕ {tb("arena.comboClose")}
+                  </button>
+                </div>
+                <div className="va-cb-scroll">
+                  {activeList.length > 0 && (
+                    <div className="va-cb-sec">
+                      <div className="va-cb-sec-title is-active">{tb("arena.comboSecActive", { count: activeList.length })}</div>
+                      <div className="va-cb-grid">{activeList.map((ev) => renderCard(ev, "active"))}</div>
+                    </div>
+                  )}
+                  {almostList.length > 0 && (
+                    <div className="va-cb-sec">
+                      <div className="va-cb-sec-title is-almost">{tb("arena.comboSecAlmost", { count: almostList.length })}</div>
+                      <div className="va-cb-grid">{almostList.map((ev) => renderCard(ev, "almost"))}</div>
+                    </div>
+                  )}
+                  <div className="va-cb-sec">
+                    <div className="va-cb-sec-title">{tb("arena.comboSecAll", { count: restList.length })}</div>
+                    <div className="va-cb-grid">{restList.map((ev) => renderCard(ev, "rest"))}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
         {endOverlay && (
           <div className={`va-end-overlay ${endOverlay.won ? "win" : "lose"}`}>
             <div className={`vs-end-panel ${endOverlay.won ? "win" : "lose"}`}>
