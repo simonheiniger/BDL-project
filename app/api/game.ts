@@ -215,21 +215,50 @@ async function handle(request: Request): Promise<Response> {
     });
   }
 
-  // Belohnung der Vorwoche abholen (Platz 1-3) als BattleResult-Pakete (max. 300 XP je Paket fuer PetProgression.claimBattle).
-  // player = Besitzer des Pets (prueft der Contract). Feste Nonces -> doppelt abholen scheitert (used[nonce]).
+  // Belohnung der Vorwoche abholen (Platz 1-3: 1200 / 900 / 600 XP direkt ueber WeeklyRewards, sonst 300-XP-Pakete ueber PetProgression)
   if (body.op === "claimWeekly") {
     const chainId = Number(body.chainId);
+    const weeklyRewards = deployments[String(chainId)]?.WeeklyRewards as Address | undefined;
     const progression = deployments[String(chainId)]?.PetProgression as Address | undefined;
-    if (!progression) return json({ error: `keine PetProgression auf Chain ${chainId}` }, 400);
+    if (!weeklyRewards && !progression) return json({ error: `keine WeeklyRewards/PetProgression auf Chain ${chainId}` }, 400);
     const week = weekIndex() - 1;
     const petId = String(BigInt(String(body.petId)));
     const entry = (await topOf(chainId, week, 3)).find((e) => e.petId === petId);
     if (!entry) return json({ code: "WEEKLY_NOT_RANKED", error: "Dieses Pet war letzte Woche nicht in den Top 3." }, 403);
     const totalXp = WEEKLY_REWARD_XP[entry.rank - 1];
-    const chunks = weeklyXpChunks(totalXp);
     const focusStat = WEEKLY_AGI.has(weeklyGame(week)) ? 1 : 2;
     const expiry = BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_S);
     const acct = privateKeyToAccount(KEY);
+
+    if (weeklyRewards) {
+      const reward = {
+        player: String(body.player) as Address,
+        petId: BigInt(petId),
+        xp: totalXp,
+        focusStat,
+        nonce: BigInt(keccak256(toBytes(weeklyClaimNonceKey(chainId, week, petId, 0)))),
+        expiry,
+      };
+      const sig = await acct.signTypedData({
+        domain: { name: "BDL Weekly Rewards", version: "1", chainId, verifyingContract: weeklyRewards },
+        types: {
+          WeeklyReward: [
+            { name: "player", type: "address" },
+            { name: "petId", type: "uint256" },
+            { name: "xp", type: "uint16" },
+            { name: "focusStat", type: "uint8" },
+            { name: "nonce", type: "uint256" },
+            { name: "expiry", type: "uint64" },
+          ],
+        },
+        primaryType: "WeeklyReward",
+        message: reward,
+      });
+      const asStrings = Object.fromEntries(Object.entries(reward).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
+      return json({ week, rank: entry.rank, directReward: { reward: asStrings, sig }, totalXp });
+    }
+
+    const chunks = weeklyXpChunks(totalXp);
     const battleClaims = await Promise.all(
       chunks.map(async (chunkXp, idx) => {
         const result = {
@@ -243,7 +272,7 @@ async function handle(request: Request): Promise<Response> {
           expiry,
         };
         const sig = await acct.signTypedData({
-          domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression },
+          domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression! },
           types: {
             BattleResult: [
               { name: "player", type: "address" },

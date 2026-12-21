@@ -158,8 +158,14 @@ function EndlessBoard({
   const { data: claimInfo, refetch: refetchClaim } = useChainQuery(
     ["endlessWeeklyClaim", prevWeek, myPrevEntry?.petId],
     async (client, ct) => {
+      if (prevWeek === null || !myPrevEntry) return null;
+      if (ct.WeeklyRewards) {
+        const nonce = BigInt(keccak256(toBytes(endlessWeeklyClaimNonceKey(chainId, prevWeek, myPrevEntry.petId, 0))));
+        const done = (await client.readContract({ ...ct.WeeklyRewards, functionName: "used", args: [nonce] })) as boolean;
+        return { direct: true as const, fee: 0n, states: [done], roomToday: 9999 };
+      }
       const prog = ct.PetProgression;
-      if (!prog || prevWeek === null || !myPrevEntry) return null;
+      if (!prog) return null;
       const fee = (await client.readContract({ ...prog, functionName: "battleFee", args: [0] })) as bigint;
       const todayUtc = Math.floor(Date.now() / 86_400_000);
       const chunks = weeklyXpChunks(rewards[myPrevEntry.rank - 1] ?? 0);
@@ -174,13 +180,13 @@ function EndlessBoard({
         client.readContract({ ...prog, functionName: "battleXpToday", args: [BigInt(myPrevEntry.petId)] }) as Promise<bigint>,
       ]);
       const roomToday = Number(bDay) === todayUtc ? Math.max(0, 900 - Number(bXp)) : 900;
-      return { fee, states, roomToday };
+      return { direct: false as const, fee, states, roomToday };
     },
     !!data && !!myPrevEntry,
   );
 
   async function claimWeeklyPrize(entry: EndlessEntry) {
-    if (!c?.PetProgression || !pc || !claimInfo) return;
+    if ((!c?.WeeklyRewards && !c?.PetProgression) || !pc || !claimInfo) return;
     setClaimErr(null);
     setClaimOk(null);
     setBusy(t("select.sendingReward"));
@@ -192,6 +198,39 @@ function EndlessBoard({
       });
       const j = await res.json();
       if (!res.ok) throw new Error(apiErrorText(j, t("select.httpError", { status: res.status })));
+
+      if (j.directReward && c.WeeklyRewards) {
+        const dr = j.directReward as { reward: Record<string, string | number>; sig: `0x${string}` };
+        const totalXp = Number(dr.reward.xp);
+        const args = [
+          {
+            player: dr.reward.player as Address,
+            petId: BigInt(String(dr.reward.petId)),
+            xp: totalXp,
+            focusStat: Number(dr.reward.focusStat),
+            nonce: BigInt(String(dr.reward.nonce)),
+            expiry: BigInt(String(dr.reward.expiry)),
+          },
+          dr.sig,
+        ] as const;
+        if (mode === "caretaker") {
+          const chain = config.chains.find((x) => x.id === chainId)!;
+          await sendAsCaretaker({ pc, chain, target: c.WeeklyRewards, functionName: "claimReward", args: [...args] });
+          setClaimOk(t("endless.claimed", { xp: totalXp }));
+        } else {
+          const done = await tx.send(t("endless.rewardTx", { xp: totalXp }), {
+            ...c.WeeklyRewards,
+            functionName: "claimReward",
+            args,
+          });
+          if (done) setClaimOk(t("endless.claimed", { xp: totalXp }));
+        }
+        void refetchClaim();
+        void qc.invalidateQueries();
+        return;
+      }
+
+      if (!c.PetProgression) return;
       const claims = (j.battleClaims ?? (j.battleClaim ? [j.battleClaim] : [])) as BattleClaim[];
       let roomLeft = claimInfo.roomToday;
       let creditedXp = 0;
@@ -247,7 +286,8 @@ function EndlessBoard({
 
   if (!data) return null;
   const mine = data.me[0];
-  const prevChunks = myPrevEntry ? weeklyXpChunks(rewards[myPrevEntry.rank - 1] ?? 0) : [];
+  const fullPrevXp = myPrevEntry ? (rewards[myPrevEntry.rank - 1] ?? 0) : 0;
+  const prevChunks = myPrevEntry ? (claimInfo?.direct ? [fullPrevXp] : weeklyXpChunks(fullPrevXp)) : [];
   const remChunks = myPrevEntry && claimInfo ? prevChunks.filter((_, idx) => !claimInfo.states[idx]) : [];
   const remXp = remChunks.reduce((sum, x) => sum + x, 0);
   let availRoom = claimInfo?.roomToday ?? 900;
@@ -301,18 +341,20 @@ function EndlessBoard({
               onClick={() => claimWeeklyPrize(myPrevEntry)}
             >
               <PixelIcon name="trophy" size={16} />{" "}
-              {claimableNow.length > 1
-                ? t("endless.claimMulti", {
-                    rank: myPrevEntry.rank,
-                    xp: claimableXp,
-                    count: claimableNow.length,
-                    fee: formatEther(claimInfo.fee),
-                  })
-                : t("endless.claim", {
-                    rank: myPrevEntry.rank,
-                    xp: claimableXp,
-                    fee: formatEther(claimInfo.fee),
-                  })}
+              {claimInfo.direct
+                ? t("endless.claimDirect", { rank: myPrevEntry.rank, xp: claimableXp })
+                : claimableNow.length > 1
+                  ? t("endless.claimMulti", {
+                      rank: myPrevEntry.rank,
+                      xp: claimableXp,
+                      count: claimableNow.length,
+                      fee: formatEther(claimInfo.fee),
+                    })
+                  : t("endless.claim", {
+                      rank: myPrevEntry.rank,
+                      xp: claimableXp,
+                      fee: formatEther(claimInfo.fee),
+                    })}
             </button>
           )}
         </div>

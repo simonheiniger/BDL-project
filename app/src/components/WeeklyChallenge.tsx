@@ -103,6 +103,17 @@ export function WeeklyChallenge({
   const { data: claimInfo, refetch: refetchClaim } = useChainQuery(
     ["weeklyClaim", data?.prev.week, myPrev.map((e) => e.petId).join(",")],
     async (client, ct) => {
+      if (ct.WeeklyRewards) {
+        const usedChunks: Record<string, boolean[]> = {};
+        const roomToday: Record<string, number> = {};
+        for (const e of myPrev) {
+          const nonce = BigInt(keccak256(toBytes(weeklyClaimNonceKey(chainId, data!.prev.week, e.petId, 0))));
+          const done = (await client.readContract({ ...ct.WeeklyRewards, functionName: "used", args: [nonce] })) as boolean;
+          usedChunks[e.petId] = [done];
+          roomToday[e.petId] = 9999;
+        }
+        return { direct: true as const, fee: 0n, usedChunks, roomToday };
+      }
       const prog = ct.PetProgression;
       if (!prog) return null;
       const fee = (await client.readContract({ ...prog, functionName: "battleFee", args: [0] })) as bigint;
@@ -124,7 +135,7 @@ export function WeeklyChallenge({
         usedChunks[e.petId] = states;
         roomToday[e.petId] = Number(bDay) === todayUtc ? Math.max(0, 900 - Number(bXp)) : 900;
       }
-      return { fee, usedChunks, roomToday };
+      return { direct: false as const, fee, usedChunks, roomToday };
     },
     !!data && myPrev.length > 0,
   );
@@ -201,15 +212,47 @@ export function WeeklyChallenge({
   }
 
   async function claim(entry: BoardEntry) {
-    if (!c?.PetProgression || !pc || !claimInfo) return;
+    if ((!c?.WeeklyRewards && !c?.PetProgression) || !pc || !claimInfo) return;
     setErr(null);
     setOk(null);
     setBusy(t("weekly.claiming"));
     try {
       const j = (await gameApi({ op: "claimWeekly", chainId, petId: entry.petId, player: owner })) as {
+        directReward?: { reward: Record<string, string | number>; sig: `0x${string}` };
         battleClaim?: BattleClaim;
         battleClaims?: BattleClaim[];
       };
+      if (j.directReward && c.WeeklyRewards) {
+        const r = j.directReward.reward;
+        const totalXp = Number(r.xp);
+        const args = [
+          {
+            player: r.player as Address,
+            petId: BigInt(String(r.petId)),
+            xp: totalXp,
+            focusStat: Number(r.focusStat),
+            nonce: BigInt(String(r.nonce)),
+            expiry: BigInt(String(r.expiry)),
+          },
+          j.directReward.sig,
+        ] as const;
+        if (mode === "caretaker") {
+          const chain = config.chains.find((x) => x.id === chainId)!;
+          await sendAsCaretaker({ pc, chain, target: c.WeeklyRewards, functionName: "claimReward", args: [...args] });
+          setOk(t("weekly.claimed", { xp: totalXp }));
+        } else {
+          const done = await tx.send(t("weekly.rewardTx", { xp: totalXp }), {
+            ...c.WeeklyRewards,
+            functionName: "claimReward",
+            args,
+          });
+          if (done) setOk(t("weekly.claimed", { xp: totalXp }));
+        }
+        void refetchClaim();
+        void qc.invalidateQueries();
+        return;
+      }
+      if (!c.PetProgression) return;
       const allClaims = j.battleClaims?.length ? j.battleClaims : j.battleClaim ? [j.battleClaim] : [];
       const states = claimInfo.usedChunks[entry.petId] ?? [];
       let remRoom = claimInfo.roomToday[entry.petId] ?? 900;
@@ -397,7 +440,8 @@ export function WeeklyChallenge({
       {myPrev.length > 0 &&
         claimInfo &&
         myPrev.map((e) => {
-          const chunks = weeklyXpChunks(data.rewards[e.rank - 1] ?? 0);
+          const fullXp = data.rewards[e.rank - 1] ?? 0;
+          const chunks = claimInfo.direct ? [fullXp] : weeklyXpChunks(fullXp);
           const states = claimInfo.usedChunks[e.petId] ?? [];
           const remChunks = chunks.filter((_, idx) => !states[idx]);
           const remXp = remChunks.reduce((sum, x) => sum + x, 0);
@@ -419,9 +463,11 @@ export function WeeklyChallenge({
           ) : (
             <button key={e.petId} type="button" className="btn primary full" disabled={!!busy || !!tx.pending} onClick={() => claim(e)}>
               <PixelIcon name="trophy" size={16} />{" "}
-              {claimableNow.length > 1
-                ? t("weekly.claimMulti", { rank: e.rank, xp: claimableXp, count: claimableNow.length, fee: formatEther(claimInfo.fee) })
-                : t("weekly.claim", { rank: e.rank, xp: claimableXp, fee: formatEther(claimInfo.fee) })}
+              {claimInfo.direct
+                ? t("weekly.claimDirect", { rank: e.rank, xp: claimableXp })
+                : claimableNow.length > 1
+                  ? t("weekly.claimMulti", { rank: e.rank, xp: claimableXp, count: claimableNow.length, fee: formatEther(claimInfo.fee) })
+                  : t("weekly.claim", { rank: e.rank, xp: claimableXp, fee: formatEther(claimInfo.fee) })}
             </button>
           );
         })}

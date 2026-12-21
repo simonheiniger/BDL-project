@@ -454,6 +454,7 @@
     "rank": "Platz {{rank}} diese Woche",
     "rewards": "Wochenpreis: 1. +{{first}} · 2. +{{second}} · 3. +{{third}} XP",
     "claim": "Platz {{rank}} (Vorwoche): +{{xp}} XP abholen ({{fee}} ETH)",
+    "claimDirect": "Platz {{rank}} (Vorwoche): +{{xp}} XP direkt abholen",
     "claimMulti": "Platz {{rank}} (Vorwoche): +{{xp}} XP abholen ({{count}}× {{fee}} ETH)",
     "alreadyClaimed": "Wochenpreis abgeholt",
     "dailyCapReached": "Tageslimit erreicht – noch +{{xp}} XP morgen abholbar",

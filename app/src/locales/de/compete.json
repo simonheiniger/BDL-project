@@ -21,6 +21,7 @@
     "lastWeek": "Letzte Woche: {{game}}",
     "lastWeekEmpty": "Letzte Woche hat niemand gepunktet.",
     "claim": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP ({{fee}} ETH Gebühr)",
+    "claimDirect": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP direkt",
     "claimMulti": "Belohnung abholen: Platz {{rank}} · +{{xp}} XP ({{count}}× {{fee}} ETH)",
     "claiming": "Belohnung wird abgeholt…",
     "claimingStep": "Belohnung wird abgeholt ({{step}}/{{total}})…",
