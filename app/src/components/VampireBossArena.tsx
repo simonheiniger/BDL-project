@@ -143,7 +143,8 @@ type Bullet = {
     | "cyber_web"
     | "scarab"
     | "star_orb"
-    | "shuriken";
+    | "shuriken"
+    | "snowball";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -301,9 +302,23 @@ type HazardZone = {
   warnLeft: number;
   warnTotal: number;
   activeLeft: number;
-  kind: "puddle" | "dust_pillar" | "med_gas" | "net" | "trap";
+  kind: "puddle" | "dust_pillar" | "med_gas" | "net" | "trap" | "spider_web" | "ice_patch" | "time_bubble";
   dmg: number;
   exploded?: boolean;
+};
+
+type BossLine = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  warnLeft: number;
+  warnTotal: number;
+  activeLeft: number;
+  width: number;
+  kind: "silk_wire" | "tentacle" | "lava_crack" | "scalpel" | "iris_beam";
+  color: string;
+  dmg: number;
 };
 
 type LaserBeam = {
@@ -741,6 +756,7 @@ export function VampireBossArena({
     particles: Particle[];
     minions: Minion[];
     zones: HazardZone[];
+    bossLines: BossLine[];
     lasers: LaserBeam[];
     gems: Gem[];
     floats: FloatText[];
@@ -921,6 +937,7 @@ export function VampireBossArena({
       particles: [] as Particle[],
       minions: [] as Minion[],
       zones: [] as HazardZone[],
+      bossLines: [] as BossLine[],
       lasers: [] as LaserBeam[],
       gems: [] as Gem[],
       floats: [] as FloatText[],
@@ -1123,6 +1140,7 @@ export function VampireBossArena({
       g.mobSpawnCd = 1.6;
       g.waveEventTriggered = 0;
       g.zones.length = 0;
+      g.bossLines.length = 0;
       g.lasers.length = 0;
       g.bullets.length = 0;
       g.lavas.length = 0;
@@ -1368,27 +1386,25 @@ export function VampireBossArena({
 
       // === ENDLOS-BOSSE 4-7 MIT EINZIGARTIGEN FAEHIGKEITEN ===
       if (g.skin === 4) {
-        // 4: GIFT-KRAKE — Tentakel-Peitsche, Tinten-Wolke, Saeure-Geysir & Quallen-Brut
+        // 4: GIFT-KRAKE — Echte Tentakel-Peitschen, Tinten-Wolke, Saeure-Geysir & Quallen-Brut
         if (p === 0) {
-          const arms = rage ? 5 : 4;
+          const arms = rage ? 4 : 3;
           for (let arm = 0; arm < arms; arm++) {
-            const baseA = angLead - 0.75 + (1.5 * arm) / Math.max(1, arms - 1);
-            for (let k = 0; k < 5; k++) {
-              const a = baseA + (k - 2) * 0.055;
-              const spd = 120 + k * 28;
-              g.bullets.push({
-                x: g.bx,
-                y: g.by,
-                vx: Math.cos(a) * spd,
-                vy: Math.sin(a) * spd,
-                r: 6.5 + (k === 4 ? 2 : 0),
-                dmg: baseDmg,
-                fromBoss: true,
-                style: "jelly",
-                color: k % 2 === 0 ? "#a3e635" : "#c084fc",
-                life: 3.1,
-              });
-            }
+            const a = angLead - 0.65 + (1.3 * arm) / Math.max(1, arms - 1);
+            const len = 340;
+            g.bossLines.push({
+              x1: g.bx,
+              y1: g.by,
+              x2: Math.max(WALL, Math.min(W - WALL, g.bx + Math.cos(a) * len)),
+              y2: Math.max(WALL, Math.min(H - WALL, g.by + Math.sin(a) * len)),
+              warnLeft: 0.65,
+              warnTotal: 0.65,
+              activeLeft: 0.55,
+              width: 14,
+              kind: "tentacle",
+              color: "#a3e635",
+              dmg: baseDmg,
+            });
           }
           addFloat(g.bx, g.by - g.bR - 14, tb("float.tentacleWhip"), "#a3e635", true);
           sfx.slimePop();
@@ -1544,21 +1560,34 @@ export function VampireBossArena({
       }
 
       if (g.skin === 6) {
-        // 6: EIS-YETI — Lawinen-Beben, Eiszapfen-Welle, Blizzard & Frost-Rudel
+        // 6: EIS-YETI — Rollender Riesen-Schneeball + Glatteis, Eiszapfen-Welle, Blizzard & Frost-Rudel
         if (p === 0) {
-          g.bChargeWarn = 0.48;
-          g.bChargeLeft = 0.46;
-          g.bChargeTotal = 0.46;
-          g.bChargeTx = lead.x;
-          g.bChargeTy = lead.y;
-          const zCnt = rage ? 5 : 4;
+          // 2-3 riesige rollende Schneebaelle, die beim Rollen wachsen & an der Wand zerspringen!
+          const balls = rage ? 3 : 2;
+          for (let i = 0; i < balls; i++) {
+            const a = angLead + (i - (balls - 1) / 2) * 0.42;
+            g.bullets.push({
+              x: g.bx,
+              y: g.by,
+              vx: Math.cos(a) * 145,
+              vy: Math.sin(a) * 145,
+              r: 10,
+              dmg: baseDmg + 4,
+              fromBoss: true,
+              style: "snowball",
+              color: "#e0f2fe",
+              life: 4.5,
+            });
+          }
+          // Rutschige Glatteis-Platten am Boden statt Baerenfallen!
+          const zCnt = rage ? 4 : 3;
           for (let i = 0; i < zCnt; i++) {
             const a = (Math.PI * 2 * i) / zCnt + Math.random() * 0.4;
-            const zx = Math.max(WALL + 42, Math.min(W - WALL - 42, lead.x + Math.cos(a) * 76));
-            const zy = Math.max(WALL + 42, Math.min(H - WALL - 42, lead.y + Math.sin(a) * 62));
-            g.zones.push({ x: zx, y: zy, r: 38, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 4.0, kind: "trap", dmg: baseDmg + 4 });
+            const zx = Math.max(WALL + 46, Math.min(W - WALL - 46, lead.x + Math.cos(a) * 82));
+            const zy = Math.max(WALL + 46, Math.min(H - WALL - 46, lead.y + Math.sin(a) * 66));
+            g.zones.push({ x: zx, y: zy, r: 44, warnLeft: 0.45, warnTotal: 0.45, activeLeft: 5.5, kind: "ice_patch", dmg: 0 });
           }
-          g.shake = 0.32;
+          g.shake = 0.28;
           addFloat(g.bx, g.by - g.bR - 14, tb("float.avalanche"), "#7dd3fc", true);
           sfx.slimeSlam();
         } else if (p === 1) {
@@ -1722,17 +1751,26 @@ export function VampireBossArena({
 
       // === SPEZIAL-ENDLOS-BOSSE 8-11 MIT EINZIGARTIGEN FAEHIGKEITEN ===
       if (g.skin === 8) {
-        // 8: MAGMA-GOLEM — Meteor-Hagel, Lava-Kreuz, Vulkan-Beben & Feuer-Imps
+        // 8: MAGMA-GOLEM — Gezackte Vulkan-Lava-Risse, Lava-Kreuz, Vulkan-Beben & Feuer-Imps
         if (p === 0) {
-          const cnt = rage ? 6 : 4;
-          for (let i = 0; i < cnt; i++) {
-            const a = (Math.PI * 2 * i) / cnt + Math.random() * 0.4;
-            const dist = i === 0 ? 12 : 60 + Math.random() * 65;
-            const zx = Math.max(WALL + 44, Math.min(W - WALL - 44, lead.x + Math.cos(a) * dist));
-            const zy = Math.max(WALL + 44, Math.min(H - WALL - 44, lead.y + Math.sin(a) * dist));
-            g.zones.push({ x: zx, y: zy, r: 42, warnLeft: 0.9, warnTotal: 0.9, activeLeft: 3.4, kind: "puddle", dmg: baseDmg + 4 });
+          const cracks = rage ? 4 : 3;
+          for (let i = 0; i < cracks; i++) {
+            const a = angLead + (i - (cracks - 1) / 2) * 0.55;
+            g.bossLines.push({
+              x1: g.bx,
+              y1: g.by,
+              x2: Math.max(WALL, Math.min(W - WALL, g.bx + Math.cos(a) * 420)),
+              y2: Math.max(WALL, Math.min(H - WALL, g.by + Math.sin(a) * 420)),
+              warnLeft: 0.78,
+              warnTotal: 0.78,
+              activeLeft: 0.7,
+              width: 16,
+              kind: "lava_crack",
+              color: "#f97316",
+              dmg: baseDmg + 4,
+            });
           }
-          g.shake = 0.25;
+          g.shake = 0.28;
           addFloat(g.bx, g.by - g.bR - 14, tb("float.meteorHail"), "#f97316", true);
           sfx.slimeSlam();
         } else if (p === 1) {
@@ -1813,17 +1851,27 @@ export function VampireBossArena({
       }
 
       if (g.skin === 9) {
-        // 9: CYBER-SPINNE — Laser-Netz, Netz-Sprung, Drohnen-Schwarm & EMP-Spirale
+        // 9: CYBER-SPINNE — Gespannte Spinnen-Faeden, Echte Radiale Spinnennetze, Mini-Spinnen & EMP-Spirale
         if (p === 0) {
-          const beams = rage ? 3 : 2;
-          for (let i = 0; i < beams; i++) {
-            g.lasers.push({
-              angle: angToPet + (Math.PI * i) / beams + 0.25,
-              rotSpeed: (i % 2 === 0 ? 1 : -1) * (rage ? 0.65 : 0.48),
-              warnLeft: 0.95,
-              activeLeft: 2.2,
-              double: true,
-              kind: "electric",
+          const wires = rage ? 4 : 3;
+          for (let i = 0; i < wires; i++) {
+            const horiz = i % 2 === 0;
+            const x1 = horiz ? WALL + 8 : WALL + 70 + Math.random() * (W - WALL * 2 - 140);
+            const y1 = horiz ? WALL + 50 + Math.random() * (H - WALL * 2 - 100) : WALL + 8;
+            const x2 = horiz ? W - WALL - 8 : WALL + 70 + Math.random() * (W - WALL * 2 - 140);
+            const y2 = horiz ? WALL + 50 + Math.random() * (H - WALL * 2 - 100) : H - WALL - 8;
+            g.bossLines.push({
+              x1,
+              y1,
+              x2,
+              y2,
+              warnLeft: 0.72,
+              warnTotal: 0.72,
+              activeLeft: 1.8,
+              width: 8,
+              kind: "silk_wire",
+              color: "#22d3ee",
+              dmg: baseDmg - 2,
             });
           }
           addFloat(g.bx, g.by - g.bR - 14, tb("float.laserWeb"), "#22d3ee", true);
@@ -1834,11 +1882,11 @@ export function VampireBossArena({
           g.bChargeTotal = 0.4;
           g.bChargeTx = lead.x;
           g.bChargeTy = lead.y;
-          for (let i = 0; i < 3; i++) {
-            const a = (Math.PI * 2 * i) / 3 + Math.random() * 0.6;
-            const nx = Math.max(WALL + 44, Math.min(W - WALL - 44, g.px + Math.cos(a) * 68));
-            const ny = Math.max(WALL + 44, Math.min(H - WALL - 44, g.py + Math.sin(a) * 58));
-            g.zones.push({ x: nx, y: ny, r: 38, warnLeft: 0.75, warnTotal: 0.75, activeLeft: 4.5, kind: "net", dmg: baseDmg - 4 });
+          for (let i = 0; i < (rage ? 4 : 3); i++) {
+            const a = (Math.PI * 2 * i) / (rage ? 4 : 3) + Math.random() * 0.6;
+            const nx = Math.max(WALL + 48, Math.min(W - WALL - 48, g.px + Math.cos(a) * 72));
+            const ny = Math.max(WALL + 48, Math.min(H - WALL - 48, g.py + Math.sin(a) * 62));
+            g.zones.push({ x: nx, y: ny, r: 46, warnLeft: 0.55, warnTotal: 0.55, activeLeft: 6.2, kind: "spider_web", dmg: 0 });
           }
           addFloat(g.bx, g.by - g.bR - 14, tb("float.webLeap"), "#e879f9", true);
           sfx.netSnap();
@@ -1860,8 +1908,8 @@ export function VampireBossArena({
               life: 3.1,
             });
           }
-          for (let i = 0; i < 2; i++) {
-            spawnMinion(g.bx + (i === 0 ? -42 : 42), g.by + 28, false, false, true, "dasher");
+          for (let i = 0; i < 3; i++) {
+            spawnMinion(g.bx + (i - 1) * 38, g.by + 28, false, false, true, "teleporter");
           }
           addFloat(g.bx, g.by - g.bR - 14, tb("float.droneSwarm"), "#38bdf8", true);
           sfx.teleport();
@@ -1904,19 +1952,25 @@ export function VampireBossArena({
       }
 
       if (g.skin === 10) {
-        // 10: ZEIT-PHARAO — Sonnen-Obelisken, Sandsturm-Sog, Zeit-Falle & Skarabaeus-Flut
+        // 10: ZEIT-PHARAO — Goldene Uhrzeiger (Stunden- & Minutenzeiger), Sandsturm, Zeit-Kuppeln & Skarabaeen
         if (p === 0) {
-          const beams = rage ? 3 : 2;
-          for (let i = 0; i < beams; i++) {
-            g.lasers.push({
-              angle: (Math.PI * i) / beams + g.elapsedMs * 0.001,
-              rotSpeed: rage ? 0.52 : 0.38,
-              warnLeft: 0.9,
-              activeLeft: 2.3,
-              double: true,
-              kind: "spotlight",
-            });
-          }
+          // Stundenzeiger (langsam) & Minutenzeiger (schnell)!
+          g.lasers.push({
+            angle: angToPet + 0.5,
+            rotSpeed: rage ? 0.28 : 0.2,
+            warnLeft: 0.85,
+            activeLeft: 2.6,
+            double: false,
+            kind: "spotlight",
+          });
+          g.lasers.push({
+            angle: angToPet - 0.5,
+            rotSpeed: rage ? 0.75 : 0.58,
+            warnLeft: 0.85,
+            activeLeft: 2.6,
+            double: false,
+            kind: "spotlight",
+          });
           for (let i = 0; i < 8; i++) {
             const a = (Math.PI * 2 * i) / 8 + angToPet;
             g.bullets.push({
@@ -1957,12 +2011,13 @@ export function VampireBossArena({
           addFloat(g.bx, g.by - g.bR - 14, tb("float.sandVortex"), "#f59e0b", true);
           sfx.vacuumSuck();
         } else if (p === 2) {
-          const traps = rage ? 5 : 4;
-          for (let i = 0; i < traps; i++) {
-            const a = (Math.PI * 2 * i) / traps + Math.random() * 0.5;
-            const tx = Math.max(WALL + 42, Math.min(W - WALL - 42, lead.x + Math.cos(a) * 74));
-            const ty = Math.max(WALL + 42, Math.min(H - WALL - 42, lead.y + Math.sin(a) * 62));
-            g.zones.push({ x: tx, y: ty, r: 34, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 5.0, kind: "trap", dmg: baseDmg + 6 });
+          // Goldene Zeitlupe-Kuppeln statt Baerenfallen!
+          const bubbles = rage ? 4 : 3;
+          for (let i = 0; i < bubbles; i++) {
+            const a = (Math.PI * 2 * i) / bubbles + Math.random() * 0.5;
+            const tx = Math.max(WALL + 52, Math.min(W - WALL - 52, lead.x + Math.cos(a) * 82));
+            const ty = Math.max(WALL + 52, Math.min(H - WALL - 52, lead.y + Math.sin(a) * 66));
+            g.zones.push({ x: tx, y: ty, r: 48, warnLeft: 0.55, warnTotal: 0.55, activeLeft: 6.0, kind: "time_bubble", dmg: 0 });
           }
           for (const off of [-0.16, 0, 0.16]) {
             g.bullets.push({
@@ -2043,21 +2098,22 @@ export function VampireBossArena({
           addFloat(g.bx, g.by - g.bR - 14, tb("float.cosmosSpiral"), "#c084fc", true);
           sfx.bolaSpin();
         } else if (p === 1) {
-          const count = rage ? 7 : 5;
-          const dir = Math.random() < 0.5 ? 1 : -1;
-          for (let i = 0; i < count; i++) {
-            const frac = i / Math.max(1, count - 1);
-            const zx = WALL + 64 + frac * (W - WALL * 2 - 128);
-            const zy = dir > 0 ? WALL + 55 + frac * (H - WALL * 2 - 110) : H - WALL - 55 - frac * (H - WALL * 2 - 110);
-            g.zones.push({
-              x: zx,
-              y: zy,
-              r: 40,
-              warnLeft: 0.65 + i * 0.14,
-              warnTotal: 0.65 + i * 0.14,
-              activeLeft: 2.6,
-              kind: "med_gas",
-              dmg: baseDmg + 4,
+          // Riesiger Supernova-Iris-Blick quer ueber die ganze Arena!
+          const beams = rage ? 2 : 1;
+          for (let i = 0; i < beams; i++) {
+            const a = angLead + (i === 0 ? 0 : 0.28);
+            g.bossLines.push({
+              x1: g.bx,
+              y1: g.by,
+              x2: g.bx + Math.cos(a) * 760,
+              y2: g.by + Math.sin(a) * 760,
+              warnLeft: 0.78,
+              warnTotal: 0.78,
+              activeLeft: 0.65,
+              width: 24,
+              kind: "iris_beam",
+              color: "#c084fc",
+              dmg: baseDmg + 6,
             });
           }
           for (const off of [-0.18, 0, 0.18]) {
@@ -2584,6 +2640,7 @@ export function VampireBossArena({
         if (g.pendingBossClear) {
           g.pendingBossClear = false;
           g.zones.length = 0;
+          g.bossLines.length = 0;
           g.lasers.length = 0;
           g.smokeClouds.length = 0;
           g.lavas.length = 0;
@@ -5085,6 +5142,30 @@ export function VampireBossArena({
           if (b.fromBoss && g.bTimeFreezeLeft > 0) {
             continue;
           }
+          // Eis-Yeti Schneeball: waechst beim Rollen & zerspringt an der Wand in Eiszapfen!
+          if (b.style === "snowball") {
+            b.r = Math.min(24, b.r + dt * 5.2);
+            if (b.x <= WALL + b.r || b.x >= W - WALL - b.r || b.y <= WALL + b.r || b.y >= H - WALL - b.r) {
+              spawnParticles(b.x, b.y, "#e0f2fe", 12, 120, 3);
+              for (let k = 0; k < 6; k++) {
+                const a = (Math.PI * 2 * k) / 6;
+                g.bullets.push({
+                  x: Math.max(WALL + 14, Math.min(W - WALL - 14, b.x)),
+                  y: Math.max(WALL + 14, Math.min(H - WALL - 14, b.y)),
+                  vx: Math.cos(a) * 160,
+                  vy: Math.sin(a) * 160,
+                  r: 6,
+                  dmg: 14,
+                  fromBoss: true,
+                  style: "icicle",
+                  color: "#7dd3fc",
+                  life: 2.0,
+                });
+              }
+              g.bullets.splice(i, 1);
+              continue;
+            }
+          }
           if (b.ax) b.vx += b.ax * dt;
           if (b.ay) b.vy += b.ay * dt;
           // Zielsuchende Boss- & Spieler-Projektile (Eis-Geister, Fledermaeuse & Seelen-Raketen)
@@ -5276,8 +5357,46 @@ export function VampireBossArena({
               damagePet(z.dmg);
               if (z.kind === "med_gas") g.petSlowLeft = Math.max(g.petSlowLeft, 0.5);
             }
+            if (z.kind === "spider_web" && Math.hypot(g.px - z.x, g.py - z.y) < z.r + 2) {
+              g.petSlowLeft = Math.max(g.petSlowLeft, 0.45);
+              if (g.skin === 9 && g.phase === "boss" && g.bChargeLeft <= 0 && g.bChargeWarn <= 0) {
+                g.bChargeWarn = 0.22;
+                g.bChargeLeft = 0.34;
+                g.bChargeTotal = 0.34;
+                g.bChargeTx = g.px;
+                g.bChargeTy = g.py;
+              }
+            }
+            if (z.kind === "ice_patch" && Math.hypot(g.px - z.x, g.py - z.y) < z.r + 2) {
+              g.petSlowLeft = Math.max(g.petSlowLeft, 0.35);
+            }
+            if (z.kind === "time_bubble" && Math.hypot(g.px - z.x, g.py - z.y) < z.r + 2) {
+              g.petSlowLeft = Math.max(g.petSlowLeft, 0.45);
+            }
             z.activeLeft -= dt;
             if (z.activeLeft <= 0) g.zones.splice(i, 1);
+          }
+        }
+
+        // Boss-Linien-Angriffe (Spinnen-Faeden, Tentakel-Peitschen, Lava-Risse, Skalpell-Schnitte, Iris-Strahl)
+        for (let i = g.bossLines.length - 1; i >= 0; i--) {
+          const ln = g.bossLines[i];
+          if (!ln) continue;
+          if (ln.warnLeft > 0) {
+            ln.warnLeft -= dt;
+          } else {
+            ln.activeLeft -= dt;
+            const ldx = ln.x2 - ln.x1;
+            const ldy = ln.y2 - ln.y1;
+            const l2 = ldx * ldx + ldy * ldy || 1;
+            const tProj = Math.max(0, Math.min(1, ((g.px - ln.x1) * ldx + (g.py - ln.y1) * ldy) / l2));
+            const cx = ln.x1 + ldx * tProj;
+            const cy = ln.y1 + ldy * tProj;
+            if (Math.hypot(g.px - cx, g.py - cy) < ln.width * 0.5 + 11) {
+              damagePet(ln.dmg);
+              if (ln.kind === "silk_wire") g.petSlowLeft = Math.max(g.petSlowLeft, 0.6);
+            }
+            if (ln.activeLeft <= 0) g.bossLines.splice(i, 1);
           }
         }
 
@@ -5530,45 +5649,146 @@ export function VampireBossArena({
           }
         } else if (g.skin === 6) {
           // === ENDLOS-ARENA 6: GLETSCHER-EISHOEHLE (EIS-YETI) ===
-          ctx.fillStyle = "#0a1929";
+          const iceBg = ctx.createRadialGradient(W / 2, H / 2, 24, W / 2, H / 2, W * 0.6);
+          iceBg.addColorStop(0, "#1c4b74");
+          iceBg.addColorStop(0.55, "#113252");
+          iceBg.addColorStop(1, "#081c30");
+          ctx.fillStyle = iceBg;
           ctx.fillRect(0, 0, W, H);
-          const tile = 32;
+          const tile = 36;
           for (let ty = WALL; ty < H - WALL; ty += tile) {
             for (let tx = WALL; tx < W - WALL; tx += tile) {
               const gx = (tx / tile) | 0;
               const gy = (ty / tile) | 0;
-              const h = (gx * 19 + gy * 37) % 13;
-              ctx.fillStyle = h < 5 ? "#102a43" : h < 10 ? "#163858" : "#0e2238";
-              ctx.fillRect(tx, ty, tile - 1, tile - 1);
+              const h = (gx * 19 + gy * 37) % 11;
+              ctx.fillStyle =
+                h < 3 ? "rgba(186, 230, 253, 0.08)" : h < 7 ? "rgba(56, 189, 248, 0.06)" : "rgba(12, 36, 62, 0.18)";
+              ctx.fillRect(tx + 1, ty + 1, tile - 2, tile - 2);
             }
           }
-          ctx.strokeStyle = "rgba(186, 230, 253, 0.22)";
-          ctx.lineWidth = 2;
-          for (let k = 0; k < 6; k++) {
-            const a = (Math.PI * k) / 3;
+          // Diagonale Spiegel-Eis-Lichtstreifen ueber den gefrorenen See
+          ctx.save();
+          ctx.fillStyle = "rgba(224, 242, 254, 0.08)";
+          for (let s = 0; s < 4; s++) {
+            const sx = 90 + s * 155;
             ctx.beginPath();
-            ctx.moveTo(W / 2 - Math.cos(a) * 68, H / 2 - Math.sin(a) * 68);
-            ctx.lineTo(W / 2 + Math.cos(a) * 68, H / 2 + Math.sin(a) * 68);
+            ctx.moveTo(sx, WALL);
+            ctx.lineTo(sx + 38, WALL);
+            ctx.lineTo(sx - 68, H - WALL);
+            ctx.lineTo(sx - 106, H - WALL);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          // Natuerliche gezackte Eis-Risse im Gletscherboden
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.28)";
+          ctx.lineWidth = 1.4;
+          const cracks: [number, number][][] = [
+            [[110, 82], [155, 112], [142, 152], [190, 178]],
+            [[560, 74], [520, 118], [545, 162], [495, 198]],
+            [[135, 295], [182, 260], [228, 276], [260, 245]],
+            [[540, 290], [488, 262], [452, 280], [412, 248]],
+          ];
+          for (const cr of cracks) {
+            ctx.beginPath();
+            cr.forEach(([cx, cy], idx) => (idx === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy)));
             ctx.stroke();
           }
-          ctx.strokeStyle = "#1e3a5f";
+          // Filigranes 6-armiges Schneeflocken-Ornament in der Mitte
+          ctx.save();
+          ctx.translate(W / 2, H / 2);
+          ctx.strokeStyle = "rgba(224, 242, 254, 0.28)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let k = 0; k < 6; k++) {
+            const a = (Math.PI * k) / 3;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(ca * 74, sa * 74);
+            for (const d of [36, 56]) {
+              const bx = ca * d;
+              const by = sa * d;
+              ctx.moveTo(bx, by);
+              ctx.lineTo(bx + Math.cos(a + 0.65) * 14, by + Math.sin(a + 0.65) * 14);
+              ctx.moveTo(bx, by);
+              ctx.lineTo(bx + Math.cos(a - 0.65) * 14, by + Math.sin(a - 0.65) * 14);
+            }
+            ctx.stroke();
+          }
+          ctx.restore();
+          // Weiche weisse Schneeverwehungen an den Hoehlenraendern
+          ctx.fillStyle = "rgba(224, 242, 254, 0.22)";
+          for (let x = 52; x < W - 40; x += 78) {
+            ctx.beginPath();
+            ctx.ellipse(x, WALL + 4, 34, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(x + 28, H - WALL - 4, 36, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.strokeStyle = "#0f2c4c";
           ctx.lineWidth = WALL;
           ctx.strokeRect(WALL / 2, WALL / 2, W - WALL, H - WALL);
           ctx.strokeStyle = "#7dd3fc";
           ctx.lineWidth = 2;
           ctx.strokeRect(WALL, WALL, W - WALL * 2, H - WALL * 2);
+          // Gezackte Eiszapfen an Ober- & Unterkante
+          for (let x = WALL + 14; x < W - WALL - 14; x += 26) {
+            const len = 10 + ((x * 7) % 10);
+            ctx.fillStyle = "#bae6fd";
+            ctx.beginPath();
+            ctx.moveTo(x - 6, WALL);
+            ctx.lineTo(x + 6, WALL);
+            ctx.lineTo(x, WALL + len);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#7dd3fc";
+            ctx.beginPath();
+            ctx.moveTo(x - 5, H - WALL);
+            ctx.lineTo(x + 5, H - WALL);
+            ctx.lineTo(x, H - WALL - len * 0.85);
+            ctx.closePath();
+            ctx.fill();
+          }
+          // Eis-Stalagmiten links & rechts
+          for (let y = WALL + 24; y < H - WALL - 24; y += 34) {
+            const len = 9 + ((y * 5) % 8);
+            ctx.fillStyle = "#93c5fd";
+            ctx.beginPath();
+            ctx.moveTo(WALL, y - 6);
+            ctx.lineTo(WALL, y + 6);
+            ctx.lineTo(WALL + len, y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(W - WALL, y - 6);
+            ctx.lineTo(W - WALL, y + 6);
+            ctx.lineTo(W - WALL - len, y);
+            ctx.closePath();
+            ctx.fill();
+          }
           for (const [tx, ty] of corners) {
-            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 62 + flicker);
-            grad.addColorStop(0, "rgba(125, 211, 252, 0.45)");
+            const grad = ctx.createRadialGradient(tx, ty, 2, tx, ty, 72 + flicker);
+            grad.addColorStop(0, "rgba(125, 211, 252, 0.55)");
+            grad.addColorStop(0.5, "rgba(56, 189, 248, 0.22)");
             grad.addColorStop(1, "rgba(0,0,0,0)");
             ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(tx, ty, 62 + flicker, 0, Math.PI * 2);
+            ctx.arc(tx, ty, 72 + flicker, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = "#e0f2fe";
-            ctx.beginPath();
-            ctx.arc(tx, ty, 5, 0, Math.PI * 2);
-            ctx.fill();
+            for (const [ox, oy, h] of [[-5, 2, 11], [0, -2, 14], [5, 2, 10]]) {
+              ctx.beginPath();
+              ctx.moveTo(tx + ox - 3, ty + oy + 4);
+              ctx.lineTo(tx + ox, ty + oy - h * 0.6);
+              ctx.lineTo(tx + ox + 3, ty + oy + 4);
+              ctx.closePath();
+              ctx.fill();
+            }
           }
         } else if (g.skin === 7) {
           // === ENDLOS-ARENA 7: KRISTALL-KATHEDRALE (KRISTALL-DRACHE) ===
@@ -6260,6 +6480,82 @@ export function VampireBossArena({
               ctx.strokeStyle = "#fef08a";
               ctx.lineWidth = 1.2;
               ctx.stroke();
+            } else if (z.kind === "spider_web") {
+              // ECHTES RADIALES SPINNENNETZ (8 Speichen + 4 leicht durchhaengende Seiden-/Neon-Ringe!)
+              const alpha = Math.min(1, z.activeLeft / 0.6);
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = "rgba(34, 211, 238, 0.12)";
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#e0f2fe";
+              ctx.lineWidth = 1.4;
+              for (let s = 0; s < 8; s++) {
+                const a = (Math.PI * 2 * s) / 8;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(a) * z.r, Math.sin(a) * z.r);
+                ctx.stroke();
+              }
+              ctx.strokeStyle = "#67e8f9";
+              ctx.lineWidth = 1.25;
+              for (const frac of [0.28, 0.52, 0.76, 0.98]) {
+                const rr = z.r * frac;
+                ctx.beginPath();
+                for (let s = 0; s < 8; s++) {
+                  const a1 = (Math.PI * 2 * s) / 8;
+                  const a2 = (Math.PI * 2 * (s + 1)) / 8;
+                  const am = (a1 + a2) / 2;
+                  const x1 = Math.cos(a1) * rr;
+                  const y1 = Math.sin(a1) * rr;
+                  const x2 = Math.cos(a2) * rr;
+                  const y2 = Math.sin(a2) * rr;
+                  const cx = Math.cos(am) * rr * 0.84;
+                  const cy = Math.sin(am) * rr * 0.84;
+                  if (s === 0) ctx.moveTo(x1, y1);
+                  ctx.quadraticCurveTo(cx, cy, x2, y2);
+                }
+                ctx.closePath();
+                ctx.stroke();
+              }
+            } else if (z.kind === "ice_patch") {
+              const alpha = Math.min(1, z.activeLeft / 0.6);
+              ctx.globalAlpha = alpha;
+              const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, z.r);
+              grad.addColorStop(0, "rgba(224, 242, 254, 0.52)");
+              grad.addColorStop(0.7, "rgba(125, 211, 252, 0.34)");
+              grad.addColorStop(1, "rgba(56, 189, 248, 0.08)");
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(224, 242, 254, 0.75)";
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(-z.r * 0.5, -z.r * 0.2);
+              ctx.lineTo(0, z.r * 0.1);
+              ctx.lineTo(z.r * 0.45, -z.r * 0.3);
+              ctx.stroke();
+            } else if (z.kind === "time_bubble") {
+              const alpha = Math.min(1, z.activeLeft / 0.6);
+              ctx.globalAlpha = alpha;
+              ctx.fillStyle = "rgba(253, 224, 71, 0.14)";
+              ctx.beginPath();
+              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#fde047";
+              ctx.lineWidth = 2;
+              ctx.setLineDash([6, 4]);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              const hand = g.elapsedMs * 0.004;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(hand) * z.r * 0.7, Math.sin(hand) * z.r * 0.7);
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(hand * 0.25) * z.r * 0.45, Math.sin(hand * 0.25) * z.r * 0.45);
+              ctx.stroke();
             } else {
               const alpha = Math.min(1, z.activeLeft / 0.5);
               ctx.globalAlpha = alpha;
@@ -6641,6 +6937,85 @@ export function VampireBossArena({
         }
 
         // Kabel-Strom-Laser (Giga-Staubsauger) & Suchscheinwerfer-Kegel (Schatten-Jaeger)
+        // Leise rieselnde Schneeflocken in der Eis-Yeti Gletscherhoehle!
+        if (g.skin === 6) {
+          ctx.save();
+          ctx.fillStyle = "rgba(240, 249, 255, 0.72)";
+          for (let s = 0; s < 26; s++) {
+            const sx = ((s * 97 + g.elapsedMs * (0.015 + (s % 3) * 0.006) + Math.sin(g.elapsedMs * 0.002 + s) * 14) % (W - WALL * 2)) + WALL;
+            const sy = ((s * 61 + g.elapsedMs * (0.024 + (s % 4) * 0.008)) % (H - WALL * 2)) + WALL;
+            const sr = s % 3 === 0 ? 2.2 : 1.4;
+            ctx.beginPath();
+            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Boss-Linien rendern (Spinnen-Faeden, Tentakel-Peitschen, Lava-Risse, Skalpell-Schnitte, Iris-Strahl)
+        for (const ln of g.bossLines) {
+          ctx.save();
+          if (ln.warnLeft > 0) {
+            const p = 1 - ln.warnLeft / Math.max(0.01, ln.warnTotal);
+            ctx.strokeStyle = ln.color;
+            ctx.globalAlpha = 0.35 + p * 0.45;
+            ctx.lineWidth = Math.max(2, ln.width * 0.3);
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(ln.x1, ln.y1);
+            ctx.lineTo(ln.x2, ln.y2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            const alpha = Math.min(1, ln.activeLeft / 0.25);
+            ctx.globalAlpha = alpha;
+            if (ln.kind === "tentacle") {
+              ctx.strokeStyle = "#581c87";
+              ctx.lineWidth = ln.width + 4;
+              ctx.lineCap = "round";
+              ctx.beginPath();
+              ctx.moveTo(ln.x1, ln.y1);
+              const mx = (ln.x1 + ln.x2) / 2 + Math.sin(g.elapsedMs * 0.018) * 18;
+              const my = (ln.y1 + ln.y2) / 2 + Math.cos(g.elapsedMs * 0.018) * 18;
+              ctx.quadraticCurveTo(mx, my, ln.x2, ln.y2);
+              ctx.stroke();
+              ctx.strokeStyle = "#a3e635";
+              ctx.lineWidth = ln.width * 0.65;
+              ctx.stroke();
+            } else if (ln.kind === "lava_crack") {
+              const segs = 7;
+              ctx.strokeStyle = "#ea580c";
+              ctx.lineWidth = ln.width + 4;
+              ctx.lineCap = "round";
+              ctx.beginPath();
+              for (let k = 0; k <= segs; k++) {
+                const f = k / segs;
+                const j = k === 0 || k === segs ? 0 : (k % 2 === 0 ? 1 : -1) * 9;
+                const px2 = ln.x1 + (ln.x2 - ln.x1) * f + j;
+                const py2 = ln.y1 + (ln.y2 - ln.y1) * f - j;
+                if (k === 0) ctx.moveTo(px2, py2);
+                else ctx.lineTo(px2, py2);
+              }
+              ctx.stroke();
+              ctx.strokeStyle = "#fde047";
+              ctx.lineWidth = Math.max(3, ln.width * 0.45);
+              ctx.stroke();
+            } else {
+              ctx.strokeStyle = ln.color;
+              ctx.lineWidth = ln.width + 3;
+              ctx.lineCap = "round";
+              ctx.beginPath();
+              ctx.moveTo(ln.x1, ln.y1);
+              ctx.lineTo(ln.x2, ln.y2);
+              ctx.stroke();
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = Math.max(2, ln.width * 0.42);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
         for (const l of g.lasers) {
           const drawBeam = (ang: number) => {
             const ex = g.bx + Math.cos(ang) * 620;
@@ -7668,6 +8043,24 @@ export function VampireBossArena({
             ctx.fillRect(-len + 2, -1.2, len * 2 - 4, 1.2);
             ctx.fillRect(-len - 1, -3.5, 2, 1.5);
             ctx.fillRect(len - 1, -3.5, 2, 1.5);
+          } else if (b.style === "snowball") {
+            ctx.fillStyle = "rgba(186, 230, 253, 0.38)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#bae6fd";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#f8fafc";
+            ctx.beginPath();
+            ctx.arc(-b.r * 0.18, -b.r * 0.18, b.r * 0.74, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.stroke();
           } else if (b.style === "icicle") {
             // Eis-Yeti: spitzer, funkelnder Eiszapfen mit weissem Frost-Kern!
             ctx.fillStyle = "rgba(125, 211, 252, 0.35)";
