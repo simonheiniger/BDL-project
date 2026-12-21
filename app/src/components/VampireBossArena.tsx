@@ -135,7 +135,13 @@ type Bullet = {
     | "arrow"
     | "bola"
     | "pellet"
-    | "bone";
+    | "bone"
+    | "jelly"
+    | "grass_blade"
+    | "magma_rock"
+    | "cyber_web"
+    | "scarab"
+    | "star_orb";
   pierce?: boolean;
   slowsBoss?: boolean;
   bounces?: number;
@@ -1349,7 +1355,7 @@ export function VampireBossArena({
                 r: 6.5 + (k === 4 ? 2 : 0),
                 dmg: baseDmg,
                 fromBoss: true,
-                style: "slime",
+                style: "jelly",
                 color: k % 2 === 0 ? "#a3e635" : "#c084fc",
                 life: 3.1,
               });
@@ -1385,7 +1391,7 @@ export function VampireBossArena({
               r: 11,
               dmg: baseDmg + 3,
               fromBoss: true,
-              style: "slime",
+              style: "jelly",
               splitOnExpire: true,
               color: "#22c55e",
               life: 0.95,
@@ -1409,7 +1415,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg - 2,
               fromBoss: true,
-              style: "slime",
+              style: "jelly",
               color: "#a855f7",
               life: 3.0,
             });
@@ -1461,7 +1467,7 @@ export function VampireBossArena({
               r: 6,
               dmg: baseDmg - 4,
               fromBoss: true,
-              style: "spark",
+              style: "grass_blade",
               color: "#4ade80",
               life: 2.3,
             });
@@ -1494,7 +1500,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "spark",
+              style: "grass_blade",
               color: i % 2 === 0 ? "#ef4444" : "#facc15",
               life: 2.6,
             });
@@ -1715,7 +1721,7 @@ export function VampireBossArena({
                 r: 7,
                 dmg: baseDmg,
                 fromBoss: true,
-                style: "flame",
+                style: "magma_rock",
                 color: k % 2 === 0 ? "#f97316" : "#fde047",
                 life: 3.4,
               });
@@ -1740,7 +1746,7 @@ export function VampireBossArena({
                 r: 7.5,
                 dmg: baseDmg + 2,
                 fromBoss: true,
-                style: "flame",
+                style: "magma_rock",
                 color: ring === 0 ? "#ef4444" : "#fb923c",
                 life: 3.6,
               });
@@ -1765,7 +1771,7 @@ export function VampireBossArena({
               r: 7.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "flame",
+              style: "magma_rock",
               color: "#fde047",
               life: 2.8,
             });
@@ -1819,7 +1825,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg - 2,
               fromBoss: true,
-              style: "spark",
+              style: "cyber_web",
               homing: 1.45,
               color: "#22d3ee",
               life: 3.1,
@@ -1843,7 +1849,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "plasma",
+              style: "cyber_web",
               color: "#e879f9",
               life: 3.4,
             });
@@ -1855,7 +1861,7 @@ export function VampireBossArena({
               r: 6,
               dmg: baseDmg - 2,
               fromBoss: true,
-              style: "spark",
+              style: "cyber_web",
               color: "#22d3ee",
               life: 3.6,
             });
@@ -1892,7 +1898,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "scarab",
               color: "#fde047",
               life: 3.1,
             });
@@ -1913,7 +1919,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "scarab",
               color: "#f59e0b",
               life: 3.5,
             });
@@ -1938,7 +1944,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg + 2,
               fromBoss: true,
-              style: "arrow",
+              style: "scarab",
               color: "#fde047",
               life: 2.6,
             });
@@ -1967,7 +1973,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "scarab",
               color: "#38bdf8",
               life: 2.9,
             });
@@ -1998,7 +2004,7 @@ export function VampireBossArena({
                 r: 7,
                 dmg: baseDmg + 2,
                 fromBoss: true,
-                style: "crystal",
+                style: "star_orb",
                 color: cols[(arm + k) % cols.length],
                 life: 3.7,
               });
@@ -2034,7 +2040,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg,
               fromBoss: true,
-              style: "plasma",
+              style: "star_orb",
               color: "#fde047",
               life: 2.8,
             });
@@ -2054,7 +2060,7 @@ export function VampireBossArena({
               r: 7,
               dmg: baseDmg,
               fromBoss: true,
-              style: "crystal",
+              style: "star_orb",
               bounces: 2,
               color: "#c084fc",
               life: 4.0,
@@ -2078,7 +2084,7 @@ export function VampireBossArena({
               r: 6.5,
               dmg: baseDmg + 2,
               fromBoss: true,
-              style: "plasma",
+              style: "star_orb",
               color: "#38bdf8",
               life: 2.9,
             });
@@ -4329,7 +4335,7 @@ export function VampireBossArena({
                     r: 7,
                     dmg: 18,
                     fromBoss: true,
-                    style: "flame",
+                    style: "magma_rock",
                     color: "#f97316",
                     life: 3.4,
                   });
@@ -4408,7 +4414,7 @@ export function VampireBossArena({
                     r: 5.5,
                     dmg: 16,
                     fromBoss: true,
-                    style: "crystal",
+                    style: "star_orb",
                     color: "#e879f9",
                     life: 2.8,
                   });
@@ -4513,7 +4519,7 @@ export function VampireBossArena({
                     r: 5,
                     dmg: 16,
                     fromBoss: true,
-                    style: g.skin === 7 || g.skin === 11 ? "crystal" : "arrow",
+                    style: g.skin === 7 ? "crystal" : g.skin === 11 ? "star_orb" : "arrow",
                     color: g.skin === 7 ? "#f472b6" : g.skin === 11 ? "#c084fc" : "#f43f5e",
                     life: 2.2,
                   });
@@ -4565,7 +4571,7 @@ export function VampireBossArena({
                       r: 4.5,
                       dmg: 12,
                       fromBoss: true,
-                      style: "spark",
+                      style: g.skin === 9 ? "cyber_web" : g.skin === 10 ? "scarab" : "star_orb",
                       color: m.color,
                       life: 1.9,
                     });
@@ -4676,25 +4682,31 @@ export function VampireBossArena({
             m.shootCd -= dt;
             if (m.shootCd <= 0) {
               m.shootCd = difficulty === 3 ? (m.elite ? 1.85 : 2.25) : 2.4;
-              const isHound = difficulty === 3;
-              const mStyle: Bullet["style"] =
-                isHound
-                  ? "bone"
-                  : difficulty === 0
-                    ? "slime"
-                    : difficulty === 1
-                      ? "dust"
-                      : "pill";
+              const mobStyles: readonly Bullet["style"][] = [
+                "slime",
+                "dust",
+                "pill",
+                "bone",
+                "jelly",
+                "grass_blade",
+                "icicle",
+                "crystal",
+                "magma_rock",
+                "cyber_web",
+                "scarab",
+                "star_orb",
+              ];
+              const mStyle: Bullet["style"] = mobStyles[g.skin] ?? "slime";
               g.bullets.push({
                 x: m.x,
                 y: m.y,
-                vx: (dx / d) * (isHound ? 145 : 130),
-                vy: (dy / d) * (isHound ? 145 : 130),
-                r: isHound ? 6 : 5.5,
+                vx: (dx / d) * (g.skin === 3 ? 145 : 130),
+                vy: (dy / d) * (g.skin === 3 ? 145 : 130),
+                r: g.skin === 3 ? 6 : 5.5,
                 dmg: 14,
                 fromBoss: true,
                 style: mStyle,
-                color: m.elite ? "#ff2a55" : isHound ? "#ef4444" : difficulty === 0 ? "#4ade80" : difficulty === 1 ? "#94a3b8" : "#ef4444",
+                color: m.elite ? "#ff2a55" : m.color,
                 life: 2.8,
               });
             }
@@ -4719,7 +4731,7 @@ export function VampireBossArena({
                   r: 5.5,
                   dmg: 14,
                   fromBoss: true,
-                  style: g.skin === 4 ? "slime" : "flame",
+                  style: g.skin === 4 ? "jelly" : g.skin === 8 ? "magma_rock" : "flame",
                   color: m.color,
                   life: 1.5,
                 });
@@ -7272,30 +7284,194 @@ export function VampireBossArena({
             ctx.fillRect(-len + 2, -1.2, len * 2 - 4, 1.2);
             ctx.fillRect(-len - 1, -3.5, 2, 1.5);
             ctx.fillRect(len - 1, -3.5, 2, 1.5);
+          } else if (b.style === "icicle") {
+            // Eis-Yeti: spitzer, funkelnder Eiszapfen mit weissem Frost-Kern!
+            ctx.fillStyle = "rgba(125, 211, 252, 0.35)";
+            ctx.beginPath();
+            ctx.ellipse(-4, 0, b.r + 5, b.r * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#0c4a6e";
+            ctx.beginPath();
+            ctx.moveTo(b.r + 6, 0);
+            ctx.lineTo(-b.r - 3, b.r * 0.8);
+            ctx.lineTo(-b.r * 0.5, 0);
+            ctx.lineTo(-b.r - 3, -b.r * 0.8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = b.color || "#7dd3fc";
+            ctx.beginPath();
+            ctx.moveTo(b.r + 4, 0);
+            ctx.lineTo(-b.r - 1, b.r * 0.55);
+            ctx.lineTo(-b.r * 0.3, 0);
+            ctx.lineTo(-b.r - 1, -b.r * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(-2, -1, b.r + 2, 2);
           } else if (b.style === "crystal") {
-            // Unverwechselbares feindliches Gefahren-Geschoss (roter Gefahren-Halo + dunkler Stachel-Orb!)
-            ctx.fillStyle = "rgba(239, 68, 68, 0.42)";
+            // Kristall-Drache: geschliffener Prisma-Diamant mit Licht-Funkeln!
+            ctx.fillStyle = "rgba(244, 114, 182, 0.35)";
             ctx.beginPath();
             ctx.arc(0, 0, b.r + 4, 0, Math.PI * 2);
             ctx.fill();
-            ctx.rotate(g.elapsedMs * 0.015);
             ctx.fillStyle = "#090714";
             ctx.beginPath();
-            for (let t = 0; t < 8; t++) {
-              const a = (Math.PI * 2 * t) / 8;
-              const rad = t % 2 === 0 ? b.r + 3 : b.r * 0.65;
-              if (t === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            ctx.moveTo(b.r + 5, 0);
+            ctx.lineTo(0, b.r + 1.5);
+            ctx.lineTo(-b.r - 4, 0);
+            ctx.lineTo(0, -b.r - 1.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = b.color || "#f472b6";
+            ctx.beginPath();
+            ctx.moveTo(b.r + 3, 0);
+            ctx.lineTo(0, b.r - 0.5);
+            ctx.lineTo(-b.r - 2, 0);
+            ctx.lineTo(0, -b.r + 0.5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(1.5, -1, b.r * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "jelly") {
+            // Gift-Krake: leuchtende Gift-Qualle mit 3 zappelnden Tentakeln!
+            const wig = Math.sin(g.elapsedMs * 0.022 + b.x * 0.1) * 2.5;
+            ctx.strokeStyle = b.color || "#a3e635";
+            ctx.lineWidth = 1.6;
+            for (const ty of [-3.5, 0, 3.5]) {
+              ctx.beginPath();
+              ctx.moveTo(-2, ty * 0.7);
+              ctx.quadraticCurveTo(-7, ty + wig, -12, ty - wig * 0.6);
+              ctx.stroke();
+            }
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.arc(1, 0, b.r + 1.5, -Math.PI * 0.55, Math.PI * 0.55);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = b.color || "#a3e635";
+            ctx.beginPath();
+            ctx.arc(1, 0, b.r, -Math.PI * 0.52, Math.PI * 0.52);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ecfccb";
+            ctx.beginPath();
+            ctx.arc(3, -1.5, b.r * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "grass_blade") {
+            // Robo-Maeher: wirbelnde Metall-/Rasen-Sichelklinge!
+            ctx.rotate(g.elapsedMs * 0.026);
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 2.5, 0.3, Math.PI * 1.45);
+            ctx.arc(2.5, 0, b.r * 0.6, Math.PI * 1.45, 0.3, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = b.color || "#4ade80";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 1.2, 0.35, Math.PI * 1.4);
+            ctx.arc(2.2, 0, b.r * 0.55, Math.PI * 1.4, 0.35, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(-b.r * 0.35, -b.r * 0.35, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "magma_rock") {
+            // Magma-Golem: dunkler Vulkan-Brocken mit gluehenden orangenen Lavarissen!
+            ctx.rotate(g.elapsedMs * 0.012);
+            ctx.fillStyle = "rgba(249, 115, 22, 0.38)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#1c1917";
+            ctx.beginPath();
+            for (let k = 0; k < 6; k++) {
+              const a = (Math.PI * 2 * k) / 6;
+              const rad = k % 2 === 0 ? b.r + 1.5 : b.r * 0.78;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
               else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
             }
             ctx.closePath();
             ctx.fill();
-            ctx.fillStyle = "#ef4444";
+            ctx.strokeStyle = b.color || "#f97316";
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.arc(0, 0, b.r * 0.85, 0, Math.PI * 2);
+            ctx.moveTo(-b.r * 0.6, -b.r * 0.3);
+            ctx.lineTo(0, 0);
+            ctx.lineTo(b.r * 0.7, -b.r * 0.2);
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-b.r * 0.1, b.r * 0.7);
+            ctx.stroke();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = "#fecaca";
+          } else if (b.style === "cyber_web") {
+            // Cyber-Spinne: Neon-Sechseck-Datenbolzen mit leuchtendem Netz-Kreuz!
+            ctx.rotate(g.elapsedMs * 0.018);
+            ctx.strokeStyle = b.color || "#22d3ee";
+            ctx.fillStyle = "rgba(34, 211, 238, 0.28)";
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(0, 0, b.r * 0.4, 0, Math.PI * 2);
+            for (let k = 0; k < 6; k++) {
+              const a = (Math.PI * 2 * k) / 6;
+              if (k === 0) ctx.moveTo(Math.cos(a) * (b.r + 1.5), Math.sin(a) * (b.r + 1.5));
+              else ctx.lineTo(Math.cos(a) * (b.r + 1.5), Math.sin(a) * (b.r + 1.5));
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = "#f0abfc";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(-b.r, 0);
+            ctx.lineTo(b.r, 0);
+            ctx.moveTo(0, -b.r);
+            ctx.lineTo(0, b.r);
+            ctx.stroke();
+          } else if (b.style === "scarab") {
+            // Zeit-Pharao: goldener gefluegelter Skarabaeus / Sonnen-Klinge!
+            ctx.fillStyle = "rgba(253, 224, 71, 0.32)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 3.5, 0, Math.PI * 2);
+            ctx.fill();
+            // Fluegel links/rechts
+            ctx.fillStyle = "#f59e0b";
+            ctx.beginPath();
+            ctx.ellipse(0, -b.r * 0.75, b.r * 0.55, b.r * 0.85, -0.35, 0, Math.PI * 2);
+            ctx.ellipse(0, b.r * 0.75, b.r * 0.55, b.r * 0.85, 0.35, 0, Math.PI * 2);
+            ctx.fill();
+            // Goldener Kern
+            ctx.fillStyle = "#090714";
+            ctx.beginPath();
+            ctx.ellipse(1, 0, b.r * 0.95, b.r * 0.65, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = b.color || "#fde047";
+            ctx.beginPath();
+            ctx.ellipse(1, 0, b.r * 0.72, b.r * 0.45, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (b.style === "star_orb") {
+            // Kosmos-Auge: rotierender 4-zackiger Galaxie-Supernova-Stern!
+            ctx.rotate(g.elapsedMs * 0.02);
+            ctx.fillStyle = "rgba(192, 132, 252, 0.38)";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r + 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = b.color || "#c084fc";
+            ctx.beginPath();
+            for (let k = 0; k < 8; k++) {
+              const a = (Math.PI * 2 * k) / 8;
+              const rad = k % 2 === 0 ? b.r + 4.5 : b.r * 0.4;
+              if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r * 0.42, 0, Math.PI * 2);
             ctx.fill();
           } else {
             // Feindlicher Spritzen-/Gefahren-Pfeil mit rotem Schweif (nie verwechselbar mit blauen XP-Gems!)
