@@ -700,7 +700,10 @@ export function useInventory(account: Address | undefined, opts?: { perBlock?: b
 
 /** Bekannte Wallet-Probleme in verstaendliche Anleitungen uebersetzen */
 export function friendlyError(e: unknown): string {
-  const raw = e instanceof BaseError ? `${e.shortMessage} ${e.details ?? ""}` : (e as Error).message;
+  const raw =
+    e instanceof BaseError
+      ? `${e.shortMessage} ${e.details ?? ""} ${e.message}`
+      : (e as Error)?.message ?? String(e);
   if (/PetDead|0x00b01eec/i.test(raw))
     return "Dieses Pet ist für immer eingeschlafen – sein Rucksack ist gesperrt. Du kannst es wiederbeleben oder in Frieden freilassen.";
   if (/NotDead/.test(raw)) return "Dieses Pet lebt – es muss nicht wiederbelebt werden.";
@@ -749,12 +752,18 @@ export function friendlyError(e: unknown): string {
   if (/exceeds transaction gas cap/i.test(raw)) {
     return "Die Transaktion wurde vorab abgelehnt (ungültige Parameter oder fehlende Berechtigung – MetaMask konnte das Gas nicht schätzen).";
   }
-  if (/insufficient funds/i.test(raw)) return "Zu wenig TEST-ETH auf diesem Account.";
+  if (/insufficient funds|doesn't have enough funds|max upfront cost/i.test(raw))
+    return "Zu wenig TEST-ETH auf diesem Account (Guthaben reicht nicht für Betrag + Gas).";
   if (/already pending|-32002/i.test(raw)) {
     return "In MetaMask wartet bereits eine offene Anfrage. Klicke oben rechts auf das MetaMask-Fuchs-Symbol und bestätige oder lehne sie dort ab.";
   }
   if (/user rejected|denied/i.test(raw)) return "In MetaMask abgebrochen.";
-  return e instanceof BaseError ? e.shortMessage : (e as Error).message;
+  if (/Missing or invalid parameters/i.test(raw)) {
+    return "Transaktion vom Netzwerk abgelehnt (ungültige Parameter oder zu wenig Guthaben). Bitte kurz warten und nochmal versuchen.";
+  }
+  if (e instanceof BaseError) return e.shortMessage;
+  const msg = (e as Error)?.message ?? String(e);
+  return msg.split("\n")[0].slice(0, 220);
 }
 
 /** Pflege-Infos fuer ein Pet (Gebuehr, Tageslimit, erledigte Aktionen, Pflegeprodukte, Level-Cooldown) */

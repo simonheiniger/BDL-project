@@ -5,7 +5,7 @@ import { formatEther, keccak256, toBytes, type Address } from "viem";
 import { useQueryClient } from "@tanstack/react-query";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
-import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { apiErrorText } from "../i18n";
@@ -194,7 +194,7 @@ export function WeeklyChallenge({
       void refetchLeague();
       void qc.invalidateQueries();
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -257,7 +257,7 @@ export function WeeklyChallenge({
       void refetchClaim();
       void qc.invalidateQueries();
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendlyError(e));
     } finally {
       setBusy(null);
     }

@@ -69,7 +69,7 @@ const GAS_LOW = 1_000_000_000_000_000n; // 0.001 ETH
  * Fast leeres Handy bei der Gas-Tankstelle auffuellen. Fehler sind nicht fatal: Reicht das Guthaben trotzdem,
  * laeuft die Transaktion normal; sonst meldet sie wie bisher "insufficient funds".
  */
-async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bigint) {
+export async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bigint) {
   if (chain.id !== 24888) return;
   const balance = await pc.getBalance({ address: who });
   if (balance >= GAS_LOW + value) return;
@@ -77,7 +77,7 @@ async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bi
     const r = await fetch(`${API_BASE}/api/gas`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ caretaker: who, chainId: chain.id }),
+      body: JSON.stringify({ caretaker: who, chainId: chain.id, ...(value > 0n ? { neededWei: value.toString() } : {}) }),
     });
     if (!r.ok) console.warn("Gas-Tankstelle:", (await r.json().catch(() => ({}))).error ?? r.status);
   } catch (e) {

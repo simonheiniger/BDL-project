@@ -20,7 +20,13 @@ import {
   type BossDifficulty,
   type UpgradeId,
 } from "./_battle.js";
-import { rankValue, weekIndex } from "./_challenge.js";
+import {
+  WEEKLY_REWARD_XP,
+  endlessWeeklyClaimNonceKey,
+  rankValue,
+  weekIndex,
+  weeklyXpChunks,
+} from "./_challenge.js";
 import { kv, pairs } from "./_kv.js";
 
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
@@ -185,7 +191,58 @@ export async function POST(request: Request): Promise<Response> {
       .map((petId, i) => ({ petId, rank: mineRes[i * 2], value: mineRes[i * 2 + 1] }))
       .filter((x) => x.rank !== null && x.rank !== undefined)
       .map((x) => ({ petId: x.petId, rank: Number(x.rank) + 1, ...endlessScoreParts(Math.floor(Number(x.value) / 1_000_000)) }));
-    return json({ week, top: pairs(cur).map(entry), prev: pairs(prev).map(entry), me });
+    return json({ week, prevWeek: week - 1, rewards: WEEKLY_REWARD_XP, top: pairs(cur).map(entry), prev: pairs(prev).map(entry), me });
+  }
+
+  // Wochenpreis Boss-Endlos der Vorwoche abholen (Platz 1-3: 1200 / 900 / 600 XP in 300-XP-Paketen via PetProgression.claimBattle)
+  if (body.op === "claimEndlessWeekly") {
+    const chainId = Number(body.chainId);
+    const progression = deployments[String(chainId)]?.PetProgression as Address | undefined;
+    if (!progression) return json({ error: `keine PetProgression auf Chain ${chainId}` }, 400);
+    const week = weekIndex() - 1;
+    const petId = String(BigInt(String(body.petId)));
+    const [prevRaw] = await kv([["ZREVRANGE", endlessKey(chainId, week), 0, 2, "WITHSCORES"]]);
+    const prevTop = pairs(prevRaw).map((p, i) => ({ rank: i + 1, petId: p.member }));
+    const entry = prevTop.find((e) => e.petId === petId);
+    if (!entry) return json({ code: "WEEKLY_NOT_RANKED", error: "Dieses Pet war letzte Woche nicht in den Top 3." }, 403);
+    const totalXp = WEEKLY_REWARD_XP[entry.rank - 1];
+    const chunks = weeklyXpChunks(totalXp);
+    const expiry = BigInt(Math.floor(Date.now() / 1000) + CLAIM_TTL_S);
+    const acct = privateKeyToAccount(KEY);
+    const battleClaims = await Promise.all(
+      chunks.map(async (chunkXp, idx) => {
+        const result = {
+          player: String(body.player) as Address,
+          petId: BigInt(petId),
+          difficulty: 0, // Gebuehrenstufe 0 (guenstigste)
+          won: false, // zaehlt nicht als Einzel-Boss-Sieg
+          xp: chunkXp,
+          focusStat: 0, // STR (PvE-Boss)
+          nonce: BigInt(keccak256(toBytes(endlessWeeklyClaimNonceKey(chainId, week, petId, idx)))),
+          expiry,
+        };
+        const sig = await acct.signTypedData({
+          domain: { name: "BDL Pet Games", version: "1", chainId, verifyingContract: progression },
+          types: {
+            BattleResult: [
+              { name: "player", type: "address" },
+              { name: "petId", type: "uint256" },
+              { name: "difficulty", type: "uint8" },
+              { name: "won", type: "bool" },
+              { name: "xp", type: "uint16" },
+              { name: "focusStat", type: "uint8" },
+              { name: "nonce", type: "uint256" },
+              { name: "expiry", type: "uint64" },
+            ],
+          },
+          primaryType: "BattleResult",
+          message: result,
+        });
+        const asStrings = Object.fromEntries(Object.entries(result).map(([k, x]) => [k, typeof x === "bigint" ? x.toString() : x]));
+        return { result: asStrings, sig };
+      }),
+    );
+    return json({ week, rank: entry.rank, battleClaim: battleClaims[0], battleClaims, totalXp });
   }
 
   if (body.op === "start") {

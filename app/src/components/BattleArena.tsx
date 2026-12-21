@@ -3,10 +3,10 @@ import { Trans, useTranslation } from "react-i18next";
 import { apiErrorText, fmtNumber } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
-import { parseEther, type Address } from "viem";
+import { formatEther, keccak256, parseEther, toBytes, type Address } from "viem";
 import { slotItem, useContracts } from "../contracts";
 import { config } from "../wagmi";
-import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
@@ -25,6 +25,7 @@ import {
   type ArenaSummary,
   type BossDifficulty,
 } from "../../api/_battle";
+import { WEEKLY_REWARD_XP, endlessWeeklyClaimNonceKey, weeklyXpChunks } from "../../api/_challenge";
 
 /** Rendert den echten 16-Bit Pixel-Art Boss-Sprite als gestochen scharfe Vorschau auf der Boss-Karte */
 export function BossSpritePreview({
@@ -91,11 +92,35 @@ type ActiveRun = {
 
 type EndlessEntry = { rank: number; petId: string; wave: number; kills: number };
 
-/** Wochen-Rangliste Boss-Endlos (Server: api/battle.ts op endlessBoard) */
-function EndlessBoard({ pet, refreshKey }: { pet: PetView; refreshKey: number }) {
+/** Wochen-Rangliste Boss-Endlos (Server: api/battle.ts op endlessBoard + claimEndlessWeekly) */
+function EndlessBoard({
+  pet,
+  owner,
+  mode,
+  refreshKey,
+}: {
+  pet: PetView;
+  owner: Address;
+  mode: "wallet" | "caretaker";
+  refreshKey: number;
+}) {
   const { t } = useTranslation("boss");
+  const c = useContracts();
+  const pc = usePublicClient();
   const chainId = useChainId();
-  const [data, setData] = useState<{ top: EndlessEntry[]; prev: EndlessEntry[]; me: EndlessEntry[] } | null>(null);
+  const qc = useQueryClient();
+  const tx = useTx();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [claimErr, setClaimErr] = useState<string | null>(null);
+  const [claimOk, setClaimOk] = useState<string | null>(null);
+  const [data, setData] = useState<{
+    week: number;
+    prevWeek?: number;
+    rewards?: readonly number[];
+    top: EndlessEntry[];
+    prev: EndlessEntry[];
+    me: EndlessEntry[];
+  } | null>(null);
   useEffect(() => {
     let stale = false;
     fetch(`${API_BASE}/api/battle`, {
@@ -125,8 +150,114 @@ function EndlessBoard({ pet, refreshKey }: { pet: PetView; refreshKey: number })
     },
     ids.length > 0,
   );
+
+  const rewards = data?.rewards ?? WEEKLY_REWARD_XP;
+  const prevWeek = data ? (data.prevWeek ?? data.week - 1) : null;
+  const myPrevEntry = data?.prev.find((e) => e.petId === pet.id.toString()) ?? null;
+
+  const { data: claimInfo, refetch: refetchClaim } = useChainQuery(
+    ["endlessWeeklyClaim", prevWeek, myPrevEntry?.petId],
+    async (client, ct) => {
+      const prog = ct.PetProgression;
+      if (!prog || prevWeek === null || !myPrevEntry) return null;
+      const fee = (await client.readContract({ ...prog, functionName: "battleFee", args: [0] })) as bigint;
+      const todayUtc = Math.floor(Date.now() / 86_400_000);
+      const chunks = weeklyXpChunks(rewards[myPrevEntry.rank - 1] ?? 0);
+      const [states, bDay, bXp] = await Promise.all([
+        Promise.all(
+          chunks.map(async (_, idx) => {
+            const nonce = BigInt(keccak256(toBytes(endlessWeeklyClaimNonceKey(chainId, prevWeek, myPrevEntry.petId, idx))));
+            return (await client.readContract({ ...prog, functionName: "used", args: [nonce] })) as boolean;
+          }),
+        ),
+        client.readContract({ ...prog, functionName: "battleDayOf", args: [BigInt(myPrevEntry.petId)] }) as Promise<bigint>,
+        client.readContract({ ...prog, functionName: "battleXpToday", args: [BigInt(myPrevEntry.petId)] }) as Promise<bigint>,
+      ]);
+      const roomToday = Number(bDay) === todayUtc ? Math.max(0, 900 - Number(bXp)) : 900;
+      return { fee, states, roomToday };
+    },
+    !!data && !!myPrevEntry,
+  );
+
+  async function claimWeeklyPrize(entry: EndlessEntry) {
+    if (!c?.PetProgression || !pc || !claimInfo) return;
+    setClaimErr(null);
+    setClaimOk(null);
+    setBusy(t("select.sendingReward"));
+    try {
+      const res = await fetch(`${API_BASE}/api/battle`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "claimEndlessWeekly", chainId, petId: entry.petId, player: owner }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(apiErrorText(j, t("select.httpError", { status: res.status })));
+      const claims = (j.battleClaims ?? (j.battleClaim ? [j.battleClaim] : [])) as BattleClaim[];
+      let roomLeft = claimInfo.roomToday;
+      let creditedXp = 0;
+      for (let i = 0; i < claims.length; i++) {
+        if (claimInfo.states[i]) continue;
+        const bc = claims[i];
+        const partXp = Number(bc.result.xp);
+        if (roomLeft < partXp) break;
+        roomLeft -= partXp;
+        const args = [
+          {
+            player: bc.result.player,
+            petId: BigInt(bc.result.petId),
+            difficulty: Number(bc.result.difficulty),
+            won: Boolean(bc.result.won),
+            xp: partXp,
+            focusStat: Number(bc.result.focusStat),
+            nonce: BigInt(bc.result.nonce),
+            expiry: BigInt(bc.result.expiry),
+          },
+          bc.sig,
+        ] as const;
+        if (mode === "caretaker") {
+          const chain = config.chains.find((x) => x.id === chainId)!;
+          await sendAsCaretaker({
+            pc,
+            chain,
+            target: c.PetProgression,
+            functionName: "claimBattle",
+            args: [...args],
+            value: claimInfo.fee,
+          });
+        } else {
+          const done = await tx.send(t("endless.rewardTx", { xp: partXp }), {
+            ...c.PetProgression,
+            functionName: "claimBattle",
+            args,
+            value: claimInfo.fee,
+          });
+          if (!done) break;
+        }
+        creditedXp += partXp;
+      }
+      if (creditedXp > 0) setClaimOk(t("endless.claimed", { xp: creditedXp }));
+      void refetchClaim();
+      void qc.invalidateQueries();
+    } catch (e) {
+      setClaimErr(friendlyError(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (!data) return null;
   const mine = data.me[0];
+  const prevChunks = myPrevEntry ? weeklyXpChunks(rewards[myPrevEntry.rank - 1] ?? 0) : [];
+  const remChunks = myPrevEntry && claimInfo ? prevChunks.filter((_, idx) => !claimInfo.states[idx]) : [];
+  const remXp = remChunks.reduce((sum, x) => sum + x, 0);
+  let availRoom = claimInfo?.roomToday ?? 900;
+  const claimableNow = remChunks.filter((x) => {
+    if (availRoom < x) return false;
+    availRoom -= x;
+    return true;
+  });
+  const claimableXp = claimableNow.reduce((sum, x) => sum + x, 0);
+
   return (
     <section className="card mb-0 endless-board-card">
       <div className="row between wrap" style={{ gap: 8, alignItems: "center" }}>
@@ -134,12 +265,58 @@ function EndlessBoard({ pet, refreshKey }: { pet: PetView; refreshKey: number })
           <PixelIcon name="trophy" size={16} />
           <span>{t("endless.board")}</span>
         </h3>
+        <span className="xs muted">
+          {t("endless.rewards", { first: rewards[0], second: rewards[1], third: rewards[2] })}
+        </span>
         {mine && (
           <span className="badge gold">
             {t("endless.yourBest", { name: pet.name, wave: mine.wave, rank: mine.rank })}
           </span>
         )}
       </div>
+      {claimErr && (
+        <StatusBanner kind="err" onClose={() => setClaimErr(null)}>
+          {claimErr}
+        </StatusBanner>
+      )}
+      {claimOk && (
+        <StatusBanner kind="ok" onClose={() => setClaimOk(null)}>
+          {claimOk}
+        </StatusBanner>
+      )}
+      <TxStatus {...tx} />
+      {myPrevEntry && claimInfo && (
+        <div style={{ marginTop: 8 }}>
+          {remChunks.length === 0 ? (
+            <div className="badge ok">
+              ✓ {t("endless.alreadyClaimed")} · {names?.[myPrevEntry.petId]?.name ?? pet.name}
+            </div>
+          ) : claimableNow.length === 0 ? (
+            <div className="badge gold">{t("endless.dailyCapReached", { xp: remXp })}</div>
+          ) : (
+            <button
+              type="button"
+              className="btn primary full"
+              disabled={!!busy || !!tx.pending}
+              onClick={() => claimWeeklyPrize(myPrevEntry)}
+            >
+              <PixelIcon name="trophy" size={16} />{" "}
+              {claimableNow.length > 1
+                ? t("endless.claimMulti", {
+                    rank: myPrevEntry.rank,
+                    xp: claimableXp,
+                    count: claimableNow.length,
+                    fee: formatEther(claimInfo.fee),
+                  })
+                : t("endless.claim", {
+                    rank: myPrevEntry.rank,
+                    xp: claimableXp,
+                    fee: formatEther(claimInfo.fee),
+                  })}
+            </button>
+          )}
+        </div>
+      )}
       {data.top.length === 0 ? (
         <p className="muted small mb-0">{t("endless.empty")}</p>
       ) : (
@@ -264,7 +441,7 @@ export function BattleArena({
         endless,
       });
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -291,7 +468,7 @@ export function BattleArena({
       }
       setClaimData({ battleClaim: j.battleClaim ?? null, fallbackVoucher: j.fallbackVoucher ?? null });
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -372,7 +549,7 @@ export function BattleArena({
         setErr(t("select.noProgression"));
       }
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -430,7 +607,7 @@ export function BattleArena({
             </div>
           </button>
 
-          <EndlessBoard pet={pet} refreshKey={boardKey} />
+          <EndlessBoard pet={pet} owner={owner} mode={mode} refreshKey={boardKey} />
 
           <h3 className="small muted" style={{ margin: "6px 0 0", letterSpacing: "0.04em", textTransform: "uppercase" }}>
             {t("select.campaignTitle")}

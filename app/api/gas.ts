@@ -26,8 +26,10 @@ const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 const RPC = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
 const CHAIN_ID = 24888;
 
-const TOP_UP = parseEther("0.003"); // reicht fuer ~10 Pflege-Aktionen (Gebuehr 0.0002 + Gas)
-const LOW = parseEther("0.001"); // erst nachfuellen, wenn das Handy fast leer ist
+const TOP_UP = parseEther("0.0035"); // Standard-Aufladung fuer Pflege & Boss-Gebuehren
+const LOW = parseEther("0.001"); // Standard-Schwelle: nachfuellen, wenn das Handy fast leer ist
+const MAX_NEEDED = parseEther("0.055"); // Max. per Tankstelle abgedeckter Bedarf (inkl. 0.05 ETH Duell-Einsatz auf dem Handy)
+const GAS_BUFFER = parseEther("0.001");
 const MAX_PER_PHONE_DAY = 5;
 const MAX_PER_OWNER_DAY = 10;
 
@@ -100,7 +102,7 @@ export async function POST(request: Request): Promise<Response> {
 
 async function handle(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500);
-  let body: { caretaker?: unknown; chainId?: unknown };
+  let body: { caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -110,11 +112,18 @@ async function handle(request: Request): Promise<Response> {
   if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400);
   if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf dem BDL-Testnetz" }, 400);
 
+  let needed = 0n;
+  if (typeof body.neededWei === "string" && /^\d+$/.test(body.neededWei)) {
+    const parsed = BigInt(body.neededWei);
+    needed = parsed > MAX_NEEDED ? MAX_NEEDED : parsed;
+  }
+  const threshold = needed > 0n ? (needed + GAS_BUFFER > LOW ? needed + GAS_BUFFER : LOW) : LOW;
+
   const pets = { address: deployments[String(CHAIN_ID)].PetNFT as Address, abi: abis.PetNFT };
   const pc = createPublicClient({ transport: http(RPC) });
 
   const balance = await pc.getBalance({ address: caretaker });
-  if (balance >= LOW) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) });
+  if (balance >= threshold) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) });
 
   // Freigaben dieses Handys: Besitzer aus den Events, gegen den aktuellen Contract-Stand geprueft
   const logs = await pc.getLogs({
@@ -145,11 +154,18 @@ async function handle(request: Request): Promise<Response> {
     return json({ code: "GAS_DAILY_LIMIT", error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429);
   }
 
+  const deficit = threshold - balance;
+  const amount = deficit > TOP_UP ? deficit : TOP_UP;
+
   const account = privateKeyToAccount(KEY);
+  const stationBal = await pc.getBalance({ address: account.address });
+  if (stationBal < amount + GAS_BUFFER) {
+    return json({ code: "GAS_EMPTY", error: "Gas-Tankstelle hat nicht genug Test-ETH" }, 503);
+  }
   const wallet = createWalletClient({ account, transport: http(RPC) });
   const chain = { id: CHAIN_ID, name: "BDL", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
-  const hash = await wallet.sendTransaction({ chain, to: caretaker, value: TOP_UP });
+  const hash = await wallet.sendTransaction({ chain, to: caretaker, value: amount });
   const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
   if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500);
-  return json({ ok: true, hash, amount: formatEther(TOP_UP) });
+  return json({ ok: true, hash, amount: formatEther(amount) });
 }

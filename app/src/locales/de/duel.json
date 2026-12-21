@@ -28,6 +28,7 @@
   "errors": {
     "badStake": "Ungültiger Einsatz (z. B. 0.001).",
     "phoneLimit": "Auf dem Handy gilt ein Sicherheitslimit von max. 0.05 ETH Einsatz.",
+    "phoneLowBalance": "Zu wenig ETH auf dem Handy-Schlüssel (vorhanden: {{have}} ETH, benötigt: {{need}} ETH + Gas). Wähle einen kleineren Einsatz oder spiele am PC.",
     "createFailed": "Duell konnte nicht erstellt werden.",
     "joinFailed": "Duell konnte nicht angenommen werden.",
     "noDuelId": "Duell-ID konnte nicht ermittelt werden.",

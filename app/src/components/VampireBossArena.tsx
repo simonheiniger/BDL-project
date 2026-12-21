@@ -28,8 +28,11 @@ import {
 import {
   activeEvolutionsFor,
   evolutionUnlockedBy,
+  evolutionsForUpgrade,
   getBossSprites,
 } from "./VampireBossSprites";
+
+const UPGRADE_BY_ID = Object.fromEntries(ARENA_UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
 const W = 680;
 const H = 360;
@@ -658,6 +661,7 @@ export function VampireBossArena({
     bShotgunRecoil: number;
     magnetPullLeft: number;
     globalMagnetLeft: number;
+    bossMagnetFired: boolean;
     shrineBuffActive: boolean;
     eventSpawnCd: number;
     eliteChestsDropped: number;
@@ -816,6 +820,7 @@ export function VampireBossArena({
       bShotgunRecoil: 0,
       magnetPullLeft: 0,
       globalMagnetLeft: 0,
+      bossMagnetFired: false,
       shrineBuffActive: false,
       eventSpawnCd: runMod === "treasure" ? 13 : 20,
       eliteChestsDropped: 0,
@@ -939,8 +944,9 @@ export function VampireBossArena({
       }
       if (g.bHp <= 0 && !g.ended && endless) {
         g.phase = "boss_dying";
-        g.transitionTotal = 2.2; // 1.5s ruhiges Aufloesen + 0.7s stiller Moment vor Raumwechsel
-        g.transitionLeft = 2.2;
+        g.transitionTotal = 2.4; // 1.5s ruhiges Aufloesen + Magnet-Sog fuer alle Gems & Truhen vor Raumwechsel
+        g.transitionLeft = 2.4;
+        g.bossMagnetFired = false;
         g.deathBurstCd = 0.05;
         g.bChargeWarn = 0;
         g.bChargeLeft = 0;
@@ -1042,7 +1048,7 @@ export function VampireBossArena({
       g.mines.length = 0;
       g.arenaEvents.length = 0;
       g.ghosts.length = 0;
-      g.pHp = Math.min(g.pMaxHp, g.pHp + g.pMaxHp * 0.25);
+      g.pHp = Math.min(g.pMaxHp, g.pHp + g.pMaxHp * 0.35);
       addFloat(g.px, g.py - 34, tb("endless.waveUp", { wave: g.wave }), "#fde047", true);
       setCurDiff(difficulty);
       setCurSkin(g.skin);
@@ -1061,7 +1067,7 @@ export function VampireBossArena({
         addFloat(g.px, g.py - 22, tb("float.shield"), "#38bdf8", true);
         return;
       }
-      const waveDmg = endless ? 1 + (g.wave - 1) * 0.16 : 1;
+      const waveDmg = endless ? 1 + (g.wave - 1) * 0.1 : 1;
       const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1) * waveDmg));
       g.pHp = Math.max(0, g.pHp - dmg);
       g.invuln = 0.6;
@@ -1132,7 +1138,7 @@ export function VampireBossArena({
             : 9;
       if (!ignoreCap && g.minions.length >= cap) return;
       const mobScale = endless ? endlessMobScale(g.wave) : 1;
-      const mobSpdScale = endless ? 1 + Math.min(0.65, (g.wave - 1) * 0.08) : 1;
+      const mobSpdScale = endless ? 1 + Math.min(0.45, (g.wave - 1) * 0.055) : 1;
       const baseHp = Math.round((42 + difficulty * 24 + Math.round(str * 0.32)) * mobScale);
       const hp = elite ? Math.round(baseHp * 2.25) : baseHp;
       const behavior = behaviorOverride ?? defaultMinionBehavior(elite);
@@ -1249,7 +1255,7 @@ export function VampireBossArena({
       const angLead = Math.atan2(lead.y - g.by, lead.x - g.bx);
       const rage = g.enraged;
       const baseDmg = difficulty === 0 ? 20 : difficulty === 1 ? 28 : difficulty === 2 ? 34 : 40;
-      const waveCdMult = endless ? Math.max(0.68, 1 - (g.wave - 1) * 0.04) : 1;
+      const waveCdMult = endless ? Math.max(0.76, 1 - (g.wave - 1) * 0.028) : 1;
 
       // === ENDLOS-BOSSE 4-7 MIT EINZIGARTIGEN FAEHIGKEITEN ===
       if (g.skin === 4) {
@@ -2506,6 +2512,13 @@ export function VampireBossArena({
           const ev = g.arenaEvents[i];
           if (ev.kind === "magnet_chest") {
             ev.life -= dt;
+            if (g.phase === "boss_dying" && g.globalMagnetLeft > 0) {
+              const cdx = g.px - ev.x;
+              const cdy = g.py - ev.y;
+              const cd = Math.hypot(cdx, cdy) || 1;
+              ev.x += (cdx / cd) * 520 * dt;
+              ev.y += (cdy / cd) * 520 * dt;
+            }
             if (Math.hypot(g.px - ev.x, g.py - ev.y) < 26) {
               g.globalMagnetLeft = 1.6;
               const heal = Math.round(g.pMaxHp * 0.08);
@@ -2520,6 +2533,13 @@ export function VampireBossArena({
             if (ev.life <= 0) g.arenaEvents.splice(i, 1);
           } else if (ev.kind === "elite_chest") {
             ev.life -= dt;
+            if (g.phase === "boss_dying" && g.globalMagnetLeft > 0) {
+              const cdx = g.px - ev.x;
+              const cdy = g.py - ev.y;
+              const cd = Math.hypot(cdx, cdy) || 1;
+              ev.x += (cdx / cd) * 520 * dt;
+              ev.y += (cdy / cd) * 520 * dt;
+            }
             if (Math.hypot(g.px - ev.x, g.py - ev.y) < 26) {
               // Elite-Schatztruhe: levelt sofort ein zufaelliges Upgrade gratis um +1 hoch!
               const owned = ARENA_UPGRADES.filter((u) => {
@@ -2593,10 +2613,10 @@ export function VampireBossArena({
         if (g.phase === "mobs") {
           if (g.mobsSpawned < g.mobsTotal) {
             g.mobSpawnCd -= dt;
-            const liveCap = endless ? Math.min(16, 8 + Math.floor((g.wave - 1) * 1.1)) : 8;
+            const liveCap = endless ? Math.min(14, 7 + Math.floor((g.wave - 1) * 0.9)) : 8;
             if (g.mobSpawnCd <= 0 && g.minions.length < liveCap) {
               g.mobSpawnCd = endless
-                ? Math.max(0.34, 0.98 - g.wave * 0.055)
+                ? Math.max(0.44, 1.05 - g.wave * 0.045)
                 : Math.max(0.55, 1.05 - difficulty * 0.12);
               const batch = Math.min(endless && g.wave >= 4 ? 3 : 2, g.mobsTotal - g.mobsSpawned);
               for (let k = 0; k < batch; k++) {
@@ -2764,7 +2784,24 @@ export function VampireBossArena({
           g.transitionLeft -= dt;
           g.deathBurstCd -= dt;
           const elapsed = Math.max(0, g.transitionTotal - g.transitionLeft);
-          const dissolveProg = Math.min(1, elapsed / 1.5); // 0..1 in den ersten 1.5s, danach 0.7s ruhiger Stopp
+          const dissolveProg = Math.min(1, elapsed / 1.5); // 0..1 in den ersten 1.5s, danach Loot-Magnet vor Raumwechsel
+          if (!g.bossMagnetFired && elapsed >= 0.45) {
+            g.bossMagnetFired = true;
+            const hasLoot =
+              g.gems.length > 0 || g.arenaEvents.some((ev) => ev.kind === "elite_chest" || ev.kind === "magnet_chest");
+            g.globalMagnetLeft = Math.max(g.globalMagnetLeft, 2.6);
+            if (hasLoot) {
+              g.novas.push({ x: g.px, y: g.py, r: 10, maxR: 165, color: "#fde047", life: 0.5, maxLife: 0.5 });
+              spawnParticles(g.px, g.py, "#fde047", 14, 120, 3);
+              addFloat(g.px, g.py - 28, tb("endless.lootMagnet"), "#fde047", true);
+            }
+          }
+          const lootRemaining =
+            g.gems.length > 0 || g.arenaEvents.some((ev) => ev.kind === "elite_chest" || ev.kind === "magnet_chest");
+          if (g.bossMagnetFired && lootRemaining) {
+            g.globalMagnetLeft = Math.max(g.globalMagnetLeft, 0.35);
+            g.invuln = Math.max(g.invuln, 1.5);
+          }
           if (dissolveProg < 1 && g.deathBurstCd <= 0) {
             g.deathBurstCd = 0.07;
             // Sanft aufsteigende Licht-Partikel entlang der Aufloesungskante (von unten nach oben)
@@ -2783,8 +2820,8 @@ export function VampireBossArena({
               });
             }
           }
-          if (g.transitionLeft <= 0) {
-            // Nach dem kurzen ruhigen Stopp sanft in den naechsten Raum ueberblenden
+          if (g.transitionLeft <= 0 && (!lootRemaining || g.transitionLeft <= -2.2)) {
+            // Erst wenn der Magnet alle Gems & Truhen eingesammelt hat, sanft in den naechsten Raum ueberblenden
             g.phase = "room_warp";
             g.transitionTotal = 1.4;
             g.transitionLeft = 1.4;
@@ -4010,7 +4047,7 @@ export function VampireBossArena({
             const bossSpd =
               (difficulty === 0 ? 58 : difficulty === 1 ? 46 : difficulty === 2 ? 68 : 76) *
               (g.enraged ? 1.32 : 1) *
-              (endless ? 1 + Math.min(0.4, (g.wave - 1) * 0.045) : 1) *
+              (endless ? 1 + Math.min(0.28, (g.wave - 1) * 0.03) : 1) *
               (runMod === "bloodmoon" ? 1.14 : 1) *
               (g.bossSlowLeft > 0 ? 0.55 : 1);
             if (dist > 95) {
@@ -4398,7 +4435,7 @@ export function VampireBossArena({
           const dy = g.py - gem.y;
           const d = Math.hypot(dx, dy) || 1;
           if (d < 95 || g.globalMagnetLeft > 0) {
-            const pull = g.globalMagnetLeft > 0 ? 480 : 250;
+            const pull = g.phase === "boss_dying" ? 640 : g.globalMagnetLeft > 0 ? 480 : 250;
             gem.x += (dx / d) * pull * dt;
             gem.y += (dy / d) * pull * dt;
           }
@@ -7149,11 +7186,22 @@ export function VampireBossArena({
             </div>
             {activeEvos.length > 0 && (
               <div className="vs-evo-chips">
-                {activeEvos.map((ev) => (
-                  <span key={ev.id} className="vs-evo-chip" style={{ borderColor: ev.color, color: ev.color }} title={tb(`evolutions.${ev.id}.desc`, { defaultValue: ev.desc })}>
-                    ★ {tb(`evolutions.${ev.id}.name`, { defaultValue: ev.name })}
-                  </span>
-                ))}
+                {activeEvos.map((ev) => {
+                  const uA = UPGRADE_BY_ID[ev.pair[0]];
+                  const uB = UPGRADE_BY_ID[ev.pair[1]];
+                  const pairText = `${upName(uA.id, uA.name)} + ${upName(uB.id, uB.name)}`;
+                  return (
+                    <span
+                      key={ev.id}
+                      className="vs-evo-chip"
+                      style={{ borderColor: ev.color, color: ev.color }}
+                      title={`${pairText}: ${tb(`evolutions.${ev.id}.desc`, { defaultValue: ev.desc })}`}
+                    >
+                      ★ {tb(`evolutions.${ev.id}.name`, { defaultValue: ev.name })}
+                      <span className="vs-evo-pair">({pairText})</span>
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -7252,37 +7300,85 @@ export function VampireBossArena({
         )}
 
         {/* PAUSE-OVERLAY */}
-        {manualPaused && !levelChoices && !endOverlay && (
-          <div className="va-upgrade-overlay">
-            <div className="vs-levelup-panel" style={{ maxWidth: 320, textAlign: "center" }}>
-              <div className="va-upgrade-title">{tb("arena.pausedTitle")}</div>
-              <div className="small muted" style={{ marginBottom: 14 }}>
-                {endless ? `${tb("endless.wave", { wave: hud.wave })} · ` : ""}
-                {tb("end.levelValue", { level: hud.level })} · {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:
-                {String(hud.elapsedSec % 60).padStart(2, "0")}
-              </div>
-              <div className="stack-sm">
-                <button type="button" className="btn primary full" onClick={togglePause}>
-                  {tb("arena.resume")}
-                </button>
-                {onCancel && (
-                  <button
-                    type="button"
-                    className="btn ghost full"
-                    onClick={() => {
-                      resetJoy();
-                      stopArenaMusic();
-                      setLandscapeMode(false);
-                      onCancel();
-                    }}
-                  >
-                    {tb("arena.leave")}
-                  </button>
+        {manualPaused && !levelChoices && !endOverlay && (() => {
+          const seenEvos = new Set<string>();
+          const pauseCombos: { id: string; color: string; name: string; a: UpgradeDef; b: UpgradeDef; ownedA: boolean; ownedB: boolean }[] = [];
+          for (const u of activeUpgrades) {
+            for (const { evo } of evolutionsForUpgrade(u.id)) {
+              if (seenEvos.has(evo.id)) continue;
+              seenEvos.add(evo.id);
+              const a = UPGRADE_BY_ID[evo.pair[0]];
+              const b = UPGRADE_BY_ID[evo.pair[1]];
+              pauseCombos.push({
+                id: evo.id,
+                color: evo.color,
+                name: tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name }),
+                a,
+                b,
+                ownedA: (hud.upgrades[a.id] ?? 0) > 0,
+                ownedB: (hud.upgrades[b.id] ?? 0) > 0,
+              });
+            }
+          }
+          pauseCombos.sort((x, y) => Number(y.ownedA && y.ownedB) - Number(x.ownedA && x.ownedB));
+          return (
+            <div className="va-upgrade-overlay">
+              <div className="vs-levelup-panel" style={{ maxWidth: 380, textAlign: "center" }}>
+                <div className="va-upgrade-title">{tb("arena.pausedTitle")}</div>
+                <div className="small muted" style={{ marginBottom: 12 }}>
+                  {endless ? `${tb("endless.wave", { wave: hud.wave })} · ` : ""}
+                  {tb("end.levelValue", { level: hud.level })} · {String(Math.floor(hud.elapsedSec / 60)).padStart(2, "0")}:
+                  {String(hud.elapsedSec % 60).padStart(2, "0")}
+                </div>
+                {pauseCombos.length > 0 && (
+                  <div className="va-pause-combos">
+                    <div className="va-pause-combos-title">★ {tb("arena.comboPauseTitle")}</div>
+                    {pauseCombos.map((c) => {
+                      const active = c.ownedA && c.ownedB;
+                      return (
+                        <div key={c.id} className={`va-pause-combo-row ${active ? "is-active" : ""}`}>
+                          <span className={`va-uc-pair-chip ${c.ownedA ? "owned" : ""}`} style={{ borderColor: c.a.color }}>
+                            <PixelIcon name={c.a.icon} size={11} /> {upName(c.a.id, c.a.name)}
+                            {!c.ownedA ? ` (${tb("arena.comboMissing")})` : ""}
+                          </span>
+                          <span className="va-uc-pair-plus">+</span>
+                          <span className={`va-uc-pair-chip ${c.ownedB ? "owned" : ""}`} style={{ borderColor: c.b.color }}>
+                            <PixelIcon name={c.b.icon} size={11} /> {upName(c.b.id, c.b.name)}
+                            {!c.ownedB ? ` (${tb("arena.comboMissing")})` : ""}
+                          </span>
+                          <span className="va-uc-combo-arrow">→</span>
+                          <span className="va-uc-combo-res" style={{ color: c.color }}>
+                            {active ? "★ " : ""}
+                            {c.name}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
+                <div className="stack-sm">
+                  <button type="button" className="btn primary full" onClick={togglePause}>
+                    {tb("arena.resume")}
+                  </button>
+                  {onCancel && (
+                    <button
+                      type="button"
+                      className="btn ghost full"
+                      onClick={() => {
+                        resetJoy();
+                        stopArenaMusic();
+                        setLandscapeMode(false);
+                        onCancel();
+                      }}
+                    >
+                      {tb("arena.leave")}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
         {levelChoices && (
           <div className="va-upgrade-overlay">
             <div className="vs-levelup-panel">
@@ -7294,6 +7390,10 @@ export function VampireBossArena({
                   const curLv = hud.upgrades[u.id] ?? 0;
                   const nextLv = curLv + 1;
                   const evo = evolutionUnlockedBy(hud.upgrades, u.id);
+                  const relatedEvos = evolutionsForUpgrade(u.id);
+                  const evoPartner = evo
+                    ? UPGRADE_BY_ID[evo.pair[0] === u.id ? evo.pair[1] : evo.pair[0]]
+                    : null;
                   return (
                     <button
                       key={u.id}
@@ -7316,11 +7416,47 @@ export function VampireBossArena({
                       </div>
                       <strong className="va-uc-name">{upName(u.id, u.name)}</strong>
                       <span className="va-uc-desc">{tb(`upgrades.${u.id}.desc`, { defaultValue: u.desc })}</span>
-                      {evo && (
-                        <span className="va-uc-evo-tag" style={{ color: evo.color }}>
-                          {tb("arena.combo", { name: tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name }) })}
-                        </span>
-                      )}
+                      {evo && evoPartner ? (
+                        <div className="va-uc-evo-box is-unlock" style={{ borderColor: evo.color }}>
+                          <div className="va-uc-evo-head" style={{ color: evo.color }}>
+                            ★ {tb("arena.comboUnlock", { name: tb(`evolutions.${evo.id}.name`, { defaultValue: evo.name }) })}
+                          </div>
+                          <div className="va-uc-evo-pair">
+                            <span className="va-uc-pair-chip" style={{ borderColor: u.color }}>
+                              <PixelIcon name={u.icon} size={11} /> {upName(u.id, u.name)}
+                            </span>
+                            <span className="va-uc-pair-plus">+</span>
+                            <span className="va-uc-pair-chip owned" style={{ borderColor: evoPartner.color }}>
+                              <PixelIcon name={evoPartner.icon} size={11} /> {upName(evoPartner.id, evoPartner.name)}
+                            </span>
+                          </div>
+                          <div className="va-uc-evo-desc">{tb(`evolutions.${evo.id}.desc`, { defaultValue: evo.desc })}</div>
+                        </div>
+                      ) : relatedEvos.length > 0 ? (
+                        <div className="va-uc-combo-hints">
+                          {relatedEvos.map(({ evo: rel, partner: partnerId }) => {
+                            const partner = UPGRADE_BY_ID[partnerId];
+                            const hasPartner = (hud.upgrades[partnerId] ?? 0) > 0;
+                            const isActive = curLv > 0 && hasPartner;
+                            return (
+                              <div
+                                key={rel.id}
+                                className={`va-uc-combo-hint ${isActive ? "is-active" : ""}`}
+                                style={isActive ? { borderColor: rel.color } : undefined}
+                              >
+                                <span>{isActive ? `★ ${tb("arena.comboActive")}:` : `${tb("arena.comboWith")}:`}</span>
+                                <span className={`va-uc-pair-chip ${hasPartner ? "owned" : ""}`} style={{ borderColor: partner.color }}>
+                                  <PixelIcon name={partner.icon} size={11} /> {upName(partner.id, partner.name)}
+                                </span>
+                                <span className="va-uc-combo-arrow">→</span>
+                                <span className="va-uc-combo-res" style={{ color: rel.color }}>
+                                  {tb(`evolutions.${rel.id}.name`, { defaultValue: rel.name })}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : null}
                     </button>
                   );
                 })}

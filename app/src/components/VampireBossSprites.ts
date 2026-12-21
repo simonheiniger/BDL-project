@@ -166,6 +166,16 @@ export function evolutionUnlockedBy(
   return null;
 }
 
+/** Alle Synergie-Kombos, an denen ein Upgrade beteiligt ist (inkl. Partner-ID) */
+export function evolutionsForUpgrade(id: UpgradeId): { evo: EvolutionDef; partner: UpgradeId }[] {
+  const out: { evo: EvolutionDef; partner: UpgradeId }[] = [];
+  for (const ev of WEAPON_EVOLUTIONS) {
+    if (ev.pair[0] === id) out.push({ evo: ev, partner: ev.pair[1] });
+    else if (ev.pair[1] === id) out.push({ evo: ev, partner: ev.pair[0] });
+  }
+  return out;
+}
+
 // === 16-BIT PIXEL ART MATRICES ===
 
 const SLIME_PAL: Record<string, string> = {

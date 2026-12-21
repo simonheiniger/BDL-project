@@ -6,8 +6,8 @@ import { useChainId, usePublicClient, useSignMessage } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address, type TransactionReceipt } from "viem";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
-import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
-import { caretakerKey, sendAsCaretaker } from "../caretaker";
+import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { caretakerAddress, caretakerKey, ensureGas, sendAsCaretaker } from "../caretaker";
 import { privateKeyToAccount } from "viem/accounts";
 import { API_BASE } from "../native";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
@@ -515,8 +515,24 @@ export function DuelPanel({
       const oppName = targetName || (targetAddress ? short(targetAddress) : undefined);
 
       if (mode === "caretaker") {
-        // SOFORT-START auf dem Handy: Tx laeuft lautlos im Hintergrund waehrend das Spiel schon offen ist!
+        // Vorab pruefen, ob der Handy-Schluessel genug ETH fuer Einsatz + Gas hat (sonst nicht erst das Spiel starten!)
         const chain = config.chains.find((x) => x.id === chainId)!;
+        const phoneAddr = caretakerAddress();
+        if (stakeWei > 0n) {
+          await ensureGas(pc, chain, phoneAddr, stakeWei);
+          const bal = await pc.getBalance({ address: phoneAddr });
+          if (bal < stakeWei + 150_000_000_000_000n) {
+            setInfo({
+              kind: "err",
+              text: t("errors.phoneLowBalance", {
+                have: Number(formatEther(bal)).toFixed(4),
+                need: stakeStr || formatEther(stakeWei),
+              }),
+            });
+            return;
+          }
+        }
+        // SOFORT-START auf dem Handy: Tx laeuft lautlos im Hintergrund waehrend das Spiel schon offen ist!
         const txPromise = sendAsCaretaker({
           pc,
           chain,
@@ -526,7 +542,7 @@ export function DuelPanel({
           value: stakeWei,
         }).catch((err) => {
           setPlayModal(null);
-          setInfo({ kind: "err", text: (err as Error).message || t("errors.createFailed") });
+          setInfo({ kind: "err", text: friendlyError(err) || t("errors.createFailed") });
           return null;
         });
         bgTxRef.current = txPromise;
@@ -567,7 +583,7 @@ export function DuelPanel({
       });
       void refetchDuels();
     } catch (e) {
-      setInfo({ kind: "err", text: (e as Error).message });
+      setInfo({ kind: "err", text: friendlyError(e) });
     }
   }
 
@@ -588,8 +604,24 @@ export function DuelPanel({
       if (!seedRes.ok) throw new Error(apiErrorText(sj, t("errors.joinFailed")));
 
       if (mode === "caretaker") {
-        // SOFORT-START auf dem Handy: joinDuel laeuft im Hintergrund waehrend das Spiel schon offen ist!
+        // Vorab pruefen, ob der Handy-Schluessel genug ETH fuer Einsatz + Gas hat
         const chain = config.chains.find((x) => x.id === chainId)!;
+        const phoneAddr = caretakerAddress();
+        if (d.stake > 0n) {
+          await ensureGas(pc, chain, phoneAddr, d.stake);
+          const bal = await pc.getBalance({ address: phoneAddr });
+          if (bal < d.stake + 150_000_000_000_000n) {
+            setInfo({
+              kind: "err",
+              text: t("errors.phoneLowBalance", {
+                have: Number(formatEther(bal)).toFixed(4),
+                need: stakeEth,
+              }),
+            });
+            return;
+          }
+        }
+        // SOFORT-START auf dem Handy: joinDuel laeuft im Hintergrund waehrend das Spiel schon offen ist!
         const txPromise = sendAsCaretaker({
           pc,
           chain,
@@ -599,7 +631,7 @@ export function DuelPanel({
           value: d.stake,
         }).catch((err) => {
           setPlayModal(null);
-          setInfo({ kind: "err", text: (err as Error).message || t("errors.joinFailed") });
+          setInfo({ kind: "err", text: friendlyError(err) || t("errors.joinFailed") });
           return null;
         });
         bgTxRef.current = txPromise;
@@ -634,7 +666,7 @@ export function DuelPanel({
         opponentLevel: creatorInfo?.level ?? null,
       });
     } catch (e) {
-      setInfo({ kind: "err", text: (e as Error).message });
+      setInfo({ kind: "err", text: friendlyError(e) });
     }
   }
 
@@ -740,7 +772,7 @@ export function DuelPanel({
       void refetchDuels();
     } catch (e) {
       setBusy(null);
-      setInfo({ kind: "err", text: (e as Error).message });
+      setInfo({ kind: "err", text: friendlyError(e) });
     }
   }
 
@@ -929,7 +961,7 @@ export function DuelPanel({
               <button
                 type="button"
                 className="btn ghost small"
-                onClick={() => loadMyScores(true).catch((e) => setInfo({ kind: "err", text: (e as Error).message }))}
+                onClick={() => loadMyScores(true).catch((e) => setInfo({ kind: "err", text: friendlyError(e) }))}
               >
                 {t("hub.showScores")}
               </button>

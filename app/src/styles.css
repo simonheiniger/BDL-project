@@ -9107,6 +9107,132 @@ tr.mine {
   background: rgba(9, 7, 20, 0.75);
   border: 1px solid currentColor;
 }
+.va-uc-evo-box {
+  width: 100%;
+  margin-top: 4px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(9, 7, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+}
+.va-uc-evo-box.is-unlock {
+  background: linear-gradient(180deg, rgba(253, 224, 71, 0.16), rgba(9, 7, 20, 0.85));
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.25);
+}
+.va-uc-evo-head {
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  line-height: 1.25;
+  text-align: center;
+}
+.va-uc-evo-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  font-size: 0.64rem;
+}
+.va-uc-pair-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  font-weight: 600;
+  font-size: 0.62rem;
+  line-height: 1.25;
+}
+.va-uc-pair-chip.owned {
+  background: rgba(74, 222, 128, 0.16);
+}
+.va-uc-pair-plus {
+  color: #fde047;
+  font-weight: 800;
+  font-size: 0.68rem;
+}
+.va-uc-evo-desc {
+  font-size: 0.62rem;
+  line-height: 1.25;
+  color: #e2e8f0;
+  text-align: center;
+}
+.va-uc-combo-hints {
+  width: 100%;
+  margin-top: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.va-uc-combo-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(9, 7, 20, 0.62);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  font-size: 0.6rem;
+  line-height: 1.2;
+  color: #cbd5e1;
+}
+.va-uc-combo-hint.is-active {
+  border-style: solid;
+  background: rgba(253, 224, 71, 0.1);
+}
+.va-uc-combo-arrow {
+  opacity: 0.7;
+}
+.va-uc-combo-res {
+  font-family: var(--font-pixel);
+  font-size: 0.48rem;
+}
+.vs-evo-pair {
+  font-family: var(--font-sans, sans-serif);
+  font-size: 0.62rem;
+  opacity: 0.82;
+  margin-left: 4px;
+  font-weight: 500;
+}
+.va-pause-combos {
+  margin: 0 0 12px;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(9, 7, 20, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  max-height: 130px;
+  overflow-y: auto;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.va-pause-combos-title {
+  font-family: var(--font-pixel);
+  font-size: 0.56rem;
+  color: #fde047;
+  margin-bottom: 2px;
+}
+.va-pause-combo-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 0.68rem;
+  color: #cbd5e1;
+}
+.va-pause-combo-row.is-active {
+  color: #fef08a;
+}
 
 /* In-Arena Niederlage / Sieg Overlay (verhindert abruptes Seiten-Springen!) */
 .va-end-overlay {
@@ -9400,6 +9526,30 @@ tr.mine {
   font-size: 0.48rem;
   padding: 2px 5px;
   background: rgba(15, 11, 32, 0.72);
+}
+.va-wrap.va-fullscreen .vs-evo-pair {
+  display: none;
+}
+.va-wrap.va-fullscreen .va-uc-evo-box {
+  padding: 3px 4px;
+  gap: 2px;
+}
+.va-wrap.va-fullscreen .va-uc-evo-head {
+  font-size: 0.44rem;
+}
+.va-wrap.va-fullscreen .va-uc-pair-chip {
+  font-size: 0.54rem;
+  padding: 1px 3px;
+}
+.va-wrap.va-fullscreen .va-uc-evo-desc {
+  display: none;
+}
+.va-wrap.va-fullscreen .va-uc-combo-hint {
+  font-size: 0.52rem;
+  padding: 2px 4px;
+}
+.va-wrap.va-fullscreen .va-uc-combo-res {
+  font-size: 0.42rem;
 }
 .va-wrap.va-fullscreen .va-canvas-shell {
   flex: 1 1 auto;

@@ -65,5 +65,7 @@ export function weeklyXpChunks(totalXp: number): number[] {
 }
 export const weeklyClaimNonceKey = (chainId: number, week: number, petId: string, chunkIdx: number) =>
   chunkIdx === 0 ? `bdl-weekly:${chainId}:${week}:${petId}` : `bdl-weekly:${chainId}:${week}:${petId}:${chunkIdx}`;
+export const endlessWeeklyClaimNonceKey = (chainId: number, week: number, petId: string, chunkIdx: number) =>
+  `bdl-endless-weekly:${chainId}:${week}:${petId}:${chunkIdx}`;
 /** Spiele, die AGI trainieren (focusStat 1), alle anderen INT (2) – wie AGI_GAMES in _games.ts */
 export const WEEKLY_AGI: ReadonlySet<WeeklyGame> = new Set(["snake", "breakout", "space", "tower", "flappy"]);

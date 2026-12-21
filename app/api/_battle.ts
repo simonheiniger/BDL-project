@@ -417,10 +417,10 @@ export const endlessBoss = (wave: number): BossDifficulty => {
 };
 /** Varianten-Runde der Welle: 0 = Original, 1.. = Variante (Farbe/Name), gedeckelt */
 export const endlessVariant = (wave: number) => Math.min(ENDLESS.variants - 1, Math.floor((wave - 1) / SKIN_BEHAVIOR.length));
-/** Staerke-Faktor der Welle (1.0 in Welle 1) fuer Boss-HP — waechst exponentiell mit Spieler-Upgrades mit */
-export const endlessBossScale = (wave: number) => Math.pow(1.38, Math.max(0, wave - 1));
+/** Staerke-Faktor der Welle (1.0 in Welle 1) fuer Boss-HP — waechst moderat mit Spieler-Upgrades mit */
+export const endlessBossScale = (wave: number) => Math.pow(1.26, Math.max(0, wave - 1));
 /** Staerke-Faktor fuer Mob-HP pro Welle (1.0 in Welle 1) */
-export const endlessMobScale = (wave: number) => Math.pow(1.28, Math.max(0, wave - 1));
+export const endlessMobScale = (wave: number) => Math.pow(1.19, Math.max(0, wave - 1));
 
 /** XP fuer einen Endlos-Lauf: waechst mit der erreichten Welle */
 export function endlessXp(wave: number, kills: number): number {
