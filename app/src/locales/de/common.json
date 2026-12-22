@@ -15,5 +15,19 @@
     "play": "Spielen",
     "puzzle": "Rätseln",
     "feed": "Füttern"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "sound": "Ton",
+    "soundOn": "An",
+    "soundOff": "Stumm",
+    "sfxVolume": "Effekte (SFX)",
+    "musicVolume": "Musik",
+    "testSound": "Test",
+    "haptics": "Vibration",
+    "hapticsOn": "An",
+    "hapticsOff": "Aus",
+    "moreDevice": "Gerät, NFC & Push öffnen",
+    "done": "Fertig"
   }
 }

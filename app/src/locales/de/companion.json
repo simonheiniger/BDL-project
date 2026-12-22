@@ -20,6 +20,8 @@
     "noHouse": "Kein Haus",
     "houseUnlocked": "Haus #{{id}} · {{mins}}m",
     "petOptions": "Pet-Optionen",
+    "prevPet": "Vorheriges Pet",
+    "nextPet": "Nächstes Pet",
     "moveOutOf": "Aus Haus #{{id}} ausziehen",
     "confirmMoveOut": "Wirklich ausziehen?",
     "moveOut": "Ausziehen",

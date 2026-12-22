@@ -1,8 +1,77 @@
 // Kleiner 8-Bit WebAudio Chiptune-Synthesizer fuer Retro-Minispiele (0 Abhaengigkeiten)
 
+export type AudioSettings = {
+  muted: boolean;
+  sfxVolume: number;
+  musicVolume: number;
+  haptics: boolean;
+};
+
+const SETTINGS_KEY = "bdl.audio-settings";
+const DEFAULT_SETTINGS: AudioSettings = {
+  muted: false,
+  sfxVolume: 0.8,
+  musicVolume: 0.7,
+  haptics: true,
+};
+
+function clamp01(v: unknown, fallback: number): number {
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
+
+function loadSettings(): AudioSettings {
+  if (typeof window === "undefined") return { ...DEFAULT_SETTINGS };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const p = JSON.parse(raw) as Partial<AudioSettings>;
+    return {
+      muted: typeof p.muted === "boolean" ? p.muted : DEFAULT_SETTINGS.muted,
+      sfxVolume: clamp01(p.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+      musicVolume: clamp01(p.musicVolume, DEFAULT_SETTINGS.musicVolume),
+      haptics: typeof p.haptics === "boolean" ? p.haptics : DEFAULT_SETTINGS.haptics,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
 let ctx: AudioContext | null = null;
-let muted = false;
+let audioSettings: AudioSettings = loadSettings();
+const settingsListeners = new Set<() => void>();
 let iosAudioUnlocked = false;
+
+export function getAudioSettings(): AudioSettings {
+  return audioSettings;
+}
+
+export function subscribeAudioSettings(cb: () => void): () => void {
+  settingsListeners.add(cb);
+  return () => settingsListeners.delete(cb);
+}
+
+export function setAudioSettings(patch: Partial<AudioSettings>): AudioSettings {
+  audioSettings = {
+    muted: patch.muted !== undefined ? !!patch.muted : audioSettings.muted,
+    sfxVolume: patch.sfxVolume !== undefined ? clamp01(patch.sfxVolume, audioSettings.sfxVolume) : audioSettings.sfxVolume,
+    musicVolume: patch.musicVolume !== undefined ? clamp01(patch.musicVolume, audioSettings.musicVolume) : audioSettings.musicVolume,
+    haptics: patch.haptics !== undefined ? !!patch.haptics : audioSettings.haptics,
+  };
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(audioSettings));
+  } catch {
+    /* ignorieren */
+  }
+  syncMusicGain();
+  settingsListeners.forEach((cb) => cb());
+  return audioSettings;
+}
+
+export function isHapticsEnabled(): boolean {
+  return audioSettings.haptics;
+}
 
 // 1-Sample stilles WAV (46 Bytes) zum Umschalten der iOS-Audio-Session auf "playback"
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -43,7 +112,7 @@ if (typeof window !== "undefined") {
 }
 
 function getCtx(): AudioContext | null {
-  if (muted || typeof window === "undefined") return null;
+  if (audioSettings.muted || typeof window === "undefined") return null;
   unlockIosAudio();
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -55,25 +124,25 @@ function getCtx(): AudioContext | null {
 }
 
 export function isSfxMuted() {
-  return muted;
+  return audioSettings.muted;
 }
 
 export function toggleSfxMuted(): boolean {
-  muted = !muted;
-  syncMusicGain();
-  return muted;
+  return setAudioSettings({ muted: !audioSettings.muted }).muted;
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = "square", gain = 0.08, endFreq?: number, delay = 0) {
+  if (audioSettings.muted || audioSettings.sfxVolume <= 0.001) return;
   const c = getCtx();
   if (!c) return;
+  const effGain = Math.max(0.001, gain * audioSettings.sfxVolume);
   const now = c.currentTime + delay;
   const osc = c.createOscillator();
   const g = c.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
   if (endFreq !== undefined) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
-  g.gain.setValueAtTime(gain, now);
+  g.gain.setValueAtTime(effGain, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + dur);
   osc.connect(g);
   g.connect(c.destination);
@@ -82,8 +151,10 @@ function tone(freq: number, dur: number, type: OscillatorType = "square", gain =
 }
 
 function noiseBurst(dur: number, gain = 0.09, filterFreq = 1200, delay = 0) {
+  if (audioSettings.muted || audioSettings.sfxVolume <= 0.001) return;
   const c = getCtx();
   if (!c) return;
+  const effGain = Math.max(0.001, gain * audioSettings.sfxVolume);
   const now = c.currentTime + delay;
   const len = Math.max(1, Math.floor(c.sampleRate * dur));
   const buf = c.createBuffer(1, len, c.sampleRate);
@@ -95,7 +166,7 @@ function noiseBurst(dur: number, gain = 0.09, filterFreq = 1200, delay = 0) {
   filt.type = "lowpass";
   filt.frequency.setValueAtTime(filterFreq, now);
   const g = c.createGain();
-  g.gain.setValueAtTime(gain, now);
+  g.gain.setValueAtTime(effGain, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + dur);
   src.connect(filt);
   filt.connect(g);
@@ -458,10 +529,15 @@ let musicDucked = false;
 let musicStep = 0;
 let musicNextTime = 0;
 
+function targetMusicGain(): number {
+  if (audioSettings.muted || audioSettings.musicVolume <= 0.001) return 0.0001;
+  return audioSettings.musicVolume * (musicDucked ? 0.28 : 1);
+}
+
 function ensureMusicNodes(c: AudioContext) {
   if (!musicBus || musicBus.context !== c) {
     musicBus = c.createGain();
-    musicBus.gain.setValueAtTime(muted ? 0.0001 : musicDucked ? 0.28 : 1, c.currentTime);
+    musicBus.gain.setValueAtTime(targetMusicGain(), c.currentTime);
     musicBus.connect(c.destination);
   }
   if (!musicNoiseBuf || musicNoiseBuf.sampleRate !== c.sampleRate) {
@@ -475,8 +551,7 @@ function ensureMusicNodes(c: AudioContext) {
 
 function syncMusicGain() {
   if (!ctx || !musicBus) return;
-  const target = muted ? 0.0001 : musicDucked ? 0.28 : 1;
-  musicBus.gain.setTargetAtTime(target, ctx.currentTime, 0.04);
+  musicBus.gain.setTargetAtTime(targetMusicGain(), ctx.currentTime, 0.04);
 }
 
 function scheduleNote(

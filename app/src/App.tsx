@@ -15,6 +15,7 @@ import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal, PageSkeleton } from "./components/common";
 import { PixelIcon, type PixelIconName } from "./components/PixelIcons";
+import { SettingsModal } from "./components/SettingsModal";
 import { sfx } from "./sfx";
 
 // Code-Splitting: schwere Seiten erst bei Bedarf laden + per Hover vorladen
@@ -265,6 +266,7 @@ function Shell() {
   const { pathname } = useLocation();
   const openPhone = useOpenPhoneModal();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const vouchers = useVoucherCount();
 
   // Admin-Tab automatisch einblenden, wenn verbundene Wallet Haeuser praegen darf
@@ -311,6 +313,18 @@ function Shell() {
           <span>BDL Pets</span>
         </NavLink>
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => {
+              sfx.tap();
+              setSettingsOpen(true);
+            }}
+            title="Einstellungen"
+            aria-label="Einstellungen"
+          >
+            <PixelIcon name="gear" size={14} />
+          </button>
           <button
             type="button"
             className="btn ghost small"
@@ -396,6 +410,7 @@ function Shell() {
       </main>
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WinPopup />
     </div>
   );

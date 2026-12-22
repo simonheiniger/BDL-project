@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import i18n, { fmtDate } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
@@ -45,7 +45,8 @@ import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
 import { WeeklyChallenge } from "../components/WeeklyChallenge";
 import { PixelIcon } from "../components/PixelIcons";
-import { sfx } from "../sfx";
+import { SettingsModal } from "../components/SettingsModal";
+import { getAudioSettings, isHapticsEnabled, sfx, subscribeAudioSettings } from "../sfx";
 import {
   applyAlertMode,
   getAlertMode,
@@ -126,6 +127,7 @@ const pairIdFrom = (text: string) => /(?:p=)?([0-9a-f]{32})/i.exec(text.trim())?
 const SCAN_TTL_MIN = 15;
 
 function haptic(ms = 14) {
+  if (!isHapticsEnabled()) return;
   try {
     navigator.vibrate?.(ms);
   } catch {
@@ -188,11 +190,21 @@ function PocketPetStage({
   owner,
   house,
   targets,
+  onPrev,
+  onNext,
+  petIndex = 0,
+  petCount = 1,
+  slideDir = null,
 }: {
   bundle: PetBundle;
   owner: Address;
   house: HouseView | null;
   targets: { id: bigint; tier: number }[];
+  onPrev?: () => void;
+  onNext?: () => void;
+  petIndex?: number;
+  petCount?: number;
+  slideDir?: "prev" | "next" | null;
 }) {
   const { t } = useTranslation(["companion", "common"]);
   const { view, mood } = bundle;
@@ -218,6 +230,9 @@ function PocketPetStage({
   const [showMenu, setShowMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [dragX, setDragX] = useState(0);
+  const touchRef = useRef<{ x: number; y: number; lock: "x" | "y" | null; dx: number } | null>(null);
+  const canSwitch = petCount > 1 && !!onPrev && !!onNext;
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -306,10 +321,48 @@ function PocketPetStage({
   const rarityCls = view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase();
   const stageBgCls = housed && house ? `tier-${house.tier}` : "homeless";
 
+  function onStageTouchStart(e: React.TouchEvent<HTMLElement>) {
+    if (!canSwitch || e.touches.length !== 1) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+    const pt = e.touches[0];
+    touchRef.current = { x: pt.clientX, y: pt.clientY, lock: null, dx: 0 };
+  }
+
+  function onStageTouchMove(e: React.TouchEvent<HTMLElement>) {
+    const st = touchRef.current;
+    if (!st || e.touches.length !== 1) return;
+    const pt = e.touches[0];
+    const dx = pt.clientX - st.x;
+    const dy = pt.clientY - st.y;
+    if (st.lock === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.lock = Math.abs(dx) > Math.abs(dy) * 1.15 ? "x" : "y";
+    }
+    if (st.lock === "x") {
+      st.dx = dx;
+      setDragX(Math.max(-88, Math.min(88, dx * 0.65)));
+    }
+  }
+
+  function onStageTouchEnd() {
+    const st = touchRef.current;
+    touchRef.current = null;
+    setDragX(0);
+    if (!st || st.lock !== "x" || Math.abs(st.dx) < 42) return;
+    if (st.dx < 0) onNext?.();
+    else onPrev?.();
+  }
+
   return (
     <div className={`gm-stage-wrap stack-sm ${view.dead ? "dead" : ""}`}>
       {/* TAMAGOTCHI HERO-BUEHNE */}
-      <section className={`gm-stage ${stageBgCls} ${scan ? "unlocked" : ""}`}>
+      <section
+        className={`gm-stage ${stageBgCls} ${scan ? "unlocked" : ""} ${canSwitch ? "swipeable" : ""}`}
+        onTouchStart={onStageTouchStart}
+        onTouchMove={onStageTouchMove}
+        onTouchEnd={onStageTouchEnd}
+        onTouchCancel={onStageTouchEnd}
+      >
         <div className="gm-stage-top">
           <div className="gm-stage-title">
             <strong className="pixel-font gm-pet-name">{view.name}</strong>
@@ -390,12 +443,52 @@ function PocketPetStage({
 
         {/* ZENTRALES LEBENDIGES PET */}
         <div className="gm-hero-center">
+          {canSwitch && (
+            <button
+              type="button"
+              className="gm-stage-nav left"
+              aria-label={t("stage.prevPet")}
+              onClick={onPrev}
+            >
+              <PixelIcon name="arrowLeft" size={16} />
+            </button>
+          )}
           {floatPop && <div className="gm-float-pop">{floatPop}</div>}
-          <div className={`gm-hero-avatar ${awake ? "awake" : ""}`}>
-            <img src={view.image} alt={view.name} className="pixel" />
+          <div
+            key={view.id.toString()}
+            className={`gm-hero-slide ${slideDir && dragX === 0 ? `from-${slideDir}` : ""}`}
+            style={dragX !== 0 ? { transform: `translateX(${dragX}px)`, transition: "none" } : undefined}
+          >
+            <div className={`gm-hero-avatar ${awake ? "awake" : ""}`}>
+              <img src={view.image} alt={view.name} className="pixel" />
+            </div>
+            <div className="gm-hero-shadow" />
           </div>
-          <div className="gm-hero-shadow" />
+          {canSwitch && (
+            <button
+              type="button"
+              className="gm-stage-nav right"
+              aria-label={t("stage.nextPet")}
+              onClick={onNext}
+            >
+              <PixelIcon name="arrowRight" size={16} />
+            </button>
+          )}
         </div>
+
+        {canSwitch && (
+          <div className="gm-stage-pager" aria-hidden="true">
+            {petCount <= 8 ? (
+              Array.from({ length: petCount }, (_, idx) => (
+                <span key={idx} className={`gm-stage-dot ${idx === petIndex ? "active" : ""}`} />
+              ))
+            ) : (
+              <span className="gm-stage-count">
+                {petIndex + 1} / {petCount}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* XP & LAUNE HUD-BALKEN */}
         {!view.dead ? (
@@ -689,6 +782,13 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   const [pdBusy, setPdBusy] = useState<string | null>(null);
   const [pdMsg, setPdMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [selectedPetId, setSelectedPetId] = useSelectedPet();
+  const [slideDir, setSlideDir] = useState<"prev" | "next" | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = stripRef.current?.querySelector<HTMLElement>(".gm-pet-pill.active");
+    el?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [selectedPetId]);
 
   if (isLoading || !grouped) return <p className="muted small">{t("common:loadingPets")}</p>;
 
@@ -766,11 +866,25 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
     return Number(b.view.pet.level - a.view.pet.level);
   });
 
-  const activeBundle =
-    orderedBundles.find((b) => b.view.id.toString() === selectedPetId) ?? orderedBundles[0] ?? null;
+  const activeIdx = Math.max(
+    0,
+    orderedBundles.findIndex((b) => b.view.id.toString() === selectedPetId),
+  );
+  const activeBundle = orderedBundles[activeIdx] ?? null;
   const activeHouse = activeBundle
     ? grouped.houses.find((h) => h.id === activeBundle.houseId) ?? null
     : null;
+
+  function switchPet(delta: -1 | 1) {
+    if (orderedBundles.length <= 1) return;
+    const nextIdx = (activeIdx + delta + orderedBundles.length) % orderedBundles.length;
+    const nextPet = orderedBundles[nextIdx];
+    if (!nextPet) return;
+    sfx.tap();
+    haptic(10);
+    setSlideDir(delta > 0 ? "next" : "prev");
+    setSelectedPetId(nextPet.view.id.toString());
+  }
 
   return (
     <div className="stack-sm">
@@ -812,8 +926,8 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
 
       {/* HORIZONTALER PET-SWITCHER (kein endloses Scrollen!) */}
       {orderedBundles.length > 1 && (
-        <div className="gm-pet-strip" role="tablist" aria-label={t("care.choosePet")}>
-          {orderedBundles.map((b) => {
+        <div ref={stripRef} className="gm-pet-strip" role="tablist" aria-label={t("care.choosePet")}>
+          {orderedBundles.map((b, idx) => {
             const isSel = activeBundle?.view.id === b.view.id;
             const unlocked = b.houseId > 0n && !!loadScan(chainId, b.houseId);
             const dotCls = b.view.dead || b.view.egg
@@ -833,6 +947,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
                 onClick={() => {
                   sfx.tap();
                   haptic(10);
+                  setSlideDir(idx === activeIdx ? null : idx > activeIdx ? "next" : "prev");
                   setSelectedPetId(b.view.id.toString());
                 }}
               >
@@ -855,6 +970,11 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
           owner={owner}
           house={activeHouse}
           targets={activeHouse ? [] : grouped.targets}
+          onPrev={orderedBundles.length > 1 ? () => switchPet(-1) : undefined}
+          onNext={orderedBundles.length > 1 ? () => switchPet(1) : undefined}
+          petIndex={activeIdx}
+          petCount={orderedBundles.length}
+          slideDir={slideDir}
         />
       )}
     </div>
@@ -1111,6 +1231,8 @@ export default function Companion() {
   const [scanTick, setScanTick] = useState(0);
   const [copied, setCopied] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const audioSettings = useSyncExternalStore(subscribeAudioSettings, getAudioSettings);
   const pc = usePublicClient();
   // Turnier-Push: Themen beim Start mit aktuellem Standort erneuern
   useEffect(refreshAlerts, []);
@@ -1229,38 +1351,53 @@ export default function Companion() {
           <PixelIcon name="egg" size={20} />
           <span>BDL Pets</span>
         </span>
-        {connected ? (
-          <div className="gm-hud-pills">
-            <button
-              type="button"
-              className="gm-hud-pill"
-              onClick={() => {
-                sfx.tap();
-                setTab("settings");
-                setHandySub("device");
-              }}
-              title={t("app.balance")}
-            >
-              <PixelIcon name="coin" size={13} />
-              <span>{bal ? `${Number(formatEther(bal.value)).toFixed(3)}` : "…"}</span>
-            </button>
-            <button
-              type="button"
-              className={`gm-hud-pill ${scans.length > 0 ? "ok" : ""}`}
-              onClick={() => {
-                sfx.tap();
-                setTab("settings");
-                setHandySub("nfc");
-              }}
-              title={t("app.nfcStatus")}
-            >
-              <PixelIcon name={scans.length > 0 ? "unlock" : "lock"} size={12} />
-              <span>{scans.length > 0 ? `${bestScanMins}m` : "NFC"}</span>
-            </button>
-          </div>
-        ) : (
-          <span className="badge gold row">{t("app.pair")}</span>
-        )}
+        <div className="gm-hud-pills">
+          {connected ? (
+            <>
+              <button
+                type="button"
+                className="gm-hud-pill"
+                onClick={() => {
+                  sfx.tap();
+                  setTab("settings");
+                  setHandySub("device");
+                }}
+                title={t("app.balance")}
+              >
+                <PixelIcon name="coin" size={13} />
+                <span>{bal ? `${Number(formatEther(bal.value)).toFixed(3)}` : "…"}</span>
+              </button>
+              <button
+                type="button"
+                className={`gm-hud-pill ${scans.length > 0 ? "ok" : ""}`}
+                onClick={() => {
+                  sfx.tap();
+                  setTab("settings");
+                  setHandySub("nfc");
+                }}
+                title={t("app.nfcStatus")}
+              >
+                <PixelIcon name={scans.length > 0 ? "unlock" : "lock"} size={12} />
+                <span>{scans.length > 0 ? `${bestScanMins}m` : "NFC"}</span>
+              </button>
+            </>
+          ) : (
+            <span className="badge gold row">{t("app.pair")}</span>
+          )}
+          <button
+            type="button"
+            className={`gm-hud-pill gm-settings-btn ${audioSettings.muted ? "warn" : ""}`}
+            onClick={() => {
+              sfx.tap();
+              haptic(10);
+              setSettingsOpen(true);
+            }}
+            aria-label={t("common:settings.title")}
+            title={t("common:settings.title")}
+          >
+            <PixelIcon name={audioSettings.muted ? "soundOff" : "gear"} size={14} />
+          </button>
+        </div>
       </header>
 
       <main>
@@ -1547,6 +1684,21 @@ export default function Companion() {
           </>
         )}
       </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        showHaptics
+        onOpenMore={
+          connected
+            ? () => {
+                setSettingsOpen(false);
+                setTab("settings");
+                setHandySub("device");
+              }
+            : undefined
+        }
+      />
 
       {connected && (
         <nav className="bottom-nav gm-dock" aria-label={t("app.navigation")}>
