@@ -29,5 +29,26 @@
     "hapticsOff": "Aus",
     "moreDevice": "Gerät, NFC & Push öffnen",
     "done": "Fertig"
+  },
+  "levelUp": {
+    "title": "Level Up!",
+    "epicTitle": "Entwicklung!",
+    "milestoneTitle": "Meilenstein!",
+    "gainedXp": "+{{xp}} XP",
+    "powerBoost": "+{{pct}}% Power",
+    "evolution": "Neue Stufe: {{from}} → {{to}}",
+    "milestone5": "Fusion freigeschaltet!",
+    "milestone15": "Lv-15 Helden-Aura freigeschaltet!",
+    "milestone30": "Lv-30 Meister-Aura freigeschaltet!",
+    "milestone50": "MAX LEVEL 50 – Mythische Legende!",
+    "maxLevel": "MAX LEVEL",
+    "xpProgress": "{{xp}} / {{next}} XP",
+    "next": "Nächstes Pet ({{left}})",
+    "awesome": "Super!",
+    "stageEgg": "Ei",
+    "stageBaby": "Baby",
+    "stageAdult": "Erwachsen",
+    "stageHero": "Held",
+    "stageMythic": "Mythisch"
   }
 }

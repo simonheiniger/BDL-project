@@ -11,6 +11,7 @@ import { getPhonePair } from "./relay";
 import { hasWallet, isMobile, metamaskLink } from "./nfc";
 import { isNative, isWebCompanion } from "./native";
 import { AppGate } from "./components/AppGate";
+import { LevelUpPopup } from "./components/LevelUpPopup";
 import { WinPopup } from "./components/WinPopup";
 import { PhoneModalProvider, PhoneStatusChip, useOpenPhoneModal } from "./components/PhonePanel";
 import { Modal, PageSkeleton } from "./components/common";
@@ -412,6 +413,7 @@ function Shell() {
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WinPopup />
+      <LevelUpPopup />
     </div>
   );
 }

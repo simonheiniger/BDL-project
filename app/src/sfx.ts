@@ -73,6 +73,15 @@ export function isHapticsEnabled(): boolean {
   return audioSettings.haptics;
 }
 
+export function vibrate(pattern: number | number[] = 14) {
+  if (!audioSettings.haptics) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* nicht unterstuetzt */
+  }
+}
+
 // 1-Sample stilles WAV (46 Bytes) zum Umschalten der iOS-Audio-Session auf "playback"
 const SILENT_WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -216,6 +225,26 @@ export const sfx = {
     tone(659, 0.08, "square", 0.06, undefined, 0.08);
     tone(784, 0.08, "square", 0.06, undefined, 0.16);
     tone(1047, 0.18, "square", 0.07, undefined, 0.24);
+  },
+  // Aufsteigende 8-Bit Level-Up-Fanfare
+  levelUp: () => {
+    tone(523.25, 0.07, "square", 0.065);
+    tone(659.25, 0.07, "square", 0.065, undefined, 0.07);
+    tone(783.99, 0.07, "square", 0.07, undefined, 0.14);
+    tone(1046.5, 0.22, "square", 0.08, undefined, 0.21);
+    tone(523.25, 0.22, "triangle", 0.06, undefined, 0.21);
+  },
+  // Epische Meilenstein- / Entwicklungs-Fanfare (Lv 5 / 15 / 30 / 50 / Stufenwechsel)
+  levelUpEpic: () => {
+    tone(523.25, 0.07, "square", 0.07);
+    tone(659.25, 0.07, "square", 0.07, undefined, 0.07);
+    tone(783.99, 0.07, "square", 0.075, undefined, 0.14);
+    tone(1046.5, 0.11, "square", 0.08, undefined, 0.21);
+    tone(987.77, 0.07, "square", 0.07, undefined, 0.33);
+    tone(1046.5, 0.08, "square", 0.075, undefined, 0.40);
+    tone(1318.5, 0.34, "square", 0.085, undefined, 0.48);
+    tone(659.25, 0.34, "triangle", 0.07, undefined, 0.48);
+    tone(1046.5, 0.34, "triangle", 0.055, undefined, 0.48);
   },
   teleport: () => {
     tone(640, 0.11, "triangle", 0.08, 170);

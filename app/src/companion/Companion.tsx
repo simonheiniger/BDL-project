@@ -45,6 +45,7 @@ import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
 import { WeeklyChallenge } from "../components/WeeklyChallenge";
 import { PixelIcon } from "../components/PixelIcons";
+import { LevelUpPopup } from "../components/LevelUpPopup";
 import { SettingsModal } from "../components/SettingsModal";
 import { getAudioSettings, isHapticsEnabled, sfx, subscribeAudioSettings } from "../sfx";
 import {
@@ -1684,6 +1685,8 @@ export default function Companion() {
           </>
         )}
       </main>
+
+      {connected && <LevelUpPopup owners={grants.map((g) => g.owner)} />}
 
       <SettingsModal
         open={settingsOpen}
