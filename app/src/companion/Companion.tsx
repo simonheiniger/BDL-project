@@ -233,6 +233,7 @@ function PocketPetStage({
   const [now, setNow] = useState(() => Date.now());
   const [dragX, setDragX] = useState(0);
   const touchRef = useRef<{ x: number; y: number; lock: "x" | "y" | null; dx: number } | null>(null);
+  const swipedRef = useRef(false);
   const canSwitch = petCount > 1 && !!onPrev && !!onNext;
 
   useEffect(() => {
@@ -324,7 +325,7 @@ function PocketPetStage({
 
   function onStageTouchStart(e: React.TouchEvent<HTMLElement>) {
     if (!canSwitch || e.touches.length !== 1) return;
-    if ((e.target as HTMLElement).closest("button")) return;
+    swipedRef.current = false;
     const pt = e.touches[0];
     touchRef.current = { x: pt.clientX, y: pt.clientY, lock: null, dx: 0 };
   }
@@ -350,20 +351,33 @@ function PocketPetStage({
     touchRef.current = null;
     setDragX(0);
     if (!st || st.lock !== "x" || Math.abs(st.dx) < 42) return;
+    swipedRef.current = true;
+    setTimeout(() => {
+      swipedRef.current = false;
+    }, 300);
     if (st.dx < 0) onNext?.();
     else onPrev?.();
   }
 
+  function onStageClickCapture(e: React.MouseEvent<HTMLElement>) {
+    if (swipedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      swipedRef.current = false;
+    }
+  }
+
   return (
-    <div className={`gm-stage-wrap stack-sm ${view.dead ? "dead" : ""}`}>
+    <div
+      className={`gm-stage-wrap stack-sm ${view.dead ? "dead" : ""} ${canSwitch ? "swipeable" : ""}`}
+      onTouchStart={onStageTouchStart}
+      onTouchMove={onStageTouchMove}
+      onTouchEnd={onStageTouchEnd}
+      onTouchCancel={onStageTouchEnd}
+      onClickCapture={onStageClickCapture}
+    >
       {/* TAMAGOTCHI HERO-BUEHNE */}
-      <section
-        className={`gm-stage ${stageBgCls} ${scan ? "unlocked" : ""} ${canSwitch ? "swipeable" : ""}`}
-        onTouchStart={onStageTouchStart}
-        onTouchMove={onStageTouchMove}
-        onTouchEnd={onStageTouchEnd}
-        onTouchCancel={onStageTouchEnd}
-      >
+      <section className={`gm-stage ${stageBgCls} ${scan ? "unlocked" : ""}`}>
         <div className="gm-stage-top">
           <div className="gm-stage-title">
             <strong className="pixel-font gm-pet-name">{view.name}</strong>
@@ -899,7 +913,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   }
 
   return (
-    <div className="stack-sm">
+    <div className="gm-care-view stack-sm">
       {grouped.playdateHosts.length > 0 && living.length > 0 && (
         <section className="card highlight stack-sm mb-0">
           <div className="row between">
@@ -1137,7 +1151,7 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
     return <p className="muted small mb-0">{t("houses.none")}</p>;
   }
   return (
-    <div className="stack-sm">
+    <div className="gm-care-view stack-sm">
       {houses.map((h) => {
         const tier = tierInfo(h.tier);
         const s = loadScan(chainId, h.id);
@@ -1507,7 +1521,7 @@ export default function Companion() {
           /* -------------------- Haupt-App mit 3 klaren Tabs -------------------- */
           <>
             {tab === "care" && (
-              <div>
+              <div className="gm-care-tab">
                 {grants.map((g) => (
                   <OwnerCareView key={g.owner} owner={g.owner} scanTick={scanTick} />
                 ))}
