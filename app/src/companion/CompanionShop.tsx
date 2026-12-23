@@ -32,6 +32,7 @@ function useOwnerPets(owner: Address) {
     ["companionShopPets", owner, ids?.join(",")],
     async (pc, c) => (await Promise.all(ids!.map((id) => loadPet(pc, c, id)))).filter((p): p is PetView => !!p),
     !!ids,
+    { staleTime: 30_000, persistKey: `companionShopPets:${owner.toLowerCase()}` },
   );
 }
 
@@ -40,14 +41,12 @@ function useOwnerHouses(owner: Address) {
     ["companionShopHouses", owner],
     async (pc, c) => {
       const next = Number((await pc.readContract({ ...c.PetHouse, functionName: "nextHouseId" })) as bigint);
-      const out: HouseView[] = [];
-      for (let i = 1; i < next; i++) {
-        const h = await loadHouse(pc, c, BigInt(i));
-        if (h && h.owner.toLowerCase() === owner.toLowerCase()) out.push(h);
-      }
-      return out;
+      const ids = Array.from({ length: Math.max(0, next - 1) }, (_, i) => BigInt(i + 1));
+      const all = await Promise.all(ids.map((id) => loadHouse(pc, c, id)));
+      return all.filter((h): h is HouseView => !!h && h.owner.toLowerCase() === owner.toLowerCase());
     },
     true,
+    { staleTime: 30_000, persistKey: `companionShopHouses:${owner.toLowerCase()}` },
   );
 }
 
@@ -785,6 +784,7 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
       return all.sort((a, b) => Number(b.pet.level - a.pet.level)).slice(0, 12);
     },
     true,
+    { staleTime: 60_000, persistKey: "companionRanking" },
   );
 
   async function act(label: string, okText: string, fn: () => Promise<void>) {

@@ -52,13 +52,18 @@ export async function loadGrants(pc: PublicClient, c: Contracts, who: Address): 
   });
   const owners = [...new Set(logs.map((l) => (l as unknown as { args: { owner: Address } }).args.owner))];
   const now = Math.floor(Date.now() / 1000);
+  const untils = await Promise.all(
+    owners.map((owner) =>
+      pc
+        .readContract({ address: c.PetNFT.address, abi: c.PetNFT.abi, functionName: "caretakerUntil", args: [owner, who] })
+        .then((u) => Number(u as bigint))
+        .catch(() => 0),
+    ),
+  );
   const grants: Grant[] = [];
-  for (const owner of owners) {
-    const until = Number(
-      (await pc.readContract({ address: c.PetNFT.address, abi: c.PetNFT.abi, functionName: "caretakerUntil", args: [owner, who] })) as bigint,
-    );
-    if (until > now) grants.push({ owner, until });
-  }
+  owners.forEach((owner, i) => {
+    if (untils[i] > now) grants.push({ owner, until: untils[i] });
+  });
   return grants;
 }
 

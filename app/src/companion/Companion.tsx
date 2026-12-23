@@ -771,19 +771,27 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
   const { t } = useTranslation(["companion", "common"]);
   const chainId = useChainId();
   const { data: ids } = useMyPets(owner);
+  void scanTick;
+  const activeScanKey = listScans(chainId)
+    .map((s) => s.houseId.toString())
+    .sort()
+    .join(",");
 
   const { data: grouped, isLoading } = useChainQuery(
-    ["companionGrouped", owner, ids?.join(","), scanTick],
+    ["companionGrouped", owner, ids?.join(","), activeScanKey],
     async (pc, c) => {
-      const bundles: PetBundle[] = [];
-      for (const pid of ids!) {
-        const [view, houseId, mood] = await Promise.all([
-          loadPet(pc, c, pid),
-          pc.readContract({ ...c.PetHouse, functionName: "houseOf", args: [pid] }) as Promise<bigint>,
-          pc.readContract({ ...c.PetHouse, functionName: "moodOf", args: [pid] }) as Promise<bigint>,
-        ]);
-        if (view) bundles.push({ view, houseId, mood: Number(mood) });
-      }
+      const bundles = (
+        await Promise.all(
+          ids!.map(async (pid): Promise<PetBundle | null> => {
+            const [view, houseId, mood] = await Promise.all([
+              loadPet(pc, c, pid),
+              pc.readContract({ ...c.PetHouse, functionName: "houseOf", args: [pid] }) as Promise<bigint>,
+              pc.readContract({ ...c.PetHouse, functionName: "moodOf", args: [pid] }) as Promise<bigint>,
+            ]);
+            return view ? { view, houseId, mood: Number(mood) } : null;
+          }),
+        )
+      ).filter((b): b is PetBundle => b !== null);
 
       const houseIds = [...new Set(bundles.filter((b) => b.houseId > 0n).map((b) => b.houseId))];
       const houses = (await Promise.all(houseIds.map((hid) => loadHouse(pc, c, hid))))
@@ -829,6 +837,10 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
       return { houses, bundles, homeless, targets, playdateHosts };
     },
     !!ids,
+    {
+      staleTime: 30_000,
+      persistKey: `companionGrouped:${owner.toLowerCase()}`,
+    },
   );
 
   const c = useContracts();
@@ -1045,6 +1057,10 @@ function OwnerBattleView({ owner }: { owner: Address }) {
     async (pc, ct) =>
       (await Promise.all(ids!.map((id) => loadPet(pc, ct, id)))).filter((v): v is PetView => !!v && !v.egg && !v.dead),
     !!ids,
+    {
+      staleTime: 30_000,
+      persistKey: `companionBattlePets:${owner.toLowerCase()}`,
+    },
   );
   const [selectedId, setSelectedId] = useSelectedPet();
   const [subTab, setSubTab] = useState<"duels" | "bosses" | "weekly">("duels");
@@ -1296,7 +1312,11 @@ export default function Companion() {
     data: grants,
     error: grantsError,
     refetch,
-  } = useChainQuery<Grant[]>(["grants", me], (pc, c) => loadGrants(pc, c, me));
+  } = useChainQuery<Grant[]>(["grants", me], (pc, c) => loadGrants(pc, c, me), true, {
+    staleTime: 60_000,
+    persistKey: `grants:${me.toLowerCase()}`,
+    persistMaxAgeMs: 60 * 60_000,
+  });
 
   // Persoenliche Duell-Push-Topics fuer verbundene Konten abonnieren
   useEffect(() => {
