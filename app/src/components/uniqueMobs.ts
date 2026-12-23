@@ -509,308 +509,918 @@ export function uniqueMobDeath(h: MobHost, m: MobLike): boolean {
 }
 
 /* ---------------------------------------------------------------------------
- * ZEICHNEN
+ * ZEICHNEN — 16-Bit Pixel-Art Sprites (vor-gerendert auf Offscreen-Canvas,
+ * passend zum Gothic-16-Bit-Stil der Bosse in VampireBossSprites.ts)
  * ------------------------------------------------------------------------- */
 
 const O = "#090714";
+
+function renderMobSprite(
+  rows: readonly string[],
+  pal: Record<string, string>,
+  scale = 2,
+  tint?: string,
+): HTMLCanvasElement {
+  const h = rows.length;
+  const w = rows[0].length;
+  const c = document.createElement("canvas");
+  c.width = w * scale;
+  c.height = h * scale;
+  const g = c.getContext("2d")!;
+  g.imageSmoothingEnabled = false;
+  for (let y = 0; y < h; y++) {
+    const row = rows[y];
+    for (let x = 0; x < w; x++) {
+      const col = pal[row[x]];
+      if (!col) continue;
+      g.fillStyle = tint ?? col;
+      g.fillRect(x * scale, y * scale, scale, scale);
+    }
+  }
+  return c;
+}
+
+type MobFrameSet = {
+  f1: HTMLCanvasElement;
+  f2: HTMLCanvasElement;
+  flash: HTMLCanvasElement;
+  alt1?: HTMLCanvasElement;
+  alt2?: HTMLCanvasElement;
+  altFlash?: HTMLCanvasElement;
+  alt3?: HTMLCanvasElement;
+};
+
+// 0: Schleim-Klumpen (12x10, 16-Bit Glanz-Schleim wie Boss 0)
+const MERGER_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#14532d",
+  g: "#16a34a",
+  l: "#4ade80",
+  h: "#dcfce7",
+  r: "#ef4444",
+  w: "#ffffff",
+};
+const MERGER_F1 = [
+  "...kkkkkk...",
+  "..kggllggk..",
+  ".kgllhhllgk.",
+  ".kglhllllgk.",
+  "kglkklggkklk",
+  "kglkrlggkrlk",
+  "kggllggggggk",
+  "kdggggggggdk",
+  ".kdddggdddk.",
+  "..kkkkkkkk..",
+];
+const MERGER_F2 = [
+  "............",
+  "..kkkkkkkk..",
+  ".kggllhhggk.",
+  "kggllllllggk",
+  "kglkklggkklk",
+  "kglkrlggkrlk",
+  "kggggggggggk",
+  "kddggggggddk",
+  ".kddddddddk.",
+  "..kkkkkkkk..",
+];
+
+// 1: Staubfluse (12x11, zottelige 16-Bit Staubkugel mit gluehenden Augen)
+const FLUFF_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#334155",
+  m: "#64748b",
+  s: "#94a3b8",
+  l: "#cbd5e1",
+  w: "#f1f5f9",
+  r: "#ef4444",
+  y: "#fde047",
+};
+const FLUFF_F1 = [
+  "..k..kk..k..",
+  ".kskkllkksk.",
+  ".kssllllssk.",
+  "kssllwwllssk",
+  "ksmkkrkkrksk",
+  "ksmkrykryksk",
+  "ksmssmmssmsk",
+  "kddmssssmddk",
+  ".kddmmmmddk.",
+  ".kdk.kk.kdk.",
+  "..k......k..",
+];
+const FLUFF_F2 = [
+  ".k...kk...k.",
+  "..kkllllkk..",
+  ".kssllllssk.",
+  "kssllwwllssk",
+  "ksmkkrkkrksk",
+  "ksmkrykryksk",
+  "ksmssmmssmsk",
+  "kddmssssmddk",
+  ".kddmmmmddk.",
+  "..kk.kk.kk..",
+  "............",
+];
+
+// 2: OP-Schwester (14x14, 16-Bit Grusel-Schwester mit Haube, rotem Kreuz & Spritze)
+const NURSE_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  w: "#f8fafc",
+  s: "#cbd5e1",
+  t: "#0d9488",
+  m: "#2dd4bf",
+  c: "#38bdf8",
+  p: "#fde68a",
+  o: "#d97706",
+  r: "#ef4444",
+};
+const NURSE_F1 = [
+  "...kkkkkkkk...",
+  "..kwwwrrwwwk..",
+  "..kwwrrrrwwk..",
+  "..kssssssssk..",
+  "...kppppppk...",
+  "...kpckkcpk...",
+  "...kppppppk...",
+  "..kkttttttkk..",
+  ".kwwkwwwwkwwk.",
+  ".kwwkwrrwkwwkc",
+  ".ksskwrrwkccck",
+  "..kkwwwwwwkkk.",
+  "...ksskkssk...",
+  "...kkk..kkk...",
+];
+const NURSE_F2 = [
+  "..............",
+  "...kkkkkkkk...",
+  "..kwwwrrwwwk..",
+  "..kwwrrrrwwk..",
+  "..kssssssssk..",
+  "...kppppppk...",
+  "...kpckkcpk...",
+  "..kkttttttkk..",
+  ".kwwkwwwwkwwkc",
+  ".kwwkwrrwkccck",
+  ".ksskwrrwkwwk.",
+  "..kkwwwwwwkk..",
+  "...kss..ssk...",
+  "...kkk..kkk...",
+];
+
+// 3: Fallensteller (14x14, Kapuzen-Jaeger mit gluehenden Augen & Baerenfalle)
+const TRAPPER_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  h: "#1e293b",
+  d: "#451a03",
+  b: "#78350f",
+  l: "#b45309",
+  a: "#f59e0b",
+  r: "#ef4444",
+  s: "#94a3b8",
+  w: "#e2e8f0",
+};
+const TRAPPER_F1 = [
+  "....kkkkkk....",
+  "...kbbllbbk...",
+  "..kbbbbbbbbk..",
+  "..kbbhhhhbbk..",
+  "..kbhrhhrhbk..",
+  "..kbbhhhhbbk..",
+  ".kkddddddddkk.",
+  ".kbbllbbllbbk.",
+  "kbbkllbbllkssk",
+  "kddkbaaaabkskw",
+  ".kkdbbbbbdkssk",
+  "...kddkkddk...",
+  "...kbb..bbk...",
+  "...kkk..kkk...",
+];
+const TRAPPER_F2 = [
+  "..............",
+  "....kkkkkk....",
+  "...kbbllbbk...",
+  "..kbbbbbbbbk..",
+  "..kbbhhhhbbk..",
+  "..kbhrhhrhbk..",
+  ".kkddddddddkk.",
+  ".kbbllbbllbbk.",
+  "kbbkllbbllkskw",
+  "kddkbaaaabkssk",
+  ".kkdbbbbbdkkk.",
+  "...kdd..ddk...",
+  "...kbb..bbk...",
+  "...kkk..kkk...",
+];
+
+// 4: Blutegel (14x9, segmentierter Vampir-Egel + festgesaugte blutrote Variante)
+const LEECH_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#581c87",
+  p: "#9333ea",
+  l: "#d8b4fe",
+  m: "#e879f9",
+  r: "#f43f5e",
+  w: "#ffffff",
+};
+const LEECH_ATT_PAL: Record<string, string> = {
+  ...LEECH_PAL,
+  d: "#881337",
+  p: "#e11d48",
+  l: "#fda4af",
+  m: "#fb7185",
+};
+const LEECH_F1 = [
+  "....kkkkkk....",
+  "..kkppllppkk..",
+  ".kppllmmlpppk.",
+  "kddppkppkppkrk",
+  "kddppkppkppwrw",
+  ".kddppppppkrk.",
+  "..kkddddddkk..",
+  "....kkkkkk....",
+  "..............",
+];
+const LEECH_F2 = [
+  "..............",
+  "...kkkkkkkk...",
+  ".kkppllmmppkk.",
+  "kppllppppppkrk",
+  "kddppkppkppwrw",
+  "kddppkppkppkrk",
+  ".kkddddddddkk.",
+  "...kkkkkkkk...",
+  "..............",
+];
+
+// 5: Gartenzwerg (12x15, klassischer 16-Bit RPG-Zwerg mit Zipfelmuetze & Bart)
+const GNOME_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  r: "#dc2626",
+  l: "#f87171",
+  d: "#991b1b",
+  p: "#fde68a",
+  n: "#fb7185",
+  w: "#f8fafc",
+  s: "#cbd5e1",
+  b: "#2563eb",
+  c: "#60a5fa",
+  y: "#facc15",
+  t: "#78350f",
+};
+const GNOME_F1 = [
+  ".....kk.....",
+  "....krlk....",
+  "...krrlk....",
+  "...krrrlk...",
+  "..krrrrrrk..",
+  ".kddrrrrddk.",
+  "..kppppppk..",
+  "..kpkppkpk..",
+  ".kwwpnnppwk.",
+  ".kwwwwwwwwk.",
+  ".kbbwyywbbk.",
+  ".kbbcbbcbbk.",
+  "..kbbbbbbk..",
+  "..kttkkttk..",
+  "..kkk..kkk..",
+];
+const GNOME_F2 = [
+  "....kk......",
+  "...krlk.....",
+  "...krrlk....",
+  "..krrrrlk...",
+  "..krrrrrrk..",
+  ".kddrrrrddk.",
+  "..kppppppk..",
+  "..kpkppkpk..",
+  ".kwwpnnppwk.",
+  ".kwwwwwwwwk.",
+  ".kbbwyywbbk.",
+  ".kbbcbbcbbk.",
+  "..kbbkkbbk..",
+  ".kttk..kttk.",
+  ".kkk....kkk.",
+];
+
+// 6: Rutsch-Pinguin (stehend 12x13 + Bauchrutsch 15x9)
+const PENGUIN_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  n: "#0f172a",
+  b: "#1e293b",
+  s: "#475569",
+  c: "#7dd3fc",
+  w: "#f8fafc",
+  l: "#e2e8f0",
+  o: "#f59e0b",
+  y: "#fde047",
+};
+const PENGUIN_STAND_F1 = [
+  "...kkkkkk...",
+  "..kbbssbbk..",
+  ".kbbbbbbbbk.",
+  ".kbbwkwbbwk.",
+  ".kbbbbbboyyk",
+  ".kbbwwwwbok.",
+  "kbsbwwwwbbsk",
+  "kbsbwwwwbbsk",
+  "kbbbwllwbbbk",
+  ".kbbwwwwbbk.",
+  "..kbbbbbbk..",
+  "..kookkook..",
+  "..kkk..kkk..",
+];
+const PENGUIN_STAND_F2 = [
+  "............",
+  "...kkkkkk...",
+  "..kbbssbbk..",
+  ".kbbbbbbbbk.",
+  ".kbbwkwbbwk.",
+  ".kbbbbbboyyk",
+  "kbsbwwwwbok.",
+  "kbsbwwwwbbsk",
+  "kbbbwllwbbbk",
+  ".kbbwwwwbbk.",
+  "..kbbbbbbk..",
+  ".kook..kook.",
+  ".kkk....kkk.",
+];
+const PENGUIN_SLIDE_F1 = [
+  ".....kkkkkkkk..",
+  "...kkbbssssbbk.",
+  "..kbbbbbbbbbbwk",
+  "ckbbbbbbbbbbkoy",
+  ".kbsbwwwwwwwkoy",
+  "ckbbbwwwwwwwkk.",
+  "..kbbwllllwwk..",
+  "...kkkkkkkkk...",
+  "...............",
+];
+const PENGUIN_SLIDE_F2 = [
+  ".....kkkkkkkk..",
+  "...kkbbssssbbk.",
+  "ckbbbbbbbbbbbwk",
+  "..kbbbbbbbbbkoy",
+  "ckbsbwwwwwwwkoy",
+  "..kbbwwwwwwwkk.",
+  "...kbwllllwwk..",
+  "....kkkkkkkk...",
+  "...............",
+];
+
+// 7: Kristall-Geode (13x13, 3 Schadensstufen mit wachsenden leuchtenden Rissen)
+const GEODE_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#292524",
+  s: "#57534e",
+  l: "#78716c",
+  r: "#be185d",
+  p: "#f472b6",
+  m: "#fbcfe8",
+  w: "#ffffff",
+};
+const GEODE_S1 = [
+  "....kkkkk....",
+  "..kksslllkk..",
+  ".kssllssllsk.",
+  ".kslssprsslk.",
+  "ksssppmpssssk",
+  "kdsrppwmprsdk",
+  "kdsrrppprssdk",
+  "kddsssrsssddk",
+  "kdddsssssdddk",
+  ".kddddssdddk.",
+  ".kkddddddddk.",
+  "..kkddddddkk.",
+  "....kkkkkk...",
+];
+const GEODE_S2 = [
+  "....kkkkk....",
+  "..kksslllkk..",
+  ".kssllpmllsk.",
+  ".kslssprpmslk",
+  "ksssppmprsssk",
+  "kdsrppwmprsdk",
+  "kdsrrpppmpsdk",
+  "kddssprsssddk",
+  "kdddsppssdddk",
+  ".kddddpddddk.",
+  ".kkddddddddk.",
+  "..kkddddddkk.",
+  "....kkkkkk...",
+];
+const GEODE_S3 = [
+  "....kkkkk....",
+  "..kksspmmkk..",
+  ".kssmpprmlsk.",
+  ".ksmppprpmslk",
+  "ksspppmpprssk",
+  "kdspppwmppsdk",
+  "kdpmppppmppdk",
+  "kddpmpppmpddk",
+  "kdddmpppmdddk",
+  ".kdddmpmdddk.",
+  ".kkddddddddk.",
+  "..kkddddddkk.",
+  "....kkkkkk...",
+];
+
+// 8: Glut-Wicht (12x13, flackernder 16-Bit Feuer-Geist + kritische Weissglut-Stufe)
+const EMBER_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#9a3412",
+  r: "#ef4444",
+  o: "#f97316",
+  y: "#facc15",
+  l: "#fef08a",
+  w: "#ffffff",
+};
+const EMBER_HOT_PAL: Record<string, string> = {
+  ...EMBER_PAL,
+  d: "#ea580c",
+  r: "#facc15",
+  o: "#fef08a",
+  y: "#ffffff",
+  l: "#ffffff",
+};
+const EMBER_F1 = [
+  ".....kk.....",
+  "....koyk....",
+  "...koryyk...",
+  "..kooroyok..",
+  ".koorlyyook.",
+  ".korkwkwwrk.",
+  "koorlwklwrok",
+  "koorryyyrook",
+  "kddoorrooddk",
+  ".kddooooodk.",
+  ".kkddddddkk.",
+  "..kkkkkkkk..",
+  "............",
+];
+const EMBER_F2 = [
+  "....kk......",
+  "...koyk.k...",
+  "..koryykok..",
+  "..kooroyok..",
+  ".koorlyyook.",
+  ".korkwkwwrk.",
+  "koorlwklwrok",
+  "koorryyyrook",
+  "kddoorrooddk",
+  ".kddooooodk.",
+  "..kddddddk..",
+  "...kkkkkk...",
+  "............",
+];
+
+// 9: Laser-Drohne (14x11, 16-Bit Cyber-Drohne mit rotierenden Rotoren & Cyan-Kern)
+const LINKER_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#0f172a",
+  s: "#475569",
+  l: "#94a3b8",
+  t: "#0e7490",
+  c: "#22d3ee",
+  w: "#ecfeff",
+  m: "#e879f9",
+};
+const LINKER_F1 = [
+  "kkkk......kkkk",
+  "kllk......kllk",
+  "..kk..kk..kk..",
+  "..kskkttkksk..",
+  ".kddttccttddk.",
+  "kddttcwwcttddk",
+  "kddttccccmtddk",
+  ".kddttttttddk.",
+  "..kkddttddkk..",
+  "....kkcckk....",
+  "......kk......",
+];
+const LINKER_F2 = [
+  ".kk........kk.",
+  ".ksk......ksk.",
+  "..kk..kk..kk..",
+  "..kskkttkksk..",
+  ".kddttccttddk.",
+  "kddttcwwcttddk",
+  "kddttmcccctddk",
+  ".kddttttttddk.",
+  "..kkddttddkk..",
+  "....kkwwkk....",
+  "......kk......",
+];
+
+// 10: Mumie (13x14 laufend + 14x7 Bandagen-Haufen)
+const MUMMY_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  d: "#78716c",
+  s: "#a8a29e",
+  l: "#e7e5e4",
+  w: "#fafaf9",
+  b: "#1c1917",
+  y: "#fde047",
+  o: "#f59e0b",
+};
+const MUMMY_F1 = [
+  "...kkkkkk....",
+  "..kllwwllk...",
+  ".klssllsslk..",
+  ".klbbyybbk...",
+  ".klbbbbbbk...",
+  "..kssllssk...",
+  ".kkllwwllkkkk",
+  "kllssllssllwk",
+  "kssllwwllsskk",
+  ".kkssllssk...",
+  "..kllssllk...",
+  "..ksskkllk...",
+  "..kll..ssk...",
+  "..kkk..kkk...",
+];
+const MUMMY_F2 = [
+  ".............",
+  "...kkkkkk....",
+  "..kllwwllk...",
+  ".klssllsslk..",
+  ".klbbyybbk...",
+  "..kssllssk...",
+  ".kkllwwllkkk.",
+  "kllssllssllwk",
+  "kssllwwllsskk",
+  ".kkssllssk...",
+  "..kllssllk...",
+  "..kll..ssk...",
+  "..kss..llk...",
+  "..kkk..kkk...",
+];
+const MUMMY_PILE_F1 = [
+  "....kkkkkk....",
+  "..kkllwwllkk..",
+  ".kllssllssllk.",
+  "kssllbbbbllssk",
+  "kllssllssllssk",
+  "kddssssssssddk",
+  ".kkkkkkkkkkkk.",
+];
+const MUMMY_PILE_F2 = [
+  "....kkkkkk....",
+  "..kkllwwllkk..",
+  ".kllssllssllk.",
+  "kssllbyybllssk",
+  "kllssllssllssk",
+  "kddssssssssddk",
+  ".kkkkkkkkkkkk.",
+];
+
+// 11: Sternen-Strudel (13x13, rotierende 16-Bit Kosmos-Spirale mit Singularitaet)
+const GRAV_PAL: Record<string, string> = {
+  ".": "",
+  k: O,
+  i: "#4f46e5",
+  p: "#9333ea",
+  m: "#e879f9",
+  c: "#38bdf8",
+  y: "#fde047",
+  w: "#ffffff",
+};
+const GRAV_F1 = [
+  "....kkkkk....",
+  "..kkmmppik...",
+  ".kmmppiiick..",
+  ".kmpkkppkkpk.",
+  "kmpkppppkkmpk",
+  "kipkpkkkpkmik",
+  "kiikpkWkkpiik".replace("W", "w"),
+  "kimkpkkkpkiik",
+  "kmpkkppppkmpk",
+  ".kpkkppkkpmk.",
+  ".kciiiippmmk.",
+  "..kippmmkk...",
+  "....kkkkk....",
+];
+const GRAV_F2 = [
+  "...kk...kk...",
+  "..kcyk.kmpk..",
+  ".kciipppmmpk.",
+  ".kipkkppkkik.",
+  "kmpkppkkppmpk",
+  "kppkpkkkpkmik",
+  "kppkpkYkkpppk".replace("Y", "y"),
+  "kimkpkkkpkppk",
+  "kmpkppkkppmpk",
+  ".kikkppkkpik.",
+  ".kpmmppiick..",
+  "..kpmk.kyck..",
+  "...kk...kk...",
+];
+
+const mobSpriteCache = new Map<MobKind, MobFrameSet>();
+
+function getMobSprites(kind: MobKind): MobFrameSet {
+  const hit = mobSpriteCache.get(kind);
+  if (hit) return hit;
+
+  let set: MobFrameSet;
+  switch (kind) {
+    case "merger":
+      set = {
+        f1: renderMobSprite(MERGER_F1, MERGER_PAL, 2),
+        f2: renderMobSprite(MERGER_F2, MERGER_PAL, 2),
+        flash: renderMobSprite(MERGER_F1, MERGER_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "fluff":
+      set = {
+        f1: renderMobSprite(FLUFF_F1, FLUFF_PAL, 2),
+        f2: renderMobSprite(FLUFF_F2, FLUFF_PAL, 2),
+        flash: renderMobSprite(FLUFF_F1, FLUFF_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "nurse":
+      set = {
+        f1: renderMobSprite(NURSE_F1, NURSE_PAL, 2),
+        f2: renderMobSprite(NURSE_F2, NURSE_PAL, 2),
+        flash: renderMobSprite(NURSE_F1, NURSE_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "trapper":
+      set = {
+        f1: renderMobSprite(TRAPPER_F1, TRAPPER_PAL, 2),
+        f2: renderMobSprite(TRAPPER_F2, TRAPPER_PAL, 2),
+        flash: renderMobSprite(TRAPPER_F1, TRAPPER_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "leech":
+      set = {
+        f1: renderMobSprite(LEECH_F1, LEECH_PAL, 2),
+        f2: renderMobSprite(LEECH_F2, LEECH_PAL, 2),
+        flash: renderMobSprite(LEECH_F1, LEECH_PAL, 2, "#ffffff"),
+        alt1: renderMobSprite(LEECH_F1, LEECH_ATT_PAL, 2),
+        alt2: renderMobSprite(LEECH_F2, LEECH_ATT_PAL, 2),
+      };
+      break;
+    case "gnome":
+      set = {
+        f1: renderMobSprite(GNOME_F1, GNOME_PAL, 2),
+        f2: renderMobSprite(GNOME_F2, GNOME_PAL, 2),
+        flash: renderMobSprite(GNOME_F1, GNOME_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "penguin":
+      set = {
+        f1: renderMobSprite(PENGUIN_STAND_F1, PENGUIN_PAL, 2),
+        f2: renderMobSprite(PENGUIN_STAND_F2, PENGUIN_PAL, 2),
+        flash: renderMobSprite(PENGUIN_STAND_F1, PENGUIN_PAL, 2, "#ffffff"),
+        alt1: renderMobSprite(PENGUIN_SLIDE_F1, PENGUIN_PAL, 2),
+        alt2: renderMobSprite(PENGUIN_SLIDE_F2, PENGUIN_PAL, 2),
+        altFlash: renderMobSprite(PENGUIN_SLIDE_F1, PENGUIN_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "geode":
+      set = {
+        f1: renderMobSprite(GEODE_S1, GEODE_PAL, 2),
+        f2: renderMobSprite(GEODE_S2, GEODE_PAL, 2),
+        alt3: renderMobSprite(GEODE_S3, GEODE_PAL, 2),
+        flash: renderMobSprite(GEODE_S1, GEODE_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "ember":
+      set = {
+        f1: renderMobSprite(EMBER_F1, EMBER_PAL, 2),
+        f2: renderMobSprite(EMBER_F2, EMBER_PAL, 2),
+        flash: renderMobSprite(EMBER_F1, EMBER_PAL, 2, "#ffffff"),
+        alt1: renderMobSprite(EMBER_F1, EMBER_HOT_PAL, 2),
+        alt2: renderMobSprite(EMBER_F2, EMBER_HOT_PAL, 2),
+      };
+      break;
+    case "linker":
+      set = {
+        f1: renderMobSprite(LINKER_F1, LINKER_PAL, 2),
+        f2: renderMobSprite(LINKER_F2, LINKER_PAL, 2),
+        flash: renderMobSprite(LINKER_F1, LINKER_PAL, 2, "#ffffff"),
+      };
+      break;
+    case "mummy":
+      set = {
+        f1: renderMobSprite(MUMMY_F1, MUMMY_PAL, 2),
+        f2: renderMobSprite(MUMMY_F2, MUMMY_PAL, 2),
+        flash: renderMobSprite(MUMMY_F1, MUMMY_PAL, 2, "#ffffff"),
+        alt1: renderMobSprite(MUMMY_PILE_F1, MUMMY_PAL, 2),
+        alt2: renderMobSprite(MUMMY_PILE_F2, MUMMY_PAL, 2),
+      };
+      break;
+    case "gravwell":
+      set = {
+        f1: renderMobSprite(GRAV_F1, GRAV_PAL, 2),
+        f2: renderMobSprite(GRAV_F2, GRAV_PAL, 2),
+        flash: renderMobSprite(GRAV_F1, GRAV_PAL, 2, "#ffffff"),
+      };
+      break;
+  }
+  mobSpriteCache.set(kind, set);
+  return set;
+}
 
 function px(ctx: CanvasRenderingContext2D, col: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = col;
   ctx.fillRect(Math.round(x), Math.round(y), w, h);
 }
 
-function eyes(ctx: CanvasRenderingContext2D, x: number, y: number, gap: number, col = "#fff") {
-  px(ctx, col, x - gap - 1.5, y - 1.5, 3, 3);
-  px(ctx, col, x + gap - 1.5, y - 1.5, 3, 3);
-  px(ctx, O, x - gap - 0.5, y - 0.5, 1.5, 1.5);
-  px(ctx, O, x + gap - 0.5, y - 0.5, 1.5, 1.5);
-}
-
-/** Laser zwischen Drohnen (vor den Mobs zeichnen) */
+/** Pixeliger 16-Bit Laser-Strahl zwischen Drohnen (vor den Mobs zeichnen) */
 export function drawMobLinks(ctx: CanvasRenderingContext2D, minions: MobLike[], tm: number): void {
   const pairs = linkerPairs(minions);
   if (!pairs.length) return;
   ctx.save();
-  ctx.lineCap = "round";
+  ctx.imageSmoothingEnabled = false;
+  const tick = Math.floor(tm * 18);
   for (const [a, b] of pairs) {
-    ctx.strokeStyle = "rgba(34,211,238,0.35)";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-    ctx.strokeStyle = Math.sin(tm * 30) > 0 ? "#ecfeff" : "#67e8f9";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const steps = Math.max(4, Math.floor(dist / 6));
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const jit = i === 0 || i === steps ? 0 : (((i + tick) % 3) - 1) * 1.5;
+      const x = Math.round(a.x + dx * u + nx * jit);
+      const y = Math.round(a.y + dy * u + ny * jit);
+      px(ctx, "rgba(14,116,144,0.55)", x - 3, y - 3, 6, 6);
+      px(ctx, (i + tick) % 2 === 0 ? "#ecfeff" : "#22d3ee", x - 1, y - 1, 2, 2);
+    }
   }
   ctx.restore();
 }
 
-/** Eigene Pixel-Optik des Mobs (ersetzt das Standard-Mob-Sprite) */
+/** Eigene 16-Bit Pixel-Optik des Mobs (ersetzt das Standard-Mob-Sprite) */
 export function drawUniqueMob(ctx: CanvasRenderingContext2D, m: MobLike, tm: number, petX: number, petY: number): void {
+  if (!m.kind) return;
+  const set = getMobSprites(m.kind);
   const flash = m.hitFlash > 0;
   const s = m.elite ? 1.3 : 1;
   const face = petX < m.x ? -1 : 1;
+  const f2 = Math.floor(tm * 5 + m.id) % 2 === 1;
+
   ctx.save();
-  ctx.translate(m.x, m.y);
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(m.x), Math.round(m.y));
+
   switch (m.kind) {
     case "merger": {
-      const r = m.r;
-      const w = 1 + Math.sin(tm * 8 + m.id) * 0.08;
-      ctx.scale(w, 1 / w);
-      ctx.fillStyle = O;
-      ctx.beginPath();
-      ctx.ellipse(0, 2, r + 2, r * 0.8 + 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = flash ? "#fff" : "#22c55e";
-      ctx.beginPath();
-      ctx.ellipse(0, 2, r, r * 0.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      px(ctx, "#86efac", -r * 0.5, -r * 0.35, r * 0.4, 3);
-      eyes(ctx, 0, 0, r * 0.35);
+      const sc = (m.r / 11) * 1.05;
+      const sq = 1 + Math.sin(tm * 8 + m.id) * 0.07;
+      ctx.scale(sc * sq, sc / sq);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "fluff": {
-      const r = 10 * s;
-      ctx.fillStyle = O;
-      for (let k = 0; k < 10; k++) {
-        const a = (Math.PI * 2 * k) / 10 + tm * 2;
-        ctx.fillRect(Math.cos(a) * r - 2, Math.sin(a) * r - 2, 4, 4);
-      }
-      ctx.fillStyle = flash ? "#fff" : "#94a3b8";
-      ctx.beginPath();
-      ctx.arc(0, 0, r - 1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#cbd5e1";
-      for (let k = 0; k < 6; k++) {
-        const a = (Math.PI * 2 * k) / 6 - tm * 3;
-        ctx.fillRect(Math.cos(a) * (r - 4) - 1, Math.sin(a) * (r - 4) - 1, 2, 2);
-      }
-      eyes(ctx, 0, -1, 3.5);
-      break;
-    }
-    case "nurse": {
+      const bobY = Math.round(Math.sin(tm * 7 + m.id) * 2);
+      ctx.translate(0, bobY);
       ctx.scale(s * face, s);
-      px(ctx, O, -7, -14, 14, 28);
-      px(ctx, flash ? "#fff" : "#f1f5f9", -6, -4, 12, 16);
-      px(ctx, "#fcd5b5", -5, -12, 10, 8);
-      px(ctx, "#f8fafc", -6, -15, 12, 4);
-      px(ctx, "#ef4444", -1, -15, 2, 4);
-      px(ctx, "#ef4444", -2, -14, 4, 2);
-      px(ctx, "#ef4444", -1, 1, 2, 6);
-      px(ctx, "#ef4444", -3, 3, 6, 2);
-      px(ctx, O, -3, -9, 2, 2);
-      px(ctx, O, 2, -9, 2, 2);
-      // Spritze in der Hand
-      px(ctx, "#e2e8f0", 6, -2, 8, 3);
-      px(ctx, "#38bdf8", 7, -1, 5, 1);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
+    case "nurse":
     case "trapper": {
       ctx.scale(s * face, s);
-      px(ctx, O, -8, -13, 16, 26);
-      px(ctx, flash ? "#fff" : "#78350f", -7, -12, 14, 12);
-      px(ctx, "#a16207", -7, 0, 14, 12);
-      px(ctx, "#1c1917", -5, -9, 10, 5);
-      px(ctx, "#ef4444", -3, -8, 2, 2);
-      px(ctx, "#ef4444", 2, -8, 2, 2);
-      // Baerenfalle am Guertel
-      px(ctx, "#9ca3af", 4, 2, 7, 2);
-      px(ctx, "#9ca3af", 4, 2, 1, 5);
-      px(ctx, "#9ca3af", 10, 2, 1, 5);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "leech": {
       const att = (m.ka ?? 0) > 0;
-      const pulse = att ? 1 + Math.sin(tm * 14) * 0.15 : 1;
-      ctx.rotate(Math.sin(tm * 6 + m.id) * 0.3);
-      ctx.scale(pulse * s, s);
-      for (let k = 0; k < 4; k++) {
-        const x = -9 + k * 5;
-        const yy = Math.sin(tm * 10 + k) * 1.5;
-        px(ctx, "#f0abfc", x - 1, yy - 5, 7, 10);
-        px(ctx, flash ? "#fff" : att ? "#e11d48" : "#a21caf", x, yy - 4, 5, 8);
-      }
-      px(ctx, "#f9a8d4", 9, -2, 3, 4);
-      px(ctx, "#a855f7", -8, -3, 12, 1);
+      const pulse = att ? 1 + Math.sin(tm * 14) * 0.12 : 1;
+      ctx.rotate(Math.sin(tm * 7 + m.id) * 0.22);
+      ctx.scale(s * pulse * face, s * pulse);
+      const spr = flash
+        ? set.flash
+        : att
+          ? f2
+            ? (set.alt2 ?? set.f2)
+            : (set.alt1 ?? set.f1)
+          : f2
+            ? set.f2
+            : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "gnome": {
-      ctx.scale(s * face, s);
-      const hop = (m.kd ?? 0) > 0 ? -Math.abs(Math.sin(tm * 18)) * 6 : 0;
+      const hop = (m.kd ?? 0) > 0 ? Math.round(-Math.abs(Math.sin(tm * 18)) * 7) : 0;
       ctx.translate(0, hop);
-      px(ctx, O, -7, -18, 14, 32);
-      px(ctx, flash ? "#fff" : "#dc2626", -6, -17, 12, 3);
-      px(ctx, flash ? "#fff" : "#dc2626", -4, -20, 8, 3);
-      px(ctx, flash ? "#fff" : "#dc2626", -2, -23, 4, 3);
-      px(ctx, "#fcd5b5", -5, -14, 10, 6);
-      px(ctx, "#f8fafc", -6, -9, 12, 8);
-      px(ctx, "#2563eb", -6, -1, 12, 10);
-      px(ctx, "#92400e", -6, 9, 5, 4);
-      px(ctx, "#92400e", 1, 9, 5, 4);
-      px(ctx, O, -3, -12, 2, 2);
-      px(ctx, O, 2, -12, 2, 2);
-      px(ctx, "#f87171", -1, -10, 2, 2);
+      ctx.scale(s * face, s);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2) - 2);
       break;
     }
     case "penguin": {
       const vx = m.ka ?? 0;
       const vy = m.kb ?? 0;
       const sliding = vx !== 0 || vy !== 0;
-      if (sliding) ctx.rotate(Math.atan2(vy, vx));
-      ctx.scale(s, s);
       if (sliding) {
-        // Bauchrutsch-Pose
-        px(ctx, O, -13, -7, 26, 14);
-        px(ctx, flash ? "#fff" : "#1e293b", -12, -6, 24, 12);
-        px(ctx, "#f8fafc", -9, -2, 18, 7);
-        px(ctx, "#f59e0b", 12, -1, 4, 3);
-        px(ctx, "#fff", 7, -4, 2, 2);
+        const ang = Math.atan2(vy, vx);
+        ctx.rotate(ang);
+        ctx.scale(s, s);
+        const spr = flash ? (set.altFlash ?? set.flash) : f2 ? (set.alt2 ?? set.f2) : (set.alt1 ?? set.f1);
+        ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       } else {
-        ctx.scale(face, 1);
-        px(ctx, O, -8, -13, 16, 26);
-        px(ctx, flash ? "#fff" : "#1e293b", -7, -12, 14, 24);
-        px(ctx, "#f8fafc", -4, -6, 9, 15);
-        px(ctx, "#f59e0b", 5, -7, 4, 3);
-        px(ctx, "#fff", 1, -9, 2, 2);
-        px(ctx, "#f59e0b", -5, 11, 4, 2);
-        px(ctx, "#f59e0b", 1, 11, 4, 2);
+        ctx.scale(s * face, s);
+        const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+        ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       }
       break;
     }
     case "geode": {
-      const r = m.r;
       const crack = 1 - m.hp / m.maxHp;
-      ctx.fillStyle = O;
-      ctx.beginPath();
-      ctx.moveTo(-r - 2, 2);
-      ctx.lineTo(-r * 0.5, -r - 2);
-      ctx.lineTo(r * 0.6, -r - 1);
-      ctx.lineTo(r + 2, r * 0.2);
-      ctx.lineTo(r * 0.3, r + 2);
-      ctx.lineTo(-r * 0.7, r);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = flash ? "#fff" : "#57534e";
-      ctx.beginPath();
-      ctx.moveTo(-r, 2);
-      ctx.lineTo(-r * 0.5, -r);
-      ctx.lineTo(r * 0.6, -r + 1);
-      ctx.lineTo(r, r * 0.2);
-      ctx.lineTo(r * 0.3, r);
-      ctx.lineTo(-r * 0.7, r - 2);
-      ctx.closePath();
-      ctx.fill();
-      // Leuchtende Kristall-Risse (mehr Risse bei weniger HP)
-      ctx.strokeStyle = "#f9a8d4";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.4, -r * 0.6);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(r * 0.5, r * 0.5);
-      if (crack > 0.35) {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(r * 0.6, -r * 0.4);
-      }
-      if (crack > 0.65) {
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-r * 0.6, r * 0.5);
-      }
-      ctx.stroke();
-      px(ctx, "#f472b6", -2, -2, 4, 4);
+      const sc = (m.r / 13) * 1.1;
+      ctx.scale(sc, sc);
+      const spr = flash ? set.flash : crack > 0.62 ? (set.alt3 ?? set.f2) : crack > 0.3 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "ember": {
       const k = m.kc ?? 0;
-      const r = (9 + k * 9) * s;
-      const shake = k > 0.75 ? (Math.random() - 0.5) * 3 : 0;
+      const sc = (0.9 + k * 0.72) * s;
+      const shake = k > 0.75 ? Math.round((Math.random() - 0.5) * 4) : 0;
       ctx.translate(shake, 0);
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, r + 10);
-      glow.addColorStop(0, `rgba(253,224,71,${0.35 + k * 0.4})`);
-      glow.addColorStop(1, "rgba(249,115,22,0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = O;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = flash ? "#fff" : k > 0.75 && Math.sin(tm * 25) > 0 ? "#fef08a" : "#ea580c";
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-      px(ctx, "#fde047", -r * 0.4, -r * 0.5, r * 0.4, 3);
-      eyes(ctx, 0, 0, r * 0.35, "#fef9c3");
-      // Zuendschnur-Anzeige
-      px(ctx, O, -10, -r - 8, 20, 4);
-      px(ctx, k > 0.75 ? "#ef4444" : "#fb923c", -9, -r - 7, 18 * k, 2);
+      // 16-Bit Pixel-Hitze-Funken bei hoher Ladung
+      if (k > 0.35) {
+        const rr = Math.round(14 * sc);
+        for (let i = 0; i < 4; i++) {
+          const a = tm * 6 + (i * Math.PI) / 2;
+          px(ctx, k > 0.75 ? "#fef08a" : "#fb923c", Math.cos(a) * rr - 1, Math.sin(a) * rr - 1, 2, 2);
+        }
+      }
+      ctx.save();
+      ctx.scale(sc, sc);
+      const hot = k > 0.72 && Math.floor(tm * 16) % 2 === 0;
+      const spr = flash
+        ? set.flash
+        : hot
+          ? f2
+            ? (set.alt2 ?? set.f2)
+            : (set.alt1 ?? set.f1)
+          : f2
+            ? set.f2
+            : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
+      ctx.restore();
+      // 16-Bit Pixel-Zuendschnur-Balken
+      const barY = Math.round(-15 * sc - 5);
+      px(ctx, O, -11, barY, 22, 5);
+      px(ctx, "#1c1917", -10, barY + 1, 20, 3);
+      px(ctx, k > 0.75 ? "#ef4444" : "#f97316", -10, barY + 1, Math.round(20 * k), 3);
+      px(ctx, "#fde047", -10 + Math.max(0, Math.round(20 * k) - 2), barY + 1, 2, 2);
       break;
     }
     case "linker": {
+      const bobY = Math.round(Math.sin(tm * 8 + m.id) * 2);
+      ctx.translate(0, bobY);
       ctx.scale(s, s);
-      const spin = tm * 30;
-      px(ctx, O, -10, -4, 20, 8);
-      px(ctx, flash ? "#fff" : "#0e7490", -9, -3, 18, 6);
-      px(ctx, "#22d3ee", -3, -2, 6, 4);
-      px(ctx, "#ecfeff", -1, -1, 2, 2);
-      for (const sx of [-10, 10]) {
-        const w = Math.abs(Math.cos(spin)) * 7 + 1;
-        px(ctx, "#94a3b8", sx - w / 2, -7, w, 2);
-      }
+      const fastF2 = Math.floor(tm * 20 + m.id) % 2 === 1;
+      const spr = flash ? set.flash : fastF2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "mummy": {
       if ((m.ka ?? 0) > 0) {
-        // Bandagen-Haufen mit Countdown-Glimmen
-        px(ctx, O, -11, 2, 22, 9);
-        px(ctx, "#e7e5e4", -10, 3, 20, 7);
-        px(ctx, "#a8a29e", -8, 5, 16, 1);
-        px(ctx, "#a8a29e", -6, 8, 12, 1);
-        const blink = Math.sin(tm * (8 + (2.6 - (m.ka ?? 0)) * 6)) > 0;
-        if (blink) {
-          px(ctx, "#fde047", -4, 4, 2, 2);
-          px(ctx, "#fde047", 2, 4, 2, 2);
-        }
+        const blink = Math.floor(tm * (5 + (2.6 - (m.ka ?? 0)) * 5)) % 2 === 1;
+        const spr = blink ? (set.alt2 ?? set.alt1!) : set.alt1!;
+        ctx.scale(s, s);
+        ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2) + 4);
         break;
       }
       ctx.scale(s * face, s);
-      const sway = Math.sin(tm * 4 + m.id) * 1.5;
-      px(ctx, O, -8, -14, 16, 28);
-      px(ctx, flash ? "#fff" : "#e7e5e4", -7, -13, 14, 26);
-      for (let y = -11; y < 12; y += 4) px(ctx, "#a8a29e", -7, y, 14, 1);
-      px(ctx, "#1c1917", -5, -9, 10, 3);
-      px(ctx, "#fde047", -4, -9, 2, 2);
-      px(ctx, "#fde047", 2, -9, 2, 2);
-      // Ausgestreckte Arme
-      px(ctx, "#e7e5e4", 6, -4 + sway, 8, 3);
-      px(ctx, "#e7e5e4", 6, 1 - sway, 8, 3);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
       break;
     }
     case "gravwell": {
-      const r = 12 * s;
-      ctx.rotate(tm * 3);
-      for (let k = 0; k < 3; k++) {
-        ctx.strokeStyle = k === 0 ? "#e879f9" : k === 1 ? "#a855f7" : "#6366f1";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r - k * 3.5, k * 2.1, k * 2.1 + Math.PI * 1.3);
-        ctx.stroke();
-      }
-      ctx.fillStyle = flash ? "#fff" : "#090714";
-      ctx.beginPath();
-      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      px(ctx, "#fef9c3", -1, -1, 2, 2);
-      ctx.rotate(-tm * 3);
-      // Zug-Radius nur andeuten, wenn das Pet in Reichweite ist
+      ctx.scale(s, s);
+      const spr = flash ? set.flash : f2 ? set.f2 : set.f1;
+      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
+      // Zug-Radius nur pixelig gestrichelt andeuten, wenn das Pet in Reichweite ist
       if (Math.hypot(petX - m.x, petY - m.y) < 200) {
-        ctx.strokeStyle = "rgba(192,132,252,0.22)";
-        ctx.setLineDash([3, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 160, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        ctx.scale(1 / s, 1 / s);
+        const dots = 24;
+        for (let i = 0; i < dots; i++) {
+          const a = (Math.PI * 2 * i) / dots + tm * 0.6;
+          px(ctx, "rgba(192,132,252,0.35)", Math.cos(a) * 160 - 1, Math.sin(a) * 160 - 1, 2, 2);
+        }
       }
       break;
     }
