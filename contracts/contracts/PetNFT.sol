@@ -216,7 +216,17 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     ///         Aussehen, Seltenheit und Stats entstehen aber erst beim Ausbruethen (`hatch`).
     /// @param houseId Haus des Minters mit freiem Platz: das Pet zieht direkt ein. Ohne freien Platz kein Mint
     ///        -> die Zahl der Pets ist durch die Zahl real gedruckter Haeuser begrenzt.
+    /// @notice Ei kaufen (Commit) fuer `to` (erlaubt auch freigegebenen Handy-Caretakern).
+    function mintFor(address to, uint256 houseId) external payable returns (uint256 petId) {
+        if (to != msg.sender && !isCaretaker(to, msg.sender)) revert NotPetOwner();
+        return _mintTo(to, houseId);
+    }
+
     function mint(uint256 houseId) external payable returns (uint256 petId) {
+        return _mintTo(msg.sender, houseId);
+    }
+
+    function _mintTo(address to, uint256 houseId) internal returns (uint256 petId) {
         if (msg.value != mintPrice) revert WrongPayment();
         if (address(houses) == address(0)) revert HousesNotSet();
         petId = _nextId++;
@@ -226,10 +236,10 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         p.generation = 1;
         eggBlock[petId] = uint64(block.number);
 
-        _safeMint(msg.sender, petId);
-        houses.onMint(petId, houseId, msg.sender);
+        _safeMint(to, petId);
+        houses.onMint(petId, houseId, to);
         address acc = registry.createAccount(accountImpl, bytes32(0), block.chainid, address(this), petId);
-        emit Minted(msg.sender, petId, acc);
+        emit Minted(to, petId, acc);
     }
 
     /// @notice Chancen beim Ausbruethen in Basispunkten (Summe 10000): Common, Rare, Epic, Legendary
@@ -432,6 +442,14 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         emit ProductsBought(msg.sender, amount);
     }
 
+    /// @notice Pflegeprodukte fuer `to` kaufen (erlaubt auch freigegebenen Handy-Caretakern).
+    function buyProductsFor(address to, uint256 amount) external payable {
+        if (to != msg.sender && !isCaretaker(to, msg.sender)) revert NotPetOwner();
+        if (amount == 0 || msg.value != productPrice * amount) revert WrongPayment();
+        careProducts[to] += amount;
+        emit ProductsBought(to, amount);
+    }
+
     function setFees(uint256 careFee_, uint256 productPrice_) external onlyOwner {
         careFee = careFee_;
         productPrice = productPrice_;
@@ -533,8 +551,19 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     ///         Jedes Item sitzt in einem Slot (Kopf, Gesicht, Hals, Ruecken); pro Slot eins, alle vier gleichzeitig.
     /// @dev Item muss in der Pet-Wallet liegen. Wird es spaeter entfernt, verschwindet es aus dem Bild
     ///      (tokenURI prueft den Bestand live). Ein anderes Item im selben Slot wird ersetzt.
+    function _isOwnerOrCaretaker(address petOwner) internal view returns (bool) {
+        return petOwner == msg.sender || isCaretaker(petOwner, msg.sender);
+    }
+
+    /// @notice Freigabe fuer Marketplace etc. (erlaubt auch freigegebenen Handy-Caretakern).
+    function approveFor(address to, uint256 petId) external {
+        address petOwner = ownerOf(petId);
+        if (!_isOwnerOrCaretaker(petOwner)) revert NotPetOwner();
+        _approve(to, petId, petOwner, true);
+    }
+
     function equip(uint256 petId, uint8 itemId) external {
-        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (!_isOwnerOrCaretaker(ownerOf(petId))) revert NotPetOwner();
         if (eggBlock[petId] != 0) revert NotHatched();
         _requireAlive(petId);
         if (ICosmeticsView(cosmetics).balanceOf(accountOf(petId), itemId) == 0) revert ItemNotOwned();
@@ -544,13 +573,13 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
 
     /// @notice Slot leeren (0 Kopf, 1 Gesicht, 2 Hals, 3 Ruecken)
     function unequip(uint256 petId, uint8 slot) external {
-        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (!_isOwnerOrCaretaker(ownerOf(petId))) revert NotPetOwner();
         _setSlot(petId, slot & 3, 0);
     }
 
     /// @notice Alle 7 Outfit-Slots (4x PetNFT + 3x Wardrobe) in einer einzigen Transaktion setzen
     function setOutfit(uint256 petId, uint8[4] calldata items4, uint8[3] calldata items3) external {
-        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (!_isOwnerOrCaretaker(ownerOf(petId))) revert NotPetOwner();
         if (eggBlock[petId] != 0) revert NotHatched();
         _requireAlive(petId);
         address acc = accountOf(petId);
@@ -582,7 +611,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     ///      keinen Owner mehr -> alles was dann noch drin liegt, waere fuer immer gesperrt.
     function fuse(uint256 keepId, uint256 burnId) external nonReentrant {
         if (keepId == burnId) revert FusionNotAllowed();
-        if (ownerOf(keepId) != msg.sender || ownerOf(burnId) != msg.sender) revert NotPetOwner();
+        address keepOwner = ownerOf(keepId);
+        if (keepOwner != ownerOf(burnId) || !_isOwnerOrCaretaker(keepOwner)) revert NotPetOwner();
         if (eggBlock[keepId] != 0 || eggBlock[burnId] != 0) revert NotHatched();
         _requireAlive(keepId);
         _requireAlive(burnId);
@@ -623,7 +653,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     /// @notice Verhungertes Pet zurueckholen: es wacht als Baby (Level 2) mit voller Zufriedenheit auf, die
     ///         Stats bleiben wie beim Tod, die Hunger-Uhr beginnt neu. Nur der Besitzer, nur gegen `revivePrice`.
     function revive(uint256 petId) external payable nonReentrant {
-        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address petOwner = ownerOf(petId);
+        if (!_isOwnerOrCaretaker(petOwner)) revert NotPetOwner();
         _settle(petId);
         Pet storage p = _pets[petId];
         if (p.level != 0) revert NotDead();
@@ -632,7 +663,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
         p.xp = 0;
         _starveMark[petId] = uint64(block.timestamp);
         if (address(houses) != address(0)) houses.onHatch(petId);
-        emit Revived(petId, msg.sender);
+        emit Revived(petId, petOwner);
     }
 
     function setRevivePrice(uint256 price) external onlyOwner {
@@ -646,14 +677,15 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     ///         gehen vorher an den Besitzer. Urkunden sind Soulbound und bleiben im (dann herrenlosen) Rucksack.
     ///         Verhungerte Pets: Strafe fuers Vernachlaessigen -> der Rucksack verfaellt (bleibt herrenlos zurueck).
     function release(uint256 petId) external nonReentrant {
-        if (ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address petOwner = ownerOf(petId);
+        if (!_isOwnerOrCaretaker(petOwner)) revert NotPetOwner();
         _settle(petId);
         bool dead = eggBlock[petId] == 0 && _pets[petId].level == 0;
-        if (!dead) PetAccount(payable(accountOf(petId))).sweepTo(msg.sender, cosmetics, MAX_ITEM_ID);
+        if (!dead) PetAccount(payable(accountOf(petId))).sweepTo(petOwner, cosmetics, MAX_ITEM_ID);
         delete _pets[petId];
         delete eggBlock[petId];
         _burn(petId); // _update -> houses.onPetLeft: Platz frei
-        emit Released(petId, msg.sender);
+        emit Released(petId, petOwner);
     }
 
     // ------------------------------------------------------------------ Admin

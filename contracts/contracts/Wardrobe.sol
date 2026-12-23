@@ -5,6 +5,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 interface IPetsForWardrobe {
     function ownerOf(uint256 petId) external view returns (address);
+    function isCaretaker(address owner_, address who) external view returns (bool);
     function accountOf(uint256 petId) external view returns (address);
     function exists(uint256 petId) external view returns (bool);
 }
@@ -55,9 +56,14 @@ contract Wardrobe is Ownable {
         migrationClosed = true;
     }
 
+    function _allowed(uint256 petId) internal view returns (bool) {
+        address o = pets.ownerOf(petId);
+        return o == msg.sender || pets.isCaretaker(o, msg.sender);
+    }
+
     /// @notice Item anziehen; ein anderes Item im selben Slot wird ersetzt
     function equip(uint256 petId, uint8 itemId) external {
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (!_allowed(petId)) revert NotPetOwner();
         if (cosmetics.balanceOf(pets.accountOf(petId), itemId) == 0) revert ItemNotOwned();
         (,,,,,, uint8 slot) = cosmetics.items(itemId);
         if (slot > 2) revert BadSlot();
@@ -66,14 +72,14 @@ contract Wardrobe is Ownable {
 
     /// @notice Slot leeren (0 Kleidung, 1 Anstecker, 2 Ausruestung)
     function unequip(uint256 petId, uint8 slot) external {
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (!_allowed(petId)) revert NotPetOwner();
         if (slot > 2) revert BadSlot();
         _set(petId, slot, 0);
     }
 
     /// @notice Alle 3 Kleiderschrank-Slots in einem Aufruf setzen (auch ueber PetNFT.setOutfit fuer 1-Tx-Outfitwechsel)
     function setWornFor(uint256 petId, uint8[3] calldata items3) external {
-        if (msg.sender != address(pets) && pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        if (msg.sender != address(pets) && !_allowed(petId)) revert NotPetOwner();
         address acc = pets.accountOf(petId);
         for (uint256 s = 0; s < 3; ++s) {
             uint8 itemId = items3[s];

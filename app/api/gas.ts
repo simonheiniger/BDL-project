@@ -28,7 +28,7 @@ const CHAIN_ID = 24888;
 
 const TOP_UP = parseEther("0.01"); // Standard-Aufladung fuer Pflege, Boss-Gebuehren & Duelle
 const LOW = parseEther("0.002"); // Standard-Schwelle: rechtzeitig nachfuellen
-const MAX_NEEDED = parseEther("0.055"); // Max. per Tankstelle abgedeckter Bedarf (inkl. 0.05 ETH Duell-Einsatz auf dem Handy)
+const MAX_NEEDED = parseEther("0.15"); // Max. per Tankstelle abgedeckter Bedarf (Ei, Boxen, Duell-Einsatz, Marktplatz)
 const GAS_BUFFER = parseEther("0.002");
 const MAX_PER_PHONE_DAY = 25;
 const MAX_PER_OWNER_DAY = 40;

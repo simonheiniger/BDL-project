@@ -6,6 +6,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 
 interface IPetsForBoxes {
     function ownerOf(uint256 petId) external view returns (address);
+    function isCaretaker(address owner_, address who) external view returns (bool);
     function exists(uint256 petId) external view returns (bool);
     function accountOf(uint256 petId) external view returns (address);
 }
@@ -123,11 +124,12 @@ contract GiftBoxes is Ownable, ReentrancyGuard {
         Box storage b = boxes[boxId];
         if (boxId == 0 || boxId > boxCount || !b.active) revert UnknownBox();
         if (msg.value != b.price) revert WrongPayment();
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address petOwner = pets.ownerOf(petId);
+        if (petOwner != msg.sender && !pets.isCaretaker(petOwner, msg.sender)) revert NotPetOwner();
         ticketId = ++ticketCount;
-        tickets[ticketId] = Ticket(msg.sender, uint64(block.number), uint32(boxId), false, petId);
-        _ticketsOf[msg.sender].push(ticketId);
-        emit BoxBought(ticketId, msg.sender, petId, boxId);
+        tickets[ticketId] = Ticket(petOwner, uint64(block.number), uint32(boxId), false, petId);
+        _ticketsOf[petOwner].push(ticketId);
+        emit BoxBought(ticketId, petOwner, petId, boxId);
     }
 
     /// @notice Box oeffnen (Reveal): Item landet im Rucksack (TBA) des Pets.

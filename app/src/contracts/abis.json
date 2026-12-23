@@ -1397,6 +1397,24 @@
       "inputs": [
         {
           "internalType": "address",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "petId",
+          "type": "uint256"
+        }
+      ],
+      "name": "approveFor",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
           "name": "caretaker",
           "type": "address"
         },
@@ -1439,6 +1457,24 @@
         }
       ],
       "name": "buyProducts",
+      "outputs": [],
+      "stateMutability": "payable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "buyProductsFor",
       "outputs": [],
       "stateMutability": "payable",
       "type": "function"
@@ -2060,6 +2096,30 @@
         }
       ],
       "name": "mint",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "petId",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "payable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "houseId",
+          "type": "uint256"
+        }
+      ],
+      "name": "mintFor",
       "outputs": [
         {
           "internalType": "uint256",
@@ -5839,6 +5899,29 @@
           "internalType": "uint256",
           "name": "petId",
           "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "expectedState",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "recipient",
+          "type": "address"
+        }
+      ],
+      "name": "buyFor",
+      "outputs": [],
+      "stateMutability": "payable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "petId",
+          "type": "uint256"
         }
       ],
       "name": "cancel",
@@ -5961,6 +6044,19 @@
     {
       "inputs": [],
       "name": "withdraw",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "to",
+          "type": "address"
+        }
+      ],
+      "name": "withdrawFor",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"

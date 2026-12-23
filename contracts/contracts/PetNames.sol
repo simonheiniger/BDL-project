@@ -5,6 +5,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 interface IPetNFTNames {
     function ownerOf(uint256 petId) external view returns (address);
+    function isCaretaker(address owner_, address who) external view returns (bool);
     function eggBlock(uint256 petId) external view returns (uint64);
 }
 
@@ -35,14 +36,15 @@ contract PetNames is Ownable {
         pets = IPetNFTNames(pets_);
     }
 
-    /// @notice Eigenen Namen vergeben – nur der Besitzer, nur einmal pro Pet, erst nach dem Schluepfen.
+    /// @notice Eigenen Namen vergeben – Besitzer oder Handy-Caretaker, nur einmal pro Pet, erst nach dem Schluepfen.
     function setName(uint256 petId, string calldata name) external {
-        if (pets.ownerOf(petId) != msg.sender) revert NotPetOwner();
+        address petOwner = pets.ownerOf(petId);
+        if (petOwner != msg.sender && !pets.isCaretaker(petOwner, msg.sender)) revert NotPetOwner();
         if (pets.eggBlock(petId) != 0) revert NotHatched();
         if (bytes(_custom[petId]).length != 0) revert AlreadyNamed();
         if (!validName(name)) revert InvalidName();
         _custom[petId] = name;
-        emit Named(petId, name, msg.sender);
+        emit Named(petId, name, petOwner);
     }
 
     /// @notice Rufname: eigener Name, sonst der Zufallsname

@@ -124,7 +124,26 @@ export async function sendAsCaretaker(args: {
     | "claimMilestone"
     | "syncCareStreak"
     | "settle"
-    | "claimReward";
+    | "claimReward"
+    | "mintFor"
+    | "hatch"
+    | "buyProductsFor"
+    | "equip"
+    | "unequip"
+    | "setOutfit"
+    | "fuse"
+    | "revive"
+    | "release"
+    | "approveFor"
+    | "setName"
+    | "buy"
+    | "open"
+    | "claim"
+    | "list"
+    | "cancel"
+    | "buyFor"
+    | "withdrawFor"
+    | "join";
   args: readonly unknown[];
   value?: bigint;
 }) {

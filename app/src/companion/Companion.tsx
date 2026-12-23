@@ -47,6 +47,7 @@ import { WeeklyChallenge } from "../components/WeeklyChallenge";
 import { PixelIcon } from "../components/PixelIcons";
 import { LevelUpPopup } from "../components/LevelUpPopup";
 import { SettingsModal } from "../components/SettingsModal";
+import { CompanionShop } from "./CompanionShop";
 import { getAudioSettings, isHapticsEnabled, sfx, subscribeAudioSettings } from "../sfx";
 import {
   applyAlertMode,
@@ -136,7 +137,7 @@ function haptic(ms = 14) {
   }
 }
 
-type TabId = "care" | "battle" | "settings";
+type TabId = "care" | "battle" | "shop" | "settings";
 
 // Gemeinsam gewaehltes Pet fuer Pflege- und Kampf-Tab (bleibt beim Tab-Wechsel und App-Neustart erhalten)
 const PET_KEY = "bdl.companion.pet";
@@ -532,9 +533,37 @@ function PocketPetStage({
 
       {/* ZUSTANDS-HINWEISE & GAME-AKTIONEN */}
       {view.egg && (
-        <div className="gm-info-pill">
-          <PixelIcon name="egg" size={14} />
-          <span>{t("stage.egg")}</span>
+        <div className="stack-sm">
+          <div className="gm-info-pill">
+            <PixelIcon name="egg" size={14} />
+            <span>{t("stage.egg")}</span>
+          </div>
+          <button
+            type="button"
+            className="btn primary full"
+            disabled={!!busy}
+            onClick={async () => {
+              if (!c || !pc) return;
+              setErr(null);
+              setOk(null);
+              setBusy(t("stage.hatching"));
+              try {
+                const chain = config.chains.find((x) => x.id === chainId)!;
+                await sendAsCaretaker({ pc, chain, target: c.PetNFT, functionName: "hatch", args: [view.id] });
+                await qc.invalidateQueries();
+                sfx.levelUp();
+                haptic(25);
+                setOk(t("stage.hatched"));
+              } catch (e) {
+                sfx.miss();
+                setErr(friendlyCaretakerError(e));
+              } finally {
+                setBusy(null);
+              }
+            }}
+          >
+            {t("stage.hatchNow")}
+          </button>
         </div>
       )}
 
@@ -1536,6 +1565,14 @@ export default function Companion() {
               </div>
             )}
 
+            {tab === "shop" && (
+              <div className="stack">
+                {grants.map((g) => (
+                  <CompanionShop key={g.owner} owner={g.owner} />
+                ))}
+              </div>
+            )}
+
             {tab === "settings" && (
               <div className="stack">
                 <div className="arena-tabs arena-tabs-stacked" role="tablist">
@@ -1758,6 +1795,20 @@ export default function Companion() {
               <PixelIcon name="sword" size={22} />
             </span>
             <span>{t("app.tabBattle")}</span>
+          </button>
+          <button
+            type="button"
+            className={`bottom-nav-btn ${tab === "shop" ? "active" : ""}`}
+            onClick={() => {
+              sfx.tap();
+              haptic(10);
+              setTab("shop");
+            }}
+          >
+            <span className="gm-dock-icon">
+              <PixelIcon name="shop" size={22} />
+            </span>
+            <span>{t("app.tabShop")}</span>
           </button>
           <button
             type="button"

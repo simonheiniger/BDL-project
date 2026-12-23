@@ -146,20 +146,21 @@ contract Arena is EIP712, Ownable, ReentrancyGuard {
         if (t.status != Status.Open) revert WrongStatus();
         if (block.timestamp < t.start || block.timestamp > t.end) revert NotInWindow();
         if (msg.value != t.entryFee) revert WrongPayment();
-        if (pets.ownerOf(petId) != msg.sender) revert BadParams();
-        if (petJoined[id][petId] || playerJoined[id][msg.sender]) revert AlreadyJoined();
+        address petOwner = pets.ownerOf(petId);
+        if (petOwner != msg.sender && !pets.isCaretaker(petOwner, msg.sender)) revert BadParams();
+        if (petJoined[id][petId] || playerJoined[id][petOwner]) revert AlreadyJoined();
         if (_entries[id].length >= MAX_ENTRANTS) revert Full();
         if (block.timestamp > expiry) revert BadSignature();
 
-        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(CHECKIN_TYPEHASH, msg.sender, petId, id, expiry)));
+        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(CHECKIN_TYPEHASH, petOwner, petId, id, expiry)));
         if (ECDSA.recover(digest, sig) != checkinSigner) revert BadSignature();
 
         petJoined[id][petId] = true;
-        playerJoined[id][msg.sender] = true;
+        playerJoined[id][petOwner] = true;
         Pet memory p = pets.getPet(petId);
         if (p.level == 0) revert PetDead(); // verhungert
-        _entries[id].push(Entry(petId, msg.sender, p.stats, p.level));
-        emit Joined(id, petId, msg.sender);
+        _entries[id].push(Entry(petId, petOwner, p.stats, p.level));
+        emit Joined(id, petId, petOwner);
     }
 
     /// @notice Nach Anmeldeschluss: fixiert den Block, dessen Hash in den Zufall eingeht.

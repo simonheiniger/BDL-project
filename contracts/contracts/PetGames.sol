@@ -7,6 +7,7 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 interface IPetGameTarget {
     function ownerOf(uint256 petId) external view returns (address);
+    function isCaretaker(address owner_, address who) external view returns (bool);
     function gameXp(uint256 petId, uint256 amount, uint8 focusStat) external;
 }
 
@@ -65,8 +66,9 @@ contract PetGames is EIP712, Ownable {
         uint256 today = block.timestamp / 1 days;
         for (uint256 i = 0; i < vs.length; ++i) {
             Voucher calldata v = vs[i];
-            if (v.player != msg.sender) revert NotPlayer();
-            if (pets.ownerOf(v.petId) != msg.sender) revert NotPetOwner();
+            if (v.player != msg.sender && !pets.isCaretaker(v.player, msg.sender)) revert NotPlayer();
+            address petOwner = pets.ownerOf(v.petId);
+            if (petOwner != v.player) revert NotPetOwner();
             if (block.timestamp > v.expiry) revert Expired();
             if (used[v.nonce]) revert AlreadyUsed();
             if (v.xp > MAX_XP_PER_VOUCHER) revert TooMuchXp();
@@ -88,7 +90,7 @@ contract PetGames is EIP712, Ownable {
                 pets.gameXp(v.petId, credit, v.kind == 2 ? 1 : 2);
                 total += credit;
             }
-            emit Claimed(v.petId, msg.sender, v.kind, v.nonce, credit);
+            emit Claimed(v.petId, petOwner, v.kind, v.nonce, credit);
         }
     }
 

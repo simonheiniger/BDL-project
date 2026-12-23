@@ -38,23 +38,35 @@ contract Marketplace is Ownable, ReentrancyGuard {
     }
 
     function list(uint256 petId, uint96 price) external {
-        if (pets.ownerOf(petId) != msg.sender) revert NotOwner();
-        if (pets.getApproved(petId) != address(this) && !pets.isApprovedForAll(msg.sender, address(this))) {
+        address seller = pets.ownerOf(petId);
+        if (seller != msg.sender && !pets.isCaretaker(seller, msg.sender)) revert NotOwner();
+        if (pets.getApproved(petId) != address(this) && !pets.isApprovedForAll(seller, address(this))) {
             revert NotApproved();
         }
         uint256 st = PetAccount(payable(pets.accountOf(petId))).state();
-        listings[petId] = Listing(msg.sender, price, st);
-        emit Listed(petId, msg.sender, price, st);
+        listings[petId] = Listing(seller, price, st);
+        emit Listed(petId, seller, price, st);
     }
 
     function cancel(uint256 petId) external {
-        if (listings[petId].seller != msg.sender) revert NotOwner();
+        address seller = listings[petId].seller;
+        if (seller != msg.sender && !pets.isCaretaker(seller, msg.sender)) revert NotOwner();
         delete listings[petId];
         emit Cancelled(petId);
     }
 
     /// @param expectedState der PetAccount.state(), den der Kaeufer im UI gesehen hat
     function buy(uint256 petId, uint256 expectedState) external payable nonReentrant {
+        _buy(petId, expectedState, msg.sender);
+    }
+
+    /// @notice Pet fuer `recipient` kaufen (erlaubt auch freigegebenen Handy-Caretakern).
+    function buyFor(uint256 petId, uint256 expectedState, address recipient) external payable nonReentrant {
+        if (recipient != msg.sender && !pets.isCaretaker(recipient, msg.sender)) revert NotOwner();
+        _buy(petId, expectedState, recipient);
+    }
+
+    function _buy(uint256 petId, uint256 expectedState, address buyer) internal {
         Listing memory l = listings[petId];
         if (l.seller == address(0)) revert NotListed();
         if (msg.value != l.price) revert WrongPayment();
@@ -68,14 +80,23 @@ contract Marketplace is Ownable, ReentrancyGuard {
         pending[owner()] += fee;
         pending[l.seller] += msg.value - fee;
 
-        pets.safeTransferFrom(l.seller, msg.sender, petId);
-        emit Sold(petId, l.seller, msg.sender, msg.value);
+        pets.safeTransferFrom(l.seller, buyer, petId);
+        emit Sold(petId, l.seller, buyer, msg.value);
     }
 
     function withdraw() external nonReentrant {
-        uint256 amt = pending[msg.sender];
-        pending[msg.sender] = 0;
-        (bool ok,) = msg.sender.call{value: amt}("");
+        _withdraw(msg.sender);
+    }
+
+    function withdrawFor(address to) external nonReentrant {
+        if (to != msg.sender && !pets.isCaretaker(to, msg.sender)) revert NotOwner();
+        _withdraw(to);
+    }
+
+    function _withdraw(address to) internal {
+        uint256 amt = pending[to];
+        pending[to] = 0;
+        (bool ok,) = to.call{value: amt}("");
         require(ok, "withdraw failed");
     }
 }
