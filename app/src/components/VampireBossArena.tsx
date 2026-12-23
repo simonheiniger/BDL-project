@@ -2676,6 +2676,21 @@ export function VampireBossArena({
         g.bullets.push(b);
       },
       zone: (z) => {
+        // Boden-Gefahren deckeln, damit die Arena bei vielen Mobs uebersichtlich bleibt
+        if (z.kind === "trap") {
+          let traps = 0;
+          let oldestIdx = -1;
+          for (let i = 0; i < g.zones.length; i++) {
+            if (g.zones[i].kind === "trap") {
+              traps++;
+              if (oldestIdx < 0) oldestIdx = i;
+            }
+          }
+          if (traps >= 6 && oldestIdx >= 0) g.zones.splice(oldestIdx, 1);
+        } else if (z.kind === "med_gas") {
+          const gases = g.zones.filter((x) => x.kind === "med_gas").length;
+          if (gases >= 5) return;
+        }
         g.zones.push(z);
       },
       particles: spawnParticles,
@@ -6599,40 +6614,31 @@ export function VampireBossArena({
               ctx.arc(0, 0, z.r * 0.92, 0, Math.PI * 2);
               ctx.stroke();
             } else if (z.kind === "trap") {
-              // Metallische Baerenfalle am Boden (scharfe Zaehne + rote Druckplatte!)
-              ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-              ctx.beginPath();
-              ctx.arc(0, 0, z.r, 0, Math.PI * 2);
-              ctx.fill();
-              // Aeusserer Stahl-Kieferring
-              ctx.strokeStyle = z.exploded ? "#ef4444" : "#cbd5e1";
-              ctx.lineWidth = 3;
-              ctx.beginPath();
-              ctx.arc(0, 0, z.r - 2, 0, Math.PI * 2);
-              ctx.stroke();
-              // 8 gezackte Metall-Zaehne nach innen
-              ctx.fillStyle = "#f8fafc";
-              for (let k = 0; k < 8; k++) {
-                const a = (Math.PI * 2 * k) / 8;
-                ctx.save();
-                ctx.rotate(a);
-                ctx.beginPath();
-                ctx.moveTo(z.r - 2, -2.5);
-                ctx.lineTo(z.r - 9, 0);
-                ctx.lineTo(z.r - 2, 2.5);
-                ctx.closePath();
-                ctx.fill();
-                ctx.restore();
+              // 16-Bit Metall-Baerenfalle am Boden (dezentes Eisen + pulsierender roter Ausloeser, ueberstrahlt Mobs nicht)
+              const r = Math.round(z.r);
+              ctx.fillStyle = "#090714";
+              ctx.fillRect(-r, -r + 3, r * 2, r * 2 - 6);
+              ctx.fillRect(-r + 3, -r, r * 2 - 6, r * 2);
+              ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+              ctx.fillRect(-r + 2, -r + 4, r * 2 - 4, r * 2 - 8);
+              ctx.fillRect(-r + 4, -r + 2, r * 2 - 8, r * 2 - 4);
+              // Eisen-Kiefer & Zaehne (gedecktes Stahl-Grau statt grellem Weiss)
+              ctx.fillStyle = z.exploded ? "#ef4444" : "#64748b";
+              ctx.fillRect(-r + 2, -r + 3, r * 2 - 4, 2);
+              ctx.fillRect(-r + 2, r - 5, r * 2 - 4, 2);
+              ctx.fillRect(-r + 3, -r + 2, 2, r * 2 - 4);
+              ctx.fillRect(r - 5, -r + 2, 2, r * 2 - 4);
+              ctx.fillStyle = "#94a3b8";
+              for (const sx of [-r + 5, -2, r - 7]) {
+                ctx.fillRect(sx, -r + 5, 2, 3);
+                ctx.fillRect(sx, r - 8, 2, 3);
               }
-              // Rote Druckplatte in der Mitte (pulsierend)
-              const pulse = 0.65 + Math.sin(g.elapsedMs * 0.014) * 0.3;
+              // Dezente pulsierende rote Druckplatte in der Mitte
+              const pulse = 0.6 + Math.sin(g.elapsedMs * 0.012) * 0.3;
               ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
-              ctx.beginPath();
-              ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = "#fef08a";
-              ctx.lineWidth = 1.2;
-              ctx.stroke();
+              ctx.fillRect(-4, -4, 8, 8);
+              ctx.fillStyle = "#fca5a5";
+              ctx.fillRect(-2, -2, 3, 3);
             } else if (z.kind === "spider_web") {
               // ECHTES RADIALES SPINNENNETZ (8 Speichen + 4 leicht durchhaengende Seiden-/Neon-Ringe!)
               const alpha = Math.min(1, z.activeLeft / 0.6);

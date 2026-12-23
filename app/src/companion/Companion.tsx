@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { ACTIONS, useContracts } from "../contracts";
+import { ACTIONS, STAT_NAMES, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import {
   friendlyError,
@@ -491,11 +491,22 @@ function PocketPetStage({
           </div>
         )}
 
-        {/* XP & LAUNE HUD-BALKEN */}
+        {/* XP, LAUNE & 4-STATS HUD */}
         {!view.dead ? (
           <div className="gm-stage-bars">
             <XpBar pet={view.pet} />
             {housed && <MoodBar mood={mood} compact />}
+            {!view.egg && (
+              <div className="gm-stat-strip">
+                {STAT_NAMES.map((sn, i) => (
+                  <div key={sn} className="gm-stat-chip">
+                    <PixelIcon name={ACTIONS[i].icon} size={13} />
+                    <span className="gm-stat-lbl">{sn}</span>
+                    <strong>{Number(view.pet.stats[i])}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <div className="xs muted" style={{ textAlign: "center" }}>
@@ -540,18 +551,18 @@ function PocketPetStage({
         </div>
       )}
 
-      {/* 2x2 FETTE 3D GAME-ACTION-BUTTONS */}
-      {housed && scanKey && !view.egg && !view.dead && (
-        <div className="gm-action-grid">
+      {/* 2x2 FETTE 3D GAME-ACTION-BUTTONS (auch gesperrt als Tages-Uebersicht sichtbar) */}
+      {housed && !view.egg && !view.dead && (
+        <div className={`gm-action-grid ${!scanKey ? "locked" : ""}`}>
           {ACTIONS.map((a, i) => {
             const doneToday = careInfo ? (careInfo.done[i] ?? 0) >= careInfo.maxPerDay : false;
-            const disabled = !!busy || doneToday;
+            const disabled = !scanKey || !!busy || doneToday;
             const label = t(`common:actions.${a.key}`);
             return (
               <button
                 key={a.key}
                 type="button"
-                className={`gm-action-btn ${doneToday ? "done" : ""}`}
+                className={`gm-action-btn ${doneToday ? "done" : ""} ${!scanKey && !doneToday ? "locked" : ""}`}
                 disabled={disabled}
                 onClick={() => care(i, label)}
               >

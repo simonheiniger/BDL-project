@@ -90,7 +90,11 @@
     "whom": "Wen herausfordern? (optional)",
     "openForAll": "Offen für alle",
     "walletPlaceholder": "oder 0x… Wallet-Adresse eingeben",
-    "start": "Jetzt spielen & herausfordern ({{stake}})"
+    "start": "Jetzt spielen & herausfordern ({{stake}})",
+    "nicknamePlaceholder": "Spitzname merken (z. B. Marc)…",
+    "saveNickname": "Merken",
+    "petsCount": "{{count}} Pets",
+    "playerTag": "#{{tag}}"
   },
   "play": {
     "title": "1v1-Duell: {{game}}",

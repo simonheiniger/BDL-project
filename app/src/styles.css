@@ -10344,8 +10344,8 @@ tr.mine {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 10px 44px 6px;
-  min-height: 132px;
+  padding: 16px 44px 10px;
+  min-height: 176px;
 }
 .gm-hero-slide {
   display: flex;
@@ -10418,8 +10418,8 @@ tr.mine {
   color: var(--muted);
 }
 .gm-hero-avatar {
-  width: 112px;
-  height: 112px;
+  width: 148px;
+  height: 148px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10462,7 +10462,33 @@ tr.mine {
 .gm-stage-bars {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+.gm-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+  margin-top: 2px;
+}
+.gm-stat-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 7, 20, 0.55);
+}
+.gm-stat-lbl {
+  font-size: 0.54rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.gm-stat-chip strong {
+  font-family: var(--font-pixel);
+  font-size: 0.72rem;
+  color: #fff;
 }
 
 /* 2x2 Fette 3D Game-Action-Buttons */
@@ -10497,6 +10523,65 @@ tr.mine {
   background: #131024;
   border-color: #2c244b;
   box-shadow: none;
+}
+.gm-action-btn.locked {
+  opacity: 0.68;
+  background: rgba(20, 16, 40, 0.75);
+  border-color: var(--line);
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Duell-Gegner: Spieler-Gruppierung, Farb-Tag & Spitzname */
+.duel-opp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-pixel);
+  font-size: 0.52rem;
+  color: var(--muted);
+}
+.duel-opp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  border: 1px solid #090714;
+}
+.duel-opp-avatars {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.duel-opp-minis {
+  position: absolute;
+  right: -8px;
+  bottom: -4px;
+  display: flex;
+  gap: 2px;
+}
+.duel-opp-mini {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid #090714;
+  background: #141029;
+}
+.duel-nick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(15, 11, 32, 0.6);
+}
+.duel-nick-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.82rem;
+  padding: 5px 8px;
 }
 .gm-action-icon {
   flex: 0 0 auto;

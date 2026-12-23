@@ -111,7 +111,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 /** Wuerfelt beim Spawn, ob der Mob der boss-eigene Typ wird, und passt Werte an */
 export function initUniqueMob(m: MobLike, skin: number): void {
   const elite = !!m.elite;
-  if (Math.random() > (elite ? 0.4 : 0.55)) return;
+  if (Math.random() > (elite ? 0.35 : 0.45)) return;
   const kind = MOB_KIND_BY_SKIN[skin];
   if (!kind) return;
   m.kind = kind;
@@ -255,10 +255,10 @@ export function updateUniqueMob(h: MobHost, m: MobLike, dt: number, spd: number,
       }
       m.kb = (m.kb ?? 2) - dt;
       if (m.kb <= 0 && d < 230 && inArena) {
-        m.kb = 2.6;
-        for (let k = 0; k < 6; k++) {
-          const a = (Math.PI * 2 * k) / 6 + Math.random() * 0.4;
-          h.shoot({ x: m.x, y: m.y, vx: Math.cos(a) * 95, vy: Math.sin(a) * 95, r: 6, dmg: 12, fromBoss: true, style: "dust", color: "#cbd5e1", life: 2.2 });
+        m.kb = 3.2;
+        for (let k = 0; k < 4; k++) {
+          const a = (Math.PI * 2 * k) / 4 + Math.random() * 0.4;
+          h.shoot({ x: m.x, y: m.y, vx: Math.cos(a) * 95, vy: Math.sin(a) * 95, r: 6, dmg: 12, fromBoss: true, style: "dust", color: "#cbd5e1", life: 2.0 });
         }
         h.particles(m.x, m.y, "#e2e8f0", 8, 70, 3);
         sfx.dustShot();
@@ -274,8 +274,8 @@ export function updateUniqueMob(h: MobHost, m: MobLike, dt: number, spd: number,
       }
       m.kb = (m.kb ?? 2) - dt;
       if (m.kb <= 0 && inArena) {
-        m.kb = 2.5;
-        h.zone({ x: g.px, y: g.py, r: 30, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 1.3, kind: "med_gas", dmg: 12 });
+        m.kb = 3.4;
+        h.zone({ x: g.px, y: g.py, r: 28, warnLeft: 0.85, warnTotal: 0.85, activeLeft: 1.2, kind: "med_gas", dmg: 12 });
         h.shoot({ x: m.x, y: m.y, vx: ux * 150, vy: uy * 150, r: 5, dmg: 10, fromBoss: true, style: "syringe", color: "#e2e8f0", life: Math.min(1.4, d / 150) });
         sfx.syringeThrow();
       }
@@ -287,10 +287,10 @@ export function updateUniqueMob(h: MobHost, m: MobLike, dt: number, spd: number,
       const mult = d < 90 ? -0.6 : 1;
       m.x += (Math.cos(a) * spd * mult + sepX * 95) * dt;
       m.y += (Math.sin(a) * spd * mult + sepY * 95) * dt;
-      m.kb = (m.kb ?? 2) - dt;
+      m.kb = (m.kb ?? 2.5) - dt;
       if (m.kb <= 0 && inArena) {
-        m.kb = 2.4;
-        h.zone({ x: m.x, y: m.y, r: 16, warnLeft: 0.4, warnTotal: 0.4, activeLeft: 7, kind: "trap", dmg: 16 });
+        m.kb = 4.2;
+        h.zone({ x: m.x, y: m.y, r: 13, warnLeft: 0.45, warnTotal: 0.45, activeLeft: 5, kind: "trap", dmg: 16 });
       }
       break;
     }

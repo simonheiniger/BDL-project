@@ -40,6 +40,33 @@ const myScoresMessage = (owner: string, until: number) =>
   `BDL Pets – meine Duell-Punkte anzeigen\nKonto: ${owner.toLowerCase()}\nGültig bis: ${until}`;
 type ScoresAuth = { signer: Address; until: number; sig: `0x${string}` };
 const AUTH_KEY = (owner: string) => `bdl.myScoresAuth.${owner.toLowerCase()}`;
+const NICK_KEY = "bdl.player-nicknames.v1";
+
+function loadNicknames(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(NICK_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveNicknames(map: Record<string, string>) {
+  try {
+    localStorage.setItem(NICK_KEY, JSON.stringify(map));
+  } catch {
+    /* ignorieren */
+  }
+}
+
+const PLAYER_COLORS = ["#f472b6", "#38bdf8", "#4ade80", "#facc15", "#c084fc", "#fb923c", "#2dd4bf", "#f87171"] as const;
+function playerColor(addr: string): string {
+  const n = parseInt(addr.slice(2, 6), 16) || 0;
+  return PLAYER_COLORS[n % PLAYER_COLORS.length];
+}
+function playerTag(addr: string): string {
+  return addr.slice(2, 6).toUpperCase();
+}
 
 function loadCachedAuth(owner: string): ScoresAuth | null {
   try {
@@ -318,22 +345,54 @@ export function DuelPanel({
   } | null>(null);
 
   const [highStakeConfirm, setHighStakeConfirm] = useState<DuelRow | null>(null);
+  const [nicknames, setNicknames] = useState<Record<string, string>>(loadNicknames);
+  const [nickDraft, setNickDraft] = useState("");
 
-  type OpponentView = { owner: Address; petName: string; level: number; petId: bigint; image: string };
+  const nickOf = (addr?: string | null) => (addr ? nicknames[addr.toLowerCase()]?.trim() || "" : "");
 
-  const { data: opponents } = useChainQuery<OpponentView[]>(
+  type OpponentPlayer = {
+    owner: Address;
+    leadPetName: string;
+    level: number;
+    petId: bigint;
+    image: string;
+    petNames: string[];
+    extraImages: string[];
+  };
+
+  const { data: opponents } = useChainQuery<OpponentPlayer[]>(
     ["duelOpponents", owner],
     async (client, ct) => {
       const total = Number((await client.readContract({ ...ct.PetNFT, functionName: "totalMinted" })) as bigint);
       const ids = Array.from({ length: total }, (_, i) => BigInt(i + 1));
-      const out: OpponentView[] = [];
+      const byOwner = new Map<string, { owner: Address; pets: { name: string; level: number; id: bigint; image: string }[] }>();
       for (let i = 0; i < ids.length; i += 20) {
         const chunk = await Promise.all(ids.slice(i, i + 20).map((id) => loadPet(client, ct, id)));
         for (const p of chunk) {
           if (!p || p.egg || p.dead) continue;
           if (p.owner.toLowerCase() === owner.toLowerCase()) continue;
-          out.push({ owner: p.owner, petName: p.name, level: Number(p.pet.level), petId: p.id, image: p.image });
+          const k = p.owner.toLowerCase();
+          let entry = byOwner.get(k);
+          if (!entry) {
+            entry = { owner: p.owner, pets: [] };
+            byOwner.set(k, entry);
+          }
+          entry.pets.push({ name: p.name, level: Number(p.pet.level), id: p.id, image: p.image });
         }
+      }
+      const out: OpponentPlayer[] = [];
+      for (const entry of byOwner.values()) {
+        entry.pets.sort((a, b) => b.level - a.level);
+        const lead = entry.pets[0];
+        out.push({
+          owner: entry.owner,
+          leadPetName: lead.name,
+          level: lead.level,
+          petId: lead.id,
+          image: lead.image,
+          petNames: entry.pets.map((x) => x.name),
+          extraImages: entry.pets.slice(1, 3).map((x) => x.image),
+        });
       }
       return out.sort((a, b) => b.level - a.level);
     },
@@ -345,11 +404,17 @@ export function DuelPanel({
     if (!targetAddress || !opponents?.length) return;
     const match = opponents.find((o) => o.owner.toLowerCase() === targetAddress.toLowerCase());
     if (match) {
-      if (!targetName) setTargetName(match.petName);
+      if (!targetName) setTargetName(nickOf(match.owner) || match.leadPetName);
       if (!targetImage) setTargetImage(match.image);
       if (targetLevel === null) setTargetLevel(match.level);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opponents, targetAddress, targetName, targetImage, targetLevel]);
+
+  useEffect(() => {
+    setNickDraft(nickOf(targetAddress));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetAddress]);
 
   // Seed vorab laden sobald Schritt 2 ("Einsatz & Gegner") geoeffnet ist
   useEffect(() => {
@@ -980,9 +1045,11 @@ export function DuelPanel({
                   const creatorPetInfo = duelData?.petsById[d.creatorPet.toString()];
                   const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
                   const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
-                  const creatorLabel = creatorPetInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+                  const creatorPetName = creatorPetInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+                  const creatorNick = nickOf(d.creator);
+                  const creatorLabel = creatorNick ? `${creatorNick} · ${creatorPetName}` : creatorPetName;
                   const myScore = myScores[d.id.toString()];
-                  const opponentLabel = m?.targetName || (m?.targetAddress ? short(m.targetAddress) : null);
+                  const opponentLabel = nickOf(m?.targetAddress) || m?.targetName || (m?.targetAddress ? short(m.targetAddress) : null);
                   const iAmChallenger = d.challenger.toLowerCase() === owner.toLowerCase();
                   const scoreLine =
                     m?.creatorScore !== undefined && m?.challengerScore !== undefined
@@ -1186,13 +1253,47 @@ export function DuelPanel({
                 </div>
               )}
               <strong className="duel-vs-name">
-                {targetName || (targetAddress ? short(targetAddress) : t("wizard.allPlayers"))}
+                {nickOf(targetAddress) || targetName || (targetAddress ? short(targetAddress) : t("wizard.allPlayers"))}
               </strong>
               <span className="xs muted">
-                {targetLevel !== null ? t("common:level", { level: targetLevel }) : t("wizard.openDuel")}
+                {targetAddress
+                  ? `${t("wizard.playerTag", { tag: playerTag(targetAddress) })}${targetLevel !== null ? ` · ${t("common:level", { level: targetLevel })}` : ""}`
+                  : t("wizard.openDuel")}
               </span>
             </div>
           </div>
+
+          {/* Optionaler Spitzname fuer ausgewaehlten Gegner (bleibt lokal gespeichert) */}
+          {targetAddress && (
+            <div className="duel-nick-row">
+              <span className="duel-opp-dot" style={{ background: playerColor(targetAddress) }} />
+              <input
+                value={nickDraft}
+                onChange={(e) => setNickDraft(e.target.value)}
+                placeholder={t("wizard.nicknamePlaceholder")}
+                className="duel-nick-input"
+                maxLength={24}
+              />
+              <button
+                type="button"
+                className="btn secondary small"
+                onClick={() => {
+                  const key = targetAddress.toLowerCase();
+                  const next = { ...nicknames };
+                  const clean = nickDraft.trim();
+                  if (clean) next[key] = clean;
+                  else delete next[key];
+                  saveNicknames(next);
+                  setNicknames(next);
+                  const match = opponents?.find((o) => o.owner.toLowerCase() === key);
+                  setTargetName(clean || match?.leadPetName || "");
+                  sfx.tap();
+                }}
+              >
+                {t("wizard.saveNickname")}
+              </button>
+            </div>
+          )}
 
           {/* Einsatz waehlen */}
           <div className="duel-form-field">
@@ -1251,23 +1352,43 @@ export function DuelPanel({
                 <span className="duel-opp-name">{t("wizard.openForAll")}</span>
               </button>
               {opponents?.map((o) => {
-                const selected = targetAddress.toLowerCase() === o.owner.toLowerCase() && targetName === o.petName;
+                const selected = targetAddress.toLowerCase() === o.owner.toLowerCase();
+                const nick = nickOf(o.owner);
+                const displayName = nick || o.leadPetName;
+                const petSummary = nick
+                  ? o.petNames.slice(0, 2).join(", ") + (o.petNames.length > 2 ? ` +${o.petNames.length - 2}` : "")
+                  : o.petNames.length > 1
+                    ? o.petNames.slice(1, 3).join(", ") + (o.petNames.length > 3 ? ` +${o.petNames.length - 3}` : "")
+                    : t("common:level", { level: o.level });
                 return (
                   <button
-                    key={o.petId.toString()}
+                    key={o.owner.toLowerCase()}
                     type="button"
                     className={`duel-opp-card ${selected ? "active" : ""}`}
                     onClick={() => {
                       sfx.tap();
                       setTargetAddress(o.owner);
-                      setTargetName(o.petName);
+                      setTargetName(displayName);
                       setTargetImage(o.image);
                       setTargetLevel(o.level);
                     }}
                   >
-                    <img src={o.image} alt={o.petName} className="duel-opp-avatar pixel" />
-                    <span className="duel-opp-name">{o.petName}</span>
-                    <span className="duel-opp-lv">{t("common:level", { level: o.level })}</span>
+                    <span className="duel-opp-tag">
+                      <span className="duel-opp-dot" style={{ background: playerColor(o.owner) }} />
+                      {t("wizard.playerTag", { tag: playerTag(o.owner) })}
+                    </span>
+                    <div className="duel-opp-avatars">
+                      <img src={o.image} alt={displayName} className="duel-opp-avatar pixel" />
+                      {o.extraImages.length > 0 && (
+                        <div className="duel-opp-minis">
+                          {o.extraImages.map((img, i) => (
+                            <img key={i} src={img} alt="" className="duel-opp-mini pixel" />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <span className="duel-opp-name">{displayName}</span>
+                    <span className="duel-opp-lv">{petSummary}</span>
                   </button>
                 );
               })}
