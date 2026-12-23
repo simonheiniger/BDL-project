@@ -61,6 +61,85 @@ import {
 
 const UPGRADE_BY_ID = Object.fromEntries(ARENA_UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
+type BearTrapSprites = {
+  mobOpen: HTMLCanvasElement;
+  mobShut: HTMLCanvasElement;
+  bossOpen: HTMLCanvasElement;
+  bossShut: HTMLCanvasElement;
+};
+let bearTrapSpritesCache: BearTrapSprites | null = null;
+
+function getBearTrapSprites(): BearTrapSprites {
+  if (bearTrapSpritesCache) return bearTrapSpritesCache;
+  const build = (rows: readonly string[], pal: Record<string, string>, scale = 2) => {
+    const c = document.createElement("canvas");
+    c.width = rows[0].length * scale;
+    c.height = rows.length * scale;
+    const g = c.getContext("2d")!;
+    g.imageSmoothingEnabled = false;
+    for (let y = 0; y < rows.length; y++) {
+      for (let x = 0; x < rows[y].length; x++) {
+        const col = pal[rows[y][x]];
+        if (!col) continue;
+        g.fillStyle = col;
+        g.fillRect(x * scale, y * scale, scale, scale);
+      }
+    }
+    return c;
+  };
+  // 16x11 offene 16-Bit Baerenfalle (gebogene Stahl-Kiefer, spitze Zaehne, seitliche Federn, Druckplatte)
+  const OPEN_ROWS = [
+    "....kkkkkkkk....",
+    "..kksswskswskk..",
+    ".ksswk.k..kwssk.",
+    "kks..k.kk.k..skk",
+    "kkdk..krrk..kdkk",
+    "kddkk.krpk.kkddk",
+    "kkdk..krrk..kdkk",
+    "kks..k.kk.k..skk",
+    ".ksswk.k..kwssk.",
+    "..kksswskswskk..",
+    "....kkkkkkkk....",
+  ];
+  // 16x9 zugeschnappte Baerenfalle (Kiefer ineinander verzahnt)
+  const SHUT_ROWS = [
+    "................",
+    "..kkkkkkkkkkkk..",
+    ".ksswkwsswkwssk.",
+    "kddksswkkwsskddk",
+    "kddkrpkkkkprkddk",
+    "kddksswkkwsskddk",
+    ".ksswkwsswkwssk.",
+    "..kkkkkkkkkkkk..",
+    "................",
+  ];
+  const mobPal = {
+    ".": "",
+    k: "#090714",
+    d: "#334155",
+    s: "#64748b",
+    w: "#e2e8f0",
+    r: "#b45309",
+    p: "#ef4444",
+  };
+  const bossPal = {
+    ".": "",
+    k: "#090714",
+    d: "#92400e",
+    s: "#475569",
+    w: "#fde047",
+    r: "#dc2626",
+    p: "#fef08a",
+  };
+  bearTrapSpritesCache = {
+    mobOpen: build(OPEN_ROWS, mobPal, 2),
+    mobShut: build(SHUT_ROWS, mobPal, 2),
+    bossOpen: build(OPEN_ROWS, bossPal, 2),
+    bossShut: build(SHUT_ROWS, bossPal, 2),
+  };
+  return bearTrapSpritesCache;
+}
+
 const W = 680;
 const H = 360;
 const WALL = 22;
@@ -6614,31 +6693,36 @@ export function VampireBossArena({
               ctx.arc(0, 0, z.r * 0.92, 0, Math.PI * 2);
               ctx.stroke();
             } else if (z.kind === "trap") {
-              // 16-Bit Metall-Baerenfalle am Boden (dezentes Eisen + pulsierender roter Ausloeser, ueberstrahlt Mobs nicht)
-              const r = Math.round(z.r);
-              ctx.fillStyle = "#090714";
-              ctx.fillRect(-r, -r + 3, r * 2, r * 2 - 6);
-              ctx.fillRect(-r + 3, -r, r * 2 - 6, r * 2);
-              ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
-              ctx.fillRect(-r + 2, -r + 4, r * 2 - 4, r * 2 - 8);
-              ctx.fillRect(-r + 4, -r + 2, r * 2 - 8, r * 2 - 4);
-              // Eisen-Kiefer & Zaehne (gedecktes Stahl-Grau statt grellem Weiss)
-              ctx.fillStyle = z.exploded ? "#ef4444" : "#64748b";
-              ctx.fillRect(-r + 2, -r + 3, r * 2 - 4, 2);
-              ctx.fillRect(-r + 2, r - 5, r * 2 - 4, 2);
-              ctx.fillRect(-r + 3, -r + 2, 2, r * 2 - 4);
-              ctx.fillRect(r - 5, -r + 2, 2, r * 2 - 4);
-              ctx.fillStyle = "#94a3b8";
-              for (const sx of [-r + 5, -2, r - 7]) {
-                ctx.fillRect(sx, -r + 5, 2, 3);
-                ctx.fillRect(sx, r - 8, 2, 3);
+              // Echte 16-Bit Baerenfalle (Mob = klassisches Eisen/Rost-Bronze, Boss = groessere Gold-Stahl-Jaegerfalle!)
+              const ts = getBearTrapSprites();
+              const isBossTrap = z.r > 16;
+              const spr = isBossTrap
+                ? z.exploded
+                  ? ts.bossShut
+                  : ts.bossOpen
+                : z.exploded
+                  ? ts.mobShut
+                  : ts.mobOpen;
+              const sc = isBossTrap ? 1.38 : 1;
+              ctx.imageSmoothingEnabled = false;
+              ctx.fillStyle = "rgba(9, 7, 20, 0.45)";
+              ctx.fillRect(
+                Math.round((-spr.width * sc) / 2 + 2),
+                Math.round((-spr.height * sc) / 2 + 4),
+                Math.round(spr.width * sc - 4),
+                Math.round(spr.height * sc - 2),
+              );
+              ctx.drawImage(
+                spr,
+                Math.round((-spr.width * sc) / 2),
+                Math.round((-spr.height * sc) / 2),
+                Math.round(spr.width * sc),
+                Math.round(spr.height * sc),
+              );
+              if (!z.exploded && Math.floor(g.elapsedMs / 240) % 2 === 0) {
+                ctx.fillStyle = isBossTrap ? "#ef4444" : "#f97316";
+                ctx.fillRect(-2, -2, 4, 4);
               }
-              // Dezente pulsierende rote Druckplatte in der Mitte
-              const pulse = 0.6 + Math.sin(g.elapsedMs * 0.012) * 0.3;
-              ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
-              ctx.fillRect(-4, -4, 8, 8);
-              ctx.fillStyle = "#fca5a5";
-              ctx.fillRect(-2, -2, 3, 3);
             } else if (z.kind === "spider_web") {
               // ECHTES RADIALES SPINNENNETZ (8 Speichen + 4 leicht durchhaengende Seiden-/Neon-Ringe!)
               const alpha = Math.min(1, z.activeLeft / 0.6);
