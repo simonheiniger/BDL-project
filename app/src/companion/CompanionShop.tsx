@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address } from "viem";
-import { RARITY, useContracts } from "../contracts";
+import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { fusePreview } from "../gamemath";
 import {
@@ -23,8 +23,8 @@ import {
 import { sendAsCaretaker } from "../caretaker";
 import { Modal, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
 import { HatchModal } from "../components/Hatch";
-import { Confetti, ItemReel, ItemSprite, ItemTile, playFanfare } from "../components/Loot";
-import { PixelIcon } from "../components/PixelIcons";
+import { Confetti, ItemReel, ItemSprite, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
+import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import { MILESTONES, usePetProgression } from "../components/ProgressionWidgets";
 import { revealViaBot } from "../reveal";
 import { sfx, vibrate } from "../sfx";
@@ -215,6 +215,20 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
   );
 }
 
+const boxStyle = (b: GiftBox) =>
+  (b.source === 2 ? BOX2_STYLE[b.id - 1] : BOX_STYLE[b.id - 1]) ?? BOX_STYLE[0];
+
+const boxIcon = (b: GiftBox): PixelIconName =>
+  b.source === 2
+    ? b.id === 2
+      ? "chestDark"
+      : "chestBlue"
+    : b.id === 3
+      ? "chestGold"
+      : b.id === 2
+        ? "chestPurple"
+        : "chestWood";
+
 function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }) {
   const { t } = useTranslation(["companion", "common"]);
   const c = useContracts();
@@ -353,22 +367,34 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
       {tickets.length > 0 && (
         <section className="card highlight stack-sm mb-0">
           <h3 className="mb-0">{t("shop.boxesUnopened", { count: tickets.length })}</h3>
-          {tickets.map((tk) => {
-            const box = boxes.find((b) => b.source === tk.source && b.id === tk.boxId);
-            const targetPet = pets.find((p) => p.id === tk.petId);
-            if (!box) return null;
-            return (
-              <button
-                key={`${tk.source}-${tk.id.toString()}`}
-                type="button"
-                className="btn primary full"
-                disabled={!!busy || !!reveal}
-                onClick={() => openBox(box, tk.id, targetPet?.name ?? `Pet #${tk.petId.toString()}`)}
-              >
-                {t("shop.boxesOpen", { id: tk.id.toString() })}
-              </button>
-            );
-          })}
+          <div className="unopened-grid">
+            {tickets.map((tk) => {
+              const box = boxes.find((b) => b.source === tk.source && b.id === tk.boxId);
+              const targetPet = pets.find((p) => p.id === tk.petId);
+              if (!box) return null;
+              const petName = targetPet?.name ?? `Pet #${tk.petId.toString()}`;
+              return (
+                <div key={`${tk.source}-${tk.id.toString()}`} className={`unopened-box giftbox-${box.id}`}>
+                  <div className="giftbox-art small shaking" aria-hidden>
+                    <PixelIcon name={boxIcon(box)} size={48} />
+                  </div>
+                  <strong className="pixel-font small">{box.name}</strong>
+                  <span className="unopened-pet-chip">
+                    {targetPet && <img src={targetPet.image} alt="" className="unopened-pet-avatar" />}
+                    <span>{t("shop.boxesForLabel", { name: petName })}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn primary small full"
+                    disabled={!!busy || !!reveal}
+                    onClick={() => openBox(box, tk.id, petName)}
+                  >
+                    {t("shop.boxesOpenNow")}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
@@ -400,28 +426,71 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
           return (
             <div key={src} className="stack-sm">
               <strong className="small">{src === 1 ? t("shop.boxesAccess") : t("shop.boxesWardrobe")}</strong>
-              {list.map((b) => (
-                <div key={`${b.source}-${b.id}`} className="card subtle mb-0 row between wrap" style={{ gap: 8 }}>
-                  <div>
-                    <strong className="small">{b.name}</strong>
-                    <div className="xs muted">
-                      {b.odds.map((o) => `${Math.round(o / 100)}%`).join(" / ")}
+              {list.map((b) => {
+                const style = boxStyle(b);
+                return (
+                  <div key={`${b.source}-${b.id}`} className={`card giftbox giftbox-${b.id} mb-0 stack-sm`} style={{ textAlign: "left", alignItems: "stretch" }}>
+                    <div className="row" style={{ gap: 12 }}>
+                      <div className="giftbox-art small" aria-hidden style={{ margin: 0, flexShrink: 0 }}>
+                        <PixelIcon name={boxIcon(b)} size={54} />
+                      </div>
+                      <div className="grow" style={{ minWidth: 0 }}>
+                        <strong className="pixel-font small" style={{ display: "block" }}>{b.name}</strong>
+                        <p className="xs muted mb-0">{style.blurb}</p>
+                      </div>
                     </div>
+                    <div className="odds-bar" aria-label={t("shop.boxesOddsLabel")}>
+                      {b.odds.map((o, idx) =>
+                        o > 0 ? (
+                          <span key={idx} style={{ flexGrow: o, background: RARITY[idx].color }} title={RARITY[idx].name} />
+                        ) : null,
+                      )}
+                    </div>
+                    <OddsLegend odds={b.odds} />
+                    <button
+                      type="button"
+                      className="btn primary full"
+                      disabled={!!busy || !!reveal}
+                      onClick={() => buyBox(b)}
+                    >
+                      {t("shop.boxesBuy", { price: formatEther(b.price) })}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn primary small"
-                    disabled={!!busy || !!reveal}
-                    onClick={() => buyBox(b)}
-                  >
-                    {t("shop.boxesBuy", { price: formatEther(b.price) })}
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           );
         })}
       </section>
+
+      {items.length > 0 && (
+        <details className="card mb-0">
+          <summary className="small" style={{ cursor: "pointer", fontWeight: 600 }}>
+            {t("shop.boxesPossibleItems", { count: items.length })}
+          </summary>
+          <div className="stack-sm mt-1">
+            {[3, 2, 1, 0].map((r) => {
+              const rItems = items.filter((i) => i.rarity === r);
+              if (rItems.length === 0) return null;
+              return (
+                <div key={r} className="stack-sm">
+                  <strong className="pixel-font xs" style={{ color: RARITY[r].color }}>
+                    {RARITY[r].name}
+                  </strong>
+                  <div className="item-grid">
+                    {rItems.map((i) => (
+                      <div key={i.uid} className="stack-sm" style={{ alignItems: "center", gap: 2 }}>
+                        <ItemTile item={i} size={40} />
+                        <span className="xs muted">{t("shop.boxesLeft", { count: Number(i.maxSupply - i.minted) })}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
 
       <Modal
         open={!!reveal}
@@ -447,9 +516,14 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
                     setReveal((r) => (r ? { ...r, phase: "won" } : r));
                   }}
                 />
-                <p className="small muted mb-0" style={{ textAlign: "center" }}>
-                  {reveal.phase === "opening" ? t("shop.boxesOpening") : t("shop.boxesRolling")}
-                </p>
+                <div className="box-wait">
+                  <div className={`giftbox-art small ${reveal.phase === "rolling" ? "" : "shaking"}`} aria-hidden>
+                    <PixelIcon name={boxIcon(reveal.box)} size={44} />
+                  </div>
+                  <p className="small muted mb-0" style={{ textAlign: "center" }}>
+                    {reveal.phase === "opening" ? t("shop.boxesOpening") : t("shop.boxesRolling")}
+                  </p>
+                </div>
               </>
             )}
             {reveal.phase === "won" && reveal.winner && (

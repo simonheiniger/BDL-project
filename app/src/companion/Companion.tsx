@@ -18,6 +18,7 @@ import {
   type PetView,
 } from "../hooks";
 import {
+  Modal,
   MoodBar,
   SlotPips,
   StatusBanner,
@@ -232,6 +233,7 @@ function PocketPetStage({
   const [floatPop, setFloatPop] = useState<string | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
   const [hatchOpen, setHatchOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [dragX, setDragX] = useState(0);
@@ -247,6 +249,7 @@ function PocketPetStage({
   useEffect(() => {
     setShowMenu(false);
     setConfirmOut(false);
+    setReleaseOpen(false);
     setErr(null);
     setOk(null);
   }, [view.id]);
@@ -267,6 +270,28 @@ function PocketPetStage({
     cooldownSec !== undefined && cooldownSec > 0
       ? Math.max(0, Number(view.pet.lastAction) + cooldownSec - Math.floor(now / 1000))
       : 0;
+
+  async function releasePet() {
+    if (!c || !pc) return;
+    setReleaseOpen(false);
+    setShowMenu(false);
+    setErr(null);
+    setOk(null);
+    setBusy(t("stage.releasing", { name: view.name }));
+    try {
+      const chain = config.chains.find((x) => x.id === chainId)!;
+      await sendAsCaretaker({ pc, chain, target: c.PetNFT, functionName: "release", args: [view.id] });
+      await qc.invalidateQueries();
+      sfx.coin();
+      haptic(20);
+      setOk(t("stage.released", { name: view.name }));
+    } catch (e) {
+      sfx.miss();
+      setErr(friendlyCaretakerError(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function move(label: string, functionName: "moveIn" | "moveOut", args: bigint[]) {
     if (!c || !pc) return;
@@ -404,51 +429,63 @@ function PocketPetStage({
                 {t("stage.noHouse")}
               </span>
             )}
-            {housed && !view.dead && (
-              <button
-                type="button"
-                className="gm-more-btn"
-                aria-label={t("stage.petOptions")}
-                onClick={() => {
-                  sfx.tap();
-                  setShowMenu((v) => !v);
-                  setConfirmOut(false);
-                }}
-              >
-                ⋯
-              </button>
-            )}
+            <button
+              type="button"
+              className="gm-more-btn"
+              aria-label={t("stage.petOptions")}
+              onClick={() => {
+                sfx.tap();
+                setShowMenu((v) => !v);
+                setConfirmOut(false);
+              }}
+            >
+              ⋯
+            </button>
           </div>
         </div>
 
-        {/* Optionales kleines Menue (Ausziehen) */}
-        {showMenu && housed && !view.dead && (
+        {/* Optionales kleines Menue (Ausziehen & Freilassen) */}
+        {showMenu && (
           <div className="gm-stage-menu">
-            {!confirmOut ? (
-              <button
-                type="button"
-                className="btn ghost small"
-                disabled={!!busy}
-                onClick={() => setConfirmOut(true)}
-              >
-                {t("stage.moveOutOf", { id: houseId.toString() })}
-              </button>
-            ) : (
-              <div className="row wrap" style={{ gap: 6 }}>
-                <span className="xs warn-text">{t("stage.confirmMoveOut")}</span>
+            {housed && !view.dead && (
+              !confirmOut ? (
                 <button
                   type="button"
-                  className="btn danger small"
+                  className="btn ghost small"
                   disabled={!!busy}
-                  onClick={() => move(t("stage.moveOut"), "moveOut", [view.id])}
+                  onClick={() => setConfirmOut(true)}
                 >
-                  {t("common:yes")}
+                  {t("stage.moveOutOf", { id: houseId.toString() })}
                 </button>
-                <button type="button" className="btn ghost small" onClick={() => setConfirmOut(false)}>
-                  {t("common:no")}
-                </button>
-              </div>
+              ) : (
+                <div className="row wrap" style={{ gap: 6 }}>
+                  <span className="xs warn-text">{t("stage.confirmMoveOut")}</span>
+                  <button
+                    type="button"
+                    className="btn danger small"
+                    disabled={!!busy}
+                    onClick={() => move(t("stage.moveOut"), "moveOut", [view.id])}
+                  >
+                    {t("common:yes")}
+                  </button>
+                  <button type="button" className="btn ghost small" onClick={() => setConfirmOut(false)}>
+                    {t("common:no")}
+                  </button>
+                </div>
+              )
             )}
+            <button
+              type="button"
+              className="btn danger small"
+              disabled={!!busy}
+              onClick={() => {
+                sfx.tap();
+                setShowMenu(false);
+                setReleaseOpen(true);
+              }}
+            >
+              {t("stage.releasePet", { name: view.name })}
+            </button>
           </div>
         )}
 
@@ -565,8 +602,37 @@ function PocketPetStage({
           <p className="xs muted mb-0">
             {revivePrice != null ? t("stage.revivable", { price: formatEther(revivePrice) }) : t("stage.releaseOnly")}
           </p>
+          <button
+            type="button"
+            className="btn danger small full"
+            disabled={!!busy}
+            onClick={() => {
+              sfx.tap();
+              setReleaseOpen(true);
+            }}
+          >
+            {t("stage.releasePet", { name: view.name })}
+          </button>
         </div>
       )}
+
+      <Modal open={releaseOpen} title={t("stage.releaseTitle")} onClose={() => setReleaseOpen(false)}>
+        <div className="stack">
+          <p className="small mb-0">
+            {view.dead
+              ? t("stage.releaseConfirmDead", { name: view.name })
+              : t("stage.releaseConfirmAlive", { name: view.name })}
+          </p>
+          <div className="row wrap">
+            <button type="button" className="btn ghost" onClick={() => setReleaseOpen(false)}>
+              {t("common:cancel")}
+            </button>
+            <button type="button" className="btn danger" disabled={!!busy} onClick={releasePet}>
+              {t("stage.releaseYes")}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {housed && !view.egg && !view.dead && mood < 50 && (
         <div className="gm-info-pill warn">
