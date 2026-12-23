@@ -10370,8 +10370,8 @@ tr.mine {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 16px 46px 10px;
-  min-height: 196px;
+  padding: 8px 46px 4px;
+  min-height: 220px;
 }
 .gm-hero-slide {
   display: flex;
@@ -10444,8 +10444,8 @@ tr.mine {
   color: var(--muted);
 }
 .gm-hero-avatar {
-  width: 164px;
-  height: 164px;
+  width: clamp(188px, 60vw, 236px);
+  height: clamp(188px, 60vw, 236px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10462,9 +10462,9 @@ tr.mine {
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
 }
 .gm-hero-shadow {
-  width: 72px;
-  height: 12px;
-  margin-top: 2px;
+  width: 124px;
+  height: 14px;
+  margin-top: 4px;
   border-radius: 50%;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 75%);
 }
