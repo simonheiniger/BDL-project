@@ -359,38 +359,48 @@ function EndlessBoard({
           )}
         </div>
       )}
-      {data.top.length === 0 ? (
-        <p className="muted small mb-0">{t("endless.empty")}</p>
-      ) : (
-        <ol className="weekly-board">
-          {data.top.map((e) => (
-            <li
-              key={e.petId}
-              className={`weekly-row ${e.petId === pet.id.toString() ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}
-            >
-              <span className="weekly-rank">{e.rank}</span>
-              {names?.[e.petId]?.image ? (
-                <img src={names[e.petId].image} alt="" className="pixel weekly-avatar" />
-              ) : (
-                <span className="weekly-avatar" />
-              )}
-              <span className="grow weekly-name">{names?.[e.petId]?.name ?? `#${e.petId}`}</span>
-              <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
-            </li>
-          ))}
-        </ol>
-      )}
-      {data.prev.length > 0 && (
-        <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
-          <span className="xs muted">{t("endless.lastWeek")}:</span>
-          {data.prev.map((e) => (
-            <span key={e.petId} className={`weekly-podium top${e.rank}`}>
-              <PixelIcon name="trophy" size={12} /> {e.rank}. {names?.[e.petId]?.name ?? `#${e.petId}`} ·{" "}
-              {t("endless.row", { wave: e.wave, kills: e.kills })}
-            </span>
-          ))}
-        </div>
-      )}
+      {(() => {
+        const visibleTop = names
+          ? data.top.filter((e) => !!names[e.petId]).map((e, i) => ({ ...e, rank: i + 1 }))
+          : data.top;
+        if (visibleTop.length === 0) return <p className="muted small mb-0">{t("endless.empty")}</p>;
+        return (
+          <ol className="weekly-board">
+            {visibleTop.map((e) => (
+              <li
+                key={e.petId}
+                className={`weekly-row ${e.petId === pet.id.toString() ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}
+              >
+                <span className="weekly-rank">{e.rank}</span>
+                {names?.[e.petId]?.image ? (
+                  <img src={names[e.petId].image} alt="" className="pixel weekly-avatar" />
+                ) : (
+                  <span className="weekly-avatar" />
+                )}
+                <span className="grow weekly-name">{names?.[e.petId]?.name ?? `#${e.petId}`}</span>
+                <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
+              </li>
+            ))}
+          </ol>
+        );
+      })()}
+      {(() => {
+        const visiblePrev = names
+          ? data.prev.filter((e) => !!names[e.petId]).map((e, i) => ({ ...e, rank: i + 1 }))
+          : data.prev;
+        if (visiblePrev.length === 0) return null;
+        return (
+          <div className="row wrap" style={{ gap: 8, marginTop: 8 }}>
+            <span className="xs muted">{t("endless.lastWeek")}:</span>
+            {visiblePrev.map((e) => (
+              <span key={e.petId} className={`weekly-podium top${e.rank}`}>
+                <PixelIcon name="trophy" size={12} /> {e.rank}. {names?.[e.petId]?.name ?? `#${e.petId}`} ·{" "}
+                {t("endless.row", { wave: e.wave, kills: e.kills })}
+              </span>
+            ))}
+          </div>
+        );
+      })()}
     </section>
   );
 }

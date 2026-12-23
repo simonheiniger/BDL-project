@@ -2,7 +2,7 @@
 // Env: GAME_PRIVATE_KEY (wie api/game.ts)
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { keccak256, toBytes, type Address } from "viem";
+import { createPublicClient, http, keccak256, parseAbi, toBytes, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import {
   BOSSES,
@@ -40,6 +40,43 @@ const endlessKey = (chainId: number, week: number) => `bdl:endless:${chainId}:${
 const CLAIM_TTL_S = 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
+const RPC_URL = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
+const petExistsAbi = parseAbi(["function exists(uint256 tokenId) view returns (bool)"]);
+
+/** Entfernt geloeschte/verbrannte Pets aus einem Endlos-Leaderboard (Redis ZSET) und gibt nur existierende zurueck. */
+async function filterExistingPets(
+  chainId: number,
+  boardKey: string,
+  list: { member: string; score: number }[],
+): Promise<{ member: string; score: number }[]> {
+  const petNft = deployments[String(chainId)]?.PetNFT as Address | undefined;
+  if (!petNft || list.length === 0) return list;
+  try {
+    const client = createPublicClient({ transport: http(RPC_URL) });
+    const checks = await Promise.all(
+      list.map(async (p) => {
+        try {
+          const ok = await client.readContract({
+            address: petNft,
+            abi: petExistsAbi,
+            functionName: "exists",
+            args: [BigInt(p.member)],
+          });
+          return { p, ok: Boolean(ok) };
+        } catch {
+          return { p, ok: true }; // bei RPC-Fehler nicht versehentlich loeschen
+        }
+      }),
+    );
+    const dead = checks.filter((c) => !c.ok).map((c) => c.p.member);
+    if (dead.length > 0) {
+      await kv([["ZREM", boardKey, ...dead]]).catch(() => {});
+    }
+    return checks.filter((c) => c.ok).map((c) => c.p);
+  } catch {
+    return list;
+  }
+}
 
 type BattleToken = {
   id: string;
@@ -177,21 +214,36 @@ export async function POST(request: Request): Promise<Response> {
     const chainId = Number(body.chainId);
     const week = weekIndex();
     const mine = Array.isArray(body.petIds) ? body.petIds.slice(0, 50).map((x) => String(BigInt(String(x)))) : [];
+    const curKey = endlessKey(chainId, week);
+    const prevKey = endlessKey(chainId, week - 1);
     const [cur, prev, ...mineRes] = await kv([
-      ["ZREVRANGE", endlessKey(chainId, week), 0, 19, "WITHSCORES"],
-      ["ZREVRANGE", endlessKey(chainId, week - 1), 0, 2, "WITHSCORES"],
-      ...mine.flatMap((id) => [["ZREVRANK", endlessKey(chainId, week), id], ["ZSCORE", endlessKey(chainId, week), id]]),
+      ["ZREVRANGE", curKey, 0, 29, "WITHSCORES"],
+      ["ZREVRANGE", prevKey, 0, 14, "WITHSCORES"],
+      ...mine.flatMap((id) => [["ZREVRANK", curKey, id], ["ZSCORE", curKey, id]]),
+    ]);
+    const [curAlive, prevAlive] = await Promise.all([
+      filterExistingPets(chainId, curKey, pairs(cur)),
+      filterExistingPets(chainId, prevKey, pairs(prev)),
     ]);
     const entry = (p: { member: string; score: number }, i: number) => ({
       rank: i + 1,
       petId: p.member,
       ...endlessScoreParts(Math.floor(p.score / 1_000_000)),
     });
+    const top = curAlive.slice(0, 20).map(entry);
+    const prevTop = prevAlive.slice(0, 3).map(entry);
     const me = mine
       .map((petId, i) => ({ petId, rank: mineRes[i * 2], value: mineRes[i * 2 + 1] }))
       .filter((x) => x.rank !== null && x.rank !== undefined)
-      .map((x) => ({ petId: x.petId, rank: Number(x.rank) + 1, ...endlessScoreParts(Math.floor(Number(x.value) / 1_000_000)) }));
-    return json({ week, prevWeek: week - 1, rewards: WEEKLY_REWARD_XP, top: pairs(cur).map(entry), prev: pairs(prev).map(entry), me });
+      .map((x) => {
+        const inTop = top.find((t) => t.petId === x.petId);
+        return {
+          petId: x.petId,
+          rank: inTop ? inTop.rank : Number(x.rank) + 1,
+          ...endlessScoreParts(Math.floor(Number(x.value) / 1_000_000)),
+        };
+      });
+    return json({ week, prevWeek: week - 1, rewards: WEEKLY_REWARD_XP, top, prev: prevTop, me });
   }
 
   // Wochenpreis Boss-Endlos der Vorwoche abholen (Platz 1-3: 1200 / 900 / 600 XP direkt ueber WeeklyRewards, sonst 300-XP-Pakete ueber PetProgression)
@@ -202,8 +254,10 @@ export async function POST(request: Request): Promise<Response> {
     if (!weeklyRewards && !progression) return json({ error: `keine WeeklyRewards/PetProgression auf Chain ${chainId}` }, 400);
     const week = weekIndex() - 1;
     const petId = String(BigInt(String(body.petId)));
-    const [prevRaw] = await kv([["ZREVRANGE", endlessKey(chainId, week), 0, 2, "WITHSCORES"]]);
-    const prevTop = pairs(prevRaw).map((p, i) => ({ rank: i + 1, petId: p.member }));
+    const prevKey = endlessKey(chainId, week);
+    const [prevRaw] = await kv([["ZREVRANGE", prevKey, 0, 14, "WITHSCORES"]]);
+    const prevAlive = await filterExistingPets(chainId, prevKey, pairs(prevRaw));
+    const prevTop = prevAlive.slice(0, 3).map((p, i) => ({ rank: i + 1, petId: p.member }));
     const entry = prevTop.find((e) => e.petId === petId);
     if (!entry) return json({ code: "WEEKLY_NOT_RANKED", error: "Dieses Pet war letzte Woche nicht in den Top 3." }, 403);
     const totalXp = WEEKLY_REWARD_XP[entry.rank - 1];
