@@ -27,6 +27,13 @@ import { Confetti, ItemReel, ItemSprite, ItemTile, OddsLegend, playFanfare } fro
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import { MILESTONES, usePetProgression } from "../components/ProgressionWidgets";
 import { revealViaBot } from "../reveal";
+import {
+  loadActiveOffers,
+  loadForeignPets,
+  notifyNewOffer,
+  notifyOfferAccepted,
+  readPetAccountState,
+} from "../offers";
 import { sfx, vibrate } from "../sfx";
 
 type ShopSub = "egg" | "boxes" | "market" | "fusion" | "more";
@@ -567,8 +574,23 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const qc = useQueryClient();
   const [sellPetId, setSellPetId] = useState("");
   const [priceStr, setPriceStr] = useState("0.02");
+  const [offerPetId, setOfferPetId] = useState("");
+  const [offerEth, setOfferEth] = useState("0.03");
+  const [offerDays, setOfferDays] = useState<1 | 3 | 7>(3);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+
+  const { data: activeOffers = [] } = useChainQuery(
+    ["companionOffers", owner],
+    (pub, ct) => loadActiveOffers(pub, ct),
+    true,
+  );
+  const { data: foreignPets = [] } = useChainQuery(
+    ["companionForeignPets", owner],
+    (pub, ct) => loadForeignPets(pub, ct, owner),
+    true,
+    { staleTime: 30_000 },
+  );
 
   const { data: marketData } = useChainQuery(
     ["companionMarket", owner],
@@ -608,6 +630,12 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const listedIds = new Set((marketData?.rows ?? []).map((r) => r.petId.toString()));
   const sellable = pets.filter((p) => !p.dead && !listedIds.has(p.id.toString()));
   const selPet = sellable.find((p) => p.id.toString() === sellPetId) ?? sellable[0] ?? null;
+  const selForeign = foreignPets.find((p) => p.id.toString() === offerPetId) ?? foreignPets[0] ?? null;
+  const nowSec = BigInt(Math.floor(Date.now() / 1000));
+  const incomingOffers = activeOffers.filter(
+    (o) => o.pet && !o.pet.dead && o.pet.owner.toLowerCase() === owner.toLowerCase() && o.expiresAt > nowSec,
+  );
+  const myOffers = activeOffers.filter((o) => o.buyer.toLowerCase() === owner.toLowerCase());
 
   async function runTx(label: string, okText: string, fn: () => Promise<void>) {
     setMsg(null);
@@ -655,6 +683,54 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
         >
           {t("shop.marketWithdraw", { amount: formatEther(marketData.pending) })}
         </button>
+      )}
+
+      {incomingOffers.length > 0 && (
+        <section className="card highlight stack-sm mb-0">
+          <h3 className="mb-0">{t("shop.offersIncoming", { count: incomingOffers.length })}</h3>
+          {incomingOffers.map((o) => (
+            <div key={o.id.toString()} className="card subtle mb-0 row between wrap" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8 }}>
+                {o.pet && <img src={o.pet.image} alt={o.pet.name} width={40} height={40} className="pixel" />}
+                <div>
+                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId.toString()}`}</strong>
+                  <div className="xs muted">
+                    {t("shop.offersFrom", { who: short(o.buyer), amount: formatEther(o.amount) })}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn primary small"
+                disabled={!!busy || !o.pet}
+                onClick={() => {
+                  if (!o.pet || !c || !pc) return;
+                  const targetPet = o.pet;
+                  void runTx(t("shop.offersAccepting"), t("shop.offersAccepted"), async () => {
+                    const chain = config.chains.find((x) => x.id === chainId)!;
+                    await sendAsCaretaker({
+                      pc,
+                      chain,
+                      target: c.PetNFT,
+                      functionName: "approveFor",
+                      args: [c.Marketplace.address, targetPet.id],
+                    });
+                    await sendAsCaretaker({
+                      pc,
+                      chain,
+                      target: c.Marketplace,
+                      functionName: "acceptOffer",
+                      args: [o.id],
+                    });
+                    notifyOfferAccepted(o.buyer, targetPet.name, formatEther(o.amount));
+                  });
+                }}
+              >
+                {t("shop.offersAccept")}
+              </button>
+            </div>
+          ))}
+        </section>
       )}
 
       <section className="card stack-sm mb-0">
@@ -722,6 +798,125 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
           })
         )}
       </section>
+
+      <section className="card stack-sm mb-0">
+        <h3 className="mb-0">{t("shop.offersMakeTitle")}</h3>
+        {foreignPets.length === 0 ? (
+          <p className="xs muted mb-0">{t("shop.offersNoForeign")}</p>
+        ) : (
+          <>
+            <div className="gm-pet-strip">
+              {foreignPets.map((p) => (
+                <button
+                  key={p.id.toString()}
+                  type="button"
+                  className={`gm-pet-pill ${selForeign?.id === p.id ? "active" : ""}`}
+                  onClick={() => {
+                    sfx.tap();
+                    setOfferPetId(p.id.toString());
+                  }}
+                >
+                  <img src={p.image} alt={p.name} width={24} height={24} className="pixel" />
+                  <div className="gm-pet-pill-txt">
+                    <strong>{p.name}</strong>
+                    <span>{t("common:level", { level: Number(p.pet.level) })}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {([1, 3, 7] as const).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={`chip small ${offerDays === d ? "active" : ""}`}
+                  onClick={() => setOfferDays(d)}
+                >
+                  {d === 1 ? t("shop.offersDay1") : d === 3 ? t("shop.offersDay3") : t("shop.offersDay7")}
+                </button>
+              ))}
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                className="grow"
+                value={offerEth}
+                onChange={(e) => setOfferEth(e.target.value)}
+                inputMode="decimal"
+                placeholder={t("shop.offersAmountPh")}
+              />
+              <button
+                type="button"
+                className="btn primary small"
+                disabled={!!busy || !selForeign}
+                onClick={() => {
+                  if (!selForeign || !c || !pc) return;
+                  const clean = offerEth.replace(",", ".").trim();
+                  let wei: bigint;
+                  try {
+                    wei = parseEther(clean);
+                    if (wei <= 0n) throw new Error();
+                  } catch {
+                    return;
+                  }
+                  void runTx(t("shop.offersSending"), t("shop.offersSent"), async () => {
+                    const chain = config.chains.find((x) => x.id === chainId)!;
+                    const st = await readPetAccountState(pc, selForeign.account);
+                    await sendAsCaretaker({
+                      pc,
+                      chain,
+                      target: c.Marketplace,
+                      functionName: "makeOfferFor",
+                      args: [selForeign.id, st, BigInt(offerDays) * 86400n, owner],
+                      value: wei,
+                    });
+                    notifyNewOffer(selForeign.owner, selForeign.name, clean, owner);
+                  });
+                }}
+              >
+                {t("shop.offersSend")}
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+
+      {myOffers.length > 0 && (
+        <section className="card stack-sm mb-0">
+          <h3 className="mb-0">{t("shop.offersMine", { count: myOffers.length })}</h3>
+          {myOffers.map((o) => (
+            <div key={o.id.toString()} className="card subtle mb-0 row between wrap" style={{ gap: 8 }}>
+              <div className="row" style={{ gap: 8 }}>
+                {o.pet && <img src={o.pet.image} alt={o.pet.name} width={36} height={36} className="pixel" />}
+                <div>
+                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId.toString()}`}</strong>
+                  <div className="xs muted">
+                    {formatEther(o.amount)} ETH {o.expiresAt <= nowSec ? `· ${t("shop.offersExpired")}` : ""}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={!!busy}
+                onClick={() =>
+                  runTx(t("shop.offersCancelling"), t("shop.offersCancelled"), async () => {
+                    const chain = config.chains.find((x) => x.id === chainId)!;
+                    await sendAsCaretaker({
+                      pc: pc!,
+                      chain,
+                      target: c!.Marketplace,
+                      functionName: "cancelOffer",
+                      args: [o.id],
+                    });
+                  })
+                }
+              >
+                {t("shop.offersCancel")}
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {sellable.length > 0 && (
         <section className="card stack-sm mb-0">

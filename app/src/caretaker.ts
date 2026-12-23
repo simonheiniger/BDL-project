@@ -148,6 +148,10 @@ export async function sendAsCaretaker(args: {
     | "cancel"
     | "buyFor"
     | "withdrawFor"
+    | "makeOffer"
+    | "makeOfferFor"
+    | "acceptOffer"
+    | "cancelOffer"
     | "join";
   args: readonly unknown[];
   value?: bigint;

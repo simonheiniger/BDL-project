@@ -207,6 +207,39 @@ export async function POST(request: Request): Promise<Response> {
     return json({ ok: true });
   }
 
+  // 0b) Marktplatz-Angebot-Push an den Besitzer eines Pets senden
+  if (body.op === "offer-notify") {
+    const targetAddress = typeof body.targetAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.targetAddress) ? body.targetAddress : "";
+    const petName = String(body.petName ?? "dein Pet").slice(0, 40);
+    const amountEth = String(body.amountEth ?? "?").slice(0, 20);
+    const fromAddr = typeof body.fromAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.fromAddress)
+      ? `${body.fromAddress.slice(0, 6)}…${body.fromAddress.slice(-4)}`
+      : "einem Spieler";
+    if (!targetAddress) return json({ error: "targetAddress fehlt" }, 400);
+    await sendPlayerPush(
+      targetAddress,
+      `Kaufangebot für ${petName}!`,
+      `${fromAddr} bietet ${amountEth} ETH für ${petName} – schau auf dem Marktplatz vorbei!`,
+      `offer-${Date.now()}`,
+    );
+    return json({ ok: true });
+  }
+
+  // 0c) Push an Bieter, wenn sein Kaufangebot angenommen wurde
+  if (body.op === "offer-accepted-notify") {
+    const targetAddress = typeof body.targetAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.targetAddress) ? body.targetAddress : "";
+    const petName = String(body.petName ?? "dein neues Pet").slice(0, 40);
+    const amountEth = String(body.amountEth ?? "?").slice(0, 20);
+    if (!targetAddress) return json({ error: "targetAddress fehlt" }, 400);
+    await sendPlayerPush(
+      targetAddress,
+      `Angebot für ${petName} angenommen!`,
+      `Dein Gebot über ${amountEth} ETH wurde angenommen – ${petName} gehört jetzt dir!`,
+      `offer-acc-${Date.now()}`,
+    );
+    return json({ ok: true });
+  }
+
   // 0) Metadaten (Ziel-Gegner, Namen) fuer Lobby-Anzeige abrufen (ohne Seed & ohne Score!)
   if (body.op === "meta") {
     const chainId = Number(body.chainId);

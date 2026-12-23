@@ -5,6 +5,13 @@ import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useInventory, useMyPets, usePreferredPetId, useTx, type PetView } from "../hooks";
+import {
+  loadActiveOffers,
+  loadForeignPets,
+  notifyNewOffer,
+  notifyOfferAccepted,
+  readPetAccountState,
+} from "../offers";
 import { NftCard, PetCardSkeleton, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
 import { PixelIcon } from "../components/PixelIcons";
 
@@ -269,7 +276,236 @@ export default function Market() {
           ),
         )}
       </div>
+
+      {address && c && <PcOffersPanel address={address} tx={tx} />}
     </>
+  );
+}
+
+const OFFER_DURATIONS = [
+  { label: "1 Tag", sec: 86400n },
+  { label: "3 Tage", sec: 3n * 86400n },
+  { label: "7 Tage", sec: 7n * 86400n },
+] as const;
+
+function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeof useTx> }) {
+  const c = useContracts();
+  const pc = usePublicClient();
+  const chainId = useChainId();
+  const qc = useQueryClient();
+  const [targetId, setTargetId] = useState("");
+  const [offerEth, setOfferEth] = useState("0.03");
+  const [durationSec, setDurationSec] = useState<bigint>(3n * 86400n);
+  const [err, setErr] = useState<string | null>(null);
+
+  const { data: activeOffers = [] } = useChainQuery(
+    ["marketOffers"],
+    (pub, ct) => loadActiveOffers(pub, ct),
+    true,
+    { perBlock: false },
+  );
+  const { data: foreignPets = [] } = useChainQuery(
+    ["marketForeignPets", address],
+    (pub, ct) => loadForeignPets(pub, ct, address),
+    true,
+    { perBlock: false, staleTime: 30_000 },
+  );
+
+  const nowSec = BigInt(Math.floor(Date.now() / 1000));
+  const me = address.toLowerCase();
+  const incoming = activeOffers.filter(
+    (o) => o.pet && !o.pet.dead && o.pet.owner.toLowerCase() === me && o.expiresAt > nowSec,
+  );
+  const outgoing = activeOffers.filter((o) => o.buyer.toLowerCase() === me);
+  const selectedTarget = foreignPets.find((p) => p.id.toString() === targetId) ?? foreignPets[0] ?? null;
+
+  async function submitOffer() {
+    if (!c || !pc || !selectedTarget) return;
+    setErr(null);
+    let wei: bigint;
+    const clean = offerEth.replace(",", ".").trim();
+    try {
+      wei = parseEther(clean);
+      if (wei <= 0n) throw new Error();
+    } catch {
+      setErr("Bitte einen gültigen Betrag > 0 ETH eingeben (z. B. 0.03).");
+      return;
+    }
+    const st = await readPetAccountState(pc, selectedTarget.account);
+    const done = await tx.send(`Kaufangebot über ${clean} ETH für ${selectedTarget.name} abgegeben!`, {
+      ...c.Marketplace,
+      functionName: "makeOffer",
+      args: [selectedTarget.id, st, durationSec],
+      value: wei,
+    });
+    if (done) {
+      notifyNewOffer(selectedTarget.owner, selectedTarget.name, clean, address);
+      qc.invalidateQueries({ queryKey: [chainId, "marketOffers"] });
+    }
+  }
+
+  async function accept(offerId: bigint, pet: PetView, buyer: Address, amount: bigint) {
+    if (!c || !pc) return;
+    const approved = (await pc
+      .readContract({ ...c.PetNFT, functionName: "getApproved", args: [pet.id] })
+      .catch(() => ZERO)) as Address;
+    let ok = approved.toLowerCase() === c.Marketplace.address.toLowerCase();
+    if (!ok) {
+      ok = !!(await tx.send(`Schritt 1/2: ${pet.name} für Marktplatz freigeben`, {
+        ...c.PetNFT,
+        functionName: "approve",
+        args: [c.Marketplace.address, pet.id],
+      }));
+    }
+    if (!ok) return;
+    const done = await tx.send(`Angebot für ${pet.name} (${formatEther(amount)} ETH) angenommen!`, {
+      ...c.Marketplace,
+      functionName: "acceptOffer",
+      args: [offerId],
+    });
+    if (done) {
+      notifyOfferAccepted(buyer, pet.name, formatEther(amount));
+      qc.invalidateQueries();
+    }
+  }
+
+  async function cancel(offerId: bigint) {
+    if (!c) return;
+    const done = await tx.send("Kaufangebot zurückgezogen – ETH erstattet!", {
+      ...c.Marketplace,
+      functionName: "cancelOffer",
+      args: [offerId],
+    });
+    if (done) qc.invalidateQueries({ queryKey: [chainId, "marketOffers"] });
+  }
+
+  return (
+    <div className="stack" style={{ marginTop: 18 }}>
+      {incoming.length > 0 && (
+        <section className="card highlight stack-sm">
+          <strong className="small row">
+            <PixelIcon name="gift" size={16} /> Erhaltene Kaufangebote ({incoming.length})
+          </strong>
+          {incoming.map((o) => (
+            <div key={o.id.toString()} className="card subtle mb-0 row between wrap" style={{ gap: 10 }}>
+              <div className="row" style={{ gap: 10 }}>
+                {o.pet && <img src={o.pet.image} alt={o.pet.name} width={44} height={44} className="pixel" />}
+                <div>
+                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId}`}</strong>
+                  <div className="xs muted">
+                    <strong style={{ color: "var(--accent)" }}>{formatEther(o.amount)} ETH</strong> · von {short(o.buyer)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn primary small"
+                disabled={!!tx.pending || !o.pet}
+                onClick={() => o.pet && accept(o.id, o.pet, o.buyer, o.amount)}
+              >
+                Annehmen ({formatEther(o.amount)} ETH)
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section className="card stack-sm">
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <strong className="small row">
+            <PixelIcon name="shop" size={16} /> Kaufangebot für ein fremdes Pet abgeben
+          </strong>
+          <span className="xs muted">ETH wird sicher hinterlegt – jederzeit zurückziehbar · Push an Besitzer</span>
+        </div>
+        {err && (
+          <StatusBanner kind="err" onClose={() => setErr(null)}>
+            {err}
+          </StatusBanner>
+        )}
+        {foreignPets.length === 0 || !selectedTarget ? (
+          <p className="xs muted mb-0">Aktuell keine fremden Pets für Angebote gefunden.</p>
+        ) : (
+          <div className="row between wrap" style={{ gap: 12, alignItems: "center" }}>
+            <PetSelect
+              pets={foreignPets}
+              value={selectedTarget.id.toString()}
+              onChange={(id) => setTargetId(id)}
+            />
+            <div className="row wrap" style={{ gap: 6, alignItems: "center" }}>
+              {PRICE_PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={`chip small ${offerEth === p ? "active" : ""}`}
+                  onClick={() => setOfferEth(p)}
+                >
+                  {p} ETH
+                </button>
+              ))}
+              <input
+                value={offerEth}
+                onChange={(e) => setOfferEth(e.target.value)}
+                style={{ width: "5.2rem" }}
+                inputMode="decimal"
+                aria-label="Gebot in ETH"
+              />
+              <span className="xs muted">ETH</span>
+              {OFFER_DURATIONS.map((d) => (
+                <button
+                  key={d.label}
+                  type="button"
+                  className={`chip small ${durationSec === d.sec ? "active" : ""}`}
+                  onClick={() => setDurationSec(d.sec)}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn primary claim-btn-pet"
+              disabled={!!tx.pending}
+              onClick={submitOffer}
+            >
+              <img src={selectedTarget.image} alt="" className="pixel" width={22} height={22} />
+              <span>
+                {offerEth || "0"} ETH für {selectedTarget.name} bieten
+              </span>
+            </button>
+          </div>
+        )}
+      </section>
+
+      {outgoing.length > 0 && (
+        <section className="card stack-sm">
+          <strong className="small">Meine offenen Angebote ({outgoing.length})</strong>
+          {outgoing.map((o) => {
+            const expired = o.expiresAt <= nowSec;
+            return (
+              <div key={o.id.toString()} className="card subtle mb-0 row between wrap" style={{ gap: 10 }}>
+                <div className="row" style={{ gap: 10 }}>
+                  {o.pet && <img src={o.pet.image} alt={o.pet.name} width={40} height={40} className="pixel" />}
+                  <div>
+                    <strong className="small">{o.pet?.name ?? `Pet #${o.petId}`}</strong>
+                    <div className="xs muted">
+                      {formatEther(o.amount)} ETH {expired ? "· Abgelaufen" : ""}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={!!tx.pending}
+                  onClick={() => cancel(o.id)}
+                >
+                  Zurückziehen (ETH zurück)
+                </button>
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </div>
   );
 }
 
