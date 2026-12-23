@@ -3264,12 +3264,18 @@ export function VampireBossArena({
             sfx.tap();
             // EVOLUTION: PHANTOM-DASH (Turbo-Stiefel + Heil-Schub & Schild) -> Explosions-Welle beim Dash!
             if ((g.upgrades.boots ?? 0) > 0 && (g.upgrades.shield_heal ?? 0) > 0) {
-              const pDmg = Math.round(34 + str * 0.3 + intel * 0.3);
-              g.novas.push({ x: g.px, y: g.py, r: 10, maxR: 110, color: "#38bdf8", life: 0.34, maxLife: 0.34 });
-              spawnParticles(g.px, g.py, "#38bdf8", 14, 140, 3);
-              if (Math.hypot(g.bx - g.px, g.by - g.py) < 110 + g.bR) damageBoss(pDmg, "#38bdf8");
+              const pDmg = Math.round(58 + str * 0.45 + intel * 0.45);
+              g.novas.push({ x: g.px, y: g.py, r: 10, maxR: 120, color: "#38bdf8", life: 0.34, maxLife: 0.34 });
+              spawnParticles(g.px, g.py, "#38bdf8", 16, 155, 3);
+              if (Math.hypot(g.bx - g.px, g.by - g.py) < 120 + g.bR) damageBoss(pDmg, "#38bdf8");
+              if (g.phase === "boss" && g.sig.twin && Math.hypot(g.sig.twin.x - g.px, g.sig.twin.y - g.py) < 120 + 28) {
+                hitSigTwin(sigHost, pDmg, g.sig.twin.x, g.sig.twin.y);
+              }
               for (const m of g.minions) {
-                if (Math.hypot(m.x - g.px, m.y - g.py) < 110 + m.r) m.hp -= pDmg;
+                if (Math.hypot(m.x - g.px, m.y - g.py) < 120 + m.r) {
+                  m.hp -= pDmg;
+                  m.hitFlash = 0.1;
+                }
               }
             }
           }
@@ -3424,8 +3430,8 @@ export function VampireBossArena({
         if (lightLv > 0) {
           g.lightningCd -= dt;
           if (g.lightningCd <= 0 && (g.phase === "boss" || g.minions.length > 0)) {
-            g.lightningCd = Math.max(1.0, (2.3 - lightLv * 0.35) * (hasBloodStorm ? 0.82 : 1));
-            const lDmg = (28 + intel * 0.38) * (1 + (lightLv - 1) * 0.45) * (1 + vampLv * 0.28) * (hasBloodStorm ? 1.35 : 1);
+            g.lightningCd = Math.max(0.85, (1.95 - lightLv * 0.3) * (hasBloodStorm ? 0.82 : 1));
+            const lDmg = (42 + intel * 0.5) * (1 + (lightLv - 1) * 0.45) * (1 + vampLv * 0.28) * (hasBloodStorm ? 1.35 : 1);
             const pt = primaryTarget();
             const segs = makeJaggedBolt(pt.x, WALL, pt.x, pt.y);
             if (hasBloodStorm) {
@@ -3456,18 +3462,23 @@ export function VampireBossArena({
         if (novaLv > 0) {
           g.novaCd -= dt;
           if (g.novaCd <= 0) {
-            g.novaCd = Math.max(1.6, 3.2 - novaLv * 0.4);
-            const maxR = 105 + novaLv * 28 + (hasInferno ? 25 : 0);
-            const nDmg = (30 + str * 0.28 + intel * 0.28) * (1 + (novaLv - 1) * 0.45) * (1 + vampLv * 0.28);
+            g.novaCd = Math.max(1.3, 2.35 - novaLv * 0.3);
+            const maxR = 115 + novaLv * 28 + (hasInferno ? 30 : 0);
+            const nDmg = (48 + str * 0.38 + intel * 0.38) * (1 + (novaLv - 1) * 0.45) * (1 + vampLv * 0.28) * (hasInferno ? 1.35 : 1);
             g.novas.push({ x: g.px, y: g.py, r: 12, maxR, color: hasInferno ? "#ef4444" : "#fb923c", life: 0.4, maxLife: 0.4 });
             spawnParticles(g.px, g.py, "#fb923c", 16, 165, 3.5);
             if (Math.hypot(g.bx - g.px, g.by - g.py) < maxR + g.bR) {
               damageBoss(nDmg, "#fb923c");
             }
             for (const m of g.minions) {
-              if (Math.hypot(m.x - g.px, m.y - g.py) < maxR + m.r) {
+              const md = Math.hypot(m.x - g.px, m.y - g.py);
+              if (md < maxR + m.r) {
                 m.hp -= nDmg;
                 m.hitFlash = 0.12;
+                if (md > 1) {
+                  m.x += ((m.x - g.px) / md) * 18;
+                  m.y += ((m.y - g.py) / md) * 18;
+                }
               }
             }
             sfx.punch();
@@ -3487,11 +3498,11 @@ export function VampireBossArena({
         if (boomLv > 0) {
           g.boomerangCd -= dt;
           if (g.boomerangCd <= 0) {
-            g.boomerangCd = Math.max(1.1, 2.1 - boomLv * 0.25);
+            g.boomerangCd = Math.max(0.95, 1.85 - boomLv * 0.22);
             const cnt = hasHolyStorm ? boomLv + 1 : boomLv;
             const pt = primaryTarget();
             const angToBoss = Math.atan2(pt.y - g.py, pt.x - g.px);
-            const bDmg = (20 + str * 0.24 + agi * 0.16) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
+            const bDmg = (32 + str * 0.34 + agi * 0.24) * (1 + (boomLv - 1) * 0.32) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
             for (let i = 0; i < cnt; i++) {
               const a = angToBoss + (i - (cnt - 1) / 2) * 0.32;
               const sp = 290;
@@ -3519,17 +3530,17 @@ export function VampireBossArena({
         if (whipLv > 0) {
           g.whipCd -= dt;
           if (g.whipCd <= 0) {
-            g.whipCd = Math.max(0.95, 1.7 - whipLv * 0.2);
-            const len = (hasHolyStorm ? 145 : 105) + whipLv * 18;
-            const wDmg = (24 + str * 0.3) * (1 + (whipLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
+            g.whipCd = Math.max(0.75, 1.25 - whipLv * 0.14);
+            const len = (hasHolyStorm ? 160 : 120) + whipLv * 20;
+            const wDmg = (42 + str * 0.5) * (1 + (whipLv - 1) * 0.38) * (1 + vampLv * 0.28) * (hasHolyStorm ? 1.4 : 1);
             const dirs = whipLv >= 2 || hasHolyStorm ? [1, -1] : [g.facingLeft ? -1 : 1];
             const wCol = hasHolyStorm ? "#fde047" : "#e879f9";
             for (const dir of dirs) {
               g.whips.push({ x: g.px, y: g.py, dir, len, color: wCol, life: 0.24, maxLife: 0.24 });
-              // Treffer im Peitschen-Korridor
+              // Treffer im Peitschen-Korridor (grosszuegige Breite + leichter Rueckstoss auf Mobs)
               const inWhip = (tx: number, ty: number, tr: number) => {
                 const dx = (tx - g.px) * dir;
-                return dx >= -10 && dx <= len + tr && Math.abs(ty - g.py) <= 28 + tr;
+                return dx >= -14 && dx <= len + tr && Math.abs(ty - g.py) <= 36 + tr;
               };
               if (inWhip(g.bx, g.by, g.bR)) damageBoss(wDmg, wCol, g.bx, g.by);
               if (g.sig.twin && inWhip(g.sig.twin.x, g.sig.twin.y, 28)) hitSigTwin(sigHost, wDmg, g.sig.twin.x, g.sig.twin.y);
@@ -3537,6 +3548,7 @@ export function VampireBossArena({
                 if (inWhip(m.x, m.y, m.r)) {
                   m.hp -= wDmg;
                   m.hitFlash = 0.12;
+                  m.x += dir * 14;
                   spawnParticles(m.x, m.y, wCol, 5, 85, 2.5);
                 }
               }
@@ -3549,10 +3561,10 @@ export function VampireBossArena({
         if (frostLv > 0) {
           g.frostCd -= dt;
           if (g.frostCd <= 0) {
-            g.frostCd = Math.max(1.0, 2.0 - frostLv * 0.28);
+            g.frostCd = Math.max(0.85, 1.7 - frostLv * 0.24);
             const pt = primaryTarget();
             const a = Math.atan2(pt.y - g.py, pt.x - g.px);
-            const fDmg = (26 + intel * 0.34) * (1 + (frostLv - 1) * 0.38) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
+            const fDmg = (38 + intel * 0.45) * (1 + (frostLv - 1) * 0.4) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
             const cnt = hasCataclysm ? 3 : frostLv >= 3 ? 2 : 1;
             for (let i = 0; i < cnt; i++) {
               const aa = a + (i - (cnt - 1) / 2) * 0.18;
@@ -3579,25 +3591,25 @@ export function VampireBossArena({
         if (meteorLv > 0) {
           g.meteorCd -= dt;
           if (g.meteorCd <= 0) {
-            g.meteorCd = Math.max(1.7, 3.1 - meteorLv * 0.35);
+            g.meteorCd = Math.max(1.45, 2.65 - meteorLv * 0.3);
             const cnt = hasCataclysm ? meteorLv + 1 : meteorLv;
             const pt = primaryTarget();
-            const mDmg = (34 + intel * 0.35 + str * 0.2) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
+            const mDmg = (52 + intel * 0.48 + str * 0.3) * (1 + (meteorLv - 1) * 0.35) * (1 + vampLv * 0.28) * (hasCataclysm ? 1.35 : 1);
             for (let i = 0; i < cnt; i++) {
               const tx = i === 0 ? pt.x : Math.max(WALL + 40, Math.min(W - WALL - 40, pt.x + (Math.random() - 0.5) * 140));
               const ty = i === 0 ? pt.y : Math.max(WALL + 40, Math.min(H - WALL - 40, pt.y + (Math.random() - 0.5) * 110));
               const isFrost = hasCataclysm && i % 2 === 1;
               const col = isFrost ? "#38bdf8" : "#f97316";
-              g.novas.push({ x: tx, y: ty, r: 8, maxR: 58, color: col, life: 0.35, maxLife: 0.35 });
+              g.novas.push({ x: tx, y: ty, r: 8, maxR: 68, color: col, life: 0.35, maxLife: 0.35 });
               spawnParticles(tx, ty, col, 14, 130, 3.5);
-              if (Math.hypot(g.bx - tx, g.by - ty) < 58 + g.bR) {
+              if (Math.hypot(g.bx - tx, g.by - ty) < 68 + g.bR) {
                 damageBoss(mDmg, col, tx, ty);
                 if (isFrost) g.bossSlowLeft = Math.max(g.bossSlowLeft, 2.2);
               }
               for (const m of g.minions) {
-                if (Math.hypot(m.x - tx, m.y - ty) < 58 + m.r) m.hp -= mDmg;
+                if (Math.hypot(m.x - tx, m.y - ty) < 68 + m.r) m.hp -= mDmg;
               }
-              g.lavas.push({ x: tx, y: ty, r: 36, life: 3.4, maxLife: 3.4, dps: 22 + meteorLv * 8, kind: isFrost ? "frost" : "fire" });
+              g.lavas.push({ x: tx, y: ty, r: 42, life: 3.6, maxLife: 3.6, dps: 28 + meteorLv * 10, kind: isFrost ? "frost" : "fire" });
             }
             g.shake = Math.max(g.shake, 0.16);
             sfx.punch();

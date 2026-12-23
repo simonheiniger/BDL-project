@@ -2144,13 +2144,44 @@ export function drawSigMid(ctx: CanvasRenderingContext2D, h: SigHost): void {
         drawPx(ctx, "#f5d0fe", g.px - 10 + k * 8, g.py - 34, 2, 2);
       }
       if (s.invert > 0) {
-        for (let k = 0; k < 3; k++) {
-          const a = tm * 5 + (Math.PI * 2 * k) / 3;
-          const sx = g.px + Math.cos(a) * 14;
-          const sy = g.py - 30 + Math.sin(a) * 4;
-          drawPx(ctx, PX_O, sx - 3, sy - 3, 6, 6);
-          drawPx(ctx, "#fde047", sx - 2, sy - 2, 4, 4);
+        const hx = Math.round(g.px);
+        const hy = Math.round(g.py - 32);
+        // 16-Bit Verwirrtheits-Kreise ueber dem Kopf (klassischer RPG-Schwindel-Halo!)
+        for (let ring = 0; ring < 2; ring++) {
+          const rx = ring === 0 ? 18 : 11;
+          const ry = ring === 0 ? 6 : 3.5;
+          const dots = ring === 0 ? 16 : 10;
+          const dir = ring === 0 ? 1 : -1.5;
+          for (let i = 0; i < dots; i++) {
+            const a = (Math.PI * 2 * i) / dots + tm * 4.5 * dir;
+            const px = hx + Math.cos(a) * rx;
+            const py = hy - ring * 5 + Math.sin(a) * ry;
+            const col = (i + Math.floor(tm * 8)) % 2 === 0 ? "#e879f9" : "#fde047";
+            drawPx(ctx, PX_O, px - 2, py - 2, 4, 4);
+            drawPx(ctx, col, px - 1, py - 1, 2, 2);
+          }
         }
+        // 3 kreisende 16-Bit Schwindel-Sterne
+        for (let k = 0; k < 3; k++) {
+          const a = tm * 6.5 + (Math.PI * 2 * k) / 3;
+          const sx = Math.round(hx + Math.cos(a) * 18);
+          const sy = Math.round(hy + Math.sin(a) * 6);
+          drawPx(ctx, PX_O, sx - 3, sy - 1, 7, 3);
+          drawPx(ctx, PX_O, sx - 1, sy - 3, 3, 7);
+          drawPx(ctx, "#fde047", sx - 2, sy, 5, 1);
+          drawPx(ctx, "#fde047", sx, sy - 2, 1, 5);
+          drawPx(ctx, "#ffffff", sx, sy, 1, 1);
+        }
+        // Restzeit-Balken + ⇄ Symbol ueber dem Halo
+        const maxInv = g.enraged ? 3.0 : 2.5;
+        const pct = Math.max(0, Math.min(1, s.invert / maxInv));
+        drawPx(ctx, PX_O, hx - 14, hy - 14, 28, 4);
+        drawPx(ctx, "#4c1d95", hx - 13, hy - 13, 26, 2);
+        drawPx(ctx, "#e879f9", hx - 13, hy - 13, Math.round(26 * pct), 2);
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("⇄", hx, hy - 17 + Math.round(Math.sin(tm * 14) * 1.5));
       }
       break;
     }
@@ -2453,8 +2484,16 @@ export function drawSigOverlay(ctx: CanvasRenderingContext2D, h: SigHost): void 
     ctx.fillRect(0, 0, h.W, h.H);
   }
   if (g.skin === 2 && s.invert > 0) {
-    ctx.fillStyle = `rgba(168,85,247,${0.12 + 0.06 * Math.sin(tm * 6)})`;
+    const pulse = 0.12 + 0.07 * Math.sin(tm * 8);
+    ctx.fillStyle = `rgba(168,85,247,${pulse})`;
     ctx.fillRect(0, 0, h.W, h.H);
+    // Pulsierender 16-Bit Lila-Rand um den Bildschirm als klares Verwirrtheits-Signal
+    const bw = 6;
+    const borderCol = Math.floor(tm * 8) % 2 === 0 ? "rgba(232,121,249,0.75)" : "rgba(253,224,71,0.7)";
+    drawPx(ctx, borderCol, 0, 0, h.W, bw);
+    drawPx(ctx, borderCol, 0, h.H - bw, h.W, bw);
+    drawPx(ctx, borderCol, 0, 0, bw, h.H);
+    drawPx(ctx, borderCol, h.W - bw, 0, bw, h.H);
   }
   if (g.skin === 11) {
     // 16-Bit Schwerkraft-Kompass oben in der Mitte
