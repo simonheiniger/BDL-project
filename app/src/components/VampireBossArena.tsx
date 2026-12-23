@@ -32,6 +32,20 @@ import {
   evolutionsForUpgrade,
   getBossSprites,
 } from "./VampireBossSprites";
+import {
+  clearSigMods,
+  createSig,
+  drawSigFloor,
+  drawSigMid,
+  drawSigOverlay,
+  resetSig,
+  sigCollide,
+  sigOnBossDamaged,
+  sigOnPetHit,
+  sigPattern,
+  sigUpdate,
+  type SigHost,
+} from "./bossSignatures";
 
 const UPGRADE_BY_ID = Object.fromEntries(ARENA_UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
@@ -968,6 +982,8 @@ export function VampireBossArena({
       pointerY: H * 0.5,
       wantDash: false,
       wantUlt: false,
+      // Boss-Signaturen: eigene Arena-Regel + eigenes Muster pro Boss (siehe bossSignatures.ts)
+      sig: createSig(startDifficulty),
     };
     gRef.current = g;
 
@@ -1022,6 +1038,7 @@ export function VampireBossArena({
       g.bHp = Math.max(0, g.bHp - dmg);
       g.dmgDealt += dmg;
       g.bHitFlash = 0.08;
+      sigOnBossDamaged(sigHost, dmg);
       g.ult = Math.min(100, g.ult + Math.min(2.8, dmg * 0.045));
       spawnParticles(hitX, hitY, color, 4, 95, 2.5);
       if (Math.random() < 0.6) {
@@ -1166,6 +1183,7 @@ export function VampireBossArena({
         addFloat(g.px, g.py - 22, tb("float.shield"), "#38bdf8", true);
         return;
       }
+      if (g.phase === "boss") sigOnPetHit(sigHost);
       const waveDmg = endless ? 1 + (g.wave - 1) * 0.1 : 1;
       const dmg = Math.max(4, Math.round(amount * (runMod === "glasscannon" ? 1.35 : 1) * waveDmg));
       g.pHp = Math.max(0, g.pHp - dmg);
@@ -1377,6 +1395,11 @@ export function VampireBossArena({
       const patternCount = g.skin >= 4 ? 4 : difficulty === 3 ? 6 : 4;
       const p = pickBossPattern(patternCount);
       g.bPatternIdx++;
+      // Signatur-Attacke des Bosses ersetzt eines seiner Standard-Muster
+      if (sigPattern(sigHost, p)) {
+        g.bAttackCd = (g.enraged ? 1.5 : 1.95) * (endless ? Math.max(0.76, 1 - (g.wave - 1) * 0.028) : 1);
+        return;
+      }
       const lead = leadPoint(0.32);
       const angToPet = Math.atan2(g.py - g.by, g.px - g.bx);
       const angLead = Math.atan2(lead.y - g.by, lead.x - g.bx);
@@ -2619,6 +2642,34 @@ export function VampireBossArena({
 
     // Canvas-Groesse nur bei echtem Resize neu messen (kein getBoundingClientRect() bei 60 FPS!)
     let canvasResizeDirty = true;
+    const sigHost: SigHost = {
+      W,
+      H,
+      WALL,
+      g,
+      s: g.sig,
+      baseDmg: () => (difficulty === 0 ? 20 : difficulty === 1 ? 28 : difficulty === 2 ? 34 : 40),
+      damagePet,
+      healPet: (n) => {
+        g.pHp = Math.min(g.pMaxHp, g.pHp + n);
+        addFloat(g.px, g.py - 22, `+${n}`, "#4ade80", true);
+      },
+      damageBoss: (n, color, x, y) => damageBoss(n, color, x, y),
+      addFloat,
+      particles: spawnParticles,
+      nova: (x, y, maxR, color, life) => {
+        g.novas.push({ x, y, r: 10, maxR, color, life, maxLife: life });
+      },
+      shoot: (b) => {
+        g.bullets.push(b);
+      },
+      t: tb,
+      bossSprite: () => getBossSprites(g.skin, g.variant).bossF1,
+      drawPet: (ctx, x, y, size) => {
+        if (petImgRef.current) drawPet(ctx, petImgRef.current, x, y, size);
+      },
+    };
+
     const markCanvasResize = () => {
       canvasResizeDirty = true;
     };
@@ -2683,6 +2734,7 @@ export function VampireBossArena({
         g.screenFlash = Math.max(0, g.screenFlash - dt);
         g.dashCd = Math.max(0, g.dashCd - dt);
         g.petSlowLeft = Math.max(0, g.petSlowLeft - dt);
+        if (g.phase !== "boss") clearSigMods(g.sig);
         g.globalMagnetLeft = Math.max(0, g.globalMagnetLeft - dt);
 
         // Dynamische Arena-Events (Magnet-Truhe, Kraft-Schrein, Explosive Faesser!)
@@ -2957,6 +3009,7 @@ export function VampireBossArena({
           g.bossIntroLeft -= dt;
           if (g.bossIntroLeft <= 0) {
             g.phase = "boss";
+            resetSig(sigHost);
             g.bx = g.px > W / 2 ? WALL + 68 : W - WALL - 68;
             g.by = H * 0.5;
             g.bAttackCd = 1.1;
@@ -2966,6 +3019,7 @@ export function VampireBossArena({
             setBossIntroBanner(false);
           }
         } else if (g.phase === "boss") {
+          sigUpdate(sigHost, dt);
           // Moderater Mob-Nachschub waehrend des Bosskampfs zum Weiter-Leveln
           g.mobSpawnCd -= dt;
           if (g.mobSpawnCd <= 0 && g.minions.length < 6) {
@@ -3071,7 +3125,7 @@ export function VampireBossArena({
 
         const bootsLv = g.upgrades.boots ?? 0;
         const slowMult = g.petSlowLeft > 0 ? 0.62 : 1;
-        const moveSpeed = (148 + Math.min(52, agi * 0.65)) * (1 + bootsLv * 0.2) * slowMult;
+        const moveSpeed = (148 + Math.min(52, agi * 0.65)) * (1 + bootsLv * 0.2) * slowMult * g.sig.moveMult;
         const effDashMaxCd = g.dashMaxCd * Math.pow(0.75, bootsLv) * (runMod === "turbodash" ? 0.55 : 1);
 
         let mx = 0;
@@ -3098,6 +3152,18 @@ export function VampireBossArena({
           my /= len;
         }
 
+        // Boss-Signaturen: Eingabe merken (Freiruetteln / Starr-Blick), Narkose invertiert, Griff/Eis haelt fest
+        g.sig.inputX = mx;
+        g.sig.inputY = my;
+        if (g.sig.invert > 0) {
+          mx = -mx;
+          my = -my;
+        }
+        if (g.sig.rootLeft > 0) {
+          mx = 0;
+          my = 0;
+          g.wantDash = false;
+        }
         if (g.phase === "room_warp") {
           mx = 0;
           my = 0;
@@ -3210,6 +3276,11 @@ export function VampireBossArena({
           g.pvy = my * moveSpeed;
           g.px += g.pvx * dt;
           g.py += g.pvy * dt;
+        }
+        if (g.phase === "boss") {
+          g.px += g.sig.driftX * dt;
+          g.py += g.sig.driftY * dt;
+          sigCollide(sigHost);
         }
         g.px = Math.max(WALL + 14, Math.min(W - WALL - 14, g.px));
         g.py = Math.max(WALL + 14, Math.min(H - WALL - 14, g.py));
@@ -6581,6 +6652,8 @@ export function VampireBossArena({
           ctx.restore();
         }
 
+        if (g.phase === "boss") drawSigFloor(ctx, sigHost);
+
         // 2b) Spieler-Lava-, Frost- & Gift-Zonen (Kometen-Regen & Gift-Kolben!)
         for (const lv of g.lavas) {
           const alpha = Math.min(1, lv.life / 0.8);
@@ -7447,6 +7520,8 @@ export function VampireBossArena({
           ctx.restore();
           }
         }
+
+        if (g.phase === "boss") drawSigMid(ctx, sigHost);
 
         // 7) Kreisende Klingen (oder INFERNO-RING: riesige brennende Sensen!)
         const orbitLv = g.upgrades.orbit ?? 0;
@@ -8410,6 +8485,8 @@ export function VampireBossArena({
           ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
         }
         ctx.globalAlpha = 1;
+
+        if (g.phase === "boss") drawSigOverlay(ctx, sigHost);
 
         // 13) Schwebende Schadenszahlen
         ctx.textAlign = "center";

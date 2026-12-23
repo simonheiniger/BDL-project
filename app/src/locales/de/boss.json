@@ -2,51 +2,51 @@
   "bosses": {
     "0": {
       "name": "Wald-Schleim",
-      "desc": "Spalt-Schleime, Gift-Pfützen, Hüpf-Bälle & Schleim-Beben"
+      "desc": "Teilt sich in einen hüpfenden Zwilling, wirft Klebe-Kleckse, Spalt-Schleim & Schleim-Beben"
     },
     "1": {
       "name": "Giga-Staubsauger",
-      "desc": "Der Erzfeind jedes Haustiers: Saug-Sog, Staub-Mauer, Kabel-Laser & Staub-Flusen!"
+      "desc": "Der Erzfeind jedes Haustiers: Staubbeutel platzt (Sicht weg!), Kabel-Peitsche, Saug-Sog & Staub-Mauer"
     },
     "2": {
       "name": "Dr. Pieks",
-      "desc": "Grusel-Tierarzt mit Spritzen-Sturzflug, Medizin-Nebel, Pillen-Schwarm & Spritzen-Hagel!"
+      "desc": "Grusel-Tierarzt: 3 Treffer = Narkose (Steuerung verdreht!), Pillen-Roulette, Spritzen-Sturzflug & -Hagel"
     },
     "3": {
       "name": "Schatten-Jäger",
-      "desc": "ALPTRAUM-BOSS: Meister-Tierfänger mit Schrotflinte, Bärenfallen, Rauchbombe, Fangnetz & bis zu 300 XP!"
+      "desc": "ALPTRAUM-BOSS: Nachtjagd im Dunkeln mit Laservisier, Köder-Leckerli, Schrotflinte, Bärenfallen & bis zu 300 XP!"
     },
     "4": {
       "name": "Gift-Krake",
-      "desc": "Tiefsee-Krake mit Tentakel-Peitschen, Tinten-Wolke, Säure-Geysiren & explosiven Quallen"
+      "desc": "Tiefsee-Krake: Flut steigt, Tentakel-Griff (freirütteln!), Tinten-Wolke & explosive Quallen"
     },
     "5": {
       "name": "Robo-Mäher",
-      "desc": "Amok-Rasenmäher mit abprallenden Sägeblättern, Turbo-Rammstoss & Saug-Schredder"
+      "desc": "Amok-Rasenmäher: pflanzt Hecken-Labyrinthe, Ölspur-Zündschnur, Sägeblätter & Turbo-Rammstoss"
     },
     "6": {
       "name": "Eis-Yeti",
-      "desc": "Gletscher-Biest mit Lawinen-Beben, Eiszapfen-Wellen, Blizzard-Wirbel & Frost-Rudel"
+      "desc": "Gletscher-Biest: nur am wandernden Lagerfeuer warm, Eissäulen-Käfig, Schneebälle & Blizzard"
     },
     "7": {
       "name": "Kristall-Drache",
-      "desc": "Edelstein-Drache mit Prisma-Strahlen, Kristall-Atem, Sturzflug & Splitter-Schwarm"
+      "desc": "Edelstein-Drache: Spiegel-Kristalle lenken Strahlen, Kristall-Doppelgänger, Sturzflug & Splitter"
     },
     "8": {
       "name": "Magma-Golem",
-      "desc": "Vulkan-Titan mit Meteor-Hagel, drehendem Lava-Kreuz, Feuer-Ringen & explosiven Imps"
+      "desc": "Vulkan-Titan: Boden versinkt in Lava, Lava-Echo auf deiner Spur, Lava-Kreuz & Feuer-Imps"
     },
     "9": {
       "name": "Cyber-Spinne",
-      "desc": "Neon-Arachnid mit Laser-Netz, Spinnen-Sprung, Elektro-Netzen & EMP-Spiralen"
+      "desc": "Neon-Arachnid: Firewall-Raster, Hologramm-Spinnen (nur eine echt!), Laser-Netz & Spinnen-Sprung"
     },
     "10": {
       "name": "Zeit-Pharao",
-      "desc": "Chrono-Mumie mit Sonnen-Obelisken, Sandsturm-Sog, Zeit-Fallen & Skarabäus-Flut"
+      "desc": "Chrono-Mumie: spult dich 3 s zurück, Hieroglyphen-Rätsel, Uhrzeiger & Sandsturm-Sog"
     },
     "11": {
       "name": "Kosmos-Auge",
-      "desc": "Astral-Entität mit Supernova-Spirale, Sternen-Regen, Gravitations-Riss & Astral-Blinzeln"
+      "desc": "Astral-Entität: Schwerkraft kippt, Starr-Blick (nicht bewegen!), Supernova-Spirale & Sternen-Regen"
     }
   },
   "upgrades": {
@@ -519,5 +519,40 @@
     "dailyCapReached": "Tageslimit erreicht – noch +{{xp}} XP morgen abholbar",
     "claimed": "Wochenpreis +{{xp}} XP gutgeschrieben!",
     "rewardTx": "Boss-Wochenpreis (+{{xp}} XP)"
+  },
+  "sig": {
+    "mitosis": "ZELLTEILUNG!",
+    "merge": "VERSCHMELZEN!",
+    "stickyGoo": "KLEBE-KLECKSE!",
+    "bagBurst": "STAUBBEUTEL PLATZT!",
+    "cableWhip": "KABEL-PEITSCHE!",
+    "narcosis": "NARKOSE! STEUERUNG VERDREHT!",
+    "pillRoulette": "PILLEN-ROULETTE!",
+    "nightHunt": "NACHTJAGD!",
+    "snap": "SCHNAPP!",
+    "baits": "KÖDER-LECKERLI!",
+    "tide": "FLUT STEIGT!",
+    "tentacleGrab": "TENTAKEL-GRIFF!",
+    "shake": "RÜTTELN ◄►!",
+    "free": "FREI!",
+    "hedges": "HECKEN-LABYRINTH!",
+    "oilFuse": "ÖLSPUR-ZÜNDSCHNUR!",
+    "fireMoves": "Feuer wandert!",
+    "frozen": "EINGEFROREN!",
+    "iceCage": "EISSÄULEN-KÄFIG!",
+    "crushed": "ZERQUETSCHT!",
+    "mirrorBeam": "SPIEGEL-STRAHL!",
+    "crystalClone": "KRISTALL-DOPPELGÄNGER!",
+    "floorSinks": "BODEN VERSINKT!",
+    "floorCools": "Boden kühlt ab",
+    "lavaEcho": "LAVA-ECHO!",
+    "firewall": "FIREWALL!",
+    "holograms": "WELCHE IST ECHT?",
+    "timeAnchor": "ZEIT-ANKER!",
+    "rewind": "ZURÜCKGESPULT!",
+    "hieroglyphs": "MERK DIR DIE LETZTE RUNE!",
+    "gravityShift": "SCHWERKRAFT KIPPT!",
+    "gazeWarn": "GLEICH: NICHT BEWEGEN!",
+    "gazeOpen": "STARR-BLICK!"
   }
 }

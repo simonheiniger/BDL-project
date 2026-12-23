@@ -1211,6 +1211,9 @@ type CloudPlat = {
 };
 
 export function JumpGame({ seed, onDone }: NewGameProps) {
+  // Ref statt Dep: neue onDone-Identitaet (z.B. Duell-Re-Render) darf die Runde nicht neu starten
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dirRef = useRef<-1 | 0 | 1>(0);
   const dragXRef = useRef<number | null>(null);
@@ -1271,7 +1274,7 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       if (doneRef.current) return;
       doneRef.current = true;
       sfx.win();
-      onDone(Math.max(0, Math.floor(maxHeight / 18) + bonus));
+      onDoneRef.current(Math.max(0, Math.floor(maxHeight / 18) + bonus));
     };
 
     const tick = (now: number) => {
@@ -1429,7 +1432,7 @@ export function JumpGame({ seed, onDone }: NewGameProps) {
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
     };
-  }, [seed, onDone]);
+  }, [seed]);
 
   return (
     <div className="arc-cabinet">
@@ -1494,6 +1497,9 @@ type Lane = {
 };
 
 export function CrossyGame({ seed, onDone }: NewGameProps) {
+  // Ref statt Dep: neue onDone-Identitaet (z.B. Duell-Re-Render) darf die Runde nicht neu starten
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const doneRef = useRef(false);
   const moveRef = useRef<(dx: number, dy: number) => void>(() => {});
@@ -1563,7 +1569,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
     const finish = () => {
       if (doneRef.current) return;
       doneRef.current = true;
-      onDone(maxRow + coins * 3);
+      onDoneRef.current(maxRow + coins * 3);
     };
 
     moveRef.current = (dx: number, dy: number) => {
@@ -1733,7 +1739,7 @@ export function CrossyGame({ seed, onDone }: NewGameProps) {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onKey);
     };
-  }, [seed, onDone]);
+  }, [seed]);
 
   return (
     <div className="arc-cabinet">
