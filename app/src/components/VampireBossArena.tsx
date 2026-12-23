@@ -38,6 +38,7 @@ import {
   drawSigFloor,
   drawSigMid,
   drawSigOverlay,
+  hitSigTwin,
   resetSig,
   sigCollide,
   sigOnBossDamaged,
@@ -3357,6 +3358,14 @@ export function VampireBossArena({
               ty = m.y;
             }
           }
+          if (g.phase === "boss" && g.sig.twin) {
+            const d = Math.hypot(g.sig.twin.x - g.px, g.sig.twin.y - g.py);
+            if (d < bestD) {
+              bestD = d;
+              tx = g.sig.twin.x;
+              ty = g.sig.twin.y;
+            }
+          }
           const baseAng = Math.atan2(ty - g.py, tx - g.px);
           const count = hasBarrage ? Math.min(6, 3 + multiLv) : 1 + multiLv;
           const spread = hasBarrage ? 0.14 : 0.16;
@@ -3396,6 +3405,9 @@ export function VampireBossArena({
             }
             if (Math.hypot(ox - g.bx, oy - g.by) < g.bR + (hasInferno ? 16 : 12) && Math.random() < dt * 7.5) {
               damageBoss(bladeDmg, hasInferno ? "#fb923c" : "#38bdf8", ox, oy);
+            }
+            if (g.phase === "boss" && g.sig.twin && Math.hypot(ox - g.sig.twin.x, oy - g.sig.twin.y) < 28 + (hasInferno ? 16 : 12) && Math.random() < dt * 7.5) {
+              hitSigTwin(sigHost, bladeDmg, ox, oy);
             }
             for (const m of g.minions) {
               if (Math.hypot(ox - m.x, oy - m.y) < m.r + (hasInferno ? 16 : 12)) {
@@ -3520,6 +3532,7 @@ export function VampireBossArena({
                 return dx >= -10 && dx <= len + tr && Math.abs(ty - g.py) <= 28 + tr;
               };
               if (inWhip(g.bx, g.by, g.bR)) damageBoss(wDmg, wCol, g.bx, g.by);
+              if (g.sig.twin && inWhip(g.sig.twin.x, g.sig.twin.y, 28)) hitSigTwin(sigHost, wDmg, g.sig.twin.x, g.sig.twin.y);
               for (const m of g.minions) {
                 if (inWhip(m.x, m.y, m.r)) {
                   m.hp -= wDmg;
@@ -3611,6 +3624,10 @@ export function VampireBossArena({
             let stole = false;
             if (Math.hypot(g.bx - g.px, g.by - g.py) < auraR + g.bR) {
               damageBoss(gDmg, hasSoulEater ? "#f43f5e" : "#86efac", g.bx, g.by);
+              stole = true;
+            }
+            if (g.phase === "boss" && g.sig.twin && Math.hypot(g.sig.twin.x - g.px, g.sig.twin.y - g.py) < auraR + 28) {
+              hitSigTwin(sigHost, gDmg, g.sig.twin.x, g.sig.twin.y);
               stole = true;
             }
             for (const m of g.minions) {

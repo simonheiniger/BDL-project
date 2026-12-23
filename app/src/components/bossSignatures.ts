@@ -102,7 +102,19 @@ export type SigState = {
   hist: (Pt & { t: number })[];
   histCd: number;
   // 0 Schleim
-  twin: { x: number; y: number; vx: number; vy: number; hop: number; hopCd: number; shotCd: number; merging: number } | null;
+  twin: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    hop: number;
+    hopCd: number;
+    shotCd: number;
+    merging: number;
+    hp: number;
+    maxHp: number;
+    hitFlash: number;
+  } | null;
   goo: (Pt & { r: number; life: number; maxLife: number })[];
   globs: { sx: number; sy: number; tx: number; ty: number; t: number; dur: number }[];
   // 1 Staubsauger
@@ -346,6 +358,26 @@ function playerBulletsHit(h: SigHost, x: number, y: number, r: number, onHit: (d
       onHit(b.dmg);
     }
   }
+}
+
+/** Schaden am Schleim-Klon (leitet auch an den Boss weiter, loest Hit-Flash aus und kann den Klon vorzeitig platzen lassen) */
+export function hitSigTwin(h: SigHost, dmg: number, hitX?: number, hitY?: number): boolean {
+  const tw = h.s.twin;
+  if (!tw || dmg <= 0) return false;
+  tw.hp -= dmg;
+  tw.hitFlash = 0.14;
+  const x = hitX ?? tw.x;
+  const y = hitY ?? tw.y;
+  h.particles(x, y, "#86efac", 5, 80, 2.5);
+  h.damageBoss(dmg, "#86efac", x, y);
+  if (tw.hp <= 0) {
+    h.nova(tw.x, tw.y, 70, "#4ade80", 0.35);
+    h.particles(tw.x, tw.y, "#86efac", 18, 130, 3.5);
+    sfx.slimePop();
+    h.s.twin = null;
+    h.s.cd = h.g.enraged ? 8 : 10.5;
+  }
+  return true;
 }
 
 /* ---------------------------------------------------------------------------
@@ -624,7 +656,20 @@ export function sigUpdate(h: SigHost, dt: number): void {
     /* ===================== 0 WALD-SCHLEIM ===================== */
     case 0: {
       if (s.cd <= 0 && !s.twin) {
-        s.twin = { x: g.bx, y: g.by, vx: 0, vy: 0, hop: 0, hopCd: 0.3, shotCd: 1.2, merging: 0 };
+        const twinHp = Math.max(80, Math.round(g.bMaxHp * 0.18));
+        s.twin = {
+          x: g.bx,
+          y: g.by,
+          vx: 0,
+          vy: 0,
+          hop: 0,
+          hopCd: 0.3,
+          shotCd: 1.2,
+          merging: 0,
+          hp: twinHp,
+          maxHp: twinHp,
+          hitFlash: 0,
+        };
         s.mech = s.mechTotal = rage ? 7.5 : 6.5;
         h.nova(g.bx, g.by, 90, "#4ade80", 0.4);
         h.particles(g.bx, g.by, "#4ade80", 18, 140, 4);
@@ -634,12 +679,14 @@ export function sigUpdate(h: SigHost, dt: number): void {
       const tw = s.twin;
       if (tw) {
         s.mech -= dt;
+        tw.hitFlash = Math.max(0, tw.hitFlash - dt);
         if (tw.merging > 0) {
           // Zurueck zum Boss flutschen & mit Schockwelle verschmelzen
           tw.merging -= dt;
           tw.x += (g.bx - tw.x) * Math.min(1, dt * 5);
           tw.y += (g.by - tw.y) * Math.min(1, dt * 5);
-          if (tw.merging <= 0) {
+          playerBulletsHit(h, tw.x, tw.y, 28, (d) => hitSigTwin(h, d, tw.x, tw.y));
+          if (s.twin && tw.merging <= 0) {
             h.nova(g.bx, g.by, 140, "#22c55e", 0.45);
             if (dist(g.px, g.py, g.bx, g.by) < 130) h.damagePet(dmg + 6);
             g.shake = 0.35;
@@ -677,8 +724,8 @@ export function sigUpdate(h: SigHost, dt: number): void {
             }
           }
           if (dist(g.px, g.py, tw.x, tw.y) < 26) h.damagePet(dmg);
-          playerBulletsHit(h, tw.x, tw.y, 24, (d) => h.damageBoss(d, "#86efac", tw.x, tw.y));
-          if (s.mech <= 0) {
+          playerBulletsHit(h, tw.x, tw.y, 28, (d) => hitSigTwin(h, d, tw.x, tw.y));
+          if (s.twin && s.mech <= 0) {
             tw.merging = 0.6;
             h.addFloat(tw.x, tw.y - 30, h.t("sig.merge"), "#22c55e", true);
           }
@@ -1460,6 +1507,8 @@ function drawPxRing(
 
 type SigSpritePack = {
   glob: HTMLCanvasElement;
+  gooPuddle1: HTMLCanvasElement;
+  gooPuddle2: HTMLCanvasElement;
   outlet: HTMLCanvasElement;
   pillGood: HTMLCanvasElement;
   pillBad: HTMLCanvasElement;
@@ -1481,16 +1530,62 @@ function getSigSprites(): SigSpritePack {
 
   const glob = renderSigSprite(
     [
-      "..kkkkkk..",
-      ".kggllggk.",
-      "kglhhlllgk",
-      "kglhllllgk",
-      "kggggggggk",
-      "kddggggddk",
-      ".kddddddk.",
-      "..kkkkkk..",
+      "....kkkk....",
+      "..kkllllkk..",
+      ".kllhhllllk.",
+      ".klhhllllgk.",
+      "klllllllgggk",
+      "kllllggggggk",
+      "klllggggggdk",
+      "kggggggggddk",
+      ".kggggggddk.",
+      ".kddgggdddk.",
+      "..kkddddkk..",
+      "....kkkk....",
     ],
     { ".": "", k: PX_O, d: "#14532d", g: "#22c55e", l: "#86efac", h: "#f7fee7" },
+    2,
+  );
+
+  const gooPal = { ".": "", k: PX_O, d: "#14532d", m: "#3f6212", g: "#65a30d", l: "#a3e635", h: "#ecfccb" };
+  const gooPuddle1 = renderSigSprite(
+    [
+      "......kkkkkkkkkk......",
+      "....kkddddddddddkk....",
+      "..kkddmmmmmmmmmmddkk..",
+      ".kddmmggggggggggmmddk.",
+      ".kdmmglllggggggggmmdk.",
+      "kdmgglhhllgggglgggmmdk",
+      "kdmggllllgggggllggmmdk",
+      "kdmgggggggggggggggmmdk",
+      "kdmmgggggglggggggmmddk",
+      ".kdmmggggllgggggmmddk.",
+      ".kddmmmgggggggmmmmddk.",
+      "..kkddmmmmmmmmmmddkk..",
+      "....kkddddddddddkk....",
+      "......kkkkkkkkkk......",
+    ],
+    gooPal,
+    2,
+  );
+  const gooPuddle2 = renderSigSprite(
+    [
+      "......kkkkkkkkkk......",
+      "....kkddddddddddkk....",
+      "..kkddmmmmmmmmmmddkk..",
+      ".kddmmggggggggggmmddk.",
+      ".kdmmgllgggggglggmmdk.",
+      "kdmgglhhllgggghlggmmdk",
+      "kdmggllllgggggllggmmdk",
+      "kdmgggggggggggggggmmdk",
+      "kdmmgggggggggggggmmddk",
+      ".kdmmggggglgggggmmddk.",
+      ".kddmmmgggggggmmmmddk.",
+      "..kkddmmmmmmmmmmddkk..",
+      "....kkddddddddddkk....",
+      "......kkkkkkkkkk......",
+    ],
+    gooPal,
     2,
   );
 
@@ -1687,6 +1782,8 @@ function getSigSprites(): SigSpritePack {
 
   sigSpritesCache = {
     glob,
+    gooPuddle1,
+    gooPuddle2,
     outlet,
     pillGood,
     pillBad,
@@ -1722,19 +1819,12 @@ export function drawSigFloor(ctx: CanvasRenderingContext2D, h: SigHost): void {
   switch (g.skin) {
     case 0: {
       for (const go of s.goo) {
-        const a = Math.min(1, go.life / 0.6) * 0.82;
+        const a = Math.min(1, go.life / 0.6) * 0.85;
         ctx.globalAlpha = a;
-        const rx = Math.round(go.r);
-        const ry = Math.round(go.r * 0.6);
-        // 16-Bit gestufte Schleim-Pfuetze mit dunkler Outline
-        drawPx(ctx, PX_O, go.x - rx, go.y - ry + 3, rx * 2, ry * 2 - 6);
-        drawPx(ctx, PX_O, go.x - rx + 4, go.y - ry, rx * 2 - 8, ry * 2);
-        drawPx(ctx, "#14532d", go.x - rx + 2, go.y - ry + 4, rx * 2 - 4, ry * 2 - 8);
-        drawPx(ctx, "#3f6212", go.x - rx + 5, go.y - ry + 2, rx * 2 - 10, ry * 2 - 4);
-        drawPx(ctx, "#65a30d", go.x - rx + 8, go.y - ry + 4, rx * 2 - 16, ry * 2 - 8);
-        drawPx(ctx, "#bef264", go.x - rx * 0.45, go.y - 4, Math.max(4, rx * 0.3), 3);
-        const bub = Math.floor(tm * 4 + go.x) % 2 === 0;
-        drawPx(ctx, "#a3e635", go.x + rx * 0.2, go.y + (bub ? 1 : -1), 4, 4);
+        const pSpr = Math.floor(tm * 3 + go.x) % 2 === 0 ? pxSpr.gooPuddle1 : pxSpr.gooPuddle2;
+        const dw = Math.round(go.r * 2.15);
+        const dh = Math.round(go.r * 1.38);
+        ctx.drawImage(pSpr, Math.round(go.x - dw / 2), Math.round(go.y - dh / 2), dw, dh);
       }
       ctx.globalAlpha = 1;
       for (const gl of s.globs) {
@@ -1979,9 +2069,19 @@ export function drawSigMid(ctx: CanvasRenderingContext2D, h: SigHost): void {
         ctx.translate(Math.round(tw.x), Math.round(tw.y - lift));
         const sq = tw.hop > 0 ? 1 : 1 + Math.sin(tm * 10) * 0.06;
         ctx.scale(0.68 * sq, 0.68 / sq);
-        ctx.globalAlpha = 0.92;
+        ctx.globalAlpha = tw.hitFlash > 0 ? 1 : 0.92;
+        if (tw.hitFlash > 0) ctx.filter = "brightness(2.4)";
         ctx.drawImage(spr, -spr.width / 2, -spr.height / 2);
+        ctx.filter = "none";
         ctx.restore();
+        // Mini-HP-Balken ueber dem Klon
+        if (tw.maxHp > 0) {
+          const pct = Math.max(0, Math.min(1, tw.hp / tw.maxHp));
+          const by = Math.round(tw.y - lift - 28);
+          drawPx(ctx, PX_O, tw.x - 18, by, 36, 5);
+          drawPx(ctx, "#14532d", tw.x - 17, by + 1, 34, 3);
+          drawPx(ctx, "#4ade80", tw.x - 17, by + 1, Math.round(34 * pct), 3);
+        }
         if (tw.merging > 0) {
           drawPxRing(ctx, g.bx, g.by, 130, "#22c55e", 28, 3, tm);
         }
@@ -1990,7 +2090,12 @@ export function drawSigMid(ctx: CanvasRenderingContext2D, h: SigHost): void {
         const k = gl.t / gl.dur;
         const x = gl.sx + (gl.tx - gl.sx) * k;
         const y = gl.sy + (gl.ty - gl.sy) * k - Math.sin(k * Math.PI) * 60;
-        ctx.drawImage(pxSpr.glob, Math.round(x - pxSpr.glob.width / 2), Math.round(y - pxSpr.glob.height / 2));
+        const sc = 0.85 + Math.sin(k * Math.PI) * 0.28;
+        ctx.save();
+        ctx.translate(Math.round(x), Math.round(y));
+        ctx.scale(sc, sc);
+        ctx.drawImage(pxSpr.glob, Math.round(-pxSpr.glob.width / 2), Math.round(-pxSpr.glob.height / 2));
+        ctx.restore();
       }
       break;
     }
