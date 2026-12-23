@@ -46,6 +46,17 @@ import {
   sigUpdate,
   type SigHost,
 } from "./bossSignatures";
+import {
+  drawMobLinks,
+  drawUniqueMob,
+  initUniqueMob,
+  mobNoContact,
+  uniqueMobDeath,
+  updateMobLinks,
+  updateUniqueMob,
+  type MobHost,
+  type MobKind,
+} from "./uniqueMobs";
 
 const UPGRADE_BY_ID = Object.fromEntries(ARENA_UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
@@ -307,6 +318,13 @@ type Minion = {
   trailCd?: number;
   auraCd?: number;
   auraFx?: number;
+  /** Boss-eigener Mob-Typ (uniqueMobs.ts) + freie Zustandswerte */
+  kind?: MobKind;
+  ka?: number;
+  kb?: number;
+  kc?: number;
+  kd?: number;
+  noLoot?: boolean;
 };
 
 type HazardZone = {
@@ -1332,6 +1350,8 @@ export function VampireBossArena({
         auraCd: behavior === "healer" ? 1.8 + Math.random() * 1.0 : 99,
         auraFx: 0,
       });
+      // Boss-eigener Mob-Typ (eigene KI & Optik) fuer einen Teil der Welle
+      if (!behaviorOverride) initUniqueMob(g.minions[g.minions.length - 1], g.skin);
     }
 
     /** Liefert das aktuelle Hauptziel fuer Spieler-Waffen (Boss in Phase 2, naechster Mob in Phase 1) */
@@ -2642,6 +2662,29 @@ export function VampireBossArena({
 
     // Canvas-Groesse nur bei echtem Resize neu messen (kein getBoundingClientRect() bei 60 FPS!)
     let canvasResizeDirty = true;
+    const mobHost: MobHost = {
+      W,
+      H,
+      WALL,
+      g,
+      damagePet,
+      slowPet: (sec) => {
+        g.petSlowLeft = Math.max(g.petSlowLeft, sec);
+      },
+      shoot: (b) => {
+        g.bullets.push(b);
+      },
+      zone: (z) => {
+        g.zones.push(z);
+      },
+      particles: spawnParticles,
+      nova: (x, y, maxR, color, life) => {
+        g.novas.push({ x, y, r: 8, maxR, color, life, maxLife: life });
+      },
+      addFloat,
+      t: tb,
+    };
+
     const sigHost: SigHost = {
       W,
       H,
@@ -4927,7 +4970,9 @@ export function VampireBossArena({
             }
             const mobSpd = m.speed * (runMod === "bloodmoon" ? 1.14 : 1);
             if (m.auraFx && m.auraFx > 0) m.auraFx = Math.max(0, m.auraFx - dt);
-            if (m.behavior === "hopper") {
+            if (m.kind) {
+              updateUniqueMob(mobHost, m, dt, mobSpd, sepX, sepY);
+            } else if (m.behavior === "hopper") {
               // Huepf-Mob: springt in sichtbaren Boegen statt gleichmaessig zu laufen!
               if ((m.hopLeft ?? 0) > 0) {
                 m.hopLeft = Math.max(0, (m.hopLeft ?? 0) - dt);
@@ -5117,11 +5162,12 @@ export function VampireBossArena({
               m.y += ((dy / d) * mobSpd + sepY * 95) * dt;
             }
           }
-          if (d < m.r + 12 && !isFrozen) damagePet(10 + difficulty * 3);
+          if (d < m.r + 12 && !isFrozen && !mobNoContact(m)) damagePet(10 + difficulty * 3);
 
           const inArena = m.x > WALL && m.x < W - WALL && m.y > WALL && m.y < H - WALL;
           if (
             !isFrozen &&
+            !m.kind &&
             m.behavior !== "sniper" &&
             m.behavior !== "teleporter" &&
             m.behavior !== "hopper" &&
@@ -5162,6 +5208,7 @@ export function VampireBossArena({
             }
           }
 
+          if (m.hp <= 0 && m.kind && uniqueMobDeath(mobHost, m)) continue;
           if (m.hp <= 0) {
             g.kills++;
             if (g.phase === "mobs") g.mobsKilled++;
@@ -5191,6 +5238,10 @@ export function VampireBossArena({
               spawnMinion(gx - 16, gy, false, false, true, "chase");
               spawnMinion(gx + 16, gy, false, false, true, "chase");
             }
+            if (m.noLoot) {
+              g.minions.splice(i, 1);
+              continue;
+            }
             g.gems.push({ x: gx, y: gy, val: m.elite ? 28 : 18, kind: m.elite ? "gold" : "xp", phase: Math.random() * 6 });
             if (m.elite || Math.random() < 0.16) {
               g.gems.push({ x: gx + 8, y: gy - 6, val: 0, kind: "heart", phase: Math.random() * 6 });
@@ -5204,6 +5255,8 @@ export function VampireBossArena({
             g.minions.splice(i, 1);
           }
         }
+
+        updateMobLinks(mobHost);
 
         // Projektile
         for (let i = g.bullets.length - 1; i >= 0; i--) {
@@ -7229,6 +7282,7 @@ export function VampireBossArena({
 
         // 5) 16-Bit Pixel-Art Minions (inkl. goldener Elite-Aura!)
         const sprites = getBossSprites(g.skin, g.variant);
+        drawMobLinks(ctx, g.minions, g.elapsedMs / 1000);
         for (const m of g.minions) {
           ctx.fillStyle = "rgba(0,0,0,0.45)";
           ctx.beginPath();
@@ -7312,16 +7366,20 @@ export function VampireBossArena({
             ctx.stroke();
             ctx.restore();
           }
-          const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
-          const sc = m.elite ? 1.35 : 1;
-          const drawW = sp.width * sc;
-          const drawH = sp.height * sc;
-          const hopY = m.hopH ?? 0;
-          ctx.save();
-          ctx.translate(m.x, m.y - hopY);
-          if (g.px < m.x) ctx.scale(-1, 1);
-          ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
-          ctx.restore();
+          if (m.kind) {
+            drawUniqueMob(ctx, m, g.elapsedMs / 1000, g.px, g.py);
+          } else {
+            const sp = m.hitFlash > 0 ? sprites.minionFlash : sprites.minion;
+            const sc = m.elite ? 1.35 : 1;
+            const drawW = sp.width * sc;
+            const drawH = sp.height * sc;
+            const hopY = m.hopH ?? 0;
+            ctx.save();
+            ctx.translate(m.x, m.y - hopY);
+            if (g.px < m.x) ctx.scale(-1, 1);
+            ctx.drawImage(sp, -drawW / 2, -drawH / 2, drawW, drawH);
+            ctx.restore();
+          }
           // Eisblock-Overlay fuer von der Eis-Uhr eingefrorene Mobs!
           if ((m.freezeLeft ?? 0) > 0) {
             ctx.fillStyle = "rgba(125, 211, 252, 0.45)";

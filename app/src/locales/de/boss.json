@@ -554,5 +554,9 @@
     "gravityShift": "SCHWERKRAFT KIPPT!",
     "gazeWarn": "GLEICH: NICHT BEWEGEN!",
     "gazeOpen": "STARR-BLICK!"
+  },
+  "mob": {
+    "leech": "BLUTEGEL! DASH ZUM ABSCHÜTTELN",
+    "mummyRise": "STEHT WIEDER AUF!"
   }
 }
