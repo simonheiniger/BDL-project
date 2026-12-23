@@ -4,6 +4,8 @@ import { useChainId, usePublicClient } from "wagmi";
 import { parseEventLogs } from "viem";
 import { RARITY, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { config } from "../wagmi";
+import { sendAsCaretaker } from "../caretaker";
 import { revealViaBot } from "../reveal";
 import { Confetti, LuckyWheel, OddsLegend, playFanfare } from "./Loot";
 import { Modal, NftCard, TxStatus } from "./common";
@@ -39,7 +41,15 @@ const DEFAULT_ODDS = [5500, 2800, 1300, 400];
  * Nur wenn der Bot nicht erreichbar ist, bruetet die eigene Wallet aus.
  * Das Rad dreht erst auf Klick, auch direkt nach dem Kauf.
  */
-export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: () => void }) {
+export function HatchModal({
+  petId,
+  onClose,
+  mode = "wallet",
+}: {
+  petId: bigint | null;
+  onClose: () => void;
+  mode?: "wallet" | "caretaker";
+}) {
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
@@ -64,11 +74,22 @@ export function HatchModal({ petId, onClose }: { petId: bigint | null; onClose: 
   }
 
   async function hatchViaWallet(): Promise<number | null> {
-    const rc = await tx.send("Ei ausgebrütet", {
-      ...c!.PetNFT,
-      functionName: "hatch",
-      args: [petId!],
-    });
+    let rc;
+    if (mode === "caretaker") {
+      try {
+        const chain = config.chains.find((x) => x.id === chainId)!;
+        rc = await sendAsCaretaker({ pc: pc!, chain, target: c!.PetNFT, functionName: "hatch", args: [petId!] });
+      } catch (e) {
+        tx.setError((e as Error).message);
+        return null;
+      }
+    } else {
+      rc = await tx.send("Ei ausgebrütet", {
+        ...c!.PetNFT,
+        functionName: "hatch",
+        args: [petId!],
+      });
+    }
     if (!rc) return null;
     const logs = parseEventLogs({ abi: c!.PetNFT.abi, logs: rc.logs });
     const hatched = logs.find((l) => l.eventName === "Hatched") as { args: { tier: number } } | undefined;

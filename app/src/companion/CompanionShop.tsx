@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
-import { formatEther, parseEther, type Address } from "viem";
-import { useContracts } from "../contracts";
+import { formatEther, parseEther, parseEventLogs, type Address } from "viem";
+import { RARITY, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { fusePreview } from "../gamemath";
 import {
@@ -14,14 +14,19 @@ import {
   useGiftBoxes,
   useInventory,
   useMyPets,
+  useShopItems,
+  type GiftBox,
   type HouseView,
+  type Item,
   type PetView,
 } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
-import { StatusBanner, TxStatus, short, tierInfo } from "../components/common";
-import { ItemSprite } from "../components/Loot";
+import { Modal, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
+import { HatchModal } from "../components/Hatch";
+import { Confetti, ItemReel, ItemSprite, ItemTile, playFanfare } from "../components/Loot";
 import { PixelIcon } from "../components/PixelIcons";
 import { MILESTONES, usePetProgression } from "../components/ProgressionWidgets";
+import { revealViaBot } from "../reveal";
 import { sfx, vibrate } from "../sfx";
 
 type ShopSub = "egg" | "boxes" | "market" | "fusion" | "more";
@@ -103,6 +108,7 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
   const qc = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [hatchId, setHatchId] = useState<bigint | null>(null);
 
   const { data: mintPrice } = useChainQuery<bigint>(
     ["mintPrice"],
@@ -119,7 +125,7 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
     setBusy(t("shop.eggBuying"));
     try {
       const chain = config.chains.find((x) => x.id === chainId)!;
-      await sendAsCaretaker({
+      const rc = await sendAsCaretaker({
         pc,
         chain,
         target: c.PetNFT,
@@ -130,26 +136,14 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
       await qc.invalidateQueries();
       sfx.coin();
       vibrate(20);
-      setMsg({ kind: "ok", text: t("shop.eggBought") });
-    } catch (e) {
-      sfx.miss();
-      setMsg({ kind: "err", text: friendlyError(e) });
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function hatchEgg(petId: bigint) {
-    if (!c || !pc) return;
-    setMsg(null);
-    setBusy(t("stage.hatching"));
-    try {
-      const chain = config.chains.find((x) => x.id === chainId)!;
-      await sendAsCaretaker({ pc, chain, target: c.PetNFT, functionName: "hatch", args: [petId] });
-      await qc.invalidateQueries();
-      sfx.levelUp();
-      vibrate([18, 40, 28]);
-      setMsg({ kind: "ok", text: t("stage.hatched") });
+      const minted = parseEventLogs({ abi: c.PetNFT.abi, logs: rc.logs }).find((l) => l.eventName === "Minted") as
+        | { args: { petId: bigint } }
+        | undefined;
+      if (minted?.args?.petId) {
+        setHatchId(minted.args.petId);
+      } else {
+        setMsg({ kind: "ok", text: t("shop.eggBought") });
+      }
     } catch (e) {
       sfx.miss();
       setMsg({ kind: "err", text: friendlyError(e) });
@@ -180,7 +174,10 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
                 type="button"
                 className="btn primary small"
                 disabled={!!busy}
-                onClick={() => hatchEgg(egg.id)}
+                onClick={() => {
+                  sfx.tap();
+                  setHatchId(egg.id);
+                }}
               >
                 {t("stage.hatchNow")}
               </button>
@@ -188,6 +185,8 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
           ))}
         </section>
       )}
+
+      <HatchModal petId={hatchId} mode="caretaker" onClose={() => setHatchId(null)} />
 
       <section className="card stack-sm mb-0">
         <div className="row between">
@@ -223,10 +222,17 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
   const chainId = useChainId();
   const qc = useQueryClient();
   const { data: boxes = [] } = useGiftBoxes();
+  const { data: items = [] } = useShopItems();
   const living = pets.filter((p) => !p.egg && !p.dead);
   const [petId, setPetId] = useState<string>("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [reveal, setReveal] = useState<{
+    box: GiftBox;
+    petName: string;
+    phase: "opening" | "rolling" | "won";
+    winner: Item | null;
+  } | null>(null);
 
   const activePet = living.find((p) => p.id.toString() === petId) ?? living[0] ?? null;
 
@@ -255,25 +261,33 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
     true,
   );
 
-  async function buyBox(source: 1 | 2, boxId: number, price: bigint) {
+  async function buyBox(box: GiftBox) {
     if (!c || !pc || !activePet) return;
-    const target = source === 2 ? c.GiftBoxes2 : c.GiftBoxes;
+    const target = box.source === 2 ? c.GiftBoxes2 : c.GiftBoxes;
     if (!target) return;
     setMsg(null);
     setBusy(t("shop.boxesBuying"));
     try {
       const chain = config.chains.find((x) => x.id === chainId)!;
-      await sendAsCaretaker({
+      const rc = await sendAsCaretaker({
         pc,
         chain,
         target,
         functionName: "buy",
-        args: [BigInt(boxId), activePet.id],
-        value: price,
+        args: [BigInt(box.id), activePet.id],
+        value: box.price,
       });
       await qc.invalidateQueries();
       sfx.coin();
       vibrate(18);
+      const bought = parseEventLogs({ abi: target.abi, logs: rc.logs }).find((l) => l.eventName === "BoxBought") as
+        | { args: { ticketId: bigint } }
+        | undefined;
+      if (bought?.args?.ticketId) {
+        setBusy(null);
+        await openBox(box, bought.args.ticketId, activePet.name);
+        return;
+      }
       setMsg({ kind: "ok", text: t("shop.boxesBought") });
     } catch (e) {
       sfx.miss();
@@ -283,24 +297,39 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
     }
   }
 
-  async function openBox(source: 1 | 2, ticketId: bigint) {
+  async function openBox(box: GiftBox, ticketId: bigint, petName: string) {
     if (!c || !pc) return;
-    const target = source === 2 ? c.GiftBoxes2 : c.GiftBoxes;
+    const target = box.source === 2 ? c.GiftBoxes2 : c.GiftBoxes;
     if (!target) return;
     setMsg(null);
-    setBusy(t("shop.boxesOpening"));
+    setReveal({ box, petName, phase: "opening", winner: null });
     try {
-      const chain = config.chains.find((x) => x.id === chainId)!;
-      await sendAsCaretaker({ pc, chain, target, functionName: "open", args: [ticketId] });
-      await qc.invalidateQueries();
-      sfx.win();
-      vibrate([16, 40, 24]);
-      setMsg({ kind: "ok", text: t("shop.boxesOpened") });
+      let itemId: number | null = null;
+      try {
+        itemId = (await revealViaBot(box.source === 2 ? "box2" : "box", ticketId, chainId)).itemId ?? null;
+      } catch {
+        itemId = null;
+      }
+      if (itemId === null) {
+        const chain = config.chains.find((x) => x.id === chainId)!;
+        const rc = await sendAsCaretaker({ pc, chain, target, functionName: "open", args: [ticketId] });
+        const ev = parseEventLogs({ abi: target.abi, logs: rc.logs }).find((l) => l.eventName === "BoxOpened") as
+          | { args: { itemId: bigint } }
+          | undefined;
+        if (!ev) {
+          setReveal(null);
+          setMsg({ kind: "err", text: t("shop.boxesRearmed") });
+          return;
+        }
+        itemId = Number(ev.args.itemId);
+      }
+      const winner = items.find((i) => i.source === box.source && i.id === itemId) ?? null;
+      setReveal({ box, petName, phase: winner ? "rolling" : "won", winner });
+      void qc.invalidateQueries();
     } catch (e) {
       sfx.miss();
+      setReveal(null);
       setMsg({ kind: "err", text: friendlyError(e) });
-    } finally {
-      setBusy(null);
     }
   }
 
@@ -324,17 +353,22 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
       {tickets.length > 0 && (
         <section className="card highlight stack-sm mb-0">
           <h3 className="mb-0">{t("shop.boxesUnopened", { count: tickets.length })}</h3>
-          {tickets.map((tk) => (
-            <button
-              key={`${tk.source}-${tk.id.toString()}`}
-              type="button"
-              className="btn primary full"
-              disabled={!!busy}
-              onClick={() => openBox(tk.source, tk.id)}
-            >
-              {t("shop.boxesOpen", { id: tk.id.toString() })}
-            </button>
-          ))}
+          {tickets.map((tk) => {
+            const box = boxes.find((b) => b.source === tk.source && b.id === tk.boxId);
+            const targetPet = pets.find((p) => p.id === tk.petId);
+            if (!box) return null;
+            return (
+              <button
+                key={`${tk.source}-${tk.id.toString()}`}
+                type="button"
+                className="btn primary full"
+                disabled={!!busy || !!reveal}
+                onClick={() => openBox(box, tk.id, targetPet?.name ?? `Pet #${tk.petId.toString()}`)}
+              >
+                {t("shop.boxesOpen", { id: tk.id.toString() })}
+              </button>
+            );
+          })}
         </section>
       )}
 
@@ -377,8 +411,8 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
                   <button
                     type="button"
                     className="btn primary small"
-                    disabled={!!busy}
-                    onClick={() => buyBox(b.source, b.id, b.price)}
+                    disabled={!!busy || !!reveal}
+                    onClick={() => buyBox(b)}
                   >
                     {t("shop.boxesBuy", { price: formatEther(b.price) })}
                   </button>
@@ -388,6 +422,65 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
           );
         })}
       </section>
+
+      <Modal
+        open={!!reveal}
+        title={reveal ? reveal.box.name : ""}
+        onClose={() => {
+          if (reveal?.phase === "opening" || reveal?.phase === "rolling") return;
+          setReveal(null);
+          void qc.invalidateQueries();
+        }}
+      >
+        {reveal && (
+          <div className="stack box-open">
+            {reveal.phase !== "won" && (
+              <>
+                <ItemReel
+                  items={items.filter((i) => i.source === reveal.box.source)}
+                  odds={reveal.box.odds}
+                  speed="fast"
+                  winner={reveal.winner}
+                  onStop={() => {
+                    if (reveal.winner) playFanfare(reveal.winner.rarity);
+                    vibrate([18, 45, 30]);
+                    setReveal((r) => (r ? { ...r, phase: "won" } : r));
+                  }}
+                />
+                <p className="small muted mb-0" style={{ textAlign: "center" }}>
+                  {reveal.phase === "opening" ? t("shop.boxesOpening") : t("shop.boxesRolling")}
+                </p>
+              </>
+            )}
+            {reveal.phase === "won" && reveal.winner && (
+              <div
+                className="hatch-reveal"
+                style={{ ["--rar" as string]: RARITY[reveal.winner.rarity]?.color ?? "#fde047" }}
+              >
+                <Confetti color={RARITY[reveal.winner.rarity]?.color ?? "#fde047"} count={64} />
+                <div className="hatch-banner">
+                  {RARITY[reveal.winner.rarity]?.name}
+                </div>
+                <ItemTile item={reveal.winner} size={84} />
+                <p className="small muted mb-0">
+                  {t("shop.boxesWonFor", { item: reveal.winner.name, pet: reveal.petName })}
+                </p>
+                <button
+                  type="button"
+                  className="btn primary full"
+                  onClick={() => {
+                    sfx.tap();
+                    setReveal(null);
+                    void qc.invalidateQueries();
+                  }}
+                >
+                  {t("common:understood")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

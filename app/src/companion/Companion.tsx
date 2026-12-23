@@ -45,6 +45,7 @@ import { BattleArena } from "../components/BattleArena";
 import { DuelPanel } from "../components/DuelPanel";
 import { WeeklyChallenge } from "../components/WeeklyChallenge";
 import { PixelIcon } from "../components/PixelIcons";
+import { HatchModal } from "../components/Hatch";
 import { LevelUpPopup } from "../components/LevelUpPopup";
 import { SettingsModal } from "../components/SettingsModal";
 import { CompanionShop } from "./CompanionShop";
@@ -231,6 +232,7 @@ function PocketPetStage({
   const [floatPop, setFloatPop] = useState<string | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [hatchOpen, setHatchOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [dragX, setDragX] = useState(0);
   const touchRef = useRef<{ x: number; y: number; lock: "x" | "y" | null; dx: number } | null>(null);
@@ -542,28 +544,15 @@ function PocketPetStage({
             type="button"
             className="btn primary full"
             disabled={!!busy}
-            onClick={async () => {
-              if (!c || !pc) return;
-              setErr(null);
-              setOk(null);
-              setBusy(t("stage.hatching"));
-              try {
-                const chain = config.chains.find((x) => x.id === chainId)!;
-                await sendAsCaretaker({ pc, chain, target: c.PetNFT, functionName: "hatch", args: [view.id] });
-                await qc.invalidateQueries();
-                sfx.levelUp();
-                haptic(25);
-                setOk(t("stage.hatched"));
-              } catch (e) {
-                sfx.miss();
-                setErr(friendlyCaretakerError(e));
-              } finally {
-                setBusy(null);
-              }
+            onClick={() => {
+              sfx.tap();
+              haptic(14);
+              setHatchOpen(true);
             }}
           >
             {t("stage.hatchNow")}
           </button>
+          <HatchModal petId={hatchOpen ? view.id : null} mode="caretaker" onClose={() => setHatchOpen(false)} />
         </div>
       )}
 
