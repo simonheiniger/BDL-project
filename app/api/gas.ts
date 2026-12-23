@@ -26,12 +26,12 @@ const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 const RPC = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
 const CHAIN_ID = 24888;
 
-const TOP_UP = parseEther("0.0035"); // Standard-Aufladung fuer Pflege & Boss-Gebuehren
-const LOW = parseEther("0.001"); // Standard-Schwelle: nachfuellen, wenn das Handy fast leer ist
+const TOP_UP = parseEther("0.01"); // Standard-Aufladung fuer Pflege, Boss-Gebuehren & Duelle
+const LOW = parseEther("0.002"); // Standard-Schwelle: rechtzeitig nachfuellen
 const MAX_NEEDED = parseEther("0.055"); // Max. per Tankstelle abgedeckter Bedarf (inkl. 0.05 ETH Duell-Einsatz auf dem Handy)
-const GAS_BUFFER = parseEther("0.001");
-const MAX_PER_PHONE_DAY = 5;
-const MAX_PER_OWNER_DAY = 10;
+const GAS_BUFFER = parseEther("0.002");
+const MAX_PER_PHONE_DAY = 25;
+const MAX_PER_OWNER_DAY = 40;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
@@ -64,31 +64,41 @@ async function bump(key: string): Promise<number> {
 
 // ---- Handler --------------------------------------------------------------------------------------------------------
 // Handy-App (Capacitor, Android) hat die Origin https://localhost; normale Aufrufe sind same-origin
-const CORS = {
-  "access-control-allow-origin": "https://localhost",
-  "access-control-allow-methods": "POST, OPTIONS",
-  "access-control-allow-headers": "content-type",
-};
-const json = (body: unknown, status = 200) =>
+function corsHeaders(request?: Request) {
+  const origin = request?.headers.get("origin") ?? "";
+  const allowed =
+    origin === "https://localhost" ||
+    origin === "http://localhost" ||
+    origin === "capacitor://localhost" ||
+    origin.endsWith(".vercel.app")
+      ? origin
+      : "https://localhost";
+  return {
+    "access-control-allow-origin": allowed,
+    "access-control-allow-methods": "POST, OPTIONS",
+    "access-control-allow-headers": "content-type",
+  };
+}
+const json = (body: unknown, status = 200, request?: Request) =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...corsHeaders(request) },
   });
 
 /** Diagnose: Tankstellen-Adresse + Kontostand. Gibt nie den Key heraus. */
-export async function GET(): Promise<Response> {
-  if (!KEY) return json({ configured: false });
+export async function GET(request: Request): Promise<Response> {
+  if (!KEY) return json({ configured: false }, 200, request);
   const address = privateKeyToAccount(KEY).address;
   try {
     const balance = await createPublicClient({ transport: http(RPC) }).getBalance({ address });
-    return json({ configured: true, address, balance: formatEther(balance) });
+    return json({ configured: true, address, balance: formatEther(balance) }, 200, request);
   } catch (e) {
-    return json({ configured: true, address, error: (e as Error).message.split("\n")[0] });
+    return json({ configured: true, address, error: (e as Error).message.split("\n")[0] }, 200, request);
   }
 }
 
-export function OPTIONS(): Response {
-  return new Response(null, { status: 204, headers: CORS });
+export function OPTIONS(request: Request): Response {
+  return new Response(null, { status: 204, headers: corsHeaders(request) });
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -96,21 +106,21 @@ export async function POST(request: Request): Promise<Response> {
     return await handle(request);
   } catch (e) {
     console.error(e);
-    return json({ error: `Tankstellen-Fehler: ${(e as Error).message.split("\n")[0]}` }, 500);
+    return json({ error: `Tankstellen-Fehler: ${(e as Error).message.split("\n")[0]}` }, 500, request);
   }
 }
 
 async function handle(request: Request): Promise<Response> {
-  if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500);
+  if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500, request);
   let body: { caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
   try {
     body = await request.json();
   } catch {
-    return json({ error: "invalid json" }, 400);
+    return json({ error: "invalid json" }, 400, request);
   }
   const caretaker = body.caretaker;
-  if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400);
-  if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf dem BDL-Testnetz" }, 400);
+  if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400, request);
+  if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf dem BDL-Testnetz" }, 400, request);
 
   let needed = 0n;
   if (typeof body.neededWei === "string" && /^\d+$/.test(body.neededWei)) {
@@ -123,7 +133,7 @@ async function handle(request: Request): Promise<Response> {
   const pc = createPublicClient({ transport: http(RPC) });
 
   const balance = await pc.getBalance({ address: caretaker });
-  if (balance >= threshold) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) });
+  if (balance >= threshold) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) }, 200, request);
 
   // Freigaben dieses Handys: Besitzer aus den Events, gegen den aktuellen Contract-Stand geprueft
   const logs = await pc.getLogs({
@@ -143,7 +153,7 @@ async function handle(request: Request): Promise<Response> {
       break;
     }
   }
-  if (!owner) return json({ code: "GAS_NOT_AUTHORIZED", error: "Handy ist nicht (mehr) freigegeben" }, 403);
+  if (!owner) return json({ code: "GAS_NOT_AUTHORIZED", error: "Handy ist nicht (mehr) freigegeben" }, 403, request);
 
   const day = Math.floor(Date.now() / 86_400_000);
   const [perPhone, perOwner] = await Promise.all([
@@ -151,7 +161,7 @@ async function handle(request: Request): Promise<Response> {
     bump(`gas:o:${owner.toLowerCase()}:${day}`),
   ]);
   if (perPhone > MAX_PER_PHONE_DAY || perOwner > MAX_PER_OWNER_DAY) {
-    return json({ code: "GAS_DAILY_LIMIT", error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429);
+    return json({ code: "GAS_DAILY_LIMIT", error: "Tageslimit der Tankstelle erreicht – morgen wieder oder am PC aufladen" }, 429, request);
   }
 
   const deficit = threshold - balance;
@@ -160,12 +170,12 @@ async function handle(request: Request): Promise<Response> {
   const account = privateKeyToAccount(KEY);
   const stationBal = await pc.getBalance({ address: account.address });
   if (stationBal < amount + GAS_BUFFER) {
-    return json({ code: "GAS_EMPTY", error: "Gas-Tankstelle hat nicht genug Test-ETH" }, 503);
+    return json({ code: "GAS_EMPTY", error: "Gas-Tankstelle hat nicht genug Test-ETH" }, 503, request);
   }
   const wallet = createWalletClient({ account, transport: http(RPC) });
   const chain = { id: CHAIN_ID, name: "BDL", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
   const hash = await wallet.sendTransaction({ chain, to: caretaker, value: amount });
   const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
-  if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500);
-  return json({ ok: true, hash, amount: formatEther(amount) });
+  if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500, request);
+  return json({ ok: true, hash, amount: formatEther(amount) }, 200, request);
 }

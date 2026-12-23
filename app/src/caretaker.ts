@@ -63,25 +63,45 @@ export async function loadGrants(pc: PublicClient, c: Contracts, who: Address): 
 }
 
 /** Unter diesem Guthaben holt sich das Handy vor einer Transaktion Nachschub bei der Gas-Tankstelle (api/gas.ts) */
-const GAS_LOW = 1_000_000_000_000_000n; // 0.001 ETH
+const GAS_LOW = 2_000_000_000_000_000n; // 0.002 ETH
+const GAS_MIN_FOR_TX = 250_000_000_000_000n; // 0.00025 ETH Mindest-Puffer fuer Gas
 
 /**
- * Fast leeres Handy bei der Gas-Tankstelle auffuellen. Fehler sind nicht fatal: Reicht das Guthaben trotzdem,
- * laeuft die Transaktion normal; sonst meldet sie wie bisher "insufficient funds".
+ * Fast leeres Handy bei der Gas-Tankstelle auffuellen.
+ * Wenn die Tankstelle ablehnt und das Guthaben wirklich nicht reicht, wird der genaue Grund gemeldet statt
+ * erst spaeter generisch mit "Zu wenig TEST-ETH" zu scheitern.
  */
 export async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bigint) {
   if (chain.id !== 24888) return;
   const balance = await pc.getBalance({ address: who });
   if (balance >= GAS_LOW + value) return;
+  let apiErr: string | null = null;
   try {
     const r = await fetch(`${API_BASE}/api/gas`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ caretaker: who, chainId: chain.id, ...(value > 0n ? { neededWei: value.toString() } : {}) }),
     });
-    if (!r.ok) console.warn("Gas-Tankstelle:", (await r.json().catch(() => ({}))).error ?? r.status);
+    if (!r.ok) {
+      const data = (await r.json().catch(() => ({}))) as { error?: string };
+      apiErr = data.error ?? `HTTP ${r.status}`;
+      console.warn("Gas-Tankstelle:", apiErr);
+    } else {
+      // Kurz warten bis der RPC-Node das neue Guthaben sicher sieht
+      const minNeeded = value + GAS_MIN_FOR_TX;
+      for (let i = 0; i < 6; i++) {
+        const cur = await pc.getBalance({ address: who });
+        if (cur >= minNeeded) return;
+        await new Promise((res) => setTimeout(res, 500));
+      }
+      return;
+    }
   } catch (e) {
-    console.warn("Gas-Tankstelle nicht erreichbar", e);
+    apiErr = "Gas-Tankstelle nicht erreichbar";
+    console.warn(apiErr, e);
+  }
+  if (apiErr && balance < value + GAS_MIN_FOR_TX) {
+    throw new Error(`Gas-Tankstelle: ${apiErr}`);
   }
 }
 
