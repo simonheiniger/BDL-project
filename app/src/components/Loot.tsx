@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ITEM_EMOJI, RARITY, SPRITE_COLORS } from "../contracts";
 import { useItemSpriteData, type Item } from "../hooks";
+import { PixelIcon } from "./PixelIcons";
 
 // ================================================================ Item-Pixel-Art
 
@@ -326,8 +327,14 @@ export function LuckyWheel({
       className={`wheel ${live ? "wheel-live" : ""} ${win !== null ? "wheel-won" : ""}`}
       style={{ "--win": winColor } as React.CSSProperties}
     >
-      <button className="wheel-sound" onClick={toggleSound} aria-label={sound ? "Ton aus" : "Ton an"} title={sound ? "Ton aus" : "Ton an"}>
-        {sound ? "" : ""}
+      <button
+        type="button"
+        className="wheel-sound"
+        onClick={toggleSound}
+        aria-label={sound ? "Ton aus" : "Ton an"}
+        title={sound ? "Ton aus" : "Ton an"}
+      >
+        <PixelIcon name={sound ? "soundOn" : "soundOff"} size={16} />
       </button>
       <div className="wheel-disc">
         <svg viewBox="0 0 200 200" className="wheel-svg">

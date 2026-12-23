@@ -112,7 +112,7 @@ contract PetDecor {
                 '<g fill="#4b4e6e"><rect x="15" y="22" width="2" height="5"/><rect x="13" y="23" width="6" height="1"/></g>',
                 '<rect y="25" width="32" height="3" fill="#c9d2ff" opacity=".1"/>'
             );
-        return '<g class="gh" transform="translate(6 -.5) scale(.62)" opacity=".85"><ellipse cx="16" cy="3" rx="5" ry="1.4" fill="none" stroke="#ffe680" stroke-width=".9"/>';
+        return '<g class="gh" transform="translate(6 -.5) scale(.62)" opacity=".85"><ellipse cx="16" cy="3" rx="5" ry="1.4" fill="none" stroke="#ffe680" stroke-width=".9"><animate attributeName="cy" values="3;4" dur="1.2s" calcMode="discrete" repeatCount="indefinite"/></ellipse>';
     }
 
     function frame(uint8 tier) external pure returns (string memory) {

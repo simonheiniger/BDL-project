@@ -4151,16 +4151,22 @@ tr.mine {
 }
 .wheel-sound {
   position: absolute;
-  top: 0;
-  right: 0;
+  top: 2px;
+  right: 2px;
   z-index: 3;
-  background: rgba(21, 18, 38, 0.7);
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: rgba(21, 18, 38, 0.85);
   border: 1px solid var(--line-bright);
-  border-radius: 6px;
-  padding: 2px 6px;
-  font-size: 0.9rem;
-  line-height: 1.4;
+  border-radius: 8px;
+  padding: 0;
+  color: var(--ink);
   cursor: pointer;
+}
+.wheel-sound:hover {
+  border-color: var(--accent);
 }
 .odds-legend {
   display: flex;
@@ -4286,17 +4292,22 @@ tr.mine {
 .pack {
   position: relative;
   z-index: 2;
-  width: 190px;
-  height: 280px;
+  width: 210px;
+  height: 306px;
   padding: 0;
   border: 0;
   background: none;
-  cursor: pointer;
-  filter: drop-shadow(0 0 16px var(--rar)) drop-shadow(5px 5px 0 #070511);
-  animation: pack-wiggle 1.8s ease-in-out infinite;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  filter: drop-shadow(0 0 18px var(--rar)) drop-shadow(0 10px 18px rgba(7, 5, 17, 0.75));
+  animation: pack-wiggle 2.1s ease-in-out infinite;
+}
+.pack:active {
+  cursor: grabbing;
 }
 .pack:hover {
-  animation-duration: 0.6s;
+  animation-duration: 0.8s;
 }
 @keyframes pack-wiggle {
   0%,
@@ -4304,74 +4315,184 @@ tr.mine {
     transform: rotate(0deg) scale(1);
   }
   20% {
-    transform: rotate(-3deg) scale(1.02);
+    transform: rotate(-2.4deg) scale(1.015);
   }
   40% {
-    transform: rotate(3deg) scale(1.02);
+    transform: rotate(2.4deg) scale(1.015);
   }
   60% {
     transform: rotate(0deg) scale(1);
   }
 }
 .pack-top,
-.pack-body {
+.pack-body,
+.pack-bottom {
   position: absolute;
   left: 0;
   right: 0;
   border: 3px solid #151226;
 }
+.pack-crimp {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.34) 0 4px,
+    rgba(21, 18, 38, 0.28) 4px 8px
+  );
+}
 .pack-top {
   top: 0;
-  height: 34px;
-  border-radius: 12px 12px 0 0;
-  background: linear-gradient(135deg, #ffe6a3, var(--rar));
+  height: 38px;
+  z-index: 3;
+  border-radius: 8px 8px 0 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #fff2c2, var(--rar) 55%, #d6c5ff);
+  transform-origin: 100% 100%;
+  transform: translate(calc(var(--rip, 0) * 32px), calc(var(--rip, 0) * -22px))
+    rotate(calc(var(--rip, 0) * 16deg));
+  transition: transform 0.08s linear;
   /* Reisskante unten */
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 94% 78%, 88% 100%, 82% 78%, 76% 100%, 70% 78%, 64% 100%, 58% 78%, 52% 100%, 46% 78%, 40% 100%, 34% 78%, 28% 100%, 22% 78%, 16% 100%, 10% 78%, 4% 100%, 0 80%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 94% 80%, 88% 100%, 82% 80%, 76% 100%, 70% 80%, 64% 100%, 58% 80%, 52% 100%, 46% 80%, 40% 100%, 34% 80%, 28% 100%, 22% 80%, 16% 100%, 10% 80%, 4% 100%, 0 82%);
+}
+.pack-notch {
+  position: absolute;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  background: #151226;
+  transform: rotate(45deg);
+}
+.pack-notch.left {
+  left: -5px;
+}
+.pack-notch.right {
+  right: -5px;
+}
+.pack-tear-cue {
+  position: absolute;
+  top: 30px;
+  left: 8px;
+  right: 8px;
+  height: 16px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.pack-tear-line {
+  width: 100%;
+  border-top: 2px dashed rgba(255, 255, 255, 0.8);
+  filter: drop-shadow(0 1px 2px #070511);
+}
+.pack-tear-arrow {
+  position: absolute;
+  left: 4px;
+  width: 22px;
+  height: 18px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #151226;
+  border: 1.5px solid #ffe6a3;
+  color: #ffe6a3;
+  animation: tear-slide 1.6s ease-in-out infinite;
+}
+@keyframes tear-slide {
+  0% {
+    transform: translateX(0);
+    opacity: 0.95;
+  }
+  75% {
+    transform: translateX(158px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(166px);
+    opacity: 0;
+  }
+}
+.pack.tearing .pack-tear-cue {
+  opacity: 0;
+}
+.pack-bottom {
+  bottom: 0;
+  height: 22px;
+  z-index: 3;
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #d6c5ff, var(--rar) 55%, #fff2c2);
 }
 .pack-body {
-  top: 28px;
-  bottom: 0;
-  border-radius: 0 0 14px 14px;
+  top: 32px;
+  bottom: 18px;
+  border-radius: 2px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
   color: #fff;
   background:
-    radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.35), transparent 45%),
-    linear-gradient(160deg, var(--rar), #2b2340 60%, var(--rar));
+    radial-gradient(circle at 50% 34%, rgba(255, 255, 255, 0.4), transparent 46%),
+    repeating-linear-gradient(
+      -35deg,
+      rgba(255, 255, 255, 0.06) 0 10px,
+      transparent 10px 20px
+    ),
+    linear-gradient(160deg, var(--rar), #241d3c 54%, #151026 78%, var(--rar));
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.16);
 }
 /* Folien-Glanz, der ueber das Pack laeuft */
 .pack-body::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.6) 48%, transparent 62%);
-  transform: translateX(-110%);
-  animation: foil 2.4s ease-in-out infinite;
+  background: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.18) 40%,
+    rgba(255, 255, 255, 0.68) 49%,
+    rgba(192, 232, 255, 0.25) 56%,
+    transparent 66%
+  );
+  transform: translateX(-120%);
+  animation: foil 2.2s ease-in-out infinite;
 }
 @keyframes foil {
-  60%,
+  65%,
   100% {
-    transform: translateX(110%);
+    transform: translateX(120%);
   }
 }
-.pack-egg {
-  font-size: 3.4rem;
-  filter: drop-shadow(3px 3px 0 #151226);
+.pack-crest {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(21, 18, 38, 0.72));
+  border: 2.5px solid rgba(255, 230, 163, 0.85);
+  box-shadow: 0 0 18px var(--rar), inset 0 0 12px rgba(255, 255, 255, 0.18);
 }
 .pack-title {
-  font-size: 1rem;
+  font-size: 0.95rem;
   letter-spacing: 0.08em;
   text-shadow: 2px 2px 0 #151226;
 }
+.pack-sub {
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  color: rgba(255, 245, 214, 0.85);
+  font-weight: 700;
+}
 .pack-tier {
-  font-size: 0.7rem;
-  padding: 2px 8px;
+  font-size: 0.68rem;
+  padding: 3px 10px;
   border-radius: 4px;
   background: #151226;
+  border: 1px solid var(--rar);
   color: var(--rar);
 }
 /* Aufreissen in Schritten: aufladen -> Deckel reisst seitlich ab (Schnipsel + Lichtstrahl) -> Karte gleitet
@@ -4460,7 +4581,8 @@ tr.mine {
 .pack-bit.b2 { left: 32%; --bx: -20px; --by: -130px; --br: 160deg; }
 .pack-bit.b3 { left: 52%; --bx: 25px; --by: -110px; --br: -120deg; }
 .pack-bit.b4 { left: 72%; --bx: 70px; --by: -80px; --br: 260deg; }
-.pack-bit.b5 { left: 88%; --bx: 95px; --by: -140px; --br: -300deg; }
+.pack-bit.b5 { left: 82%; --bx: 95px; --by: -140px; --br: -300deg; }
+.pack-bit.b6 { left: 92%; --bx: 115px; --by: -95px; --br: 210deg; }
 .pack.tearing .pack-bit {
   animation: bit 0.8s 0.45s ease-out forwards;
 }
@@ -4475,7 +4597,8 @@ tr.mine {
   }
 }
 /* leere Huelle faellt weg, nachdem die Karte heraus ist */
-.pack.tearing .pack-body {
+.pack.tearing .pack-body,
+.pack.tearing .pack-bottom {
   animation: drop-body 0.5s 1.1s ease-in forwards;
 }
 @keyframes drop-body {
@@ -4511,13 +4634,34 @@ tr.mine {
   z-index: 1;
   display: grid;
   place-items: center;
-  font-size: 4rem;
+  padding: 12px;
   border-radius: 10px;
   border: 3px solid var(--rar);
   background:
     repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px),
     linear-gradient(160deg, #2e294e, #19162e);
   animation: flip-out 0.35s 1.6s ease-in both;
+}
+.flip-back-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  border: 2px dashed rgba(255, 230, 163, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 65%);
+}
+.flip-back-title {
+  font-size: 0.85rem;
+  color: #fff;
+  letter-spacing: 0.08em;
+}
+.flip-back-tier {
+  font-size: 0.62rem;
+  color: var(--rar);
 }
 /* von innen (hinter der Pack-Front, verkleinert) nach oben heraus, dann zurueck in die Mitte */
 @keyframes emerge {

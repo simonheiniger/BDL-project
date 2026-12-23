@@ -9,6 +9,8 @@ import { sendAsCaretaker } from "../caretaker";
 import { revealViaBot } from "../reveal";
 import { Confetti, LuckyWheel, OddsLegend, playFanfare } from "./Loot";
 import { Modal, NftCard, TxStatus } from "./common";
+import { PixelIcon } from "./PixelIcons";
+import { sfx, vibrate } from "../sfx";
 
 type Phase = "ready" | "spinning" | "stopping" | "revealed";
 /** Enthuellung wie ein Karten-Pack: zu -> aufreissen -> Karte */
@@ -59,6 +61,8 @@ export function HatchModal({
   const [tier, setTier] = useState<number | null>(null);
   const [pet, setPet] = useState<PetView | null>(null);
   const [pack, setPack] = useState<Pack>("closed");
+  const [rip, setRip] = useState(0);
+  const dragRef = useRef<{ x: number; moved: boolean; lastTick: number } | null>(null);
   const { data: chainOdds } = useChainQuery(["hatchOdds"], async (pc, c) =>
     ((await pc.readContract({ ...c.PetNFT, functionName: "hatchOdds" })) as readonly number[]).map(Number),
   );
@@ -70,6 +74,7 @@ export function HatchModal({
     setTier(null);
     setPet(null);
     setPack("closed");
+    setRip(0);
     tx.clear();
   }
 
@@ -131,13 +136,52 @@ export function HatchModal({
 
   function openPack() {
     if (pack !== "closed") return;
+    setRip(1);
     setPack("tearing");
+    sfx.coin();
+    vibrate([14, 30, 18, 25, 40]);
     // Ablauf (CSS): aufladen 0-0.45 s, Deckel reisst 0.45-0.8 s, Karte gleitet heraus 0.6-1.4 s, Huelle faellt weg;
     // ab 1.6 s nur noch die Karte (dreht sich um) + Konfetti + Fanfare
     setTimeout(() => {
       setPack("card");
       playFanfare(tier ?? 0);
+      vibrate([20, 45, 35]);
     }, 1600);
+  }
+
+  function onPackPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (pack !== "closed") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { x: e.clientX, moved: false, lastTick: 0 };
+  }
+
+  function onPackPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    if (!d || pack !== "closed") return;
+    const dx = Math.abs(e.clientX - d.x);
+    if (dx > 8) d.moved = true;
+    const p = Math.min(1, dx / 130);
+    setRip(p);
+    if (p - d.lastTick >= 0.18) {
+      d.lastTick = p;
+      sfx.tap();
+      vibrate(6);
+    }
+    if (p >= 0.55) {
+      dragRef.current = null;
+      openPack();
+    }
+  }
+
+  function onPackPointerUp() {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d || pack !== "closed") return;
+    if (!d.moved) {
+      openPack();
+    } else {
+      setRip(0);
+    }
   }
 
   return (
@@ -170,7 +214,11 @@ export function HatchModal({
                     <div className="loot-rays" aria-hidden />
                     <div className="flip-card">
                       <div className="flip-back" aria-hidden>
-                        
+                        <div className="flip-back-inner">
+                          <PixelIcon name="egg" size={54} />
+                          <span className="pixel-font flip-back-title">BDL PETS</span>
+                          <span className="pixel-font flip-back-tier">{rar.name}</span>
+                        </div>
                       </div>
                       <div className="flip-front">
                         <NftCard view={pet} size="md" />
@@ -181,24 +229,50 @@ export function HatchModal({
               )}
               {pack !== "card" && (
                 <button
+                  type="button"
                   className={`pack ${pack === "tearing" ? "tearing" : ""}`}
-                  onClick={openPack}
-                  aria-label="Pack öffnen"
+                  style={{ "--rip": rip } as React.CSSProperties}
+                  onPointerDown={onPackPointerDown}
+                  onPointerMove={onPackPointerMove}
+                  onPointerUp={onPackPointerUp}
+                  onPointerCancel={() => {
+                    dragRef.current = null;
+                    if (pack === "closed") setRip(0);
+                  }}
+                  aria-label="Pack aufreissen"
                 >
                   <span className="pack-beam" aria-hidden />
-                  <span className="pack-top" />
-                  {[1, 2, 3, 4, 5].map((i) => (
+                  <span className="pack-top" aria-hidden>
+                    <span className="pack-crimp" />
+                    <span className="pack-notch left" />
+                    <span className="pack-notch right" />
+                  </span>
+                  <span className="pack-tear-cue" aria-hidden>
+                    <span className="pack-tear-line" />
+                    <span className="pack-tear-arrow">
+                      <PixelIcon name="arrowRight" size={12} />
+                    </span>
+                  </span>
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
                     <span key={i} className={`pack-bit b${i}`} aria-hidden />
                   ))}
                   <span className="pack-body">
-                    <span className="pack-egg"></span>
+                    <span className="pack-crest">
+                      <PixelIcon name="egg" size={58} />
+                    </span>
                     <span className="pack-title pixel-font">BDL PETS</span>
+                    <span className="pack-sub">MYSTERY BOOSTER</span>
                     <span className="pack-tier pixel-font">{rar.name}</span>
+                  </span>
+                  <span className="pack-bottom" aria-hidden>
+                    <span className="pack-crimp" />
                   </span>
                 </button>
               )}
             </div>
-            {pack === "closed" && <p className="small muted mb-0">Tippe aufs Pack, um es zu öffnen!</p>}
+            {pack === "closed" && (
+              <p className="small muted mb-0">Oben quer wischen oder tippen zum Aufreissen!</p>
+            )}
             {pack === "card" && (
               <button
                 className="btn primary full"
