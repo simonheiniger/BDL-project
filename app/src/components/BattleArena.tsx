@@ -7,6 +7,7 @@ import { formatEther, keccak256, parseEther, toBytes, type Address } from "viem"
 import { slotItem, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { loadPlayerNicknames } from "../playerNames";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { StatusBanner, TxStatus } from "./common";
@@ -139,11 +140,11 @@ function EndlessBoard({
   const { data: names } = useChainQuery(
     ["endlessBoardPets", ids.join(",")],
     async (client, ct) => {
-      const out: Record<string, { name: string; image: string }> = {};
+      const out: Record<string, { name: string; image: string; owner: string }> = {};
       await Promise.all(
         ids.map(async (id) => {
           const v = await loadPet(client, ct, BigInt(id)).catch(() => null);
-          if (v) out[id] = { name: v.name, image: v.image };
+          if (v) out[id] = { name: v.name, image: v.image, owner: v.owner };
         }),
       );
       return out;
@@ -360,27 +361,35 @@ function EndlessBoard({
         </div>
       )}
       {(() => {
+        const nicks = loadPlayerNicknames();
         const visibleTop = names
           ? data.top.filter((e) => !!names[e.petId]).map((e, i) => ({ ...e, rank: i + 1 }))
           : data.top;
         if (visibleTop.length === 0) return <p className="muted small mb-0">{t("endless.empty")}</p>;
         return (
           <ol className="weekly-board">
-            {visibleTop.map((e) => (
-              <li
-                key={e.petId}
-                className={`weekly-row ${e.petId === pet.id.toString() ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}
-              >
-                <span className="weekly-rank">{e.rank}</span>
-                {names?.[e.petId]?.image ? (
-                  <img src={names[e.petId].image} alt="" className="pixel weekly-avatar" />
-                ) : (
-                  <span className="weekly-avatar" />
-                )}
-                <span className="grow weekly-name">{names?.[e.petId]?.name ?? `#${e.petId}`}</span>
-                <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
-              </li>
-            ))}
+            {visibleTop.map((e) => {
+              const info = names?.[e.petId];
+              const nick = info?.owner ? nicks[info.owner.toLowerCase()] : "";
+              return (
+                <li
+                  key={e.petId}
+                  className={`weekly-row ${e.petId === pet.id.toString() ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}
+                >
+                  <span className="weekly-rank">{e.rank}</span>
+                  {info?.image ? (
+                    <img src={info.image} alt="" className="pixel weekly-avatar" />
+                  ) : (
+                    <span className="weekly-avatar" />
+                  )}
+                  <span className="grow weekly-name">
+                    {info?.name ?? `#${e.petId}`}
+                    {nick ? <span className="xs muted"> · {nick}</span> : null}
+                  </span>
+                  <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
+                </li>
+              );
+            })}
           </ol>
         );
       })()}

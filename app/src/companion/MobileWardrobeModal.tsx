@@ -12,8 +12,8 @@ import { ItemSprite } from "../components/Loot";
 import { PixelIcon } from "../components/PixelIcons";
 import { sfx, vibrate } from "../sfx";
 
-const SLOT4_KEYS = ["head", "face", "neck", "back"] as const;
-const SLOT3_KEYS = ["clothes", "badge", "gear"] as const;
+const ALL_SLOT_KEYS = ["head", "face", "neck", "back", "clothes", "badge", "gear"] as const;
+const previewCache = new Map<string, string>();
 
 function unpack4(equipped: number | bigint): [number, number, number, number] {
   const n = Number(equipped);
@@ -22,6 +22,18 @@ function unpack4(equipped: number | bigint): [number, number, number, number] {
 
 function unpack3(worn: number): [number, number, number] {
   return [worn & 0xff, (worn >> 8) & 0xff, (worn >> 16) & 0xff];
+}
+
+function packDraft(d4: [number, number, number, number], d3: [number, number, number]): bigint {
+  return (
+    BigInt(d4[0]) |
+    (BigInt(d4[1]) << 8n) |
+    (BigInt(d4[2]) << 16n) |
+    (BigInt(d4[3]) << 24n) |
+    (d3[0] > 0 ? BigInt(d3[0] + 32) << 32n : 0n) |
+    (d3[1] > 0 ? BigInt(d3[1] + 32) << 40n : 0n) |
+    (d3[2] > 0 ? BigInt(d3[2] + 32) << 48n : 0n)
+  );
 }
 
 export function MobileWardrobeModal({
@@ -42,8 +54,11 @@ export function MobileWardrobeModal({
   const { data: allItems = [] } = useShopItems();
 
   const [tab, setTab] = useState<"bag" | "shop">("bag");
+  const [slotFilter, setSlotFilter] = useState<number | "all">("all");
   const [d4, setD4] = useState<[number, number, number, number]>(() => unpack4(pet.pet.equipped));
   const [d3, setD3] = useState<[number, number, number]>(() => unpack3(pet.worn));
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
@@ -54,28 +69,99 @@ export function MobileWardrobeModal({
     if (!open) return;
     setD4(unpack4(pet.pet.equipped));
     setD3(unpack3(pet.worn));
+    setSlotFilter("all");
+    setPreviewSrc(null);
     setMsg(null);
   }, [open, pet.id, pet.pet.equipped, pet.worn]);
 
   const dirty = d4.some((v, i) => v !== cur4[i]) || d3.some((v, i) => v !== cur3[i]);
   const wornCount = d4.filter((v) => v > 0).length + d3.filter((v) => v > 0).length;
+  const packed = packDraft(d4, d3);
+
+  // Live-Vorschau direkt ueber PetRenderer.svg() laden, sobald der Entwurf sich aendert
+  useEffect(() => {
+    if (!open || !dirty || !c || !pc) {
+      setPreviewSrc(null);
+      setPreviewBusy(false);
+      return;
+    }
+    const key = `${c.PetRenderer.address}:${pet.id.toString()}:${pet.pet.level.toString()}:${packed.toString()}`;
+    const cached = previewCache.get(key);
+    if (cached) {
+      setPreviewSrc(cached);
+      setPreviewBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setPreviewBusy(true);
+    pc.readContract({
+      ...c.PetRenderer,
+      functionName: "svg",
+      args: [pet.pet, packed],
+    })
+      .then((svg) => {
+        if (cancelled) return;
+        const url = `data:image/svg+xml;utf8,${encodeURIComponent(String(svg))}`;
+        previewCache.set(key, url);
+        setPreviewSrc(url);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setPreviewBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, dirty, c, pc, pet.id, pet.pet, packed]);
+
+  function getSlotItemId(slotIdx: number): number {
+    return slotIdx < 4 ? d4[slotIdx] : d3[slotIdx - 4];
+  }
+
+  function clearSlot(slotIdx: number) {
+    sfx.tap();
+    vibrate(6);
+    if (slotIdx < 4) {
+      setD4((prev) => {
+        const next: [number, number, number, number] = [...prev];
+        next[slotIdx] = 0;
+        return next;
+      });
+    } else {
+      const idx = slotIdx - 4;
+      setD3((prev) => {
+        const next: [number, number, number] = [...prev];
+        next[idx] = 0;
+        return next;
+      });
+    }
+  }
 
   function toggleItem(item: Item) {
     sfx.tap();
     vibrate(8);
     if (item.source === 1) {
+      const idx = item.slot;
+      if (idx < 0 || idx > 3) return;
       setD4((prev) => {
         const next: [number, number, number, number] = [...prev];
-        next[item.slot] = prev[item.slot] === item.id ? 0 : item.id;
+        next[idx] = prev[idx] === item.id ? 0 : item.id;
         return next;
       });
     } else {
+      const idx = item.slot - 4;
+      if (idx < 0 || idx > 2) return;
       setD3((prev) => {
         const next: [number, number, number] = [...prev];
-        next[item.slot] = prev[item.slot] === item.id ? 0 : item.id;
+        next[idx] = prev[idx] === item.id ? 0 : item.id;
         return next;
       });
     }
+  }
+
+  function isSelected(item: Item): boolean {
+    if (item.source === 1) return d4[item.slot] === item.id;
+    return d3[item.slot - 4] === item.id;
   }
 
   async function saveOutfit() {
@@ -134,25 +220,67 @@ export function MobileWardrobeModal({
 
   const ownedItems = inv?.cosmetics ?? [];
   const ownedSet = new Set(ownedItems.map((x) => `${x.item.source}:${x.item.id}`));
-  const buyable = allItems.filter((i) => !i.boxOnly && i.maxSupply > i.minted);
+  const filteredOwned =
+    slotFilter === "all" ? ownedItems : ownedItems.filter((x) => x.item.slot === slotFilter);
+  const buyable = allItems.filter(
+    (i) => !i.boxOnly && i.maxSupply > i.minted && (slotFilter === "all" || i.slot === slotFilter),
+  );
 
-  const findItem = (src: 1 | 2, id: number) =>
-    id === 0 ? null : ownedItems.find((x) => x.item.source === src && x.item.id === id)?.item ?? allItems.find((x) => x.source === src && x.id === id) ?? null;
+  const findItem = (slotIdx: number): Item | null => {
+    const id = getSlotItemId(slotIdx);
+    if (id === 0) return null;
+    const src = slotIdx < 4 ? 1 : 2;
+    return (
+      ownedItems.find((x) => x.item.source === src && x.item.id === id)?.item ??
+      allItems.find((x) => x.source === src && x.id === id) ??
+      null
+    );
+  };
 
   return (
     <Modal open={open} title={t("wardrobe.title", { name: pet.name })} onClose={onClose}>
       <div className="stack-sm">
-        {/* Pet-Vorschau + Bonus-Hinweis */}
-        <div className="card subtle mb-0 row" style={{ gap: 12 }}>
-          <img src={pet.image} alt={pet.name} width={64} height={64} className="pixel" style={{ borderRadius: 10 }} />
-          <div className="grow stack-sm" style={{ gap: 4 }}>
+        {/* Grosse Live-Vorschau */}
+        <div className="card subtle mb-0 row" style={{ gap: 12, alignItems: "center" }}>
+          <div style={{ position: "relative", flexShrink: 0 }}>
+            <img
+              src={previewSrc ?? pet.image}
+              alt={pet.name}
+              width={96}
+              height={96}
+              className="pixel"
+              style={{
+                borderRadius: 12,
+                border: dirty ? "2px solid var(--accent)" : "2px solid var(--line-bright)",
+                boxShadow: dirty ? "0 0 14px rgba(246, 193, 119, 0.35)" : undefined,
+              }}
+            />
+            {dirty && (
+              <span
+                className="badge gold"
+                style={{
+                  position: "absolute",
+                  bottom: -6,
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  fontSize: "0.52rem",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {previewBusy ? t("wardrobe.previewLoading") : t("wardrobe.preview")}
+              </span>
+            )}
+          </div>
+          <div className="grow stack-sm" style={{ gap: 4, minWidth: 0 }}>
             <strong className="pixel-font small">{pet.name}</strong>
-            <span className="xs muted">{t("wardrobe.slotsUsed", { count: wornCount })}</span>
+            <span className="xs" style={{ color: "var(--accent)" }}>
+              {t("wardrobe.slotsUsed", { count: wornCount })}
+            </span>
             <span className="xs muted">{t("wardrobe.arenaHint")}</span>
           </div>
         </div>
 
-        {/* Sub-Tabs: Rucksack vs. Accessoire-Shop */}
+        {/* Sub-Tabs: Rucksack vs. Shop */}
         <div className="row" style={{ gap: 6 }}>
           <button
             type="button"
@@ -176,6 +304,40 @@ export function MobileWardrobeModal({
           </button>
         </div>
 
+        {/* Slot-Filter-Leiste (kompakt & uebersichtlich) */}
+        <div className="row" style={{ gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+          <button
+            type="button"
+            className={`chip small ${slotFilter === "all" ? "active" : ""}`}
+            style={{ flexShrink: 0 }}
+            onClick={() => {
+              sfx.tap();
+              setSlotFilter("all");
+            }}
+          >
+            {t("wardrobe.allSlots")}
+          </button>
+          {ALL_SLOT_KEYS.map((k, idx) => {
+            const worn = findItem(idx);
+            const active = slotFilter === idx;
+            return (
+              <button
+                key={k}
+                type="button"
+                className={`chip small row ${active ? "active" : ""}`}
+                style={{ flexShrink: 0, gap: 4, borderColor: worn && !active ? "var(--accent)" : undefined }}
+                onClick={() => {
+                  sfx.tap();
+                  setSlotFilter(active ? "all" : idx);
+                }}
+              >
+                {worn && <ItemSprite item={worn} size={16} />}
+                <span>{t(`wardrobe.slot.${k}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {busy && <TxStatus pending={busy} error={null} />}
         {msg && (
           <StatusBanner kind={msg.kind} onClose={() => setMsg(null)}>
@@ -185,77 +347,23 @@ export function MobileWardrobeModal({
 
         {tab === "bag" && (
           <>
-            {/* 7 Slots kompakt */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 6 }}>
-              {SLOT4_KEYS.map((k, s) => {
-                const it = findItem(1, d4[s]);
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`card subtle mb-0`}
-                    style={{
-                      padding: "6px 4px",
-                      textAlign: "center",
-                      display: "grid",
-                      placeItems: "center",
-                      gap: 2,
-                      borderColor: it ? "var(--accent)" : undefined,
-                    }}
-                    disabled={!it || !!busy}
-                    onClick={() => {
-                      if (!it) return;
-                      sfx.tap();
-                      setD4((p) => {
-                        const n: [number, number, number, number] = [...p];
-                        n[s] = 0;
-                        return n;
-                      });
-                    }}
-                  >
-                    {it ? <ItemSprite item={it} size={26} /> : <span className="xs muted">—</span>}
-                    <span className="xs muted" style={{ fontSize: "0.62rem" }}>
-                      {t(`wardrobe.slot.${k}`)}
-                    </span>
-                  </button>
-                );
-              })}
-              {SLOT3_KEYS.map((k, s) => {
-                const it = findItem(2, d3[s]);
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    className={`card subtle mb-0`}
-                    style={{
-                      padding: "6px 4px",
-                      textAlign: "center",
-                      display: "grid",
-                      placeItems: "center",
-                      gap: 2,
-                      borderColor: it ? "var(--accent)" : undefined,
-                    }}
-                    disabled={!it || !!busy}
-                    onClick={() => {
-                      if (!it) return;
-                      sfx.tap();
-                      setD3((p) => {
-                        const n: [number, number, number] = [...p];
-                        n[s] = 0;
-                        return n;
-                      });
-                    }}
-                  >
-                    {it ? <ItemSprite item={it} size={26} /> : <span className="xs muted">—</span>}
-                    <span className="xs muted" style={{ fontSize: "0.62rem" }}>
-                      {t(`wardrobe.slot.${k}`)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            {slotFilter !== "all" && findItem(slotFilter) && (
+              <div className="row between card subtle mb-0" style={{ padding: "6px 10px" }}>
+                <span className="xs muted">
+                  {t(`wardrobe.slot.${ALL_SLOT_KEYS[slotFilter]}`)}: <strong>{findItem(slotFilter)!.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={!!busy}
+                  onClick={() => clearSlot(slotFilter)}
+                >
+                  {t("shop.wardrobeUnequip")}
+                </button>
+              </div>
+            )}
 
-            {ownedItems.length === 0 ? (
+            {filteredOwned.length === 0 ? (
               <div className="card subtle mb-0 stack-sm" style={{ textAlign: "center" }}>
                 <p className="xs muted mb-0">{t("wardrobe.empty")}</p>
                 <button type="button" className="btn secondary small" onClick={() => setTab("shop")}>
@@ -263,10 +371,10 @@ export function MobileWardrobeModal({
                 </button>
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, maxHeight: 260, overflowY: "auto" }}>
-                {ownedItems.map(({ item }) => {
-                  const active = item.source === 1 ? d4[item.slot] === item.id : d3[item.slot] === item.id;
-                  const slotKey = item.source === 1 ? SLOT4_KEYS[item.slot] : SLOT3_KEYS[item.slot];
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, maxHeight: 240, overflowY: "auto" }}>
+                {filteredOwned.map(({ item }) => {
+                  const active = isSelected(item);
+                  const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
                   return (
                     <button
                       key={`${item.source}-${item.id}`}
@@ -279,7 +387,7 @@ export function MobileWardrobeModal({
                         padding: "8px 10px",
                         textAlign: "left",
                         borderColor: active ? "var(--accent)" : undefined,
-                        background: active ? "rgba(246, 193, 119, 0.14)" : undefined,
+                        background: active ? "rgba(246, 193, 119, 0.16)" : undefined,
                       }}
                     >
                       <ItemSprite item={item} size={32} />
@@ -287,7 +395,7 @@ export function MobileWardrobeModal({
                         <strong className="xs" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {item.name}
                         </strong>
-                        <span className="xs muted" style={{ fontSize: "0.66rem", color: RARITY[item.rarity]?.color }}>
+                        <span className="xs" style={{ fontSize: "0.66rem", color: RARITY[item.rarity]?.color }}>
                           {t(`wardrobe.slot.${slotKey}`)} {active ? "✓" : ""}
                         </span>
                       </div>
@@ -325,10 +433,10 @@ export function MobileWardrobeModal({
         )}
 
         {tab === "shop" && (
-          <div className="stack-sm" style={{ maxHeight: 330, overflowY: "auto" }}>
+          <div className="stack-sm" style={{ maxHeight: 290, overflowY: "auto" }}>
             {buyable.map((item) => {
               const hasIt = ownedSet.has(`${item.source}:${item.id}`);
-              const slotKey = item.source === 1 ? SLOT4_KEYS[item.slot] : SLOT3_KEYS[item.slot];
+              const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
               return (
                 <div key={`${item.source}-${item.id}`} className="card subtle mb-0 row between" style={{ gap: 8, padding: "8px 10px" }}>
                   <div className="row" style={{ gap: 8, minWidth: 0 }}>

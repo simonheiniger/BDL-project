@@ -51,6 +51,7 @@ import { LevelUpPopup } from "../components/LevelUpPopup";
 import { SettingsModal } from "../components/SettingsModal";
 import { CompanionShop } from "./CompanionShop";
 import { MobileWardrobeModal } from "./MobileWardrobeModal";
+import { getPlayerName } from "../playerNames";
 import { getAudioSettings, isHapticsEnabled, sfx, subscribeAudioSettings } from "../sfx";
 import {
   applyAlertMode,
@@ -432,21 +433,6 @@ function PocketPetStage({
                 {t("stage.noHouse")}
               </span>
             )}
-            {!view.egg && !view.dead && (
-              <button
-                type="button"
-                className="gm-more-btn"
-                aria-label={t("stage.dressUp")}
-                title={t("stage.dressUp")}
-                onClick={() => {
-                  sfx.tap();
-                  haptic(12);
-                  setWardrobeOpen(true);
-                }}
-              >
-                <PixelIcon name="bag" size={14} />
-              </button>
-            )}
             <button
               type="button"
               className="gm-more-btn"
@@ -712,6 +698,31 @@ function PocketPetStage({
           })}
         </div>
       )}
+
+      {/* ANZIEHEN-BUTTON GUT SICHTBAR IM DAUMENBEREICH */}
+      {!view.egg && !view.dead && (() => {
+        const eq = Number(view.pet.equipped);
+        const worn = view.worn;
+        const wornCount =
+          [0, 8, 16, 24].filter((s) => ((eq >> s) & 0xff) > 0).length +
+          [0, 8, 16].filter((s) => ((worn >> s) & 0xff) > 0).length;
+        return (
+          <button
+            type="button"
+            className="btn secondary full row"
+            style={{ justifyContent: "center", gap: 8 }}
+            disabled={!!busy}
+            onClick={() => {
+              sfx.tap();
+              haptic(12);
+              setWardrobeOpen(true);
+            }}
+          >
+            <PixelIcon name="bag" size={16} />
+            <span>{t("stage.dressUpSlots", { count: wornCount })}</span>
+          </button>
+        );
+      })()}
 
       {/* KOMPAKTER NFC-SCAN-BANNER WENN HAUS GESPERRT */}
       {housed && !scanKey && !view.egg && !view.dead && (
@@ -1338,7 +1349,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
     try {
       const chain = config.chains.find((x) => x.id === chainId)!;
       const sent = await sweepToOwner({ pc, chain, to });
-      setMsg({ ok: true, text: t("sweep.sent", { amount: Number(formatEther(sent)).toFixed(4), to: short(to) }) });
+      setMsg({ ok: true, text: t("sweep.sent", { amount: Number(formatEther(sent)).toFixed(4), to: getPlayerName(to) }) });
       setConfirm(null);
       onDone();
     } catch (e) {
@@ -1353,7 +1364,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
       {confirm ? (
         <div className="card warn mb-0 stack-sm">
           <span className="xs">
-            <Trans t={t} i18nKey="sweep.confirm" values={{ to: short(confirm) }} components={{ b: <strong />, i: <em /> }} />
+            <Trans t={t} i18nKey="sweep.confirm" values={{ to: getPlayerName(confirm) }} components={{ b: <strong />, i: <em /> }} />
           </span>
           <div className="row wrap">
             <button className="btn primary small" disabled={busy} onClick={() => sweep(confirm)}>
@@ -1367,7 +1378,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
       ) : (
         owners.map((o) => (
           <button key={o} className="btn secondary small" onClick={() => setConfirm(o)}>
-            {t("sweep.toAccount", { to: owners.length > 1 ? short(o) : t("sweep.myAccount") })}
+            {t("sweep.toAccount", { to: owners.length > 1 ? getPlayerName(o) : t("sweep.myAccount") })}
           </button>
         ))
       )}
@@ -1756,7 +1767,7 @@ export default function Companion() {
                           <div key={g.owner} className="card subtle mb-0 row between wrap">
                             <div>
                               <div className="small">
-                                <strong>{t("menu.account", { address: short(g.owner) })}</strong>
+                                <strong>{t("menu.account", { address: getPlayerName(g.owner) })}</strong>
                               </div>
                               <div className="xs muted">{t("menu.grantedUntil", { date: fmtDate(g.until * 1000) })}</div>
                             </div>

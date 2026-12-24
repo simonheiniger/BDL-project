@@ -12,8 +12,9 @@ import {
   notifyOfferAccepted,
   readPetAccountState,
 } from "../offers";
-import { NftCard, PetCardSkeleton, PetSelect, StatusBanner, TxStatus, short } from "../components/common";
+import { NftCard, PetCardSkeleton, PetSelect, StatusBanner, TxStatus } from "../components/common";
 import { PixelIcon } from "../components/PixelIcons";
+import { getPlayerName } from "../playerNames";
 
 type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
 const PRICE_PRESETS = ["0.01", "0.05", "0.1", "0.5"] as const;
@@ -393,7 +394,7 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
                 <div>
                   <strong className="small">{o.pet?.name ?? `Pet #${o.petId}`}</strong>
                   <div className="xs muted">
-                    <strong style={{ color: "var(--accent)" }}>{formatEther(o.amount)} ETH</strong> · von {short(o.buyer)}
+                    <strong style={{ color: "var(--accent)" }}>{formatEther(o.amount)} ETH</strong> · von {getPlayerName(o.buyer)}
                   </div>
                 </div>
               </div>
@@ -548,7 +549,7 @@ function ListingCard({
           <strong className="pixel-font small" style={{ color: "var(--accent)" }}>
             {formatEther(price)} ETH
           </strong>
-          <span className="muted xs">{mine ? "Dein Angebot" : `von ${short(seller)}`}</span>
+          <span className="muted xs">{mine ? "Dein Angebot" : `von ${getPlayerName(seller)}`}</span>
         </div>
 
         {stale && (

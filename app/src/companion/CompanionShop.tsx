@@ -21,7 +21,7 @@ import {
   type PetView,
 } from "../hooks";
 import { sendAsCaretaker } from "../caretaker";
-import { Modal, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
+import { Modal, StatusBanner, TxStatus, tierInfo } from "../components/common";
 import { HatchModal } from "../components/Hatch";
 import { Confetti, ItemReel, ItemSprite, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
@@ -35,6 +35,7 @@ import {
   readPetAccountState,
 } from "../offers";
 import { sfx, vibrate } from "../sfx";
+import { getPlayerName } from "../playerNames";
 
 type ShopSub = "egg" | "boxes" | "market" | "fusion" | "more";
 
@@ -695,7 +696,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
                 <div>
                   <strong className="small">{o.pet?.name ?? `Pet #${o.petId.toString()}`}</strong>
                   <div className="xs muted">
-                    {t("shop.offersFrom", { who: short(o.buyer), amount: formatEther(o.amount) })}
+                    {t("shop.offersFrom", { who: getPlayerName(o.buyer), amount: formatEther(o.amount) })}
                   </div>
                 </div>
               </div>
@@ -747,7 +748,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
                   <div>
                     <strong className="small">{r.view.name}</strong>
                     <div className="xs muted">
-                      {t("common:level", { level: Number(r.view.pet.level) })} · {short(r.seller)}
+                      {t("common:level", { level: Number(r.view.pet.level) })} · {getPlayerName(r.seller)}
                     </div>
                   </div>
                 </div>
@@ -819,7 +820,9 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
                   <img src={p.image} alt={p.name} width={24} height={24} className="pixel" />
                   <div className="gm-pet-pill-txt">
                     <strong>{p.name}</strong>
-                    <span>{t("common:level", { level: Number(p.pet.level) })}</span>
+                    <span>
+                      {t("common:level", { level: Number(p.pet.level) })} · {getPlayerName(p.owner)}
+                    </span>
                   </div>
                 </button>
               ))}
@@ -1299,8 +1302,9 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
             ) : (
               <div className="stack-sm">
                 {inv.cosmetics.map(({ item }) => {
+                  const subSlot = item.source === 2 ? item.slot - 4 : item.slot;
                   const isWorn =
-                    item.source === 1 ? eq4[item.slot] === item.id : eq3[item.slot] === item.id;
+                    item.source === 1 ? eq4[subSlot] === item.id : eq3[subSlot] === item.id;
                   return (
                     <div key={`${item.source}-${item.id}`} className="card subtle mb-0 row between" style={{ gap: 8 }}>
                       <div className="row" style={{ gap: 8 }}>
@@ -1325,7 +1329,7 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
                                 chain,
                                 target,
                                 functionName: isWorn ? "unequip" : "equip",
-                                args: [activePet.id, isWorn ? item.slot : item.id],
+                                args: [activePet.id, isWorn ? subSlot : item.id],
                               });
                             },
                           );
@@ -1354,7 +1358,7 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
               <img src={p.image} alt={p.name} width={30} height={30} className="pixel" />
               <strong className="small">
                 {p.name}
-                {p.owner.toLowerCase() === owner.toLowerCase() ? " ★" : ""}
+                {p.owner.toLowerCase() === owner.toLowerCase() ? " ★" : ` · ${getPlayerName(p.owner)}`}
               </strong>
             </div>
             <span className="badge">{t("common:level", { level: Number(p.pet.level) })}</span>
