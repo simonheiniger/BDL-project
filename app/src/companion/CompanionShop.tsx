@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address } from "viem";
 import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
@@ -220,7 +220,77 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
           ))
         )}
       </section>
+
+      <MobileSpeciesGallery />
     </div>
+  );
+}
+
+type GalleryManifest = { title: string; items: { label: string; file: string }[] }[];
+
+function MobileSpeciesGallery() {
+  const { t } = useTranslation(["companion"]);
+  const { data: manifest } = useQuery<GalleryManifest>({
+    queryKey: ["galerie-manifest"],
+    queryFn: async () => (await fetch("/gallery/manifest.json")).json() as Promise<GalleryManifest>,
+    staleTime: Infinity,
+  });
+  const [sectionIdx, setSectionIdx] = useState(0);
+
+  if (!manifest || manifest.length === 0) return null;
+  const active = manifest[sectionIdx] ?? manifest[0];
+
+  return (
+    <section className="card stack-sm mb-0">
+      <div className="row between">
+        <h3 className="mb-0">{t("shop.eggGalleryTitle")}</h3>
+        <span className="xs muted">{t("shop.eggGalleryCount", { count: active.items.length })}</span>
+      </div>
+      <div className="row" style={{ gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+        {manifest.map((s, idx) => (
+          <button
+            key={s.title}
+            type="button"
+            className={`chip small ${idx === sectionIdx ? "active" : ""}`}
+            style={{ flexShrink: 0 }}
+            onClick={() => {
+              sfx.tap();
+              setSectionIdx(idx);
+            }}
+          >
+            {s.title.split(" (")[0]} ({s.items.length})
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+        {active.items.map((it) => (
+          <figure
+            key={it.label}
+            className="card subtle mb-0"
+            style={{
+              margin: 0,
+              padding: "6px 4px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 4,
+              textAlign: "center",
+            }}
+          >
+            <img
+              className="pixel"
+              src={`/gallery/${it.file}`}
+              alt={it.label}
+              loading="lazy"
+              style={{ width: "100%", maxWidth: 84, aspectRatio: "1 / 1", borderRadius: 8 }}
+            />
+            <figcaption className="xs" style={{ fontSize: "0.66rem", lineHeight: 1.15 }}>
+              {it.label}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -183,6 +183,8 @@
     "eggBuying": "Kaufe Ei…",
     "eggBought": "Ei gekauft! Gleich auf „Ausbrüten“ tippen.",
     "eggsWaiting": "Wartende Eier",
+    "eggGalleryTitle": "Mögliche Tiere",
+    "eggGalleryCount": "{{count}} Stück",
     "boxesTitle": "Mystery-Boxen",
     "boxesForPet": "Für welches Pet?",
     "boxesNoPet": "Du brauchst mindestens ein geschlüpftes, lebendes Pet.",
