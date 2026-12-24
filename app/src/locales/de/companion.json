@@ -20,6 +20,7 @@
     "noHouse": "Kein Haus",
     "houseUnlocked": "Haus #{{id}} · {{mins}}m",
     "petOptions": "Pet-Optionen",
+    "dressUp": "Anziehen",
     "prevPet": "Vorheriges Pet",
     "nextPet": "Nächstes Pet",
     "moveOutOf": "Aus Haus #{{id}} ausziehen",
@@ -264,5 +265,31 @@
     "wardrobeEquip": "Anziehen",
     "wardrobeUnequip": "Ausziehen",
     "rankingTitle": "Top Pets"
+  },
+  "wardrobe": {
+    "title": "Anziehen · {{name}}",
+    "slotsUsed": "{{count}} / 7 Slots belegt",
+    "arenaHint": "1 / 3 / 5 getragene Teile geben Start-Boni in der Boss-Arena!",
+    "tabBag": "Rucksack ({{count}})",
+    "tabShop": "Shop",
+    "empty": "Noch keine Accessoires im Rucksack dieses Pets.",
+    "goShop": "Im Shop stöbern",
+    "stripAll": "Alles ausziehen",
+    "save": "Outfit speichern",
+    "unchanged": "Aktuelles Outfit",
+    "saving": "Speichere Outfit…",
+    "saved": "Outfit angezogen!",
+    "buying": "Kaufe {{item}}…",
+    "bought": "{{item}} gekauft! Jetzt im Rucksack anziehbar.",
+    "owned": "Im Rucksack",
+    "slot": {
+      "head": "Kopf",
+      "face": "Gesicht",
+      "neck": "Hals",
+      "back": "Rücken",
+      "clothes": "Kleidung",
+      "badge": "Anstecker",
+      "gear": "Ausrüstung"
+    }
   }
 }

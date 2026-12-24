@@ -50,6 +50,7 @@ import { HatchModal } from "../components/Hatch";
 import { LevelUpPopup } from "../components/LevelUpPopup";
 import { SettingsModal } from "../components/SettingsModal";
 import { CompanionShop } from "./CompanionShop";
+import { MobileWardrobeModal } from "./MobileWardrobeModal";
 import { getAudioSettings, isHapticsEnabled, sfx, subscribeAudioSettings } from "../sfx";
 import {
   applyAlertMode,
@@ -234,6 +235,7 @@ function PocketPetStage({
   const [showMenu, setShowMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [hatchOpen, setHatchOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [dragX, setDragX] = useState(0);
@@ -250,6 +252,7 @@ function PocketPetStage({
     setShowMenu(false);
     setConfirmOut(false);
     setReleaseOpen(false);
+    setWardrobeOpen(false);
     setErr(null);
     setOk(null);
   }, [view.id]);
@@ -429,6 +432,21 @@ function PocketPetStage({
                 {t("stage.noHouse")}
               </span>
             )}
+            {!view.egg && !view.dead && (
+              <button
+                type="button"
+                className="gm-more-btn"
+                aria-label={t("stage.dressUp")}
+                title={t("stage.dressUp")}
+                onClick={() => {
+                  sfx.tap();
+                  haptic(12);
+                  setWardrobeOpen(true);
+                }}
+              >
+                <PixelIcon name="bag" size={14} />
+              </button>
+            )}
             <button
               type="button"
               className="gm-more-btn"
@@ -473,6 +491,20 @@ function PocketPetStage({
                   </button>
                 </div>
               )
+            )}
+            {!view.egg && !view.dead && (
+              <button
+                type="button"
+                className="btn secondary small"
+                disabled={!!busy}
+                onClick={() => {
+                  sfx.tap();
+                  setShowMenu(false);
+                  setWardrobeOpen(true);
+                }}
+              >
+                <PixelIcon name="bag" size={13} /> {t("stage.dressUp")}
+              </button>
             )}
             <button
               type="button"
@@ -615,6 +647,8 @@ function PocketPetStage({
           </button>
         </div>
       )}
+
+      <MobileWardrobeModal open={wardrobeOpen} pet={view} onClose={() => setWardrobeOpen(false)} />
 
       <Modal open={releaseOpen} title={t("stage.releaseTitle")} onClose={() => setReleaseOpen(false)}>
         <div className="stack">
