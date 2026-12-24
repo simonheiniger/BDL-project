@@ -12,7 +12,6 @@ import {
   loadPet,
   useChainQuery,
   useGiftBoxes,
-  useInventory,
   useMyPets,
   useShopItems,
   type GiftBox,
@@ -23,7 +22,7 @@ import {
 import { sendAsCaretaker } from "../caretaker";
 import { Modal, StatusBanner, TxStatus, tierInfo } from "../components/common";
 import { HatchModal } from "../components/Hatch";
-import { Confetti, ItemReel, ItemSprite, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
+import { Confetti, ItemReel, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
 import { PixelIcon, type PixelIconName } from "../components/PixelIcons";
 import { MILESTONES, usePetProgression } from "../components/ProgressionWidgets";
 import { revealViaBot } from "../reveal";
@@ -36,6 +35,8 @@ import {
 } from "../offers";
 import { sfx, vibrate } from "../sfx";
 import { getPlayerName } from "../playerNames";
+import { useSelectedPet } from "./Companion";
+import { MobileWardrobeModal } from "./MobileWardrobeModal";
 
 type ShopSub = "egg" | "boxes" | "market" | "fusion" | "more";
 
@@ -246,7 +247,7 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
   const { data: boxes = [] } = useGiftBoxes();
   const { data: items = [] } = useShopItems();
   const living = pets.filter((p) => !p.egg && !p.dead);
-  const [petId, setPetId] = useState<string>("");
+  const [petId, setPetId] = useSelectedPet();
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [reveal, setReveal] = useState<{
@@ -573,7 +574,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const pc = usePublicClient();
   const chainId = useChainId();
   const qc = useQueryClient();
-  const [sellPetId, setSellPetId] = useState("");
+  const [sellPetId, setSellPetId] = useSelectedPet();
   const [priceStr, setPriceStr] = useState("0.02");
   const [offerPetId, setOfferPetId] = useState("");
   const [offerEth, setOfferEth] = useState("0.03");
@@ -1130,11 +1131,11 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
   const chainId = useChainId();
   const qc = useQueryClient();
   const living = pets.filter((p) => !p.egg && !p.dead);
-  const [petId, setPetId] = useState("");
+  const [petId, setPetId] = useSelectedPet();
   const activePet = living.find((p) => p.id.toString() === petId) ?? living[0] ?? null;
   const { data: prog } = usePetProgression(activePet);
-  const { data: inv } = useInventory(activePet?.account);
   const [newName, setNewName] = useState("");
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
@@ -1174,10 +1175,10 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
     ? MILESTONES.filter((m) => m.idx !== null && Number(activePet.pet.level) >= m.level && !prog.claimed[m.idx])
     : [];
 
-  const eq4 = activePet
-    ? [0, 1, 2, 3].map((s) => (Number(activePet.pet.equipped) >> (s * 8)) & 0xff)
-    : [0, 0, 0, 0];
-  const eq3 = activePet ? [0, 1, 2].map((s) => (activePet.worn >> (s * 8)) & 0xff) : [0, 0, 0];
+  const wornCount = activePet
+    ? [0, 8, 16, 24].filter((s) => ((Number(activePet.pet.equipped) >> s) & 0xff) > 0).length +
+      [0, 8, 16].filter((s) => ((activePet.worn >> s) & 0xff) > 0).length
+    : 0;
 
   return (
     <div className="stack-sm">
@@ -1263,107 +1264,96 @@ function MobileMoreSection({ owner, pets }: { owner: Address; pets: PetView[] })
             </section>
           )}
 
-          {/* Kleiderschrank & Name */}
-          <section className="card stack-sm mb-0">
-            <h3 className="mb-0">{t("shop.wardrobeTitle", { name: activePet.name })}</h3>
+          {/* Umkleide & Umbenennen */}
+          <div className="stack-sm">
+            <button
+              type="button"
+              className="gm-wardrobe-cta"
+              disabled={!!busy}
+              onClick={() => {
+                sfx.tap();
+                vibrate(12);
+                setWardrobeOpen(true);
+              }}
+            >
+              <span className="gm-wardrobe-cta-icon">
+                <PixelIcon name="bag" size={20} />
+              </span>
+              <span className="gm-wardrobe-cta-txt">
+                <strong className="pixel-font">{t("stage.dressUp")}</strong>
+                <span className="xs muted">{t("stage.dressUpSub", { count: wornCount })}</span>
+              </span>
+              <span className="gm-wardrobe-cta-pill">
+                <PixelIcon name="arrowRight" size={14} />
+              </span>
+            </button>
+
+            <MobileWardrobeModal
+              open={wardrobeOpen}
+              pet={activePet}
+              onClose={() => setWardrobeOpen(false)}
+            />
+
             {!activePet.named && c?.PetNames && (
-              <div className="row" style={{ gap: 8 }}>
-                <input
-                  className="grow"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder={t("shop.namePh")}
-                  maxLength={16}
-                />
-                <button
-                  type="button"
-                  className="btn secondary small"
-                  disabled={!!busy || newName.trim().length < 2}
-                  onClick={() =>
-                    act(t("shop.nameSave"), t("shop.nameDone"), async () => {
-                      const chain = config.chains.find((x) => x.id === chainId)!;
-                      await sendAsCaretaker({
-                        pc: pc!,
-                        chain,
-                        target: c.PetNames!,
-                        functionName: "setName",
-                        args: [activePet.id, newName.trim()],
-                      });
-                      setNewName("");
-                    })
-                  }
-                >
-                  {t("shop.nameSave")}
-                </button>
-              </div>
+              <section className="card stack-sm mb-0">
+                <h3 className="mb-0">{t("shop.nameTitle")}</h3>
+                <div className="row" style={{ gap: 8 }}>
+                  <input
+                    className="grow"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={t("shop.namePh")}
+                    maxLength={16}
+                  />
+                  <button
+                    type="button"
+                    className="btn primary small"
+                    disabled={!!busy || newName.trim().length < 2}
+                    onClick={() =>
+                      act(t("shop.nameSave"), t("shop.nameDone"), async () => {
+                        const chain = config.chains.find((x) => x.id === chainId)!;
+                        await sendAsCaretaker({
+                          pc: pc!,
+                          chain,
+                          target: c.PetNames!,
+                          functionName: "setName",
+                          args: [activePet.id, newName.trim()],
+                        });
+                        setNewName("");
+                      })
+                    }
+                  >
+                    {t("shop.nameSave")}
+                  </button>
+                </div>
+              </section>
             )}
-            {!inv || inv.cosmetics.length === 0 ? (
-              <p className="xs muted mb-0">{t("shop.wardrobeEmpty")}</p>
-            ) : (
-              <div className="stack-sm">
-                {inv.cosmetics.map(({ item }) => {
-                  const subSlot = item.source === 2 ? item.slot - 4 : item.slot;
-                  const isWorn =
-                    item.source === 1 ? eq4[subSlot] === item.id : eq3[subSlot] === item.id;
-                  return (
-                    <div key={`${item.source}-${item.id}`} className="card subtle mb-0 row between" style={{ gap: 8 }}>
-                      <div className="row" style={{ gap: 8 }}>
-                        <ItemSprite item={item} size={32} />
-                        <strong className="small">{item.name}</strong>
-                      </div>
-                      <button
-                        type="button"
-                        className={`btn small ${isWorn ? "ghost" : "primary"}`}
-                        disabled={!!busy}
-                        onClick={() => {
-                          if (!c || !pc) return;
-                          const target = item.source === 2 ? c.Wardrobe : c.PetNFT;
-                          if (!target) return;
-                          void act(
-                            isWorn ? t("shop.wardrobeUnequip") : t("shop.wardrobeEquip"),
-                            isWorn ? t("shop.wardrobeUnequip") : t("shop.wardrobeEquipped"),
-                            async () => {
-                              const chain = config.chains.find((x) => x.id === chainId)!;
-                              await sendAsCaretaker({
-                                pc,
-                                chain,
-                                target,
-                                functionName: isWorn ? "unequip" : "equip",
-                                args: [activePet.id, isWorn ? subSlot : item.id],
-                              });
-                            },
-                          );
-                        }}
-                      >
-                        {isWorn ? t("shop.wardrobeUnequip") : t("shop.wardrobeEquip")}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          </div>
         </>
       )}
 
       {/* Rangliste */}
       <section className="card stack-sm mb-0">
         <h3 className="mb-0">{t("shop.rankingTitle")}</h3>
-        {ranking.map((p, idx) => (
-          <div key={p.id.toString()} className="row between" style={{ gap: 8 }}>
-            <div className="row" style={{ gap: 8 }}>
-              <strong className="pixel-font xs muted" style={{ width: 20 }}>
-                #{idx + 1}
-              </strong>
-              <img src={p.image} alt={p.name} width={30} height={30} className="pixel" />
-              <strong className="small">
-                {p.name}
-                {p.owner.toLowerCase() === owner.toLowerCase() ? " ★" : ` · ${getPlayerName(p.owner)}`}
-              </strong>
-            </div>
-            <span className="badge">{t("common:level", { level: Number(p.pet.level) })}</span>
-          </div>
-        ))}
+        <ol className="weekly-board">
+          {ranking.map((p, idx) => {
+            const mine = p.owner.toLowerCase() === owner.toLowerCase();
+            return (
+              <li
+                key={p.id.toString()}
+                className={`weekly-row ${mine ? "mine" : ""} ${idx < 3 ? `top${idx + 1}` : ""}`}
+              >
+                <span className="weekly-rank">{idx + 1}</span>
+                <img src={p.image} alt={p.name} className="pixel weekly-avatar" />
+                <span className="grow weekly-name">
+                  {p.name}
+                  {mine ? " ★" : <span className="xs muted"> · {getPlayerName(p.owner)}</span>}
+                </span>
+                <span className="badge">{t("common:level", { level: Number(p.pet.level) })}</span>
+              </li>
+            );
+          })}
+        </ol>
       </section>
     </div>
   );

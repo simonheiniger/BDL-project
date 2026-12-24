@@ -154,7 +154,7 @@ let selectedPet = (() => {
   }
 })();
 
-function useSelectedPet(): [string, (id: string) => void] {
+export function useSelectedPet(): [string, (id: string) => void] {
   const id = useSyncExternalStore(
     (cb) => {
       petListeners.add(cb);

@@ -1355,11 +1355,11 @@ export function DuelPanel({
                 const selected = targetAddress.toLowerCase() === o.owner.toLowerCase();
                 const nick = nickOf(o.owner);
                 const displayName = nick || o.leadPetName;
-                const petSummary = nick
+                const petList = nick
                   ? o.petNames.slice(0, 2).join(", ") + (o.petNames.length > 2 ? ` +${o.petNames.length - 2}` : "")
                   : o.petNames.length > 1
                     ? o.petNames.slice(1, 3).join(", ") + (o.petNames.length > 3 ? ` +${o.petNames.length - 3}` : "")
-                    : t("common:level", { level: o.level });
+                    : "";
                 return (
                   <button
                     key={o.owner.toLowerCase()}
@@ -1375,7 +1375,7 @@ export function DuelPanel({
                   >
                     <span className="duel-opp-tag">
                       <span className="duel-opp-dot" style={{ background: playerColor(o.owner) }} />
-                      {t("wizard.playerTag", { tag: playerTag(o.owner) })}
+                      {t("common:level", { level: o.level })} · {t("wizard.playerTag", { tag: playerTag(o.owner) })}
                     </span>
                     <div className="duel-opp-avatars">
                       <img src={o.image} alt={displayName} className="duel-opp-avatar pixel" />
@@ -1388,7 +1388,7 @@ export function DuelPanel({
                       )}
                     </div>
                     <span className="duel-opp-name">{displayName}</span>
-                    <span className="duel-opp-lv">{petSummary}</span>
+                    {petList && <span className="duel-opp-lv">{petList}</span>}
                   </button>
                 );
               })}
