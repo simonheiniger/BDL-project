@@ -11430,3 +11430,281 @@ nav.subnav a.active {
   border-color: rgba(253, 224, 71, 0.45);
   background: rgba(253, 224, 71, 0.06);
 }
+
+/* Schicker 3D-Ankleide-Button im Daumenbereich */
+.gm-wardrobe-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(246, 193, 119, 0.55);
+  background: linear-gradient(135deg, rgba(84, 52, 28, 0.88) 0%, rgba(36, 24, 54, 0.94) 55%, rgba(62, 38, 22, 0.9) 100%);
+  box-shadow: 0 4px 0 #140e24, 0 0 16px rgba(246, 193, 119, 0.16);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.gm-wardrobe-cta:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #140e24;
+}
+.gm-wardrobe-cta-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #ffe2a8 0%, #e09f4c 100%);
+  border: 2px solid #2b1a0e;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+.gm-wardrobe-cta-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gm-wardrobe-cta-txt strong {
+  font-size: 0.78rem;
+  color: #ffe6b3;
+  letter-spacing: 0.05em;
+}
+.gm-wardrobe-cta-pill {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(246, 193, 119, 0.16);
+  border: 1px solid rgba(246, 193, 119, 0.45);
+  color: #ffe6b3;
+}
+
+/* Mobile Umkleide: Spiegel + Holz-Kleiderschrank */
+.wd-room {
+  touch-action: pan-y;
+}
+.wd-mirror-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  border: 2px solid #8a5a32;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(255, 224, 150, 0.22), transparent 58%),
+    linear-gradient(180deg, #2a1d3a 0%, #1b1328 72%, #2e1d14 100%);
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.45);
+}
+.wd-mirror-lights {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 2px;
+}
+.wd-mirror-lights span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff3c4;
+  box-shadow: 0 0 8px #ffd166, 0 0 14px rgba(255, 209, 102, 0.65);
+}
+.wd-mirror-frame {
+  position: relative;
+  padding: 6px;
+  border-radius: 16px;
+  border: 3px solid #c68b4a;
+  background: linear-gradient(160deg, rgba(255, 244, 214, 0.16), rgba(20, 15, 36, 0.85));
+  box-shadow: 0 0 0 2px #3b2414, 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.wd-mirror-frame.previewing {
+  border-color: #fde047;
+  box-shadow: 0 0 0 2px #3b2414, 0 0 22px rgba(253, 224, 71, 0.45);
+}
+.wd-mirror-pet {
+  display: block;
+  border-radius: 10px;
+}
+.wd-preview-pill {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.52rem;
+  background: #fde047;
+  color: #191329;
+  border: 1.5px solid #191329;
+  white-space: nowrap;
+}
+.wd-mirror-carpet {
+  width: 140px;
+  height: 10px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(220, 76, 98, 0.72) 0%, rgba(128, 32, 54, 0.55) 68%, transparent 100%);
+}
+.wd-mirror-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wd-closet {
+  padding: 10px;
+  border-radius: 14px;
+  border: 2px solid #754b29;
+  background:
+    repeating-linear-gradient(180deg, rgba(255, 210, 160, 0.03) 0 2px, transparent 2px 18px),
+    linear-gradient(180deg, #271a14 0%, #1c120e 100%);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.55);
+}
+.wd-rail-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wd-rail-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f3d299 0%, #9b6b34 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.wd-rail-label {
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  color: #e6c28b;
+  font-weight: 700;
+}
+.wd-slot-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+}
+.wd-slot-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #5c3b21;
+  background: #2f1f16;
+  color: #e8d5c0;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.wd-slot-chip.worn {
+  border-color: #c99449;
+}
+.wd-slot-chip.active {
+  background: linear-gradient(180deg, #f6c177 0%, #d49442 100%);
+  border-color: #fff2cc;
+  color: #1c120e;
+  font-weight: 700;
+}
+.wd-worn-bar {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(246, 193, 119, 0.1);
+  border: 1px solid rgba(246, 193, 119, 0.35);
+}
+.wd-empty {
+  padding: 16px 10px;
+  text-align: center;
+  align-items: center;
+}
+.wd-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.wd-cubby {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 8px;
+  border-radius: 10px;
+  border: 1.5px solid #5e3c22;
+  border-bottom: 4px solid #422815;
+  background: linear-gradient(180deg, #322118 0%, #241711 100%);
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+.wd-cubby:active {
+  transform: scale(0.97);
+}
+.wd-cubby.active {
+  border-color: #fde047;
+  border-bottom-color: #c9942a;
+  background: radial-gradient(circle at 50% 35%, rgba(253, 224, 71, 0.22), #2a1c13 78%);
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.25);
+}
+.wd-cubby-hook {
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8c5c2b, #e8c37d, #8c5c2b);
+  margin-bottom: 2px;
+}
+.wd-cubby-art {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(12, 9, 20, 0.45);
+}
+.wd-cubby-name {
+  font-size: 0.76rem;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wd-cubby-slot {
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+.wd-cubby-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  background: #fde047;
+  color: #191329;
+}
+.wd-shop-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.wd-shop-row {
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid #5e3c22;
+  background: #2b1d15;
+}

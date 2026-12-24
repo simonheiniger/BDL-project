@@ -237,50 +237,53 @@ export function MobileWardrobeModal({
     );
   };
 
+  const stopTouch = (e: React.TouchEvent) => e.stopPropagation();
+
   return (
     <Modal open={open} title={t("wardrobe.title", { name: pet.name })} onClose={onClose}>
-      <div className="stack-sm">
-        {/* Grosse Live-Vorschau */}
-        <div className="card subtle mb-0 row" style={{ gap: 12, alignItems: "center" }}>
-          <div style={{ position: "relative", flexShrink: 0 }}>
+      <div
+        className="wd-room stack-sm"
+        onTouchStart={stopTouch}
+        onTouchMove={stopTouch}
+        onTouchEnd={stopTouch}
+        onTouchCancel={stopTouch}
+      >
+        {/* Umkleide-Spiegel mit grosser Live-Vorschau */}
+        <div className="wd-mirror-stage">
+          <div className="wd-mirror-lights" aria-hidden>
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+          <div className={`wd-mirror-frame ${dirty ? "previewing" : ""}`}>
             <img
               src={previewSrc ?? pet.image}
               alt={pet.name}
-              width={96}
-              height={96}
-              className="pixel"
-              style={{
-                borderRadius: 12,
-                border: dirty ? "2px solid var(--accent)" : "2px solid var(--line-bright)",
-                boxShadow: dirty ? "0 0 14px rgba(246, 193, 119, 0.35)" : undefined,
-              }}
+              width={148}
+              height={148}
+              className="pixel wd-mirror-pet"
             />
             {dirty && (
-              <span
-                className="badge gold"
-                style={{
-                  position: "absolute",
-                  bottom: -6,
-                  left: "50%",
-                  transform: "translateX(-50%)",
-                  fontSize: "0.52rem",
-                  whiteSpace: "nowrap",
-                }}
-              >
+              <span className="wd-preview-pill pixel-font">
                 {previewBusy ? t("wardrobe.previewLoading") : t("wardrobe.preview")}
               </span>
             )}
           </div>
-          <div className="grow stack-sm" style={{ gap: 4, minWidth: 0 }}>
+          <div className="wd-mirror-carpet" aria-hidden />
+          <div className="wd-mirror-meta">
             <strong className="pixel-font small">{pet.name}</strong>
             <span className="xs" style={{ color: "var(--accent)" }}>
               {t("wardrobe.slotsUsed", { count: wornCount })}
             </span>
-            <span className="xs muted">{t("wardrobe.arenaHint")}</span>
           </div>
+          <span className="xs muted" style={{ textAlign: "center" }}>
+            {t("wardrobe.arenaHint")}
+          </span>
         </div>
 
-        {/* Sub-Tabs: Rucksack vs. Shop */}
+        {/* Sub-Tabs: Kleiderschrank vs. Accessoire-Shop */}
         <div className="row" style={{ gap: 6 }}>
           <button
             type="button"
@@ -304,166 +307,166 @@ export function MobileWardrobeModal({
           </button>
         </div>
 
-        {/* Slot-Filter-Leiste (kompakt & uebersichtlich) */}
-        <div className="row" style={{ gap: 6, overflowX: "auto", paddingBottom: 2 }}>
-          <button
-            type="button"
-            className={`chip small ${slotFilter === "all" ? "active" : ""}`}
-            style={{ flexShrink: 0 }}
-            onClick={() => {
-              sfx.tap();
-              setSlotFilter("all");
-            }}
-          >
-            {t("wardrobe.allSlots")}
-          </button>
-          {ALL_SLOT_KEYS.map((k, idx) => {
-            const worn = findItem(idx);
-            const active = slotFilter === idx;
-            return (
-              <button
-                key={k}
-                type="button"
-                className={`chip small row ${active ? "active" : ""}`}
-                style={{ flexShrink: 0, gap: 4, borderColor: worn && !active ? "var(--accent)" : undefined }}
-                onClick={() => {
-                  sfx.tap();
-                  setSlotFilter(active ? "all" : idx);
-                }}
-              >
-                {worn && <ItemSprite item={worn} size={16} />}
-                <span>{t(`wardrobe.slot.${k}`)}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Holz-Kleiderschrank mit Kleiderstange & Regalfaechern */}
+        <div className="wd-closet stack-sm">
+          <div className="wd-rail-header">
+            <span className="wd-rail-bar" aria-hidden />
+            <span className="xs muted wd-rail-label">{t("wardrobe.closetLabel")}</span>
+            <span className="wd-rail-bar" aria-hidden />
+          </div>
 
-        {busy && <TxStatus pending={busy} error={null} />}
-        {msg && (
-          <StatusBanner kind={msg.kind} onClose={() => setMsg(null)}>
-            {msg.text}
-          </StatusBanner>
-        )}
-
-        {tab === "bag" && (
-          <>
-            {slotFilter !== "all" && findItem(slotFilter) && (
-              <div className="row between card subtle mb-0" style={{ padding: "6px 10px" }}>
-                <span className="xs muted">
-                  {t(`wardrobe.slot.${ALL_SLOT_KEYS[slotFilter]}`)}: <strong>{findItem(slotFilter)!.name}</strong>
-                </span>
+          {/* Slot-Filter-Leiste (Kleiderbuegel) */}
+          <div className="wd-slot-strip">
+            <button
+              type="button"
+              className={`wd-slot-chip ${slotFilter === "all" ? "active" : ""}`}
+              onClick={() => {
+                sfx.tap();
+                setSlotFilter("all");
+              }}
+            >
+              {t("wardrobe.allSlots")}
+            </button>
+            {ALL_SLOT_KEYS.map((k, idx) => {
+              const worn = findItem(idx);
+              const active = slotFilter === idx;
+              return (
                 <button
+                  key={k}
                   type="button"
-                  className="btn ghost small"
-                  disabled={!!busy}
-                  onClick={() => clearSlot(slotFilter)}
-                >
-                  {t("shop.wardrobeUnequip")}
-                </button>
-              </div>
-            )}
-
-            {filteredOwned.length === 0 ? (
-              <div className="card subtle mb-0 stack-sm" style={{ textAlign: "center" }}>
-                <p className="xs muted mb-0">{t("wardrobe.empty")}</p>
-                <button type="button" className="btn secondary small" onClick={() => setTab("shop")}>
-                  {t("wardrobe.goShop")}
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, maxHeight: 240, overflowY: "auto" }}>
-                {filteredOwned.map(({ item }) => {
-                  const active = isSelected(item);
-                  const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
-                  return (
-                    <button
-                      key={`${item.source}-${item.id}`}
-                      type="button"
-                      className="card subtle mb-0 row"
-                      disabled={!!busy}
-                      onClick={() => toggleItem(item)}
-                      style={{
-                        gap: 8,
-                        padding: "8px 10px",
-                        textAlign: "left",
-                        borderColor: active ? "var(--accent)" : undefined,
-                        background: active ? "rgba(246, 193, 119, 0.16)" : undefined,
-                      }}
-                    >
-                      <ItemSprite item={item} size={32} />
-                      <div className="grow" style={{ minWidth: 0 }}>
-                        <strong className="xs" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {item.name}
-                        </strong>
-                        <span className="xs" style={{ fontSize: "0.66rem", color: RARITY[item.rarity]?.color }}>
-                          {t(`wardrobe.slot.${slotKey}`)} {active ? "✓" : ""}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="row" style={{ gap: 8 }}>
-              {wornCount > 0 && (
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  disabled={!!busy}
+                  className={`wd-slot-chip ${active ? "active" : ""} ${worn ? "worn" : ""}`}
                   onClick={() => {
                     sfx.tap();
-                    setD4([0, 0, 0, 0]);
-                    setD3([0, 0, 0]);
+                    setSlotFilter(active ? "all" : idx);
                   }}
                 >
-                  {t("wardrobe.stripAll")}
+                  {worn && <ItemSprite item={worn} size={18} />}
+                  <span>{t(`wardrobe.slot.${k}`)}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                className="btn primary grow"
-                disabled={!!busy || !dirty}
-                onClick={saveOutfit}
-              >
-                <PixelIcon name="crown" size={14} /> {dirty ? t("wardrobe.save") : t("wardrobe.unchanged")}
-              </button>
-            </div>
-          </>
-        )}
-
-        {tab === "shop" && (
-          <div className="stack-sm" style={{ maxHeight: 290, overflowY: "auto" }}>
-            {buyable.map((item) => {
-              const hasIt = ownedSet.has(`${item.source}:${item.id}`);
-              const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
-              return (
-                <div key={`${item.source}-${item.id}`} className="card subtle mb-0 row between" style={{ gap: 8, padding: "8px 10px" }}>
-                  <div className="row" style={{ gap: 8, minWidth: 0 }}>
-                    <ItemSprite item={item} size={34} />
-                    <div style={{ minWidth: 0 }}>
-                      <strong className="small" style={{ display: "block" }}>{item.name}</strong>
-                      <span className="xs muted">
-                        {t(`wardrobe.slot.${slotKey}`)} ·{" "}
-                        {hasIt
-                          ? t("wardrobe.owned")
-                          : t("shop.boxesLeft", { count: Number(item.maxSupply - item.minted) })}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn primary small"
-                    disabled={!!busy}
-                    onClick={() => buyItem(item)}
-                  >
-                    {formatEther(item.price)} ETH
-                  </button>
-                </div>
               );
             })}
           </div>
-        )}
+
+          {busy && <TxStatus pending={busy} error={null} />}
+          {msg && (
+            <StatusBanner kind={msg.kind} onClose={() => setMsg(null)}>
+              {msg.text}
+            </StatusBanner>
+          )}
+
+          {tab === "bag" && (
+            <>
+              {slotFilter !== "all" && findItem(slotFilter) && (
+                <div className="row between wd-worn-bar">
+                  <span className="xs">
+                    {t(`wardrobe.slot.${ALL_SLOT_KEYS[slotFilter]}`)}: <strong>{findItem(slotFilter)!.name}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    disabled={!!busy}
+                    onClick={() => clearSlot(slotFilter)}
+                  >
+                    {t("shop.wardrobeUnequip")}
+                  </button>
+                </div>
+              )}
+
+              {filteredOwned.length === 0 ? (
+                <div className="wd-empty stack-sm">
+                  <p className="xs muted mb-0">{t("wardrobe.empty")}</p>
+                  <button type="button" className="btn secondary small" onClick={() => setTab("shop")}>
+                    {t("wardrobe.goShop")}
+                  </button>
+                </div>
+              ) : (
+                <div className="wd-shelf-grid">
+                  {filteredOwned.map(({ item }) => {
+                    const active = isSelected(item);
+                    const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
+                    return (
+                      <button
+                        key={`${item.source}-${item.id}`}
+                        type="button"
+                        className={`wd-cubby ${active ? "active" : ""}`}
+                        disabled={!!busy}
+                        onClick={() => toggleItem(item)}
+                      >
+                        <span className="wd-cubby-hook" aria-hidden />
+                        <div className="wd-cubby-art">
+                          <ItemSprite item={item} size={44} />
+                        </div>
+                        <strong className="wd-cubby-name">{item.name}</strong>
+                        <span className="wd-cubby-slot" style={{ color: RARITY[item.rarity]?.color }}>
+                          {t(`wardrobe.slot.${slotKey}`)}
+                        </span>
+                        {active && <span className="wd-cubby-badge">{t("wardrobe.onTag")}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="row" style={{ gap: 8, marginTop: 4 }}>
+                {wornCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    disabled={!!busy}
+                    onClick={() => {
+                      sfx.tap();
+                      setD4([0, 0, 0, 0]);
+                      setD3([0, 0, 0]);
+                    }}
+                  >
+                    {t("wardrobe.stripAll")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn primary grow"
+                  disabled={!!busy || !dirty}
+                  onClick={saveOutfit}
+                >
+                  <PixelIcon name="crown" size={14} /> {dirty ? t("wardrobe.save") : t("wardrobe.unchanged")}
+                </button>
+              </div>
+            </>
+          )}
+
+          {tab === "shop" && (
+            <div className="wd-shop-list stack-sm">
+              {buyable.map((item) => {
+                const hasIt = ownedSet.has(`${item.source}:${item.id}`);
+                const slotKey = ALL_SLOT_KEYS[item.slot] ?? "head";
+                return (
+                  <div key={`${item.source}-${item.id}`} className="wd-shop-row row between">
+                    <div className="row" style={{ gap: 10, minWidth: 0 }}>
+                      <ItemSprite item={item} size={40} />
+                      <div style={{ minWidth: 0 }}>
+                        <strong className="small" style={{ display: "block" }}>{item.name}</strong>
+                        <span className="xs muted">
+                          {t(`wardrobe.slot.${slotKey}`)} ·{" "}
+                          {hasIt
+                            ? t("wardrobe.owned")
+                            : t("shop.boxesLeft", { count: Number(item.maxSupply - item.minted) })}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn primary small"
+                      disabled={!!busy}
+                      onClick={() => buyItem(item)}
+                    >
+                      {formatEther(item.price)} ETH
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </Modal>
   );

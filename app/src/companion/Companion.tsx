@@ -355,14 +355,17 @@ function PocketPetStage({
   const rarityCls = view.egg ? "common" : String(view.attrs.Seltenheit ?? "Common").toLowerCase();
   const stageBgCls = housed && house ? `tier-${house.tier}` : "homeless";
 
+  const modalOpen = wardrobeOpen || hatchOpen || releaseOpen;
+
   function onStageTouchStart(e: React.TouchEvent<HTMLElement>) {
-    if (!canSwitch || e.touches.length !== 1) return;
+    if (!canSwitch || modalOpen || e.touches.length !== 1) return;
     swipedRef.current = false;
     const pt = e.touches[0];
     touchRef.current = { x: pt.clientX, y: pt.clientY, lock: null, dx: 0 };
   }
 
   function onStageTouchMove(e: React.TouchEvent<HTMLElement>) {
+    if (modalOpen) return;
     const st = touchRef.current;
     if (!st || e.touches.length !== 1) return;
     const pt = e.touches[0];
@@ -699,7 +702,7 @@ function PocketPetStage({
         </div>
       )}
 
-      {/* ANZIEHEN-BUTTON GUT SICHTBAR IM DAUMENBEREICH */}
+      {/* ANKLEIDE-BUTTON GUT SICHTBAR IM DAUMENBEREICH */}
       {!view.egg && !view.dead && (() => {
         const eq = Number(view.pet.equipped);
         const worn = view.worn;
@@ -709,8 +712,7 @@ function PocketPetStage({
         return (
           <button
             type="button"
-            className="btn secondary full row"
-            style={{ justifyContent: "center", gap: 8 }}
+            className="gm-wardrobe-cta"
             disabled={!!busy}
             onClick={() => {
               sfx.tap();
@@ -718,8 +720,16 @@ function PocketPetStage({
               setWardrobeOpen(true);
             }}
           >
-            <PixelIcon name="bag" size={16} />
-            <span>{t("stage.dressUpSlots", { count: wornCount })}</span>
+            <span className="gm-wardrobe-cta-icon">
+              <PixelIcon name="bag" size={20} />
+            </span>
+            <span className="gm-wardrobe-cta-txt">
+              <strong className="pixel-font">{t("stage.dressUp")}</strong>
+              <span className="xs muted">{t("stage.dressUpSub", { count: wornCount })}</span>
+            </span>
+            <span className="gm-wardrobe-cta-pill">
+              <PixelIcon name="arrowRight" size={14} />
+            </span>
           </button>
         );
       })()}
