@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { loadPlayerNicknames } from "../playerNames";
 import { sendAsCaretaker } from "../caretaker";
 import { API_BASE } from "../native";
 import { apiErrorText } from "../i18n";
@@ -86,11 +87,11 @@ export function WeeklyChallenge({
   const { data: boardPets } = useChainQuery(
     ["weeklyBoardPets", boardIds.join(",")],
     async (client, ct) => {
-      const out: Record<string, { name: string; image: string }> = {};
+      const out: Record<string, { name: string; image: string; owner: string }> = {};
       await Promise.all(
         boardIds.map(async (id) => {
           const v = await loadPet(client, ct, BigInt(id)).catch(() => null);
-          if (v) out[id] = { name: v.name, image: v.image };
+          if (v) out[id] = { name: v.name, image: v.image, owner: v.owner };
         }),
       );
       return out;
@@ -484,20 +485,25 @@ export function WeeklyChallenge({
           <p className="muted small mb-0">{t("weekly.empty")}</p>
         ) : (
           <ol className="weekly-board">
-            {data.top.map((e) => {
-              const bp = boardPets?.[e.petId];
-              return (
-                <li key={e.petId} className={`weekly-row ${isMine(e.petId) ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}>
-                  <span className="weekly-rank">{e.rank}</span>
-                  {bp?.image ? <img src={bp.image} alt="" className="pixel weekly-avatar" /> : <span className="weekly-avatar" />}
-                  <span className="grow weekly-name">
-                    {bp?.name ?? `#${e.petId}`}
-                    {isMine(e.petId) && <span className="badge ok">{t("weekly.mine")}</span>}
-                  </span>
-                  <strong className="weekly-score">{t("weekly.points", { score: e.score })}</strong>
-                </li>
-              );
-            })}
+            {(() => {
+              const nicks = loadPlayerNicknames();
+              return data.top.map((e) => {
+                const bp = boardPets?.[e.petId];
+                const nick = bp?.owner ? nicks[bp.owner.toLowerCase()] : "";
+                return (
+                  <li key={e.petId} className={`weekly-row ${isMine(e.petId) ? "mine" : ""} ${e.rank <= 3 ? `top${e.rank}` : ""}`}>
+                    <span className="weekly-rank">{e.rank}</span>
+                    {bp?.image ? <img src={bp.image} alt="" className="pixel weekly-avatar" /> : <span className="weekly-avatar" />}
+                    <span className="grow weekly-name">
+                      {bp?.name ?? `#${e.petId}`}
+                      {nick ? <span className="xs muted"> · {nick}</span> : null}
+                      {isMine(e.petId) && <span className="badge ok">{t("weekly.mine")}</span>}
+                    </span>
+                    <strong className="weekly-score">{t("weekly.points", { score: e.score })}</strong>
+                  </li>
+                );
+              });
+            })()}
           </ol>
         )}
       </section>

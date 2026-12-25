@@ -59,18 +59,14 @@ export async function loadActiveOffers(pc: PublicClient, c: Contracts): Promise<
 /** Alle lebenden fremden Pets im Netzwerk laden (fuer "Angebot machen") */
 export async function loadForeignPets(pc: PublicClient, c: Contracts, myAddress: Address): Promise<PetView[]> {
   const total = Number(
-    ((await pc.readContract({ ...c.PetNFT, functionName: "totalSupply" }).catch(() => 0n)) as bigint),
+    ((await pc.readContract({ ...c.PetNFT, functionName: "totalMinted" }).catch(() => 0n)) as bigint),
   );
   if (total === 0) return [];
-  const ids = await Promise.all(
-    Array.from({ length: total }, (_, i) =>
-      pc.readContract({ ...c.PetNFT, functionName: "tokenByIndex", args: [BigInt(i)] }) as Promise<bigint>,
-    ),
-  );
+  const ids = Array.from({ length: total }, (_, i) => BigInt(i + 1));
   const me = myAddress.toLowerCase();
   const views = await Promise.all(ids.map((id) => loadPet(pc, c, id).catch(() => null)));
   return views
-    .filter((v): v is PetView => !!v && !v.dead && v.owner.toLowerCase() !== me)
+    .filter((v): v is PetView => !!v && !v.dead && !v.egg && v.owner.toLowerCase() !== me)
     .sort((a, b) => Number(b.pet.level - a.pet.level) || Number(a.id - b.id));
 }
 

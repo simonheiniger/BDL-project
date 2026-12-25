@@ -1566,21 +1566,24 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
           width={VIEW_W}
           height={VIEW_H}
           className="moorhuhn-canvas"
-          onPointerEnter={() => {
-            stateRef.current.mouseIn = true;
+          style={{ touchAction: "none" }}
+          onPointerEnter={(e) => {
+            if (e.pointerType !== "touch") stateRef.current.mouseIn = true;
           }}
           onPointerLeave={() => {
             stateRef.current.mouseIn = false;
           }}
           onPointerMove={(e) => {
-            const p = toCanvasCoords(e.clientX, e.clientY);
-            stateRef.current.mouseX = p.x;
-            stateRef.current.mouseY = p.y;
+            if (e.pointerType !== "touch") {
+              const p = toCanvasCoords(e.clientX, e.clientY);
+              stateRef.current.mouseX = p.x;
+              stateRef.current.mouseY = p.y;
+            }
             if (dragRef.current && dragRef.current.id === e.pointerId) {
               const dx = e.clientX - dragRef.current.startX;
-              if (Math.abs(dx) > 10) dragRef.current.moved = true;
+              if (Math.abs(dx) > 24) dragRef.current.moved = true;
               if (dragRef.current.moved) {
-                stateRef.current.camX = Math.max(0, Math.min(MAX_CAM, dragRef.current.startCam - dx * 1.2));
+                stateRef.current.camX = Math.max(0, Math.min(MAX_CAM, dragRef.current.startCam - dx * 1.1));
               }
             }
           }}
@@ -1591,9 +1594,8 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
               return;
             }
             const p = toCanvasCoords(e.clientX, e.clientY);
-            stateRef.current.mouseX = p.x;
-            stateRef.current.mouseY = p.y;
             if (e.pointerType === "touch") {
+              stateRef.current.mouseIn = false;
               dragRef.current = {
                 id: e.pointerId,
                 startX: e.clientX,
@@ -1601,6 +1603,8 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
                 moved: false,
               };
             } else {
+              stateRef.current.mouseX = p.x;
+              stateRef.current.mouseY = p.y;
               fireAt(p.x, p.y);
             }
           }}
@@ -1612,6 +1616,11 @@ export function MoorhuhnGame({ seed, onDone }: NewGameProps) {
                 const p = toCanvasCoords(e.clientX, e.clientY);
                 fireAt(p.x, p.y);
               }
+            }
+          }}
+          onPointerCancel={(e) => {
+            if (dragRef.current && dragRef.current.id === e.pointerId) {
+              dragRef.current = null;
             }
           }}
         />

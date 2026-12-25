@@ -644,6 +644,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const pc = usePublicClient();
   const chainId = useChainId();
   const qc = useQueryClient();
+  const [marketTab, setMarketTab] = useState<"listings" | "offers" | "sell">("listings");
   const [sellPetId, setSellPetId] = useSelectedPet();
   const [priceStr, setPriceStr] = useState("0.02");
   const [offerPetId, setOfferPetId] = useState("");
@@ -805,8 +806,31 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
         </section>
       )}
 
-      <section className="card stack-sm mb-0">
-        <h3 className="mb-0">{t("shop.marketTitle")}</h3>
+      <div className="row" style={{ gap: 6 }}>
+        {(
+          [
+            ["listings", t("shop.marketTabListings")],
+            ["offers", t("shop.marketTabOffers")],
+            ["sell", t("shop.marketTabSell")],
+          ] as const
+        ).map(([k, lbl]) => (
+          <button
+            key={k}
+            type="button"
+            className={`btn small grow ${marketTab === k ? "primary" : "ghost"}`}
+            onClick={() => {
+              sfx.tap();
+              setMarketTab(k);
+            }}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>
+
+      {marketTab === "listings" && (
+        <section className="card stack-sm mb-0">
+          <h3 className="mb-0">{t("shop.marketTitle")}</h3>
         {!marketData || marketData.rows.length === 0 ? (
           <p className="xs muted mb-0">{t("shop.marketEmpty")}</p>
         ) : (
@@ -869,8 +893,11 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
             );
           })
         )}
-      </section>
+        </section>
+      )}
 
+      {marketTab === "offers" && (
+      <>
       <section className="card stack-sm mb-0">
         <h3 className="mb-0">{t("shop.offersMakeTitle")}</h3>
         {foreignPets.length === 0 ? (
@@ -991,8 +1018,10 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
           ))}
         </section>
       )}
+      </>
+      )}
 
-      {sellable.length > 0 && (
+      {marketTab === "sell" && sellable.length > 0 && (
         <section className="card stack-sm mb-0">
           <h3 className="mb-0">{t("shop.marketSellTitle")}</h3>
           <div className="gm-pet-strip">
