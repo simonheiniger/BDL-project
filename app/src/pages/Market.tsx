@@ -103,11 +103,12 @@ export default function Market() {
     if (!c || !pc || !selectedSellPet) return;
     setSellErr(null);
     let priceWei: bigint;
+    const cleanPrice = (sellPrice || "").replace(/\s*eth\s*$/i, "").replace(",", ".").trim();
     try {
-      priceWei = parseEther((sellPrice || "").trim());
+      priceWei = parseEther(cleanPrice);
       if (priceWei <= 0n) throw new Error("Preis muss grösser als 0 sein.");
     } catch {
-      setSellErr("Bitte einen gültigen Preis > 0 ETH eingeben (z. B. 0.05).");
+      setSellErr("Bitte einen gültigen Preis > 0 ETH eingeben (z. B. 0.05 oder 100).");
       return;
     }
 
@@ -324,12 +325,12 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
     if (!c || !pc || !selectedTarget) return;
     setErr(null);
     let wei: bigint;
-    const clean = offerEth.replace(",", ".").trim();
+    const clean = offerEth.replace(/\s*eth\s*$/i, "").replace(",", ".").trim();
     try {
       wei = parseEther(clean);
       if (wei <= 0n) throw new Error();
     } catch {
-      setErr("Bitte einen gültigen Betrag > 0 ETH eingeben (z. B. 0.03).");
+      setErr("Bitte einen gültigen Betrag > 0 ETH eingeben (z. B. 0.03 oder 100).");
       return;
     }
     const st = await readPetAccountState(pc, selectedTarget.account);

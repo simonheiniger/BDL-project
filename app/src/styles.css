@@ -157,6 +157,19 @@ code {
   background: linear-gradient(180deg, #271f4a 0%, #181232 100%);
   box-shadow: 0 0 10px rgba(246, 211, 101, 0.2);
 }
+.gm-market-subtabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: stretch;
+}
+.gm-market-subtabs .btn {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 7px 6px;
+  font-size: 0.68rem;
+}
 
 header.topbar {
   display: flex;

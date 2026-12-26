@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useChainId, usePublicClient } from "wagmi";
+import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address } from "viem";
 import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
 import { config } from "../wagmi";
@@ -19,7 +19,7 @@ import {
   type Item,
   type PetView,
 } from "../hooks";
-import { sendAsCaretaker } from "../caretaker";
+import { caretakerAddress, sendAsCaretaker } from "../caretaker";
 import { Modal, StatusBanner, TxStatus, tierInfo } from "../components/common";
 import { HatchModal } from "../components/Hatch";
 import { Confetti, ItemReel, ItemTile, OddsLegend, playFanfare } from "../components/Loot";
@@ -638,12 +638,29 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
   );
 }
 
+const MAX_UINT96 = (1n << 96n) - 1n;
+const GAS_STATION_MAX = parseEther("0.15");
+const GAS_MIN_BUFFER = parseEther("0.00025");
+
+function parseEthInput(raw: string): { clean: string; wei: bigint } | null {
+  const clean = raw.replace(/\s*eth\s*$/i, "").replace(",", ".").trim();
+  if (!clean) return null;
+  try {
+    const wei = parseEther(clean);
+    if (wei <= 0n || wei > MAX_UINT96) return null;
+    return { clean, wei };
+  } catch {
+    return null;
+  }
+}
+
 function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] }) {
   const { t } = useTranslation(["companion", "common"]);
   const c = useContracts();
   const pc = usePublicClient();
   const chainId = useChainId();
   const qc = useQueryClient();
+  const { data: phoneBal } = useBalance({ address: caretakerAddress(), chainId });
   const [marketTab, setMarketTab] = useState<"listings" | "offers" | "sell">("listings");
   const [sellPetId, setSellPetId] = useSelectedPet();
   const [priceStr, setPriceStr] = useState("0.02");
@@ -806,7 +823,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
         </section>
       )}
 
-      <div className="row" style={{ gap: 6 }}>
+      <div className="gm-market-subtabs">
         {(
           [
             ["listings", t("shop.marketTabListings")],
@@ -817,7 +834,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
           <button
             key={k}
             type="button"
-            className={`btn small grow ${marketTab === k ? "primary" : "ghost"}`}
+            className={`btn small ${marketTab === k ? "primary" : "ghost"}`}
             onClick={() => {
               sfx.tap();
               setMarketTab(k);
@@ -940,43 +957,56 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
             <div className="row" style={{ gap: 8 }}>
               <input
                 className="grow"
+                type="text"
                 value={offerEth}
                 onChange={(e) => setOfferEth(e.target.value)}
                 inputMode="decimal"
                 placeholder={t("shop.offersAmountPh")}
+                aria-label={t("shop.offersAmountPh")}
               />
-              <button
-                type="button"
-                className="btn primary small"
-                disabled={!!busy || !selForeign}
-                onClick={() => {
-                  if (!selForeign || !c || !pc) return;
-                  const clean = offerEth.replace(",", ".").trim();
-                  let wei: bigint;
-                  try {
-                    wei = parseEther(clean);
-                    if (wei <= 0n) throw new Error();
-                  } catch {
-                    return;
-                  }
-                  void runTx(t("shop.offersSending"), t("shop.offersSent"), async () => {
-                    const chain = config.chains.find((x) => x.id === chainId)!;
-                    const st = await readPetAccountState(pc, selForeign.account);
-                    await sendAsCaretaker({
-                      pc,
-                      chain,
-                      target: c.Marketplace,
-                      functionName: "makeOfferFor",
-                      args: [selForeign.id, st, BigInt(offerDays) * 86400n, owner],
-                      value: wei,
-                    });
-                    notifyNewOffer(selForeign.owner, selForeign.name, clean, owner);
-                  });
-                }}
-              >
-                {t("shop.offersSend")}
-              </button>
+              <span className="xs muted" style={{ fontWeight: 700 }}>
+                ETH
+              </span>
             </div>
+            <button
+              type="button"
+              className="btn primary small full"
+              disabled={!!busy || !selForeign}
+              onClick={() => {
+                if (!selForeign || !c || !pc) return;
+                const parsed = parseEthInput(offerEth);
+                if (!parsed) {
+                  setMsg({ kind: "err", text: t("shop.invalidAmount") });
+                  return;
+                }
+                const { clean, wei } = parsed;
+                if (wei > GAS_STATION_MAX && phoneBal && phoneBal.value < wei + GAS_MIN_BUFFER) {
+                  setMsg({
+                    kind: "err",
+                    text: t("shop.offersLowPhoneBal", {
+                      amount: clean,
+                      bal: Number(formatEther(phoneBal.value)).toFixed(3),
+                    }),
+                  });
+                  return;
+                }
+                void runTx(t("shop.offersSending"), t("shop.offersSent"), async () => {
+                  const chain = config.chains.find((x) => x.id === chainId)!;
+                  const st = await readPetAccountState(pc, selForeign.account);
+                  await sendAsCaretaker({
+                    pc,
+                    chain,
+                    target: c.Marketplace,
+                    functionName: "makeOfferFor",
+                    args: [selForeign.id, st, BigInt(offerDays) * 86400n, owner],
+                    value: wei,
+                  });
+                  notifyNewOffer(selForeign.owner, selForeign.name, clean, owner);
+                });
+              }}
+            >
+              {t("shop.offersSend")}
+            </button>
           </>
         )}
       </section>
@@ -1021,68 +1051,78 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
       </>
       )}
 
-      {marketTab === "sell" && sellable.length > 0 && (
+      {marketTab === "sell" && (
         <section className="card stack-sm mb-0">
           <h3 className="mb-0">{t("shop.marketSellTitle")}</h3>
-          <div className="gm-pet-strip">
-            {sellable.map((p) => (
+          {sellable.length === 0 ? (
+            <p className="xs muted mb-0">{t("shop.marketNoSellable")}</p>
+          ) : (
+            <>
+              <div className="gm-pet-strip">
+                {sellable.map((p) => (
+                  <button
+                    key={p.id.toString()}
+                    type="button"
+                    className={`gm-pet-pill ${selPet?.id === p.id ? "active" : ""}`}
+                    onClick={() => setSellPetId(p.id.toString())}
+                  >
+                    <img src={p.image} alt={p.name} width={24} height={24} className="pixel" />
+                    <div className="gm-pet-pill-txt">
+                      <strong>{p.name}</strong>
+                      <span>{t("common:level", { level: Number(p.pet.level) })}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  className="grow"
+                  type="text"
+                  value={priceStr}
+                  onChange={(e) => setPriceStr(e.target.value)}
+                  inputMode="decimal"
+                  placeholder={t("shop.marketPricePh")}
+                  aria-label={t("shop.marketPricePh")}
+                />
+                <span className="xs muted" style={{ fontWeight: 700 }}>
+                  ETH
+                </span>
+              </div>
               <button
-                key={p.id.toString()}
                 type="button"
-                className={`gm-pet-pill ${selPet?.id === p.id ? "active" : ""}`}
-                onClick={() => setSellPetId(p.id.toString())}
+                className="btn secondary small full"
+                disabled={!!busy || !selPet}
+                onClick={() => {
+                  if (!selPet || !c || !pc) return;
+                  const parsed = parseEthInput(priceStr);
+                  if (!parsed) {
+                    setMsg({ kind: "err", text: t("shop.invalidAmount") });
+                    return;
+                  }
+                  const { wei } = parsed;
+                  void runTx(t("shop.marketListing"), t("shop.marketListed"), async () => {
+                    const chain = config.chains.find((x) => x.id === chainId)!;
+                    await sendAsCaretaker({
+                      pc,
+                      chain,
+                      target: c.PetNFT,
+                      functionName: "approveFor",
+                      args: [c.Marketplace.address, selPet.id],
+                    });
+                    await sendAsCaretaker({
+                      pc,
+                      chain,
+                      target: c.Marketplace,
+                      functionName: "list",
+                      args: [selPet.id, wei],
+                    });
+                  });
+                }}
               >
-                <img src={p.image} alt={p.name} width={24} height={24} className="pixel" />
-                <div className="gm-pet-pill-txt">
-                  <strong>{p.name}</strong>
-                  <span>{t("common:level", { level: Number(p.pet.level) })}</span>
-                </div>
+                {t("shop.marketList")}
               </button>
-            ))}
-          </div>
-          <div className="row" style={{ gap: 8 }}>
-            <input
-              className="grow"
-              value={priceStr}
-              onChange={(e) => setPriceStr(e.target.value)}
-              inputMode="decimal"
-              placeholder={t("shop.marketPricePh")}
-            />
-            <button
-              type="button"
-              className="btn secondary small"
-              disabled={!!busy || !selPet}
-              onClick={() => {
-                if (!selPet || !c || !pc) return;
-                let wei: bigint;
-                try {
-                  wei = parseEther(priceStr.replace(",", ".").trim());
-                  if (wei <= 0n) throw new Error();
-                } catch {
-                  return;
-                }
-                void runTx(t("shop.marketListing"), t("shop.marketListed"), async () => {
-                  const chain = config.chains.find((x) => x.id === chainId)!;
-                  await sendAsCaretaker({
-                    pc,
-                    chain,
-                    target: c.PetNFT,
-                    functionName: "approveFor",
-                    args: [c.Marketplace.address, selPet.id],
-                  });
-                  await sendAsCaretaker({
-                    pc,
-                    chain,
-                    target: c.Marketplace,
-                    functionName: "list",
-                    args: [selPet.id, wei],
-                  });
-                });
-              }}
-            >
-              {t("shop.marketList")}
-            </button>
-          </div>
+            </>
+          )}
         </section>
       )}
     </div>
