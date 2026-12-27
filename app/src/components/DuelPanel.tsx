@@ -26,6 +26,7 @@ import {
 import { MoorhuhnGame } from "./MoorhuhnGame";
 import { HexFlowGame } from "./HexFlowGame";
 import { ArrowEscapeGame } from "./ArrowEscapeGame";
+import { codeFeedback } from "../../api/_games";
 
 type DuelMeta = {
   targetAddress: string | null;
@@ -205,69 +206,150 @@ function CodeDuelGame({ seed, onDone }: { seed: string; onDone: (score: number) 
     return out;
   }, [seed]);
 
-  const [input, setInput] = useState("");
-  const [guesses, setGuesses] = useState<{ g: string; exact: number; near: number }[]>([]);
+  const [input, setInput] = useState<number[]>([]);
+  const [guesses, setGuesses] = useState<{ digits: number[]; marks: (0 | 1 | 2)[] }[]>([]);
+  const [done, setDone] = useState(false);
   const [startMs] = useState(() => Date.now());
+  const doneTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (doneTimerRef.current !== null) window.clearTimeout(doneTimerRef.current);
+    };
+  }, []);
+
+  // Bester bekannter Status je Ziffer fuer die Tastatur (gruen > orange > grau)
+  const keyMark = useMemo(() => {
+    const m: (0 | 1 | 2 | undefined)[] = Array(10).fill(undefined);
+    for (const row of guesses) {
+      row.digits.forEach((d, i) => {
+        m[d] = Math.max(m[d] ?? 0, row.marks[i]) as 0 | 1 | 2;
+      });
+    }
+    return m;
+  }, [guesses]);
+
+  const press = (d: number) => {
+    if (done) return;
+    sfx.tap();
+    setInput((cur) => (cur.length < 4 ? [...cur, d] : cur));
+  };
+
+  const back = () => {
+    if (done) return;
+    sfx.tap();
+    setInput((cur) => cur.slice(0, -1));
+  };
 
   function submit() {
-    const clean = input.replace(/\D/g, "").slice(0, 4);
-    if (clean.length !== 4) return;
-    const arr = clean.split("").map(Number);
-    let exact = 0;
-    let near = 0;
-    for (let i = 0; i < 4; i++) {
-      if (arr[i] === secret[i]) exact++;
-      else if (secret.includes(arr[i])) near++;
-    }
-    const next = [...guesses, { g: clean, exact, near }];
+    if (done || input.length !== 4) return;
+    const marks = codeFeedback(secret, input);
+    const exact = marks.filter((m) => m === 2).length;
+    const near = marks.filter((m) => m === 1).length;
+    const next = [...guesses, { digits: input, marks }];
     setGuesses(next);
-    setInput("");
+    setInput([]);
     if (exact === 4) {
+      setDone(true);
       sfx.win();
       const sec = Math.max(1, Math.floor((Date.now() - startMs) / 1000));
       const score = Math.max(50, 1000 - (next.length - 1) * 120 - sec * 3);
-      onDone(score);
+      doneTimerRef.current = window.setTimeout(() => onDone(score), 700);
     } else if (next.length >= 6) {
+      setDone(true);
       sfx.miss();
-      onDone(exact * 40 + near * 15);
+      const score = exact * 40 + near * 15;
+      doneTimerRef.current = window.setTimeout(() => onDone(score), 900);
     } else {
       sfx.tap();
     }
   }
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (done) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        press(Number(e.key));
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        back();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const rows = Array.from({ length: 6 }, (_, r) =>
+    r < guesses.length ? guesses[r].digits : r === guesses.length && !done ? input : [],
+  );
+  const solved = done && guesses.length > 0 && guesses[guesses.length - 1].marks.every((m) => m === 2);
+
   return (
-    <div className="arc-cabinet">
+    <div className="arc-cabinet codegame">
       <ArcadeHud
         title={t("code.title")}
-        timer={`${Math.min(6, guesses.length + 1)}/6`}
+        timer={`${Math.min(6, guesses.length + (done ? 0 : 1))}/6`}
         score={guesses.length}
         scoreLabel={t("code.tries")}
       />
-      <div className="xs muted" style={{ textAlign: "center" }}>
-        {t("code.hint")}
-      </div>
-      <div className="row">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value.replace(/\D/g, "").slice(0, 4))}
-          placeholder="1234"
-          inputMode="numeric"
-          className="grow code-duel-input"
-          onKeyDown={(e) => e.key === "Enter" && submit()}
-        />
-        <button type="button" className="btn primary arc-ctrl" style={{ minHeight: 48 }} onClick={submit} disabled={input.length !== 4}>
-          {t("code.check")}
-        </button>
-      </div>
-      {guesses.map((x, i) => (
-        <div key={i} className="row between small code-duel-row">
-          <code className="pixel-font" style={{ fontSize: "0.95rem", letterSpacing: "0.18em" }}>{x.g}</code>
-          <span>
-            <strong style={{ color: "var(--ok)" }}>{t("code.exact", { count: x.exact })}</strong> ·{" "}
-            <strong style={{ color: "var(--accent)" }}>{t("code.near", { count: x.near })}</strong>
-          </span>
+      <div className="code-top">
+        <div className="xs muted" style={{ textAlign: "center" }}>
+          {t("code.hint")}
         </div>
-      ))}
+        <div className="code-legend-row">
+          <span><i className="code-dot g" /> {t("code.legendRight")}</span>
+          <span><i className="code-dot y" /> {t("code.legendWrongPlace")}</span>
+          <span><i className="code-dot n" /> {t("code.legendMiss")}</span>
+        </div>
+      </div>
+      <div className="code-board arc-screen">
+        {rows.map((row, r) => (
+          <div key={r} className={`code-row ${r === guesses.length && !done ? "current" : ""}`}>
+            {Array.from({ length: 4 }, (_, i) => {
+              const mark = r < guesses.length ? guesses[r].marks[i] : undefined;
+              const cls = mark === 2 ? "g" : mark === 1 ? "y" : mark === 0 ? "n" : row[i] !== undefined ? "filled" : "";
+              return (
+                <div key={i} className={`code-cell ${cls}`} style={{ animationDelay: `${i * 75}ms` }}>
+                  {row[i] ?? ""}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {done && !solved && (
+        <p className="small row" style={{ justifyContent: "center", gap: 6, margin: "4px 0" }}>
+          <PixelIcon name="lock" size={16} />
+          <span>{t("code.secretWas", { code: secret.join(" ") })}</span>
+        </p>
+      )}
+      {!done && (
+        <div className="code-pad">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((d) => {
+            const m = keyMark[d];
+            return (
+              <button
+                key={d}
+                type="button"
+                className={`code-key arc-ctrl ${m === 2 ? "g" : m === 1 ? "y" : m === 0 ? "n" : ""}`}
+                onClick={() => press(d)}
+              >
+                {d}
+              </button>
+            );
+          })}
+          <button type="button" className="code-key wide arc-ctrl" onClick={back} aria-label={t("code.delete")}>
+            <PixelIcon name="arrowLeft" size={16} />
+          </button>
+          <button type="button" className="code-key wide ok arc-ctrl" onClick={submit} disabled={input.length !== 4}>
+            OK
+          </button>
+        </div>
+      )}
     </div>
   );
 }

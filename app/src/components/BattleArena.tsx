@@ -26,7 +26,7 @@ import {
   type ArenaSummary,
   type BossDifficulty,
 } from "../../api/_battle";
-import { WEEKLY_REWARD_XP, endlessWeeklyClaimNonceKey, weeklyXpChunks } from "../../api/_challenge";
+import { WEEKLY_REWARD_XP, endlessWeeklyClaimNonceKey, weekEnd, weeklyXpChunks } from "../../api/_challenge";
 
 /** Rendert den echten 16-Bit Pixel-Art Boss-Sprite als gestochen scharfe Vorschau auf der Boss-Karte */
 export function BossSpritePreview({
@@ -117,11 +117,17 @@ function EndlessBoard({
   const [data, setData] = useState<{
     week: number;
     prevWeek?: number;
+    endsAt?: number;
     rewards?: readonly number[];
     top: EndlessEntry[];
     prev: EndlessEntry[];
     me: EndlessEntry[];
   } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(i);
+  }, []);
   useEffect(() => {
     let stale = false;
     fetch(`${API_BASE}/api/battle`, {
@@ -286,6 +292,17 @@ function EndlessBoard({
   }
 
   if (!data) return null;
+  const endsAt = data.endsAt ?? weekEnd(data.week);
+  const left = Math.max(0, endsAt - now);
+  const d = Math.floor(left / 86_400_000);
+  const h = Math.floor((left % 86_400_000) / 3_600_000);
+  const m = Math.floor((left % 3_600_000) / 60_000);
+  const timeLeft =
+    d > 0
+      ? t("endless.time.days", { d, h })
+      : h > 0
+        ? t("endless.time.hours", { h, m })
+        : t("endless.time.minutes", { m });
   const mine = data.me[0];
   const fullPrevXp = myPrevEntry ? (rewards[myPrevEntry.rank - 1] ?? 0) : 0;
   const prevChunks = myPrevEntry ? (claimInfo?.direct ? [fullPrevXp] : weeklyXpChunks(fullPrevXp)) : [];
@@ -306,6 +323,7 @@ function EndlessBoard({
           <PixelIcon name="trophy" size={16} />
           <span>{t("endless.board")}</span>
         </h3>
+        <span className="badge gold">{t("endless.endsIn", { time: timeLeft })}</span>
         <span className="xs muted">
           {t("endless.rewards", { first: rewards[0], second: rewards[1], third: rewards[2] })}
         </span>

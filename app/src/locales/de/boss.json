@@ -504,6 +504,12 @@
     "fight": "ENDLOS STARTEN ▶",
     "rewardInfo": "bis +{{max}} XP · Rangliste",
     "board": "Rangliste Boss-Endlos (diese Woche)",
+    "endsIn": "Endet in {{time}}",
+    "time": {
+      "days": "{{d}} T. {{h}} Std.",
+      "hours": "{{h}} Std. {{m}} Min.",
+      "minutes": "{{m}} Min."
+    },
     "empty": "Noch niemand diese Woche – schaffst du Welle 2?",
     "row": "Welle {{wave}} · {{kills}} Kills",
     "lastWeek": "Letzte Woche",

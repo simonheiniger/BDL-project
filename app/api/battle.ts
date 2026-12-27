@@ -24,6 +24,7 @@ import {
   WEEKLY_REWARD_XP,
   endlessWeeklyClaimNonceKey,
   rankValue,
+  weekEnd,
   weekIndex,
   weeklyXpChunks,
 } from "./_challenge.js";
@@ -243,7 +244,7 @@ export async function POST(request: Request): Promise<Response> {
           ...endlessScoreParts(Math.floor(Number(x.value) / 1_000_000)),
         };
       });
-    return json({ week, prevWeek: week - 1, rewards: WEEKLY_REWARD_XP, top, prev: prevTop, me });
+    return json({ week, prevWeek: week - 1, endsAt: weekEnd(week), rewards: WEEKLY_REWARD_XP, top, prev: prevTop, me });
   }
 
   // Wochenpreis Boss-Endlos der Vorwoche abholen (Platz 1-3: 1200 / 900 / 600 XP direkt ueber WeeklyRewards, sonst 300-XP-Pakete ueber PetProgression)

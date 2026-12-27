@@ -23,7 +23,12 @@
     "hint": "Errate die 4 verschiedenen Ziffern:",
     "check": "PRÜFEN",
     "exact": "{{count}} richtig",
-    "near": "{{count}} falsche Stelle"
+    "near": "{{count}} falsche Stelle",
+    "legendRight": "richtig",
+    "legendWrongPlace": "falscher Platz",
+    "legendMiss": "nicht im Code",
+    "secretWas": "Der Code war {{code}}",
+    "delete": "Löschen"
   },
   "errors": {
     "badStake": "Ungültiger Einsatz (z. B. 0.001).",
