@@ -38,7 +38,8 @@ export async function enableJournal(label: string): Promise<() => void> {
   const provider = ethers.provider;
   const { chainId } = await provider.getNetwork();
   const file = path.join(SEED_DIR, `journal-${chainId}.json`);
-  const genesis = (await provider.getBlock(0))!.hash!;
+  // Lokale Chains fangen bei jedem Start neu an -> am ersten Block erkennen. Oeffentliche RPCs liefern ihn nicht mehr.
+  const genesis = network.name === "baseSepolia" ? `chain-${chainId}` : (await provider.getBlock(0))!.hash!;
 
   const key = process.env.PRIVATE_KEY;
   if (network.name === "baseSepolia" && !key) throw new Error("PRIVATE_KEY fehlt (contracts/.env)");

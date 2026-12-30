@@ -68,8 +68,8 @@ Das Handy erhält einen eigenen Schlüssel, der **nur pflegen** darf (`authorize
 | **Handy** | Android-App (Capacitor) bzw. iPhone in Safari; Caretaker-Delegation nur für Pflege |
 | **Namen** | Zufallsname ab Schlüpfen, einmal pro Pet frei umbenennbar (`PetNames`) |
 
-Contract-Adressen: `app/src/contracts/deployments.json`, Schlüssel `84532` (Stand Dezember 2026 noch nicht deployt; `24888` = altes, zurückgesetztes Kurs-Testnetz) – z. B. PetNFT
-`0xdbF1CB4087c7c39E4Cf2da730D5Dfd2d4CDD4f49`.
+Contract-Adressen: `app/src/contracts/deployments.json`, Schlüssel `84532` (deployt am 30. Dezember 2026 mit `COOLDOWN=14400 MAX_PER_DAY=6`; `24888` = altes, zurückgesetztes Kurs-Testnetz) – z. B. PetNFT
+`0x71C38C1E2F9EF2702012fee341aC400365087871`.
 
 ---
 
