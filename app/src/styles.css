@@ -4013,10 +4013,6 @@ tr.mine {
   .wheel-won .bulb,
   .loot-rays,
   .loot-flash,
-  .pack,
-  .pack-body::after,
-  .pack-beam,
-  .pack-bit,
   .slice-win,
   .showcase-pet img {
     animation: none;
@@ -4291,424 +4287,321 @@ tr.mine {
     opacity: 0;
   }
 }
-/* Ei-Enthuellung wie ein Karten-Pack: Folien-Pack -> Deckel reisst ab -> Karte steigt auf und dreht sich um */
-.pack-stage {
+/* Ei-Enthuellung als Booster-Pack (PackReveal.tsx). Ebenen: Rueckfolie < Karte < Vorderfolie < Abreissstreifen.
+   Ablauf: 0.25 s Streifen reisst ab, 0.95 s Karte hoch / Folie runter, 1.9 s leere Folie faellt weg und Karte waechst
+   in die Mitte, 2.65 s Karte dreht sich um (SHOW_MS in PackReveal.tsx = 2.95 s). */
+.pk {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  min-height: 380px;
+  height: 440px;
 }
-.pack-stage > * {
+.pk-shake,
+.pk-rays {
   grid-area: 1 / 1;
 }
-.pack {
+.pk-shake {
   position: relative;
-  z-index: 2;
-  width: 210px;
-  height: 306px;
+  z-index: 1;
+  width: 232px;
+  height: 344px;
+  display: grid;
+  place-items: center;
+  animation: pk-idle 2.6s ease-in-out infinite;
+}
+.pk-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  margin: auto;
+  width: 240px;
+  height: 352px;
   padding: 0;
   border: 0;
+  border-radius: 10px;
   background: none;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  filter: drop-shadow(0 0 18px var(--rar)) drop-shadow(0 10px 18px rgba(7, 5, 17, 0.75));
-  animation: pack-wiggle 2.1s ease-in-out infinite;
+  cursor: pointer;
 }
-.pack:active {
-  cursor: grabbing;
+.pk:has(.pk-hit:active) .pk-shake {
+  animation: none;
+  transform: scale(0.96);
 }
-.pack:hover {
-  animation-duration: 0.8s;
-}
-@keyframes pack-wiggle {
-  0%,
-  100% {
-    transform: rotate(0deg) scale(1);
-  }
-  20% {
-    transform: rotate(-2.4deg) scale(1.015);
-  }
-  40% {
-    transform: rotate(2.4deg) scale(1.015);
-  }
-  60% {
-    transform: rotate(0deg) scale(1);
+@keyframes pk-idle {
+  50% {
+    transform: translateY(-7px);
   }
 }
-.pack-top,
-.pack-body,
-.pack-bottom {
+.pk-foil {
   position: absolute;
   left: 0;
   right: 0;
-  border: 3px solid #151226;
-}
-.pack-crimp {
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.34) 0 4px,
-    rgba(21, 18, 38, 0.28) 4px 8px
-  );
-}
-.pack-top {
-  top: 0;
-  height: 38px;
-  z-index: 3;
-  border-radius: 8px 8px 0 0;
-  overflow: hidden;
-  background: linear-gradient(135deg, #fff2c2, var(--rar) 55%, #d6c5ff);
-  transform-origin: 100% 100%;
-  transform: translate(calc(var(--rip, 0) * 32px), calc(var(--rip, 0) * -22px))
-    rotate(calc(var(--rip, 0) * 16deg));
-  transition: transform 0.08s linear;
-  /* Reisskante unten */
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 94% 80%, 88% 100%, 82% 80%, 76% 100%, 70% 80%, 64% 100%, 58% 80%, 52% 100%, 46% 80%, 40% 100%, 34% 80%, 28% 100%, 22% 80%, 16% 100%, 10% 80%, 4% 100%, 0 82%);
-}
-.pack-notch {
-  position: absolute;
-  bottom: 4px;
-  width: 8px;
-  height: 8px;
-  background: #151226;
-  transform: rotate(45deg);
-}
-.pack-notch.left {
-  left: -5px;
-}
-.pack-notch.right {
-  right: -5px;
-}
-.pack-tear-cue {
-  position: absolute;
-  top: 30px;
-  left: 8px;
-  right: 8px;
-  height: 16px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-}
-.pack-tear-line {
-  width: 100%;
-  border-top: 2px dashed rgba(255, 255, 255, 0.8);
-  filter: drop-shadow(0 1px 2px #070511);
-}
-.pack-tear-arrow {
-  position: absolute;
-  left: 4px;
-  width: 22px;
-  height: 18px;
-  border-radius: 999px;
-  display: grid;
-  place-items: center;
-  background: #151226;
-  border: 1.5px solid #ffe6a3;
-  color: #ffe6a3;
-  animation: tear-slide 1.6s ease-in-out infinite;
-}
-@keyframes tear-slide {
-  0% {
-    transform: translateX(0);
-    opacity: 0.95;
-  }
-  75% {
-    transform: translateX(158px);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(166px);
-    opacity: 0;
-  }
-}
-.pack.tearing .pack-tear-cue {
-  opacity: 0;
-}
-.pack-bottom {
   bottom: 0;
-  height: 22px;
-  z-index: 3;
+  top: 30px;
   border-radius: 0 0 8px 8px;
-  overflow: hidden;
-  background: linear-gradient(135deg, #d6c5ff, var(--rar) 55%, #fff2c2);
 }
-.pack-body {
-  top: 32px;
-  bottom: 18px;
-  border-radius: 2px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #fff;
-  background:
-    radial-gradient(circle at 50% 34%, rgba(255, 255, 255, 0.4), transparent 46%),
-    repeating-linear-gradient(
-      -35deg,
-      rgba(255, 255, 255, 0.06) 0 10px,
-      transparent 10px 20px
-    ),
-    linear-gradient(160deg, var(--rar), #241d3c 54%, #151026 78%, var(--rar));
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.16);
-}
-/* Folien-Glanz, der ueber das Pack laeuft */
-.pack-body::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    112deg,
-    transparent 28%,
-    rgba(255, 255, 255, 0.18) 40%,
-    rgba(255, 255, 255, 0.68) 49%,
-    rgba(192, 232, 255, 0.25) 56%,
-    transparent 66%
-  );
-  transform: translateX(-120%);
-  animation: foil 2.2s ease-in-out infinite;
-}
-@keyframes foil {
-  65%,
-  100% {
-    transform: translateX(120%);
-  }
-}
-.pack-crest {
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(21, 18, 38, 0.72));
-  border: 2.5px solid rgba(255, 230, 163, 0.85);
-  box-shadow: 0 0 18px var(--rar), inset 0 0 12px rgba(255, 255, 255, 0.18);
-}
-.pack-title {
-  font-size: 0.95rem;
-  letter-spacing: 0.08em;
-  text-shadow: 2px 2px 0 #151226;
-}
-.pack-sub {
-  font-size: 0.56rem;
-  letter-spacing: 0.16em;
-  color: rgba(255, 245, 214, 0.85);
-  font-weight: 700;
-}
-.pack-tier {
-  font-size: 0.68rem;
-  padding: 3px 10px;
-  border-radius: 4px;
-  background: #151226;
-  border: 1px solid var(--rar);
-  color: var(--rar);
-}
-/* Aufreissen in Schritten: aufladen -> Deckel reisst seitlich ab (Schnipsel + Lichtstrahl) -> Karte gleitet
-   von innen heraus (liegt hinter der Pack-Front) -> leere Huelle faellt weg -> Karte dreht sich um */
-.pack.tearing {
-  pointer-events: none;
-  animation: pack-charge 0.45s ease-in both;
-}
-@keyframes pack-charge {
-  0% {
-    transform: rotate(0) scale(1);
-  }
-  20% {
-    transform: rotate(-4deg) scale(1.03);
-  }
-  40% {
-    transform: rotate(4deg) scale(1.05);
-  }
-  60% {
-    transform: rotate(-5deg) scale(1.07);
-    filter: drop-shadow(0 0 30px var(--rar)) drop-shadow(5px 5px 0 #070511);
-  }
-  80% {
-    transform: rotate(5deg) scale(1.08);
-  }
-  100% {
-    transform: rotate(0) scale(1.06);
-    filter: drop-shadow(0 0 40px var(--rar)) drop-shadow(5px 5px 0 #070511);
-  }
-}
-.pack.tearing .pack-top {
-  transform-origin: 100% 100%;
-  animation: tear-top 0.55s 0.42s cubic-bezier(0.5, 0, 0.7, 0.4) forwards;
-}
-@keyframes tear-top {
-  25% {
-    transform: rotate(-10deg);
-  }
-  100% {
-    transform: translate(150px, -170px) rotate(70deg);
-    opacity: 0;
-  }
-}
-/* Licht aus der Oeffnung */
-.pack-beam {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  bottom: 88%;
-  height: 230px;
-  z-index: -1;
-  background: linear-gradient(to top, #fff 0%, var(--rar) 25%, transparent 100%);
-  filter: blur(6px);
-  transform-origin: 50% 100%;
-  opacity: 0;
-  pointer-events: none;
-}
-.pack.tearing .pack-beam {
-  animation: beam 1.1s 0.42s ease-out forwards;
-}
-@keyframes beam {
-  0% {
-    opacity: 0;
-    transform: scaleY(0.2);
-  }
-  25% {
-    opacity: 1;
-    transform: scaleY(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scaleY(1.2);
-  }
-}
-/* Papierschnipsel von der Reisskante */
-.pack-bit {
-  position: absolute;
-  top: 26px;
-  width: 7px;
-  height: 5px;
-  background: #ffe6a3;
-  border: 1px solid #151226;
-  opacity: 0;
-}
-.pack-bit.b1 { left: 12%; --bx: -60px; --by: -90px; --br: -220deg; }
-.pack-bit.b2 { left: 32%; --bx: -20px; --by: -130px; --br: 160deg; }
-.pack-bit.b3 { left: 52%; --bx: 25px; --by: -110px; --br: -120deg; }
-.pack-bit.b4 { left: 72%; --bx: 70px; --by: -80px; --br: 260deg; }
-.pack-bit.b5 { left: 82%; --bx: 95px; --by: -140px; --br: -300deg; }
-.pack-bit.b6 { left: 92%; --bx: 115px; --by: -95px; --br: 210deg; }
-.pack.tearing .pack-bit {
-  animation: bit 0.8s 0.45s ease-out forwards;
-}
-@keyframes bit {
-  0% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--bx), var(--by)) rotate(var(--br));
-  }
-}
-/* leere Huelle faellt weg, nachdem die Karte heraus ist */
-.pack.tearing .pack-body,
-.pack.tearing .pack-bottom {
-  animation: drop-body 0.5s 1.1s ease-in forwards;
-}
-@keyframes drop-body {
-  to {
-    transform: translateY(220px) rotate(-8deg);
-    opacity: 0;
-  }
-}
-/* Karte steigt aus dem Pack und dreht sich von der Rueckseite (Ei) auf die Vorderseite (Pet).
-   Ohne backface-visibility (unzuverlaessig): Rueckseite dreht bis zur Kante weg, dann Vorderseite von der Kante herein. */
-.pack-burst {
-  width: min(280px, 100%);
-  height: auto;
-}
-.pack-stage .loot-burst.pack-burst .loot-rays {
-  inset: -70px;
-  /* nur verzoegern, Dauer je Seltenheit (r0..r3) bleibt; Selektor schlaegt .loot-burst.rN */
-  animation-delay: 0s, 1.3s;
-}
-.flip-card {
-  position: relative;
+/* Innenseite: dunkel, nur in der Oeffnung sichtbar */
+.pk-back {
+  top: 24px;
   z-index: 1;
-  width: min(250px, 100%);
-  perspective: 1000px;
-  animation: emerge 1s 0.6s cubic-bezier(0.3, 0.9, 0.4, 1) both;
+  background: linear-gradient(180deg, #0b0818, #2a2146 40px, #151026);
+  box-shadow:
+    0 0 26px color-mix(in srgb, var(--rar) 55%, transparent),
+    0 14px 22px rgba(7, 5, 17, 0.7);
 }
-.flip-front {
-  animation: flip-in 0.35s 1.95s ease-out both;
-}
-.flip-back {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  padding: 12px;
-  border-radius: 10px;
-  border: 3px solid var(--rar);
-  background:
-    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px),
-    linear-gradient(160deg, #2e294e, #19162e);
-  animation: flip-out 0.35s 1.6s ease-in both;
-}
-.flip-back-inner {
-  width: 100%;
-  height: 100%;
-  border-radius: 6px;
-  border: 2px dashed rgba(255, 230, 163, 0.45);
+.pk-front {
+  z-index: 3;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 65%);
-}
-.flip-back-title {
-  font-size: 0.85rem;
+  padding-bottom: 18px;
   color: #fff;
-  letter-spacing: 0.08em;
+  background:
+    linear-gradient(90deg, rgba(7, 5, 17, 0.45), transparent 9%, rgba(255, 255, 255, 0.22) 16%, transparent 26% 80%, rgba(7, 5, 17, 0.45)),
+    radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.35), transparent 48%),
+    linear-gradient(165deg, var(--rar), #2a2146 52%, #1a1430 74%, var(--rar));
+  /* gezackte Risskante */
+  clip-path: polygon(0 5px, 4% 0, 12% 6px, 20% 0, 28% 6px, 36% 0, 44% 6px, 52% 0, 60% 6px, 68% 0, 76% 6px, 84% 0, 92% 6px, 100% 0, 100% 100%, 0 100%);
 }
-.flip-back-tier {
-  font-size: 0.62rem;
-  color: var(--rar);
+/* Folien-Glanz, der ueber das Pack laeuft */
+.pk-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, 0.5) 49%, transparent 60%);
+  transform: translateX(-120%);
+  animation: pk-shine 3.4s ease-in-out infinite;
 }
-/* von innen (hinter der Pack-Front, verkleinert) nach oben heraus, dann zurueck in die Mitte */
-@keyframes emerge {
-  0% {
-    transform: translateY(30px) scale(0.6);
-    opacity: 0;
+@keyframes pk-shine {
+  45%,
+  100% {
+    transform: translateX(120%);
   }
-  12% {
+}
+.pk-crimp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.3) 0 3px, rgba(21, 18, 38, 0.3) 3px 7px);
+}
+.pk-lid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 36px;
+  z-index: 4;
+  overflow: hidden;
+  border-radius: 8px 8px 0 0;
+  background:
+    linear-gradient(90deg, rgba(7, 5, 17, 0.45), transparent 9%, rgba(255, 255, 255, 0.3) 16%, transparent 26% 80%, rgba(7, 5, 17, 0.45)),
+    linear-gradient(180deg, #fff2c2, var(--rar));
+  transform-origin: 100% 100%;
+  clip-path: polygon(0 0, 100% 0, 100% 30px, 92% 100%, 84% 30px, 76% 100%, 68% 30px, 60% 100%, 52% 30px, 44% 100%, 36% 30px, 28% 100%, 20% 30px, 12% 100%, 4% 30px, 0 35px);
+}
+.pk-lid .pk-crimp {
+  top: 0;
+  bottom: auto;
+  height: 20px;
+}
+/* Licht, das der Risskante von links nach rechts folgt */
+.pk-slit {
+  position: absolute;
+  top: 28px;
+  left: 4px;
+  right: 4px;
+  height: 8px;
+  z-index: 4;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 0 18px 6px var(--rar);
+  transform-origin: 0 50%;
+  opacity: 0;
+}
+.pk-crest {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.24), rgba(21, 18, 38, 0.75));
+  border: 3px solid #ffe6a3;
+  box-shadow: 0 0 20px var(--rar);
+}
+.pk-title {
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  text-shadow: 2px 2px 0 #151226;
+}
+.pk-sub {
+  font-size: 0.6rem;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+  color: #fff5d6;
+}
+/* Karte: steckt verkleinert im Pack */
+.pk-card {
+  position: relative;
+  z-index: 2;
+  width: 250px;
+  margin: 0 -9px; /* breiter als das Pack, erst verkleinert passt sie hinein */
+  perspective: 1000px;
+  transform: translateY(12px) scale(0.82);
+}
+.pk-card-back {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 10px;
+  border-radius: 10px;
+  border: 3px solid var(--rar);
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px),
+    linear-gradient(160deg, #3a3263, #19162e);
+}
+.pk-card-back-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  border: 2px dashed rgba(255, 230, 163, 0.5);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: #fff;
+}
+.pk-card-front {
+  visibility: hidden;
+}
+/* Leuchten per box-shadow, nicht filter: filter wuerde den 3D-Dreh flach machen */
+.pk.r2 .pk-card-front .nft,
+.pk.r3 .pk-card-front .nft {
+  box-shadow: 0 0 26px var(--rar);
+}
+.pk-rays {
+  width: 280px;
+  height: 340px;
+}
+.pk-rays .loot-rays {
+  inset: -70px;
+}
+
+.pk.opening .pk-shake {
+  animation: pk-squash 0.3s ease-out;
+}
+@keyframes pk-squash {
+  40% {
+    transform: scale(1.05, 0.95);
+  }
+  75% {
+    transform: scale(0.98, 1.03);
+  }
+}
+.pk.opening .pk-slit {
+  animation: pk-slit 0.75s 0.25s ease-out both;
+}
+@keyframes pk-slit {
+  0% {
     opacity: 1;
+    transform: scaleX(0);
   }
   55% {
-    transform: translateY(-70px) scale(0.85);
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+.pk.opening .pk-lid {
+  animation: pk-lid 0.8s 0.25s ease-in both;
+}
+@keyframes pk-lid {
+  50% {
+    transform: translateY(-3px) rotate(13deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(130px, -70px) rotate(80deg);
+    opacity: 0;
+  }
+}
+.pk.opening .pk-foil {
+  animation: pk-foil 1.5s 0.95s both;
+}
+@keyframes pk-foil {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.35, 0, 0.25, 1);
+  }
+  60% {
+    transform: translateY(74px);
+    opacity: 1;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(330px) rotate(-5deg);
+    opacity: 0;
+  }
+}
+.pk.opening .pk-card {
+  animation: pk-card 1.6s 0.95s both;
+}
+@keyframes pk-card {
+  0% {
+    transform: translateY(12px) scale(0.82);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.25, 1);
+  }
+  56% {
+    transform: translateY(-92px) scale(0.82);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   }
   100% {
     transform: none;
   }
 }
-@keyframes flip-out {
+.pk.opening .pk-card-back {
+  animation: pk-flip-out 0.3s 2.65s ease-in both;
+}
+.pk.opening .pk-card-front {
+  visibility: visible;
+  animation: pk-flip-in 0.4s 2.95s cubic-bezier(0.2, 1.4, 0.5, 1) both;
+}
+@keyframes pk-flip-out {
   to {
     transform: rotateY(90deg);
     visibility: hidden;
   }
 }
-@keyframes flip-in {
+@keyframes pk-flip-in {
   from {
     transform: rotateY(-90deg);
   }
 }
-/* Leuchten per box-shadow, nicht filter: filter wuerde den 3D-Dreh flach machen (Rueckseite unsichtbar) */
-.pack-burst.r2 .flip-front .nft,
-.pack-burst.r3 .flip-front .nft,
-.pack-burst.r2 .flip-back,
-.pack-burst.r3 .flip-back {
-  box-shadow: 0 0 26px var(--rar);
+.pk.done .pk-foil,
+.pk.done .pk-lid,
+.pk.done .pk-slit,
+.pk.done .pk-card-back {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk * {
+    animation: none !important;
+  }
+  .pk .confetti,
+  .pk .loot-flash {
+    display: none; /* ohne Animation blieben Blitz und Konfetti stehen */
+  }
+  .pk.done .pk-card {
+    transform: none;
+  }
 }
 /* Legendary: kurzer goldener Blitz ueber das ganze Fenster */
 .loot-flash {

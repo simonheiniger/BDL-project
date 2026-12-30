@@ -8,6 +8,10 @@ import abis from "../contracts/abis.json";
 import { VampireBossArena } from "../components/VampireBossArena";
 import { HexFlowGame } from "../components/HexFlowGame";
 import { JumpGame, type NewGameProps } from "../components/NewMiniGames";
+import { MemoryRouter } from "react-router-dom";
+import { PackReveal } from "../components/PackReveal";
+import { RARITY } from "../contracts";
+import type { PetView } from "../hooks";
 import type { BossDifficulty } from "../../api/_battle";
 import "../i18n";
 import "../styles.css";
@@ -57,6 +61,7 @@ function DevPreview() {
   const [boss, setBoss] = useState<BossDifficulty | null>(null);
   const [endless, setEndless] = useState(false);
   const [game, setGame] = useState<{ id: string; seed: string } | null>(null);
+  const [pack, setPack] = useState<{ tier: number; n: number } | null>(null);
   const [lastResult, setLastResult] = useState<string>();
 
   useEffect(() => {
@@ -130,6 +135,30 @@ function DevPreview() {
         ))}
       </div>
       {lastResult && <div className="muted">Letztes Ergebnis: {lastResult}</div>}
+      <h3>Ei-Pack</h3>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {RARITY.map((r, i) => (
+          <button key={r.name} className="btn primary" disabled={!image} onClick={() => setPack((p) => ({ tier: i, n: (p?.n ?? 0) + 1 }))}>
+            Pack {r.name}
+          </button>
+        ))}
+      </div>
+      {pack && image && (
+        <MemoryRouter>
+          <div className="hatch-reveal" style={{ "--rar": RARITY[pack.tier].color } as React.CSSProperties}>
+            <div className="hatch-tier pixel-font">{RARITY[pack.tier].name}!</div>
+            <PackReveal
+              key={pack.n}
+              tier={pack.tier}
+              pet={{
+                id: 1n, owner: "0x0", account: "0x0", name: "Mochi", kind: "Cyan-Fuchs", image, named: false, egg: false, dead: false, worn: 0,
+                attrs: { Seltenheit: RARITY[pack.tier].name, Stufe: "Baby" },
+                pet: { stats: [10, 10, 10, 10], focus: [0, 0, 0, 0], level: 1, xp: 0, generation: 0, fusionCount: 0, dna } as unknown as PetView["pet"],
+              }}
+            />
+          </div>
+        </MemoryRouter>
+      )}
       <h3>Pet & Boss</h3>
       <label>
         Kopf/Gesicht/Hals/Ruecken:{" "}
