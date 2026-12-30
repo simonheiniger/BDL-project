@@ -4,26 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { parseEther } from "viem";
 import { IS_LIVE } from "../wagmi";
 import { API_BASE } from "../native";
+import { clearInvite, savedInvite } from "../invite";
 import { StatusBanner } from "./common";
 
-const KEY = "bdl.invite";
 const LOW = parseEther("0.00005");
-
-/** Code aus dem Einladungslink (/?invite=BDL-…) merken, bis die Wallet verbunden ist */
-export function savedInvite(): string {
-  try {
-    const url = new URL(location.href);
-    const fromUrl = url.searchParams.get("invite");
-    if (fromUrl) {
-      localStorage.setItem(KEY, fromUrl.slice(0, 40));
-      url.searchParams.delete("invite");
-      history.replaceState(null, "", url.pathname + url.search + url.hash);
-    }
-    return localStorage.getItem(KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
 
 /** Startguthaben per Einladungscode (api/gas.ts). Sichtbar mit Einladungslink oder solange die Wallet fast leer ist. */
 export function InviteCard() {
@@ -51,11 +35,7 @@ export function InviteCard() {
       });
       const j = (await r.json().catch(() => ({}))) as { amount?: string; error?: string };
       if (!r.ok) throw new Error(j.error ?? `Fehler ${r.status}`);
-      try {
-        localStorage.removeItem(KEY);
-      } catch {
-        /* privater Modus */
-      }
+      clearInvite();
       setMsg({ kind: "ok", text: `Willkommen! ${j.amount} Test-ETH Startguthaben sind in deiner Wallet.` });
       void qc.invalidateQueries();
     } catch (e) {

@@ -31,6 +31,7 @@ import {
 } from "../components/common";
 import {
   caretakerAddress,
+  caretakerKey,
   fingerprint,
   loadGrants,
   resetCaretakerKey,
@@ -66,6 +67,8 @@ import {
   type AlertMode,
 } from "./turnierPush";
 import { fmtEth } from "../format";
+import { InviteManager, InviteOnPhone } from "../components/InviteManager";
+import { savedInvite } from "../invite";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
 const inSafariTab = () =>
@@ -1412,6 +1415,14 @@ export default function Companion() {
     persistMaxAgeMs: 60 * 60_000,
   });
 
+  // Einladen darf nur das Handy, das der Besitzer der Contracts freigegeben hat (prueft auch api/gas.ts)
+  const { data: gameOwner } = useChainQuery(
+    ["houseOwner"],
+    (pc, c) => pc.readContract({ ...c.PetHouse, functionName: "owner" }) as Promise<Address>,
+  );
+  const mayInvite = !!gameOwner && !!grants?.some((g) => g.owner.toLowerCase() === gameOwner.toLowerCase());
+  const [invite] = useState(savedInvite);
+
   // Persoenliche Duell-Push-Topics fuer verbundene Konten abonnieren
   useEffect(() => {
     if (grants && grants.length > 0) subscribePlayerTopics(grants.map((g) => g.owner));
@@ -1577,6 +1588,8 @@ export default function Companion() {
             </StatusBanner>
           </div>
         )}
+
+        {!isNative && grants && !connected && <InviteOnPhone code={invite} />}
 
         <IosHints />
 
@@ -1782,6 +1795,10 @@ export default function Companion() {
                       <p className="xs muted mt-1 mb-0">{t("menu.balanceHint")}</p>
                       <SweepButtons owners={grants.map((g) => g.owner)} balance={bal?.value} onDone={() => refetchBal()} />
                     </section>
+
+                    {mayInvite && (
+                      <InviteManager signer={me} sign={(message) => privateKeyToAccount(caretakerKey()).signMessage({ message })} />
+                    )}
 
                     <TurnierAlarmCard owners={grants.map((g) => g.owner)} />
 

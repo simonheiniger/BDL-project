@@ -1,7 +1,7 @@
 // Gemeinsamer Speicher fuer Ranglisten: Upstash Redis / Vercel KV (REST-Pipeline).
 // Env: UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (oder KV_REST_API_URL + KV_REST_API_TOKEN).
 // Ohne Env: In-Memory (nur lokale Entwicklung, auf Vercel nicht verlaesslich).
-// Unterstuetzt nur, was die Ranglisten brauchen: ZADD (GT), ZREVRANGE WITHSCORES, ZREVRANK, ZSCORE, SET NX EX, GET, DEL, EXPIRE.
+// Unterstuetzt nur, was die Ranglisten brauchen: ZADD (GT), ZREVRANGE WITHSCORES, ZREVRANK, ZSCORE, SET NX EX, GET, INCR, DEL, EXPIRE.
 
 type Cmd = (string | number)[];
 
@@ -52,6 +52,11 @@ function memRun(cmd: Cmd): unknown {
     case "DEL": {
       const had = strings.delete(key) || zsets.delete(key);
       return had ? 1 : 0;
+    }
+    case "INCR": {
+      const n = Number(strings.get(key) ?? 0) + 1;
+      strings.set(key, String(n));
+      return n;
     }
     case "EXPIRE":
       return 1;

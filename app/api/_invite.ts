@@ -22,3 +22,10 @@ export function readInvite(secret: string, code: string): number | null {
   const b = Buffer.from(`BDL-${n}-${m[2]}`);
   return a.length === b.length && timingSafeEqual(a, b) ? n : null;
 }
+
+/** Codes aus der App zaehlen ab hier; darunter bleibt Platz fuer scripts/invite-codes.ts */
+export const APP_START = 1000;
+
+/** Unterschrift fuer "Einladungen verwalten" (gleich wie src/invite.ts) */
+export const inviteAdminMessage = (chainId: number, until: number) =>
+  `BDL Pets – Einladungen verwalten\nNetz: ${chainId}\nGültig bis: ${until}`;

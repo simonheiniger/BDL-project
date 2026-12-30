@@ -148,7 +148,7 @@ export default function Arena() {
       {tab === "events" ? (
         <ArenaEvents />
       ) : !address ? (
-        <p className="muted small">{t("weekly.loading")}</p>
+        <p className="muted small">{t("weekly.connect")}</p>
       ) : pets && pet ? (
         <>
           {pets.length > 1 && (
@@ -175,7 +175,7 @@ export default function Arena() {
           )}
         </>
       ) : (
-        <p className="muted small">{t("weekly.loading")}</p>
+        <p className="muted small">{t(pets ? "weekly.noPet" : "weekly.loading")}</p>
       )}
     </div>
   );

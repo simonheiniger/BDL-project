@@ -8,7 +8,7 @@ import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount } from "viem
 import { CHAIN_ID, RPC_URL, chainOf, clientFor } from "../api/_chain";
 import { activeListings, ownedHouseIds, ownedPetIds, petIdsInHouse } from "../src/chainData";
 import type { Contracts } from "../src/contracts";
-import { makeInvite } from "../api/_invite";
+import { inviteAdminMessage, makeInvite } from "../api/_invite";
 
 process.env.INVITE_SECRET = "nur-fuer-den-lokalen-rauchtest-0123456789";
 
@@ -106,6 +106,33 @@ check("Startguthaben angekommen", (await pc.getBalance({ address: winner })) ===
 check("Adresse nur einmal", (await post("gas", { op: "invite", code: makeInvite(process.env.INVITE_SECRET!, 2), address: winner })).status === 409);
 const second = await Promise.all([loser, newbie()].map((address, i) => post("gas", { op: "invite", code: makeInvite(process.env.INVITE_SECRET!, 3 + i).toLowerCase(), address })));
 check("zwei Einladungen gleichzeitig", second.every((x) => x.status === 200), second.map((x) => x.body.error ?? x.body.amount));
+
+// Einladen aus der App: nur Besitzer der Contracts oder sein freigegebenes Handy
+const invAuth = async (acc: { address: Address; signMessage: (a: { message: string }) => Promise<Hex> }, sec = 3600, chain = CHAIN_ID) => {
+  const until = Math.floor(Date.now() / 1000) + sec;
+  return { signer: acc.address, until, sig: await acc.signMessage({ message: inviteAdminMessage(chain, until) }) };
+};
+const boss = mnemonicToAccount(mnemonic, { addressIndex: 0 });
+const stranger = privateKeyToAccount(generatePrivateKey());
+const phone2 = privateKeyToAccount(generatePrivateKey());
+const make = async (auth: object) => post("gas", { op: "inviteCreate", ...auth });
+const bossAuth = await invAuth(boss);
+const first = await make(bossAuth);
+check("Besitzer laedt ein", first.status === 200 && /^BDL-1001-/.test(first.body.code), first.body.error);
+check("Fremder darf nicht einladen", (await make(await invAuth(stranger))).status === 403);
+check("fremde Unterschrift abgelehnt", (await make({ ...(await invAuth(stranger)), signer: boss.address })).status === 403);
+check("abgelaufene Unterschrift abgelehnt", (await make(await invAuth(boss, -5))).status === 403);
+check("zu lange Unterschrift abgelehnt", (await make(await invAuth(boss, 90000))).status === 403);
+check("andere Chain abgelehnt", (await make(await invAuth(boss, 3600, 1))).status === 403);
+check("Handy ohne Freigabe abgelehnt", (await make(await invAuth(phone2))).status === 403);
+const chainTime = (await pc.getBlock()).timestamp;
+await pc.waitForTransactionReceipt({ hash: await admin.writeContract({ ...c.PetNFT, functionName: "authorizeCaretaker", args: [phone2.address, chainTime + 86400n * 30n], value: 0n } as never) });
+const viaPhone = await make(await invAuth(phone2));
+check("freigegebenes Handy laedt ein", viaPhone.status === 200 && /^BDL-1002-/.test(viaPhone.body.code), viaPhone.body.error);
+const guest = newbie();
+check("App-Code einloesbar", (await post("gas", { op: "invite", code: first.body.code, address: guest })).status === 200);
+const listed = await post("gas", { op: "inviteList", ...bossAuth });
+check("Liste zeigt offen und eingeloest", listed.body.invites?.length === 2 && listed.body.invites[0].usedBy === null && listed.body.invites[1].usedBy === guest.toLowerCase(), listed.body);
 
 // Turnier: Seed hinterlegen, Frist abwarten, Bot lost aus
 const rpc = (method: string, params: unknown[] = []) => pc.request({ method, params } as never) as Promise<unknown>;

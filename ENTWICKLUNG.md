@@ -91,7 +91,7 @@ Die App (`app/`) läuft als statische Seite + zwei Vercel-Functions:
 | Function | Zweck |
 |---|---|
 | `api/rpc.ts` | Reserve-RPC für die App, falls der öffentliche RPC ausfällt oder drosselt. Nur Lese-Methoden und fertig signierte Transaktionen. |
-| `api/gas.ts` (Einladung) | `{ op: "invite", code, address }`: Startguthaben (`INVITE_ETH`, Default 0.0005) für neue Spieler. Jeder Code und jede Wallet nur einmal. Braucht `INVITE_SECRET` (mind. 32 Zeichen) und Redis. Codes: `npx tsx scripts/invite-codes.ts`. |
+| `api/gas.ts` (Einladung) | `{ op: "invite", code, address }`: Startguthaben (`INVITE_ETH`, Default 0.0005) für neue Spieler. Jeder Code und jede Wallet nur einmal. Braucht `INVITE_SECRET` (mind. 32 Zeichen) und Redis. Codes erstellt der Contract-Besitzer in der App (Admin-Seite oder Handy → Gerät & Push, `op: inviteCreate`, Nummern ab 1001) oder per `npx tsx scripts/invite-codes.ts` (Nummern bis 1000). |
 | `api/reveal.ts` (Turniere) | Lost abgelaufene Turniere automatisch aus. Der Seed wird beim Eröffnen hinterlegt (Redis). Angestossen durch jede offene App-Seite, als Netz täglich per Vercel-Cron. |
 | `api/checkin.ts` | Geofence-Check-in (wie `checkin/server.js`), signiert mit eigenem Check-in-Key. |
 | `api/reveal.ts` | Reveal-Bot: sendet nach dem Kauf `PetNFT.hatch` / `GiftBoxes.open` und zahlt das Gas → Ei/Box brauchen nur **ein** MetaMask-Popup. Zufall bleibt der Hash des Kauf-Blocks, der Bot kann das Ergebnis nicht beeinflussen. Ohne Bot fällt die App auf die eigene Wallet zurück. |

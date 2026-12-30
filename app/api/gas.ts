@@ -8,6 +8,9 @@
 // Einladungscodes ({ op: "invite", code, address }): Startguthaben fuer neue Spieler. Jeder Code gilt einmal, jede
 // Adresse bekommt nur einmal etwas. Codes erzeugen: scripts/invite-codes.ts
 //
+// Einladungen aus der App ({ op: "inviteCreate" | "inviteList", signer, until, sig }): nur der Besitzer von PetHouse oder
+// ein Handy, das er on-chain freigegeben hat.
+//
 // Env: INVITE_SECRET (mind. 32 Zeichen; ohne sind Einladungen aus), INVITE_ETH (Startguthaben, Default 0.0005),
 //      GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BASE_RPC_URL, Redis wie api/relay.ts
 import { readFileSync } from "node:fs";
@@ -17,12 +20,13 @@ import {
   http,
   isAddress,
   parseEther,
+  verifyMessage,
   type Abi,
   type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { CHAIN_ID, RPC_URL, chainOf, clientFor } from "./_chain.js";
-import { readInvite } from "./_invite.js";
+import { APP_START, inviteAdminMessage, makeInvite, readInvite } from "./_invite.js";
 import { kv, kvPersistent } from "./_kv.js";
 
 const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356"; // Hardhat-Test-Key #7 (nur lokal)
@@ -117,13 +121,14 @@ export async function POST(request: Request): Promise<Response> {
 
 async function handle(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500, request);
-  let body: { op?: unknown; code?: unknown; address?: unknown; caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
+  let body: { op?: unknown; signer?: unknown; until?: unknown; sig?: unknown; code?: unknown; address?: unknown; caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
   try {
     body = await request.json();
   } catch {
     return json({ error: "invalid json" }, 400, request);
   }
   if (body.op === "invite") return redeemInvite(request, body.code, body.address);
+  if (body.op === "inviteCreate" || body.op === "inviteList") return manageInvites(request, body.op, body);
   const caretaker = body.caretaker;
   if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400, request);
   if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf Base Sepolia" }, 400, request);
@@ -227,4 +232,45 @@ async function redeemInvite(request: Request, code: unknown, address: unknown): 
   // Ab hier ist das ETH unterwegs: Reservierung bleibt, auch wenn das Warten fehlschlaegt
   await pc.waitForTransactionReceipt({ hash, timeout: 45_000 }).catch(() => {});
   return json({ ok: true, hash, amount: formatEther(INVITE_ETH) }, 200, request);
+}
+
+const MAX_INVITES_DAY = 30;
+const INVITES_SHOWN = 30;
+
+/** Unterschrift gueltig und Unterzeichner = Besitzer von PetHouse oder dessen freigegebenes Handy? */
+async function isInviteAdmin(signer: Address, until: number, sig: `0x${string}`): Promise<boolean> {
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isInteger(until) || until < now || until > now + 3700) return false;
+  const valid = await verifyMessage({ address: signer, message: inviteAdminMessage(CHAIN_ID, until), signature: sig }).catch(() => false);
+  if (!valid) return false;
+  const d = deployments[String(CHAIN_ID)];
+  const pc = clientFor(CHAIN_ID);
+  const owner = (await pc.readContract({ address: d.PetHouse, abi: abis.PetHouse, functionName: "owner" })) as Address;
+  if (owner.toLowerCase() === signer.toLowerCase()) return true;
+  const granted = (await pc.readContract({ address: d.PetNFT, abi: abis.PetNFT, functionName: "caretakerUntil", args: [owner, signer] })) as bigint;
+  return granted > BigInt(now);
+}
+
+async function manageInvites(request: Request, op: string, body: { signer?: unknown; until?: unknown; sig?: unknown }): Promise<Response> {
+  const fail = (status: number, error: string) => json({ code: "INVITE", error }, status, request);
+  const secret = process.env.INVITE_SECRET?.trim();
+  if (!secret || secret.length < 32 || !kvPersistent) return fail(503, "Einladungen sind gerade nicht aktiv");
+  const { signer, until, sig } = body;
+  if (typeof signer !== "string" || !isAddress(signer) || typeof sig !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(sig)) {
+    return fail(400, "Unterschrift fehlt");
+  }
+  if (!(await isInviteAdmin(signer, Number(until), sig as `0x${string}`))) return fail(403, "Nur der Spielleiter kann einladen");
+
+  const counter = `bdl:invite:count:${CHAIN_ID}`;
+  let created: string | undefined;
+  if (op === "inviteCreate") {
+    if ((await bump(`invite:made:${CHAIN_ID}:${Math.floor(Date.now() / 86_400_000)}`)) > MAX_INVITES_DAY) {
+      return fail(429, "Heute wurden schon viele Einladungen erstellt – morgen geht es weiter");
+    }
+    created = makeInvite(secret, APP_START + Number((await kv([["INCR", counter]]))[0]));
+  }
+  const count = Number((await kv([["GET", counter]]))[0] ?? 0);
+  const numbers = Array.from({ length: Math.min(count, INVITES_SHOWN) }, (_, i) => APP_START + count - i); // neueste zuerst
+  const used = await kv(numbers.map((n) => ["GET", `bdl:invite:code:${CHAIN_ID}:${n}`]));
+  return json({ code: created, invites: numbers.map((n, i) => ({ code: makeInvite(secret, n), usedBy: used[i] ?? null })) }, 200, request);
 }

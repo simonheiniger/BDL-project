@@ -1,4 +1,7 @@
+import { useState } from "react";
 import { useLocation } from "react-router-dom";
+import { savedInvite } from "../invite";
+import { InviteOnPhone } from "./InviteManager";
 import { hasWallet, isMobile } from "../nfc";
 import { isNative } from "../native";
 
@@ -11,11 +14,13 @@ export const APK_URL = "/bdl-pets.apk";
  */
 export function AppGate({ children }: { children: React.ReactNode }) {
   const { pathname } = useLocation();
+  const [invite] = useState(savedInvite);
   if (isNative || !isMobile() || hasWallet() || pathname.startsWith("/nfc")) return <>{children}</>;
   const android = /Android/i.test(navigator.userAgent);
   return (
     <div className="app">
       <main style={{ paddingTop: 20 }}>
+        <InviteOnPhone code={invite} />
         <section className="card hero">
           <div className="row" style={{ marginBottom: 12 }}>
             <img

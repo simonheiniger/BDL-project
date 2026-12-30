@@ -30,6 +30,8 @@
     "alreadyClaimed": "Abgeholt",
     "noXpOnPhone": "Auf dem Handy zählen die Läufe nur für die Rangliste. Normale Spiel-XP gibt es in der Spielhalle am PC.",
     "loading": "Lade Wochen-Challenge…",
+    "connect": "Verbinde oben deine Wallet, um mitzuspielen.",
+    "noPet": "Zum Mitspielen brauchst du ein geschlüpftes, lebendes Pet.",
     "rewardTx": "Wochen-Belohnung (+{{xp}} XP)",
     "statBonus": "Bonus-Stat: +{{stat}}",
     "top3Prizes": "Top 3: +{{first}} / +{{second}} / +{{third}} XP",

@@ -24,7 +24,8 @@ import { HatchModal, useEggMask } from "../components/Hatch";
 import { PixelIcon } from "../components/PixelIcons";
 import { prefetchPetPage } from "../App";
 import { sfx } from "../sfx";
-import { InviteCard, savedInvite } from "../components/InviteCard";
+import { InviteCard } from "../components/InviteCard";
+import { savedInvite } from "../invite";
 
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
 const SHOWCASE = [

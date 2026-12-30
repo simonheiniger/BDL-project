@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import QRCode from "qrcode";
-import { useAccount, useChainId, usePublicClient } from "wagmi";
+import { useAccount, useChainId, usePublicClient, useSignMessage } from "wagmi";
 import type { Address, Hex } from "viem";
 import { isAddress, parseEventLogs } from "viem";
 import { HOUSE_TIERS, useContracts } from "../contracts";
@@ -9,6 +9,7 @@ import { loadHouse, useChainQuery, useMaxLevel, useTx } from "../hooks";
 import { SlotPips, StatusBanner, TxStatus, short, tierInfo } from "../components/common";
 import { HouseSprite } from "../components/HouseSprites";
 import { chipUrl, newChip, writeLink } from "../nfc";
+import { InviteManager } from "../components/InviteManager";
 
 const KEY = "bdl.admin.chips";
 
@@ -101,6 +102,7 @@ export default function Admin() {
   const { address } = useAccount();
   const chainId = useChainId();
   const tx = useTx();
+  const { signMessageAsync } = useSignMessage();
   const [tier, setTier] = useState(0);
   const [count, setCount] = useState(1);
   const [to, setTo] = useState("");
@@ -202,6 +204,8 @@ export default function Admin() {
           {short(address)} hat nur Lesezugriff auf die Übersicht unten.
         </StatusBanner>
       )}
+
+      {isOwner && address && <InviteManager signer={address} sign={(message) => signMessageAsync({ message })} />}
 
       {isDev && (
         <section className="card stack">
