@@ -97,7 +97,8 @@ export function useChainQuery<T>(
     staleTime,
     persistKey,
     persistMaxAgeMs = 15 * 60_000,
-  }: { perBlock?: boolean; staleTime?: number; persistKey?: string; persistMaxAgeMs?: number } = {},
+    refetchInterval,
+  }: { perBlock?: boolean; staleTime?: number; persistKey?: string; persistMaxAgeMs?: number; refetchInterval?: number } = {},
 ) {
   const pc = usePublicClient();
   const c = useContracts();
@@ -117,6 +118,7 @@ export function useChainQuery<T>(
     placeholderData: (prev) => prev,
     staleTime: staleTime ?? (perBlock ? 0 : 25_000),
     refetchOnWindowFocus: false,
+    refetchInterval,
   });
 }
 

@@ -68,21 +68,9 @@ export function LevelUpPopup({ owners }: { owners?: Address[] }) {
   const c = useContracts();
   const pc = usePublicClient();
 
-  const ownerList = useMemo(() => {
-    const raw = owners && owners.length > 0 ? owners : address ? [address] : [];
-    const seen = new Set<string>();
-    const out: Address[] = [];
-    for (const o of raw) {
-      const low = o.toLowerCase();
-      if (!seen.has(low)) {
-        seen.add(low);
-        out.push(o);
-      }
-    }
-    return out;
-  }, [owners, address]);
-
-  const ownerKey = ownerList.map((o) => o.toLowerCase()).join(",");
+  // Als Text vergleichen: Aufrufer uebergeben bei jedem Rendern ein neues Array
+  const ownerKey = [...new Set((owners && owners.length > 0 ? owners : address ? [address] : []).map((o) => o.toLowerCase()))].join(",");
+  const ownerList = useMemo(() => (ownerKey ? (ownerKey.split(",") as Address[]) : []), [ownerKey]);
 
   const { data: snapshots } = useChainQuery(
     ["levelUpWatch", ownerKey],
@@ -108,75 +96,63 @@ export function LevelUpPopup({ owners }: { owners?: Address[] }) {
       return out;
     },
     ownerList.length > 0,
+    // Direkt nach einer Transaktion kann der RPC noch den alten Stand liefern -> regelmaessig nachschauen
+    { refetchInterval: 20_000 },
   );
 
   const [queue, setQueue] = useState<LevelUpEvent[]>([]);
-  const queuedIdsRef = useRef<Set<string>>(new Set());
+  const handledRef = useRef(new Map<string, "loading" | "shown">());
 
   useEffect(() => {
-    if (!snapshots || !c || !pc || ownerList.length === 0) return;
+    if (!snapshots || !c || !pc) return;
 
-    const byOwner = new Map<string, typeof snapshots>();
-    for (const o of ownerList) byOwner.set(o.toLowerCase(), []);
-    for (const s of snapshots) {
-      byOwner.get(s.owner.toLowerCase())?.push(s);
-    }
-
-    const detected: { id: bigint; oldLevel: number; oldXp: number; newLevel: number; newXp: number }[] = [];
-
-    for (const [lowOwner, list] of byOwner.entries()) {
-      const key = storeKey(chainId, lowOwner);
+    for (const owner of ownerList) {
+      const key = storeKey(chainId, owner);
       const prevMap = loadStored(key);
       const nextMap: StoredMap = { ...(prevMap ?? {}) };
 
-      for (const item of list) {
+      for (const item of snapshots) {
+        if (item.owner.toLowerCase() !== owner) continue;
         const pid = item.id.toString();
         const prev = prevMap?.[pid];
-        if (prev && item.level > prev.level) {
-          const dedupe = `${chainId}:${pid}:${item.level}`;
-          if (!queuedIdsRef.current.has(dedupe)) {
-            queuedIdsRef.current.add(dedupe);
-            detected.push({
-              id: item.id,
-              oldLevel: prev.level,
-              oldXp: prev.xp,
-              newLevel: item.level,
-              newXp: item.xp,
-            });
-          }
+        if (!prev || item.level <= prev.level) {
+          nextMap[pid] = { level: item.level, xp: item.xp };
+          continue;
         }
-        nextMap[pid] = { level: item.level, xp: item.xp };
+        // Aufstieg: neues Level erst speichern, wenn das Popup bereit ist. Sonst ginge es bei einem Abbruch verloren.
+        const handled = `${chainId}:${pid}:${item.level}`;
+        const state = handledRef.current.get(handled);
+        // Schon gezeigt, aber ein veralteter RPC-Stand hat das gespeicherte Level zurueckgesetzt -> nur nachtragen
+        if (state === "shown") nextMap[pid] = { level: item.level, xp: item.xp };
+        if (state) continue;
+        handledRef.current.set(handled, "loading");
+        void (async () => {
+          let view: PetView | null = null;
+          for (let i = 0; i < 3 && !view; i++) {
+            if (i > 0) await new Promise((res) => setTimeout(res, 1_500));
+            view = await loadPet(pc, c, item.id).catch(() => null);
+          }
+          if (!view) {
+            handledRef.current.delete(handled); // naechster Durchgang versucht es wieder
+            return;
+          }
+          handledRef.current.set(handled, "shown");
+          const map = loadStored(key) ?? {};
+          saveStored(key, { ...map, [pid]: { level: item.level, xp: item.xp } });
+          const ev: LevelUpEvent = {
+            petId: item.id,
+            oldLevel: prev.level,
+            oldXp: prev.xp,
+            newLevel: item.level,
+            newXp: item.xp,
+            view,
+          };
+          setQueue((q) => [...q, ev]);
+        })();
       }
 
       saveStored(key, nextMap);
     }
-
-    if (detected.length === 0) return;
-
-    let cancelled = false;
-    (async () => {
-      const loaded = await Promise.all(
-        detected.map(async (d) => {
-          const view = await loadPet(pc, c, d.id).catch(() => null);
-          if (!view) return null;
-          return {
-            petId: d.id,
-            oldLevel: d.oldLevel,
-            oldXp: d.oldXp,
-            newLevel: d.newLevel,
-            newXp: d.newXp,
-            view,
-          } satisfies LevelUpEvent;
-        }),
-      );
-      if (cancelled) return;
-      const valid = loaded.filter((x): x is LevelUpEvent => x !== null);
-      if (valid.length > 0) setQueue((q) => [...q, ...valid]);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [snapshots, chainId, c, pc, ownerList]);
 
   const current = queue[0] ?? null;
