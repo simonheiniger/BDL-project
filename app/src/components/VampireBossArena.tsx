@@ -690,6 +690,11 @@ export function VampireBossArena({
     if (levelChoices || endOverlay) resetJoy();
   }, [levelChoices, endOverlay, resetJoy]);
 
+  // Nach dem Drehen liegt der Joystick an der falschen Stelle oder ausserhalb des Bildes
+  useEffect(() => {
+    resetJoy();
+  }, [isPortrait, resetJoy]);
+
   useEffect(() => {
     const onGlobalPointerEnd = (e: PointerEvent) => {
       if (joyPointerIdRef.current !== null && e.pointerId === joyPointerIdRef.current) {
@@ -8808,7 +8813,9 @@ export function VampireBossArena({
   }
 
   function handleJoyDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (joyPointerIdRef.current !== null) return;
+    // Primaerer Finger = kein anderer liegt auf dem Schirm. Ein noch gemerkter Finger ist dann veraltet
+    // (Loslassen ging z.B. beim Drehen verloren) und darf den Joystick nicht blockieren.
+    if (joyPointerIdRef.current !== null && !e.isPrimary) return;
     e.stopPropagation();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
