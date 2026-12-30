@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { deploySuite, writeAppFiles } from "./deploy";
 import { SEED_DIR } from "./lib";
+import { readSnapshot } from "./snapshot";
 
 /**
  * Umzug auf neue Contracts OHNE Verlust (z.B. nach neuen Spielregeln, die einen Neu-Deploy brauchen):
@@ -20,6 +21,11 @@ import { SEED_DIR } from "./lib";
  * Probelauf ohne Risiko: Testnetz lokal forken und dort migrieren
  *   npx hardhat node --fork http://<bdl-rpc>:8545
  *   OLD_CHAIN=24888 npx hardhat run scripts/migrate.ts --network localhost
+ *
+ * Wiederherstellen aus Datei (alte Chain existiert nicht mehr, z.B. nach einem Reset oder fuer ein neues Netz):
+ *   SNAPSHOT=seeds/migration-24888-<zeit>.json npx hardhat run scripts/migrate.ts --network localhost
+ *   npx hardhat run scripts/verify-snapshot.ts --network localhost     (gleiche Env-Variablen: Soll/Ist-Vergleich)
+ *   OWNER_MAP=0xAlt=0xNeu,...   Besitzer mit verlorener Wallet auf eine neue Adresse umziehen
  *
  * Nicht uebernommen: offene Marktplatz-Angebote, laufende Turniere, ETH in alten Pet-Rucksaecken und
  * Guthaben in altem Markt/Arena (bleiben im alten Contract abholbar; das Skript listet sie auf).
@@ -73,7 +79,7 @@ const OLD = {
   ],
 };
 
-type PetSnap = {
+export type PetSnap = {
   id: string;
   owner: string;
   oldAccount: string;
@@ -109,6 +115,8 @@ async function openPendingBoxes(dep: Record<string, string>) {
     }
   }
 }
+
+export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
 async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   const p = ethers.provider;
@@ -269,8 +277,8 @@ async function snapshot(dep: Record<string, string>, oldChainId: bigint) {
   return { houses, pets, trophies, caretakers, minters: [...minters], pending, walletItems, eggs, openTickets, listings };
 }
 
-async function main() {
-  const { chainId } = await ethers.provider.getNetwork();
+/** Stand von der alten Chain lesen und als Datei sichern */
+async function snapshotFromChain(chainId: bigint): Promise<Snapshot> {
   const depFile = path.join(__dirname, "../../app/src/contracts/deployments.json");
   // OLD_CHAIN: Probelauf auf einem lokalen Fork (chainId 31337) mit den Adressen des Testnetzes (24888)
   const oldKey = process.env.OLD_CHAIN ?? chainId.toString();
@@ -300,6 +308,13 @@ async function main() {
     `Snapshot: ${snap.houses.length} Haeuser, ${snap.pets.length} Pets, ${snap.trophies.length} Urkunden, ` +
       `${snap.caretakers.length} Handy-Freigaben -> ${path.relative(process.cwd(), snapFile)}`,
   );
+
+  return snap;
+}
+
+async function main() {
+  const { chainId } = await ethers.provider.getNetwork();
+  const snap = process.env.SNAPSHOT ? readSnapshot(process.env.SNAPSHOT) : await snapshotFromChain(chainId);
 
   for (const t of snap.openTickets)
     console.log(`  ! Ungeoeffnete Box: ${t.contract} Ticket #${t.ticketId} (Pet #${t.petId}, ${t.buyer}) – geht verloren`);
@@ -378,8 +393,11 @@ async function main() {
   for (const s of named) await send(any(names).importName(s.id, s.name));
   console.log(`✓ ${named.length} eigene Pet-Namen`);
 
-  for (const c of snap.caretakers) await send(any(pets).importCaretaker(c.owner, c.caretaker, c.until));
-  console.log(`✓ ${snap.caretakers.length} Handy-Freigaben`);
+  // Aus einer aelteren Datei koennen Freigaben inzwischen abgelaufen sein
+  const now = (await ethers.provider.getBlock("latest"))!.timestamp;
+  const valid = snap.caretakers.filter((c) => Number(c.until) > now);
+  for (const c of valid) await send(any(pets).importCaretaker(c.owner, c.caretaker, c.until));
+  console.log(`✓ ${valid.length} Handy-Freigaben (${snap.caretakers.length - valid.length} abgelaufen)`);
 
   await send(any(pets).closeMigration());
   await send(any(houses).closeMigration());
@@ -392,13 +410,19 @@ async function main() {
 
   const eth = snap.pets.filter((s) => BigInt(s.eth) > 0n);
   if (eth.length || snap.pending.length) {
-    console.log("\nHinweis – bleibt in den alten Contracts (Besitzer kann es dort weiter abholen):");
+    console.log(
+      process.env.SNAPSHOT
+        ? "\nHinweis – ETH-Guthaben der alten Chain, nicht uebernommen:"
+        : "\nHinweis – bleibt in den alten Contracts (Besitzer kann es dort weiter abholen):",
+    );
     for (const s of eth) console.log(`  Pet #${s.id}: ${ethers.formatEther(s.eth)} ETH im alten Rucksack ${s.oldAccount}`);
     for (const x of snap.pending) console.log(`  ${x.contract}: ${x.amount} ETH fuer ${x.owner}`);
   }
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}
