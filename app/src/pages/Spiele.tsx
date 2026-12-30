@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Address } from "viem";
@@ -159,8 +159,23 @@ function simulateXp(level: number, xp: number, gain: number) {
 async function api(body: unknown) {
   const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error ?? `Fehler ${r.status}`);
+  // 4xx = Server lehnt die Runde ab; alles andere (Netz weg, 5xx) lohnt einen neuen Versuch
+  if (!r.ok) throw Object.assign(new Error(j.error ?? `Fehler ${r.status}`), { rejected: r.status < 500 });
   return j;
+}
+
+/** Laufendes Spiel mit schon verdienten XP meldet hier, wie es sich abgeben laesst (null = nichts abzugeben) */
+const LeaveContext = createContext<MutableRefObject<(() => void) | null> | null>(null);
+
+/** Beim Verlassen ueber "Anderes Spiel" werden angezeigte XP abgegeben statt verworfen */
+function useSubmitOnLeave(submit: (() => void) | null) {
+  const ref = useContext(LeaveContext);
+  useEffect(() => {
+    if (ref) ref.current = submit;
+    return () => {
+      if (ref) ref.current = null;
+    };
+  });
 }
 
 const storeKey = (chainId: number, player?: string) => `game-vouchers:${chainId}:${player?.toLowerCase()}`;
@@ -578,6 +593,17 @@ export function GameRound(p: RoundProps) {
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [unsent, setUnsent] = useState<{ answer: unknown; token: string } | null>(null); // Absenden am Netz gescheitert
+  const [leaving, setLeaving] = useState(false);
+  const leavingRef = useRef(false);
+  const submitRef = useRef<(() => void) | null>(null);
+
+  function leave() {
+    if (leavingRef.current || !round || !submitRef.current) return p.onBack();
+    leavingRef.current = true;
+    setLeaving(true);
+    submitRef.current();
+  }
 
   useEffect(() => {
     cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -586,6 +612,7 @@ export function GameRound(p: RoundProps) {
   async function start(unique = codeUnique) {
     setErr(null);
     setResult(null);
+    setUnsent(null);
     setLoading(true);
     try {
       setRound(
@@ -615,9 +642,24 @@ export function GameRound(p: RoundProps) {
 
   // token: Spiele mit Zwischenschritten (Zahlen-Code) reichen ihren letzten Token ein
   async function finish(answer: unknown, token?: string) {
-    if (!round) return;
+    const sendToken = token ?? round?.token;
+    if (!sendToken) return;
+    setErr(null);
+    setUnsent(null);
+    let sent = false;
     try {
-      const r = await api({ op: "finish", token: token ?? round.token, answer });
+      const send = () => api({ op: "finish", token: sendToken, answer });
+      let r;
+      for (let i = 0; ; i++) {
+        try {
+          r = await send();
+          break;
+        } catch (e) {
+          if ((e as { rejected?: boolean }).rejected || i >= 2) throw e;
+          await new Promise((res) => setTimeout(res, 1_000 * (i + 1)));
+        }
+      }
+      sent = true;
       if (p.challenge && r.challenge) {
         p.onChallenge?.(r.challenge);
         if (r.voucher && p.onVoucher) p.onVoucher(r.voucher, r.signature);
@@ -636,9 +678,17 @@ export function GameRound(p: RoundProps) {
         setResult({ ok: false, text: "Knapp daneben – diesmal kein Gutschein. Gleich nochmal versuchen?" });
       }
     } catch (e) {
-      setErr((e as Error).message);
+      if ((e as { rejected?: boolean }).rejected) {
+        setErr((e as Error).message);
+      } else {
+        setErr("Keine Verbindung – deine XP sind noch nicht gespeichert. Bitte nochmal senden.");
+        setUnsent({ answer, token: sendToken });
+      }
     }
     setRound(null);
+    setLeaving(false);
+    if (leavingRef.current && sent) p.onBack();
+    leavingRef.current = false;
   }
 
   return (
@@ -656,13 +706,18 @@ export function GameRound(p: RoundProps) {
           </div>
         </div>
         <div className="row wrap">
+          {unsent && (
+            <button className="btn primary" onClick={() => finish(unsent.answer, unsent.token)}>
+              XP nochmal senden
+            </button>
+          )}
           {!round && !loading && (
-            <button className="btn primary" onClick={() => start()}>
+            <button className={unsent ? "btn ghost" : "btn primary"} onClick={() => start()}>
               Nochmal spielen
             </button>
           )}
-          <button className="btn ghost small" onClick={p.onBack}>
-            {p.backLabel ?? "Anderes Spiel"}
+          <button className="btn ghost small" onClick={leave}>
+            {leaving ? "XP werden abgegeben…" : (p.backLabel ?? "Anderes Spiel")}
           </button>
         </div>
       </div>
@@ -679,6 +734,8 @@ export function GameRound(p: RoundProps) {
         </StatusBanner>
       )}
 
+      {/* key: neue Runde = frisches Spiel, sonst passt der Seed im Spiel nicht zum abgegebenen Token */}
+      <LeaveContext.Provider key={round?.token} value={submitRef}>
       {round && p.game.id === "memory" && <Memory layout={round.data.layout as number[]} onDone={finish} />}
       {round && p.game.id === "quiz" && (
         <Quiz questions={round.data.questions as QuizQuestion[]} onDone={finish} />
@@ -733,6 +790,7 @@ export function GameRound(p: RoundProps) {
           onDone={(token) => finish(null, token)}
         />
       )}
+      </LeaveContext.Provider>
     </section>
   );
 }
@@ -2148,6 +2206,9 @@ function G2048Game({ seed, onDone }: { seed: string; onDone: (moves: number[]) =
 
   const maxTile = Math.max(...stateRef.current!.board);
   const xpNow = g2048XpForMax(maxTile);
+  useSubmitOnLeave(
+    xpNow > 0 ? () => window.setTimeout(finish, Math.max(0, G2048.minMs + 150 - (Date.now() - startedAt))) : null,
+  );
   const readyWait = Math.max(0, Math.ceil((G2048.minMs - (now - startedAt)) / 1000));
 
   return (
@@ -2457,6 +2518,9 @@ function TowerGame({
     return () => cancelAnimationFrame(raf);
   }, [running]);
 
+  useSubmitOnLeave(
+    hud.xp > 0 ? () => !stateRef.current.done && submitNow([...stateRef.current.dropTicks]) : null,
+  );
   const readyWait = running ? Math.max(0, Math.ceil((2100 - (now - startedAt)) / 1000)) : 0;
 
   return (
@@ -2854,6 +2918,7 @@ function TetrisGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
+  useSubmitOnLeave(hud.xp > 0 ? finishGame : null);
   const minNeededMs = Math.max(TETRIS.minMs, hud.placed * 290);
   const readyWait = running ? Math.max(0, Math.ceil((minNeededMs - (now - startedAt)) / 1000)) : 0;
   const elapsedSec = running && startedAt ? Math.max(0, (now - startedAt) / 1000) : 0;
@@ -3277,6 +3342,7 @@ function BreakoutGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
+  useSubmitOnLeave(hud.xp > 0 ? finishGame : null);
   const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
 
   return (
@@ -3618,6 +3684,7 @@ function SpaceGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
+  useSubmitOnLeave(hud.xp > 0 ? finishGame : null);
   const readyWait = running ? Math.max(0, Math.ceil((2600 - (now - startedAt)) / 1000)) : 0;
 
   return (
@@ -3697,6 +3764,7 @@ function MinesGame({ seed, onDone }: { seed: string; onDone: (clicks: number[]) 
   );
   const flagCount = useMemo(() => flagged.filter(Boolean).length, [flagged]);
   const xpNow = minesXp(safeRevealed, status === "won");
+  useSubmitOnLeave(xpNow > 0 ? () => submitClicks(clicks) : null);
   const minNeeded = Math.max(MINES.minMs, clicks.length * 230);
   const readyWait = Math.max(0, Math.ceil((minNeeded - (now - startedAt)) / 1000));
 
