@@ -21,6 +21,7 @@ import { loadPet, prettyDe, useChainQuery, useMyPets, usePreferredPetId, useTx, 
 import { Modal, PetMiniCard, StatusBanner, TxStatus, formatDuration, short } from "../components/common";
 import { encodeGeohash } from "../../api/_geohash";
 import { API_BASE } from "../native";
+import { useSettle } from "../components/AutoSettle";
 
 const CHECKIN_URL = import.meta.env.VITE_CHECKIN_URL ?? `http://${location.hostname}:8787`;
 const STATUS_LABEL = ["–", "Offen", "Auslosung", "Entschieden", "Erstattet"];
@@ -45,8 +46,8 @@ const DURATION_PRESETS = [
 
 const FEE_PRESETS = [
   { val: "0", label: "Gratis" },
-  { val: "0.001", label: "0.001 ETH" },
-  { val: "0.01", label: "0.01 ETH" },
+  { val: "0.00001", label: "0.00001 ETH" },
+  { val: "0.0001", label: "0.0001 ETH" },
 ] as const;
 
 type Entry = { petId: bigint; player: Address; stats: readonly number[]; level: number };
@@ -88,6 +89,15 @@ function randomSeed(): Hex {
 }
 function commitOf(seed: Hex): Hex {
   return keccak256(encodeAbiParameters([{ type: "bytes32" }], [seed]));
+}
+
+/** Seed beim Server hinterlegen, damit der Bot nach Anmeldeschluss auslosen kann (api/_tournament.ts) */
+async function uploadSeed(chainId: number, id: string, seed: Hex): Promise<boolean> {
+  return fetch(`${API_BASE}/api/reveal`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind: "seed", id, seed, chainId }),
+  }).then((r) => r.ok, () => false);
 }
 
 function getPosition(): Promise<{ lat: number; lon: number; real: boolean } | null> {
@@ -204,7 +214,7 @@ function ArenaEvents() {
   const [locBusy, setLocBusy] = useState(false);
   const [minutes, setMinutes] = useState(60);
   const [customDuration, setCustomDuration] = useState(false);
-  const [feeStr, setFeeStr] = useState("0.001");
+  const [feeStr, setFeeStr] = useState("0.00001");
   const [customFee, setCustomFee] = useState(false);
 
   useEffect(() => {
@@ -270,6 +280,26 @@ function ArenaEvents() {
     return { list, challenges, petNames, now: Number(block.timestamp), blockNumber: Number(block.number) };
   });
 
+  // Seeds nachreichen, falls das beim Eroeffnen nicht geklappt hat (z.B. Tab zu frueh geschlossen)
+  const unsettled = (data?.list ?? []).filter((t) => t.status < 3 && seeds[`${chainId}:${t.id}`]).map((t) => t.id.toString()).join(",");
+  const [seedsReady, setSeedsReady] = useState(false);
+  useEffect(() => {
+    if (!data) return;
+    let on = true;
+    void Promise.all(unsettled.split(",").filter(Boolean).map((id) => uploadSeed(chainId, id, seeds[`${chainId}:${id}`]))).then(
+      () => on && setSeedsReady(true),
+    );
+    return () => {
+      on = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chainId, unsettled, !!data]);
+  // Laeuft die Frist ab, waehrend die Seite offen ist: sofort auslosen lassen
+  const due = seedsReady
+    ? (data?.list ?? []).filter((t) => t.entries.length > 0 && (t.status === 2 || (t.status === 1 && nowMs / 1000 > t.end + 5)))
+    : [];
+  useSettle(due.map((t) => t.id.toString()));
+
   const { data: pending } = useChainQuery(
     ["arenaPending", address],
     (pc, c) => pc.readContract({ ...c.Arena, functionName: "pending", args: [address] }) as Promise<bigint>,
@@ -308,7 +338,7 @@ function ArenaEvents() {
     try {
       feeWei = parseEther(feeStr || "0");
     } catch {
-      setInfo({ kind: "err", text: "Ungültiges Startgeld (bitte eine Zahl wie 0.001 eingeben)." });
+      setInfo({ kind: "err", text: "Ungültiges Startgeld (bitte eine Zahl wie 0.00001 eingeben)." });
       return;
     }
     const mins = Math.max(2, Math.min(43200, Math.floor(minutes) || 60));
@@ -339,9 +369,14 @@ function ArenaEvents() {
       }).catch(() => {});
       saveSeed(chainId, tid, seed);
       setSeeds(loadSeeds());
+      const stored = await uploadSeed(chainId, tid.toString(), seed);
       setInfo({
         kind: "ok",
-        text: `Turnier #${tid} in Zone ${cleanZone} ist jetzt offen! Der geheime Auslosungs-Seed wurde in diesem Browser gespeichert.`,
+        text: `Turnier #${tid} in Zone ${cleanZone} ist jetzt offen! ${
+          stored
+            ? "Der Sieger wird nach Anmeldeschluss automatisch ausgelost."
+            : "Automatische Auslosung gerade nicht möglich – der geheime Seed liegt in diesem Browser, bitte nach Anmeldeschluss selbst auslosen."
+        }`,
       });
     }
     setCreateOpen(false);
@@ -589,8 +624,8 @@ function ArenaEvents() {
                     {t.entries.length === 0
                       ? "Es hat sich niemand angemeldet."
                       : savedSeed
-                        ? "Schritt 1/2: Schliesse jetzt die Anmeldung, danach kannst du direkt den Sieger auslosen!"
-                        : "Anmeldung beendet – kann geschlossen werden, damit der Veranstalter auslost."}
+                        ? "Der Sieger wird automatisch ausgelost, das dauert meist unter einer Minute. Klappt es nicht, kannst du hier selbst auslosen (1/2)."
+                        : "Der Sieger wird automatisch ausgelost, das dauert meist unter einer Minute."}
                   </div>
                 </div>
                 {(savedSeed || isOrganizer) && t.entries.length > 0 && (

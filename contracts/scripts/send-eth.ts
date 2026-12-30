@@ -3,11 +3,11 @@ import { ethers, network } from "hardhat";
 /**
  * TEST-ETH an Mitspieler verteilen (vom Account in contracts/.env).
  *
- *   TO=0xabc...,0xdef... AMOUNT=2 npx hardhat run scripts/send-eth.ts --network baseSepolia
+ *   TO=0xabc...,0xdef... AMOUNT=0.002 npx hardhat run scripts/send-eth.ts --network baseSepolia
  */
 async function main() {
   const to = (process.env.TO ?? "").split(",").map((a) => a.trim()).filter(Boolean);
-  const amount = ethers.parseEther(process.env.AMOUNT ?? "1");
+  const amount = ethers.parseEther(process.env.AMOUNT ?? "0.001");
   if (to.length === 0) throw new Error("TO=0x...[,0x...] fehlt");
   const [me] = await ethers.getSigners();
   console.log(`Netz ${network.name}, von ${me.address} (${ethers.formatEther(await ethers.provider.getBalance(me.address))} ETH)`);

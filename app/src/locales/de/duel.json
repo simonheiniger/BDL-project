@@ -31,8 +31,8 @@
     "delete": "Löschen"
   },
   "errors": {
-    "badStake": "Ungültiger Einsatz (z. B. 0.001).",
-    "phoneLimit": "Auf dem Handy gilt ein Sicherheitslimit von max. 0.05 ETH Einsatz.",
+    "badStake": "Ungültiger Einsatz (z. B. 0.00001).",
+    "phoneLimit": "Auf dem Handy gilt ein Sicherheitslimit von max. 0.0005 ETH Einsatz.",
     "phoneLowBalance": "Zu wenig ETH auf dem Handy-Schlüssel (vorhanden: {{have}} ETH, benötigt: {{need}} ETH + Gas). Wähle einen kleineren Einsatz oder spiele am PC.",
     "createFailed": "Duell konnte nicht erstellt werden.",
     "joinFailed": "Duell konnte nicht angenommen werden.",
@@ -89,9 +89,9 @@
     "allPlayers": "Alle Spieler",
     "openDuel": "Offenes Duell",
     "howMuch": "Wie viel Einsatz?",
-    "phoneMax": "Max. 0.05 ETH auf dem Handy",
+    "phoneMax": "Max. 0.0005 ETH auf dem Handy",
     "customStake": "Eigener Einsatz in ETH",
-    "phoneMaxHint": "Auf dem Handy sind beim Herausfordern maximal <b>0.05 ETH</b> erlaubt (höhere Herausforderungen kannst du aber annehmen!).",
+    "phoneMaxHint": "Auf dem Handy sind beim Herausfordern maximal <b>0.0005 ETH</b> erlaubt (höhere Herausforderungen kannst du aber annehmen!).",
     "whom": "Wen herausfordern? (optional)",
     "openForAll": "Offen für alle",
     "walletPlaceholder": "oder 0x… Wallet-Adresse eingeben",
@@ -123,7 +123,7 @@
   "highStake": {
     "title": "Achtung: Hoher Einsatz!",
     "amount": "{{amount}} ETH Einsatz",
-    "text": "Diese Herausforderung ({{game}}) hat einen <b>hohen Einsatz über 0.05 ETH</b>. Bist du sicher, dass du sie mit <b>{{pet}}</b> annehmen möchtest?",
+    "text": "Diese Herausforderung ({{game}}) hat einen <b>hohen Einsatz über 0.0005 ETH</b>. Bist du sicher, dass du sie mit <b>{{pet}}</b> annehmen möchtest?",
     "duel": "1v1-Duell",
     "accept": "Ja, annehmen & spielen"
   }

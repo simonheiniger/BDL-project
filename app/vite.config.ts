@@ -2,11 +2,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// Dev: /api/relay, /api/game und /api/gas lokal bedienen. Auf Vercel uebernehmen api/relay.ts und api/game.ts.
+// Dev: diese API-Functions lokal bedienen. Auf Vercel uebernehmen die Dateien in api/.
 const devRelay = {
   name: "dev-relay",
   configureServer(server: import("vite").ViteDevServer) {
-    for (const name of ["relay", "game", "gas"]) {
+    for (const name of ["relay", "game", "gas", "reveal"]) {
       server.middlewares.use(`/api/${name}`, async (req, res) => {
         const chunks: Buffer[] = [];
         for await (const c of req) chunks.push(c as Buffer);
@@ -47,7 +47,7 @@ export default defineConfig({
         id: "/",
         name: "BDL Pets",
         short_name: "BDL Pets",
-        description: "Phygitales Web3-Tamagotchi (ZHAW BDL HS26)",
+        description: "Phygitales Web3-Tamagotchi",
         theme_color: "#151226",
         background_color: "#151226",
         display: "standalone",

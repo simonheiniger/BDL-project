@@ -68,8 +68,8 @@ export async function loadGrants(pc: PublicClient, c: Contracts, who: Address): 
 }
 
 /** Unter diesem Guthaben holt sich das Handy vor einer Transaktion Nachschub bei der Gas-Tankstelle (api/gas.ts) */
-const GAS_LOW = 2_000_000_000_000_000n; // 0.002 ETH
-const GAS_MIN_FOR_TX = 250_000_000_000_000n; // 0.00025 ETH Mindest-Puffer fuer Gas
+const GAS_LOW = 50_000_000_000_000n; // 0.00005 ETH (gleich wie LOW in api/gas.ts)
+const GAS_MIN_FOR_TX = 10_000_000_000_000n; // 0.00001 ETH Mindest-Puffer fuer Gas
 
 /**
  * Fast leeres Handy bei der Gas-Tankstelle auffuellen.

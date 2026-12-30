@@ -27,6 +27,7 @@ import { MoorhuhnGame } from "./MoorhuhnGame";
 import { HexFlowGame } from "./HexFlowGame";
 import { ArrowEscapeGame } from "./ArrowEscapeGame";
 import { codeFeedback } from "../../api/_games";
+import { fmtEth, fmtNum } from "../format";
 
 type DuelMeta = {
   targetAddress: string | null;
@@ -92,7 +93,7 @@ type DuelRow = {
   winnerPet: bigint;
 };
 
-const STAKE_PRESETS = ["0", "0.001", "0.005", "0.01"] as const;
+const STAKE_PRESETS = ["0", "0.00001", "0.00005", "0.0001"] as const;
 /** Titel & Beschreibung: locales/<sprache>/duel.json unter games.<id> */
 const DUEL_GAMES: { id: number; icon: PixelIconName; stat: string }[] = [
   { id: 0, icon: "bolt", stat: "AGI" },
@@ -389,7 +390,7 @@ export function DuelPanel({
   const [targetImage, setTargetImage] = useState<string>("");
   const [targetLevel, setTargetLevel] = useState<number | null>(null);
   const [gameKind, setGameKind] = useState<number>(0);
-  const [stakeStr, setStakeStr] = useState("0.001");
+  const [stakeStr, setStakeStr] = useState("0.00001");
   const [listFilter, setListFilter] = useState<"open" | "all">("open");
   const [busy, setBusy] = useState<string | null>(null);
   const [info, setInfo] = useState<{ kind: "ok" | "err" | "info"; text: string } | null>(null);
@@ -640,7 +641,7 @@ export function DuelPanel({
       setInfo({ kind: "err", text: t("errors.badStake") });
       return;
     }
-    if (mode === "caretaker" && stakeWei > parseEther("0.05")) {
+    if (mode === "caretaker" && stakeWei > parseEther("0.0005")) {
       setInfo({ kind: "err", text: t("errors.phoneLimit") });
       return;
     }
@@ -668,11 +669,11 @@ export function DuelPanel({
         if (stakeWei > 0n) {
           await ensureGas(pc, chain, phoneAddr, stakeWei);
           const bal = await pc.getBalance({ address: phoneAddr });
-          if (bal < stakeWei + 150_000_000_000_000n) {
+          if (bal < stakeWei + 10_000_000_000_000n) {
             setInfo({
               kind: "err",
               text: t("errors.phoneLowBalance", {
-                have: Number(formatEther(bal)).toFixed(4),
+                have: fmtEth(bal),
                 need: stakeStr || formatEther(stakeWei),
               }),
             });
@@ -757,11 +758,11 @@ export function DuelPanel({
         if (d.stake > 0n) {
           await ensureGas(pc, chain, phoneAddr, d.stake);
           const bal = await pc.getBalance({ address: phoneAddr });
-          if (bal < d.stake + 150_000_000_000_000n) {
+          if (bal < d.stake + 10_000_000_000_000n) {
             setInfo({
               kind: "err",
               text: t("errors.phoneLowBalance", {
-                have: Number(formatEther(bal)).toFixed(4),
+                have: fmtEth(bal),
                 need: stakeEth,
               }),
             });
@@ -996,7 +997,7 @@ export function DuelPanel({
   const potLabel =
     !parsedStakeNum || Number.isNaN(parsedStakeNum)
       ? t("wizard.potFree")
-      : t("wizard.pot", { amount: (parsedStakeNum * 2).toFixed(parsedStakeNum < 0.01 ? 3 : 2) });
+      : t("wizard.pot", { amount: fmtNum(parsedStakeNum * 2) });
 
   return (
     <div className="stack">
@@ -1155,7 +1156,7 @@ export function DuelPanel({
                           <span className="duel-row-stake">
                             {d.stake === 0n ? t("common:free") : t("common:eth", { amount: formatEther(d.stake) })}
                           </span>
-                          {d.stake > parseEther("0.05") && d.status === 1 && <span className="badge danger">{t("hub.highStake")}</span>}
+                          {d.stake > parseEther("0.0005") && d.status === 1 && <span className="badge danger">{t("hub.highStake")}</span>}
                           {targetedToMe && d.status === 1 && <span className="badge ok">{t("hub.toYou")}</span>}
                         </div>
                         <div className="xs muted duel-row-sub">
@@ -1205,7 +1206,7 @@ export function DuelPanel({
                               className="btn primary small duel-accept-btn"
                               disabled={working}
                               onClick={() => {
-                                if (d.stake > parseEther("0.05")) {
+                                if (d.stake > parseEther("0.0005")) {
                                   sfx.tap();
                                   setHighStakeConfirm(d);
                                 } else {
@@ -1406,7 +1407,7 @@ export function DuelPanel({
                 aria-label={t("wizard.customStake")}
               />
             </div>
-            {mode === "caretaker" && parsedStakeNum > 0.05 && (
+            {mode === "caretaker" && parsedStakeNum > 0.0005 && (
               <div className="xs" style={{ color: "var(--danger, #f87171)" }}>
                 <Trans t={t} i18nKey="wizard.phoneMaxHint" components={{ b: <strong /> }} />
               </div>
@@ -1493,7 +1494,7 @@ export function DuelPanel({
           <button
             type="button"
             className="btn primary full duel-start-btn lg"
-            disabled={working || (mode === "caretaker" && parsedStakeNum > 0.05)}
+            disabled={working || (mode === "caretaker" && parsedStakeNum > 0.0005)}
             onClick={createNewDuel}
           >
             <PixelIcon name="play" size={18} />
@@ -1629,7 +1630,7 @@ export function DuelPanel({
         )}
       </Modal>
 
-      {/* ==================== WARNUNG BEI HOHEM EINSATZ (> 0.05 ETH) ==================== */}
+      {/* ==================== WARNUNG BEI HOHEM EINSATZ (> 0.0005 ETH) ==================== */}
       <Modal
         open={!!highStakeConfirm}
         title={t("highStake.title")}

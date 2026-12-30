@@ -67,7 +67,7 @@ oder **MetaMask** (Hardhat-Netz `http://127.0.0.1:8545`, chainId 31337).
 
 RPC: `https://sepolia.base.org` (25 Anfragen/s pro IP, `eth_getLogs` nur über 200 Blöcke). Darum liest die App Bestände direkt aus dem Contract-Stand (`app/src/chainData.ts`), gebündelt per Multicall3, statt Events ab Block 0 zu suchen. Netz-Definition: `app/src/wagmi.ts` (App) und `app/api/_chain.ts` (Functions). Adressen: `app/src/contracts/deployments.json`, Key `84532`.
 
-Spielstand vom alten Kurs-Testnetz (24888, zurückgesetzt) übernehmen: `SNAPSHOT=seeds/migration-24888-<zeit>.json npx hardhat run scripts/migrate.ts --network …`, danach `scripts/verify-snapshot.ts`.
+Spielstand vom alten Kurs-Testnetz (24888, zurückgesetzt) übernehmen: `SNAPSHOT=seeds/migration-24888-<zeit>.json npx hardhat run scripts/migrate.ts --network …`, danach `scripts/verify-snapshot.ts`. Bricht der Lauf ab, denselben Befehl nochmal starten: `scripts/journal.ts` setzt an derselben Stelle fort und schickt nichts doppelt.
 
 ```bash
 # contracts/.env: PRIVATE_KEY (optional BASE_RPC_URL) eines TEST-Accounts (gitignored)
@@ -91,6 +91,8 @@ Die App (`app/`) läuft als statische Seite + zwei Vercel-Functions:
 | Function | Zweck |
 |---|---|
 | `api/rpc.ts` | Reserve-RPC für die App, falls der öffentliche RPC ausfällt oder drosselt. Nur Lese-Methoden und fertig signierte Transaktionen. |
+| `api/gas.ts` (Einladung) | `{ op: "invite", code, address }`: Startguthaben (`INVITE_ETH`, Default 0.0005) für neue Spieler. Jeder Code und jede Wallet nur einmal. Braucht `INVITE_SECRET` (mind. 32 Zeichen) und Redis. Codes: `npx tsx scripts/invite-codes.ts`. |
+| `api/reveal.ts` (Turniere) | Lost abgelaufene Turniere automatisch aus. Der Seed wird beim Eröffnen hinterlegt (Redis). Angestossen durch jede offene App-Seite, als Netz täglich per Vercel-Cron. |
 | `api/checkin.ts` | Geofence-Check-in (wie `checkin/server.js`), signiert mit eigenem Check-in-Key. |
 | `api/reveal.ts` | Reveal-Bot: sendet nach dem Kauf `PetNFT.hatch` / `GiftBoxes.open` und zahlt das Gas → Ei/Box brauchen nur **ein** MetaMask-Popup. Zufall bleibt der Hash des Kauf-Blocks, der Bot kann das Ergebnis nicht beeinflussen. Ohne Bot fällt die App auf die eigene Wallet zurück. |
 
@@ -106,7 +108,7 @@ Check-in-Signer wechseln: `CHECKIN_ADDRESS=0x… npx hardhat run scripts/set-che
 ## Tests
 
 ```bash
-cd contracts && npx hardhat test          # 90 Tests inkl. E2E-Szenario, Migration, Hunger, 32-Teilnehmer-Gas-Test
+cd contracts && npx hardhat test          # 108 Tests inkl. E2E-Szenario, Migration, Hunger, 32-Teilnehmer-Gas-Test
 cd checkin && npm test                    # Geohash
 node sim/balance-sim.mjs                  # Balance-Tabellen + CSVs in sim/out/
 cd contracts && npx hardhat run scripts/gallery.ts   # Pet-Galerie -> docs/gallery/index.html

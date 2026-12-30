@@ -5,7 +5,11 @@
 // Missbrauchsschutz: nur on-chain freigegebene Handys, deren Besitzer mind. 1 Pet hat; nur wenn das Handy fast leer
 // ist; Tageslimit pro Handy und pro Besitzer. Das ETH geht immer an das freigegebene Handy, nie an den Anfragenden.
 //
-// Env: GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BASE_RPC_URL, Redis wie api/relay.ts
+// Einladungscodes ({ op: "invite", code, address }): Startguthaben fuer neue Spieler. Jeder Code gilt einmal, jede
+// Adresse bekommt nur einmal etwas. Codes erzeugen: scripts/invite-codes.ts
+//
+// Env: INVITE_SECRET (mind. 32 Zeichen; ohne sind Einladungen aus), INVITE_ETH (Startguthaben, Default 0.0005),
+//      GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BASE_RPC_URL, Redis wie api/relay.ts
 import { readFileSync } from "node:fs";
 import {
   createWalletClient,
@@ -18,17 +22,21 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { CHAIN_ID, RPC_URL, chainOf, clientFor } from "./_chain.js";
+import { readInvite } from "./_invite.js";
+import { kv, kvPersistent } from "./_kv.js";
 
 const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356"; // Hardhat-Test-Key #7 (nur lokal)
 const RAW = (process.env.GAS_STATION_PRIVATE_KEY ?? process.env.REVEAL_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
 const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 
-const TOP_UP = parseEther("0.01"); // Standard-Aufladung fuer Pflege, Boss-Gebuehren & Duelle
-const LOW = parseEther("0.002"); // Standard-Schwelle: rechtzeitig nachfuellen
-const MAX_NEEDED = parseEther("0.15"); // Max. per Tankstelle abgedeckter Bedarf (Ei, Boxen, Duell-Einsatz, Marktplatz)
-const GAS_BUFFER = parseEther("0.002");
+const TOP_UP = parseEther("0.0001"); // Standard-Aufladung fuer Pflege, Boss-Gebuehren & Duelle
+const LOW = parseEther("0.00005"); // Standard-Schwelle: rechtzeitig nachfuellen (gleich wie src/caretaker.ts)
+const MAX_NEEDED = parseEther("0.0015"); // Max. per Tankstelle abgedeckter Bedarf (Ei, Boxen, Duell-Einsatz, Marktplatz)
+const GAS_BUFFER = parseEther("0.00005");
 const MAX_PER_PHONE_DAY = 25;
 const MAX_PER_OWNER_DAY = 40;
+const INVITE_ETH = parseEther(process.env.INVITE_ETH?.trim() || "0.0005");
+const MAX_INVITE_TRIES_DAY = 20; // pro IP, gegen Durchprobieren
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
@@ -109,12 +117,13 @@ export async function POST(request: Request): Promise<Response> {
 
 async function handle(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Tankstelle nicht konfiguriert (GAS_STATION_PRIVATE_KEY fehlt)" }, 500, request);
-  let body: { caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
+  let body: { op?: unknown; code?: unknown; address?: unknown; caretaker?: unknown; chainId?: unknown; neededWei?: unknown };
   try {
     body = await request.json();
   } catch {
     return json({ error: "invalid json" }, 400, request);
   }
+  if (body.op === "invite") return redeemInvite(request, body.code, body.address);
   const caretaker = body.caretaker;
   if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400, request);
   if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf Base Sepolia" }, 400, request);
@@ -164,10 +173,58 @@ async function handle(request: Request): Promise<Response> {
   if (stationBal < amount + GAS_BUFFER) {
     return json({ code: "GAS_EMPTY", error: "Gas-Tankstelle hat nicht genug Test-ETH" }, 503, request);
   }
-  const wallet = createWalletClient({ account, transport: http(RPC_URL) });
-  const chain = chainOf(CHAIN_ID);
-  const hash = await wallet.sendTransaction({ chain, to: caretaker, value: amount });
+  const hash = await sendEth(caretaker, amount);
   const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
   if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500, request);
   return json({ ok: true, hash, amount: formatEther(amount) }, 200, request);
+}
+
+/** ETH senden; bei paralleler Nutzung des Schluessels (Nonce schon vergeben) nochmal versuchen */
+async function sendEth(to: Address, value: bigint) {
+  const wallet = createWalletClient({ account: privateKeyToAccount(KEY), chain: chainOf(CHAIN_ID), transport: http(RPC_URL) });
+  for (let i = 1; ; i++) {
+    try {
+      return await wallet.sendTransaction({ to, value } as never);
+    } catch (e) {
+      if (i >= 4 || !/nonce too low|already known|underpriced/i.test(String((e as Error).message))) throw e;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+  }
+}
+
+async function redeemInvite(request: Request, code: unknown, address: unknown): Promise<Response> {
+  const fail = (status: number, error: string) => json({ code: "INVITE", error }, status, request);
+  const secret = process.env.INVITE_SECRET?.trim();
+  if (!secret || secret.length < 32 || !kvPersistent) return fail(503, "Einladungen sind gerade nicht aktiv");
+  if (typeof address !== "string" || !isAddress(address)) return fail(400, "Ungültige Wallet-Adresse");
+
+  const ip = (request.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
+  if ((await bump(`invite:ip:${ip}:${Math.floor(Date.now() / 86_400_000)}`)) > MAX_INVITE_TRIES_DAY) {
+    return fail(429, "Zu viele Versuche – bitte morgen nochmal");
+  }
+  const n = typeof code === "string" ? readInvite(secret, code) : null;
+  if (n === null) return fail(400, "Dieser Einladungscode ist ungültig");
+
+  const pc = clientFor(CHAIN_ID);
+  const station = await pc.getBalance({ address: privateKeyToAccount(KEY).address });
+  if (station < INVITE_ETH + GAS_BUFFER) return fail(503, "Der Topf für Startguthaben ist leer – bitte Admin Bescheid geben");
+
+  // Erst reservieren, dann senden: zwei gleichzeitige Anfragen koennen den Code nicht doppelt einloesen
+  const addrKey = `bdl:invite:addr:${CHAIN_ID}:${address.toLowerCase()}`;
+  const codeKey = `bdl:invite:code:${CHAIN_ID}:${n}`;
+  if ((await kv([["SET", addrKey, String(n), "NX"]]))[0] !== "OK") return fail(409, "Diese Wallet hat ihr Startguthaben schon bekommen");
+  if ((await kv([["SET", codeKey, address.toLowerCase(), "NX"]]))[0] !== "OK") {
+    await kv([["DEL", addrKey]]);
+    return fail(409, "Dieser Einladungscode wurde schon eingelöst");
+  }
+  let hash;
+  try {
+    hash = await sendEth(address, INVITE_ETH);
+  } catch (e) {
+    await kv([["DEL", codeKey], ["DEL", addrKey]]); // nichts gesendet -> Code bleibt gueltig
+    throw e;
+  }
+  // Ab hier ist das ETH unterwegs: Reservierung bleibt, auch wenn das Warten fehlschlaegt
+  await pc.waitForTransactionReceipt({ hash, timeout: 45_000 }).catch(() => {});
+  return json({ ok: true, hash, amount: formatEther(INVITE_ETH) }, 200, request);
 }

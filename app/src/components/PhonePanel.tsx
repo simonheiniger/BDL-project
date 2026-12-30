@@ -7,9 +7,10 @@ import { friendlyError, useChainQuery, useTx } from "../hooks";
 import { Modal, StatusBanner, TxStatus, short } from "./common";
 import { APK_URL } from "./AppGate";
 import { clearPcPair, newPcPair, pairUrl, requestPairCode, usePair, usePhoneStatus } from "../relay";
+import { fmtEth } from "../format";
 
 const GRANT_DAYS = 30n;
-const GAS_PRESETS = ["0", "0.01", "0.05"] as const;
+const GAS_PRESETS = ["0", "0.0001", "0.0005"] as const;
 
 const PhoneModalCtx = createContext<() => void>(() => {});
 export const useOpenPhoneModal = () => useContext(PhoneModalCtx);
@@ -113,7 +114,7 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
             <div className="phone-kpi">
               <span className="phone-kpi-label">Pflege-Guthaben</span>
               <span className="phone-kpi-val">
-                {bal !== undefined ? `${Number(formatEther(bal)).toFixed(4)} ETH` : "…"}
+                {bal !== undefined ? `${fmtEth(bal)} ETH` : "…"}
               </span>
               <span className="xs" style={{ color: "#b6f7c6" }}>
                 direkt auf dem Handy
@@ -199,9 +200,9 @@ function CaretakerAuth({ phone, onChangePhone }: { phone: Address; onChangePhone
         <p className="xs muted mt-1">
           Geräte-Code: <strong>{code}</strong> · Handy-Adresse: <code>{short(phone)}</code>
         </p>
-        {bal !== undefined && bal >= 100_000_000_000_000n && (
+        {bal !== undefined && bal >= 5_000_000_000_000n && (
           <p className="xs warn-text">
-            Auf diesem Handy liegen noch {Number(formatEther(bal)).toFixed(4)} ETH. Vor dem Wechsel in der Handy-App unter
+            Auf diesem Handy liegen noch {fmtEth(bal)} ETH. Vor dem Wechsel in der Handy-App unter
             „Handy → Gerät &amp; Push → Pflege-Guthaben“ zurücksenden – sonst gehen sie mit dem alten Handy verloren.
           </p>
         )}

@@ -15,7 +15,7 @@ async function main() {
   const [organizer] = await ethers.getSigners();
   const geohash = process.env.ZONE ?? "u0qnnw"; // ZHAW Winterthur (Technikumstrasse)
   const minutes = BigInt(process.env.MINUTES ?? "30");
-  const fee = ethers.parseEther(process.env.FEE ?? "0.001");
+  const fee = ethers.parseEther(process.env.FEE ?? "0.00001");
   const host = process.env.HOST ?? organizer.address;
 
   const seed = ethers.hexlify(ethers.randomBytes(32));

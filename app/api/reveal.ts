@@ -4,11 +4,15 @@
 // sendet, aendert nichts am Ergebnis (beide Funktionen darf jeder aufrufen, Item/Stats gehen immer ans Pet).
 // Der Bot kann also nichts manipulieren – er bezahlt nur das Gas.
 //
+// Turniere (api/_tournament.ts): { kind: "seed", id, seed } hinterlegt den Seed, { kind: "tournament", id } lost aus.
+// GET ?settle=1 (taeglicher Vercel-Cron) schliesst liegengebliebene Turniere ab.
+//
 // Env: REVEAL_PRIVATE_KEY (eigener Key NUR fuer Reveals, mit etwas Test-ETH fuer Gas), optional BASE_RPC_URL
 import { readFileSync } from "node:fs";
 import { createWalletClient, formatEther, http, parseEventLogs, type Abi, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { CHAIN_ID, RPC, chainOf, clientFor, recentLogs } from "./_chain.js";
+import { settleDue, settleTournament, storeSeed } from "./_tournament.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #7. Auf Vercel MUSS REVEAL_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356";
@@ -33,9 +37,37 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "no-store", ...CORS },
   });
 
+function arenaOf(chainId: number) {
+  const address = RPC[chainId] ? (deployments[String(chainId)]?.Arena as Address | undefined) : undefined;
+  return address ? { address, abi: abis.Arena } : null;
+}
+
+async function tournament(kind: string, idRaw: unknown, seed: unknown, chainId: number): Promise<Response> {
+  const arena = arenaOf(chainId);
+  if (!arena) return json({ error: `keine Arena auf Chain ${chainId}` }, 400);
+  if (typeof idRaw !== "string" || !/^\d{1,20}$/.test(idRaw)) return json({ error: "id erforderlich" }, 400);
+  const id = BigInt(idRaw);
+  try {
+    if (kind === "seed") {
+      if (typeof seed !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(seed)) return json({ error: "seed ungueltig" }, 400);
+      const ok = await storeSeed(chainId, arena, id, seed as Hash);
+      return ok ? json({ ok }) : json({ error: "Seed passt nicht zum Turnier" }, 409);
+    }
+    return json(await settleTournament(chainId, arena, id, privateKeyToAccount(KEY)));
+  } catch (e) {
+    console.error(e);
+    return json({ error: (e as Error).message.split("\n")[0] }, 502);
+  }
+}
+
 /** Diagnose: Bot-Adresse + Kontostand (braucht Test-ETH fuers Gas). Gibt nie den Key heraus. */
-export async function GET(): Promise<Response> {
+export async function GET(request?: Request): Promise<Response> {
   if (!KEY) return json({ configured: false });
+  if (request && new URL(request.url).searchParams.get("settle") === "1") {
+    const arena = arenaOf(CHAIN_ID);
+    if (!arena) return json({ error: "keine Arena" }, 400);
+    return json({ settled: await settleDue(CHAIN_ID, arena, privateKeyToAccount(KEY)) });
+  }
   const address = privateKeyToAccount(KEY).address;
   try {
     const balance = await clientFor(CHAIN_ID).getBalance({ address });
@@ -70,7 +102,7 @@ const isNonceRace = (e: unknown) => /nonce too low|already known|replacement tra
 export async function POST(request: Request): Promise<Response> {
   if (!KEY) return json({ error: "Reveal-Bot nicht konfiguriert (REVEAL_PRIVATE_KEY fehlt)" }, 500);
 
-  let body: { kind?: unknown; id?: unknown; chainId?: unknown };
+  let body: { kind?: unknown; id?: unknown; chainId?: unknown; seed?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -78,6 +110,7 @@ export async function POST(request: Request): Promise<Response> {
   }
   const kind = body.kind === "egg" || body.kind === "box" || body.kind === "box2" ? (body.kind as Kind) : null;
   const chainId = Number(body.chainId ?? CHAIN_ID);
+  if (body.kind === "seed" || body.kind === "tournament") return tournament(body.kind, body.id, body.seed, chainId);
   if (!kind || typeof body.id !== "string" || !/^\d{1,20}$/.test(body.id)) return json({ error: "kind, id erforderlich" }, 400);
   const id = BigInt(body.id);
   const rpc = RPC[chainId];

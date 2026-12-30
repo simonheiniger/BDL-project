@@ -24,6 +24,7 @@ import { HatchModal, useEggMask } from "../components/Hatch";
 import { PixelIcon } from "../components/PixelIcons";
 import { prefetchPetPage } from "../App";
 import { sfx } from "../sfx";
+import { InviteCard, savedInvite } from "../components/InviteCard";
 
 // Dateien aus app/public/gallery (manifest.json) – nach neuem prerender-gallery.ts Nummern pruefen
 const SHOWCASE = [
@@ -42,6 +43,7 @@ function WelcomeScreen() {
   const eth = (window as unknown as { ethereum?: { request: (a: unknown) => Promise<unknown> } }).ethereum;
   const { connect, connectors, isPending } = useConnect();
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [invited] = useState(() => !!savedInvite());
 
   async function addNetwork() {
     try {
@@ -95,6 +97,9 @@ function WelcomeScreen() {
 
         <div className="onboarding">
           <h3>In 3 einfachen Schritten loslegen</h3>
+          {invited && (
+            <StatusBanner kind="ok">Einladung erkannt! Verbinde deine Wallet und hol dir dein Startguthaben.</StatusBanner>
+          )}
           {msg && (
             <StatusBanner kind={msg.kind === "ok" ? "ok" : "err"} onClose={() => setMsg(null)}>
               {msg.text}
@@ -125,8 +130,8 @@ function WelcomeScreen() {
             <div className="grow small">
               <div className="row between wrap">
                 <div>
-                  <strong>Testnetz hinzufügen & Test-ETH holen</strong>
-                  <div className="muted">Ein Klick richtet das kostenlose Testnetz in MetaMask ein. Test-ETH ist gratis (z. B. über einen Base-Sepolia-Faucet).</div>
+                  <strong>Testnetz hinzufügen</strong>
+                  <div className="muted">Ein Klick richtet das kostenlose Testnetz in MetaMask ein. Startguthaben gibt es mit deinem Einladungscode nach dem Verbinden.</div>
                 </div>
                 <button className="btn secondary small" disabled={!eth} onClick={addNetwork}>
                   {live.name} hinzufügen
@@ -413,6 +418,8 @@ export default function Home() {
         )}
       </div>
 
+      <InviteCard />
+
       {/* Sektion: Meine Pets */}
       <div className="row between wrap" style={{ marginBottom: 12 }}>
         <div>
@@ -464,7 +471,7 @@ export default function Home() {
             {houses.length === 0 ? "Du hast noch kein 3D-Haus." : "Alle deine Häuser sind voll."}
           </strong>{" "}
           Neue Pets brauchen einen freien Platz in einem physischen 3D-Haus mit NFC-Chip.
-          {houses.length === 0 && " Frag deinen Kurs-Host oder Admin nach deinem ersten Haus!"}
+          {houses.length === 0 && " Frag den Admin nach deinem ersten Haus!"}
         </StatusBanner>
       )}
 
@@ -513,7 +520,7 @@ export default function Home() {
       {houses?.length === 0 && (
         <div className="card subtle">
           <p className="small muted mb-0">
-            Noch keine Häuser in deiner Wallet. Ein 3D-Haus mit NFC-Chip bekommst du im Kurs oder von einem Admin.
+            Noch keine Häuser in deiner Wallet. Ein 3D-Haus mit NFC-Chip bekommst du vom Admin.
           </p>
         </div>
       )}

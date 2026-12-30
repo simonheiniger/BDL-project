@@ -983,10 +983,10 @@ describe("Hungern: Level-Verlust bei 0 % Zufriedenheit, danach Tod", () => {
     expect((await pets.getPet(egg.id)).level).to.equal(1n);
   });
 
-  it("Wiederbeleben: totes Pet kommt fuer 100 ETH als Baby mit voller Laune zurueck", async () => {
+  it("Wiederbeleben: totes Pet kommt fuer 0.0005 ETH als Baby mit voller Laune zurueck", async () => {
     const { pets, houses, alice, bob, deployer, id } = await level3();
     const price = await pets.revivePrice();
-    expect(price).to.equal(ethers.parseEther("100"));
+    expect(price).to.equal(ethers.parseEther("0.0005"));
     // lebend -> nichts wiederzubeleben
     await expect(pets.connect(alice).revive(id, { value: price })).to.be.revertedWithCustomError(pets, "NotDead");
 

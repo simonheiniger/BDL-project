@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BDL Bridge – Sepolia nach Base Sepolia</title>
+<link rel="icon" href="/icon.svg" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" />
+<style>
+:root{--bg:#151226;--deep:#0e0b1b;--card:#211d38;--line:#3d3661;--bright:#584e87;--text:#eceaf8;--muted:#a29ec0;--accent:#f6c177;--accent2:#7fd4e6;--ok:#78e08f;--danger:#ff7597;--px:"Silkscreen",ui-monospace,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--text);font:15px/1.55 "Space Grotesk",system-ui,sans-serif}
+main{max-width:480px;margin:0 auto;padding:32px 16px 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+h1{font:700 1.3rem/1.3 var(--px);margin:0;color:var(--accent)}
+a{color:var(--accent2)}
+.card{background:var(--card);border:2px solid var(--bright);border-radius:8px;box-shadow:4px 4px 0 #0b0916;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.net{background:var(--deep);border:2px solid var(--line);border-radius:6px;padding:12px 14px}
+.net:focus-within{border-color:var(--accent)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.muted{color:var(--muted);font-size:13px}
+.net strong{font-size:15px}
+.amount{display:flex;align-items:center;gap:8px;margin-top:6px}
+input{flex:1;width:100%;min-width:0;background:none;border:0;outline:0;color:var(--text);font:600 26px "Space Grotesk",sans-serif;padding:0}
+output{font:600 26px "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.arrow{text-align:center;color:var(--accent);font:700 18px/1 var(--px);margin:-4px 0}
+button{font:700 14px var(--px);cursor:pointer;border-radius:5px;border:2px solid var(--bright);background:#292447;color:var(--text);padding:9px 12px}
+button.primary{background:var(--accent);border-color:#ffe3b8;color:#1b1508;padding:14px;font-size:15px}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,a:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+#msg{overflow-wrap:anywhere}
+#msg.err{color:var(--danger)}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:flex;gap:10px;color:var(--muted)}
+li::before{content:"○"}
+li.now{color:var(--text)}li.now::before{content:"◌";color:var(--accent);animation:b 1s steps(2) infinite}
+li.done{color:var(--ok)}li.done::before{content:"✓"}
+@keyframes b{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){li.now::before{animation:none}}
+[hidden]{display:none!important}
+footer{margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>BDL Bridge</h1><button id="connect">Verbinden</button></header>
+
+  <section class="card" id="form">
+    <div class="net">
+      <div class="row"><span><span class="muted">Von</span> <strong>Sepolia</strong></span><span class="muted" id="bal1">–</span></div>
+      <div class="amount"><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0.0" aria-label="Betrag in ETH" /><span>ETH</span><button id="max">Max</button></div>
+    </div>
+    <div class="arrow" aria-hidden="true">↓</div>
+    <div class="net">
+      <div class="row"><span><span class="muted">Nach</span> <strong>Base Sepolia</strong></span><span class="muted" id="bal2">–</span></div>
+      <div class="amount"><output id="out">0.0</output><span>ETH</span></div>
+    </div>
+    <div class="row muted"><span>Gebühr (geschätzt)</span><span id="fee">–</span></div>
+    <button class="primary" id="go">Wallet verbinden</button>
+    <div id="msg" role="status" hidden></div>
+  </section>
+
+  <section class="card" id="track" style="margin-top:18px" hidden>
+    <strong id="tTitle"></strong>
+    <ol><li id="s1">Auf Sepolia bestätigt</li><li id="s2">Auf Base Sepolia angekommen</li></ol>
+    <div class="muted" id="tNote"></div>
+    <div class="row"><a id="tLink" target="_blank" rel="noopener">Transaktion ansehen</a><button id="tClose">Schliessen</button></div>
+  </section>
+
+  <footer class="muted">
+    Nur Testnetz-ETH ohne Geldwert. Läuft direkt über die offizielle Base-Bridge, gleiche Adresse auf beiden Netzen. Zurück nach Sepolia geht es hier nicht.
+    <br /><button id="addNet" style="margin-top:10px">Base Sepolia in MetaMask öffnen</button>
+  </footer>
+</main>
+
+<script type="module">
+const L1 = { id: "0xaa36a7", rpc: "https://ethereum-sepolia-rpc.publicnode.com", scan: "https://sepolia.etherscan.io" };
+const L2 = { id: "0x14a34", rpc: "https://sepolia.base.org", scan: "https://sepolia.basescan.org" };
+const L1_BRIDGE = "0xfd0bf71f60660e2f608ed56e1659c450eb113120";
+const L2_BRIDGE = "0x4200000000000000000000000000000000000010";
+const word = (n) => BigInt(n).toString(16).padStart(64, "0");
+const DATA = "0x09fc8843" + word(200000) + word(64) + word(0); // bridgeETH(uint32 minGasLimit, bytes extraData)
+const OTHER_BRIDGE = "0x7f46ddb2", PAUSED = "0x5c975abb";
+const FINALIZED = "0x31b2166ff604fc5672ea5df08a78081d2bc6d746cadce880747f3643d819e83d"; // ETHBridgeFinalized
+const MAX_RESERVE = 5000000000000000n; // 0.005 ETH: MetaMask schlaegt viel mehr Gebuehr vor als noetig (gesehen: 0.0012)
+const KEY = "bdl.bridge.pending";
+
+const $ = (id) => document.getElementById(id);
+const wallet = () => window.ethereum;
+const hex = (n) => "0x" + n.toString(16);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let account = null, bal1 = null, fee = null, busy = false, rpcId = 0;
+
+async function rpc(net, method, params = []) {
+  const r = await fetch(net.rpc, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message);
+  return j.result;
+}
+function parseEth(s) {
+  const m = /^(\d*)(?:[.,](\d{0,18}))?$/.exec(s.trim());
+  return m && (m[1] || m[2]) ? BigInt(m[1] || 0) * 10n ** 18n + BigInt((m[2] ?? "").padEnd(18, "0")) : null;
+}
+function fmt(wei, digits = 18) {
+  const s = wei.toString().padStart(19, "0");
+  const frac = s.slice(-18).slice(0, digits).replace(/0+$/, "");
+  return s.slice(0, -18) + (frac ? "." + frac : "");
+}
+function say(text, err = false) {
+  $("msg").textContent = text; $("msg").hidden = !text; $("msg").className = err ? "err" : "muted";
+}
+const pending = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+
+function render() {
+  const amt = parseEth($("amount").value);
+  $("out").textContent = amt ? fmt(amt) : "0.0";
+  $("connect").textContent = account ? account.slice(0, 6) + "…" + account.slice(-4) : "Verbinden";
+  $("fee").textContent = fee === null ? "–" : fee < 10n ** 12n ? "unter 0.000001 ETH" : "ca. " + fmt(fee, 6) + " ETH";
+  let label = "Bridgen", ok = false;
+  if (!account) { label = "Wallet verbinden"; ok = true; }
+  else if (busy) label = "In der Wallet bestätigen…";
+  else if (pending()) label = "Überweisung läuft…";
+  else if (!amt) label = "Betrag eingeben";
+  else if (bal1 === null) label = "Guthaben wird geladen…";
+  else if (amt + (fee ?? 0n) > bal1) label = "Zu wenig Sepolia-ETH";
+  else ok = true;
+  $("go").textContent = label; $("go").disabled = !ok; $("max").disabled = bal1 === null;
+}
+
+async function refresh() {
+  if (!account) return;
+  const who = account;
+  const [a, b, block, tip] = await Promise.all([
+    rpc(L1, "eth_getBalance", [who, "latest"]), rpc(L2, "eth_getBalance", [who, "latest"]),
+    rpc(L1, "eth_getBlockByNumber", ["latest", false]), rpc(L1, "eth_maxPriorityFeePerGas"),
+  ]);
+  if (who !== account) return; // Konto inzwischen gewechselt
+  bal1 = BigInt(a);
+  $("bal1").textContent = fmt(bal1, 5) + " ETH"; $("bal2").textContent = fmt(BigInt(b), 5) + " ETH";
+  const gas = bal1 > 1n ? BigInt(await rpc(L1, "eth_estimateGas", [{ from: who, to: L1_BRIDGE, data: DATA, value: "0x1" }])) : 0n;
+  if (who !== account) return;
+  fee = gas ? gas * (BigInt(block.baseFeePerGas) + BigInt(tip)) : null;
+  render();
+}
+const load = () => refresh().catch(() => say("Guthaben konnte nicht geladen werden. Seite neu laden oder später nochmal.", true));
+
+function setAccount(a) {
+  account = a ?? null; bal1 = fee = null; $("bal1").textContent = $("bal2").textContent = "–";
+  render(); load();
+}
+async function connect() {
+  if (!wallet()) return say("Keine Wallet gefunden. Öffne die Seite im Browser mit MetaMask oder im Browser der MetaMask-App.", true);
+  say("");
+  try { setAccount((await wallet().request({ method: "eth_requestAccounts" }))[0]); } catch (e) { say(reason(e), true); }
+}
+const reason = (e) => (e?.code === 4001 ? "In der Wallet abgelehnt, nichts gesendet." : e?.message ?? String(e));
+
+/** Vor jedem Senden: beide Bridge-Haelften muessen aufeinander zeigen und offen sein */
+async function checkBridge() {
+  const call = (net, to, data) => rpc(net, "eth_call", [{ to, data }, "latest"]);
+  const [a, b, p] = await Promise.all([call(L1, L1_BRIDGE, OTHER_BRIDGE), call(L2, L2_BRIDGE, OTHER_BRIDGE), call(L1, L1_BRIDGE, PAUSED)]);
+  if ("0x" + a.slice(-40) !== L2_BRIDGE || "0x" + b.slice(-40) !== L1_BRIDGE) throw new Error("Bridge-Prüfung fehlgeschlagen, nichts gesendet.");
+  if (BigInt(p)) throw new Error("Die Bridge ist gerade pausiert, nichts gesendet.");
+}
+
+async function bridge() {
+  const amount = parseEth($("amount").value), from = account;
+  if (!amount || busy || pending()) return;
+  busy = true; say(""); render();
+  try {
+    await checkBridge();
+    const start = Number(await rpc(L2, "eth_blockNumber"));
+    await wallet().request({ method: "wallet_switchEthereumChain", params: [{ chainId: L1.id }] });
+    if ((await wallet().request({ method: "eth_chainId" })) !== L1.id) throw new Error("Bitte in der Wallet auf Sepolia wechseln. Nichts gesendet.");
+    const tx = { from, to: L1_BRIDGE, data: DATA, value: hex(amount) };
+    const gas = (BigInt(await rpc(L1, "eth_estimateGas", [tx])) * 12n) / 10n;
+    const hash = await wallet().request({ method: "eth_sendTransaction", params: [{ ...tx, gas: hex(gas) }] });
+    localStorage.setItem(KEY, JSON.stringify({ hash, from, amount: amount.toString(), next: start, at: Date.now() }));
+    $("amount").value = "";
+    track();
+  } catch (e) { say(reason(e), true); } finally { busy = false; render(); }
+}
+
+/** Fortschritt verfolgen; laeuft nach Neuladen der Seite weiter */
+async function track() {
+  const p = pending();
+  if (!p) return;
+  const set = (id, c) => ($(id).className = c);
+  $("track").hidden = false; $("tTitle").textContent = fmt(BigInt(p.amount)) + " ETH unterwegs";
+  $("tLink").href = L1.scan + "/tx/" + p.hash; $("tNote").textContent = "Dauert meist wenige Minuten. Du kannst die Seite schliessen, das ETH kommt trotzdem an.";
+  set("s1", "now"); set("s2", "");
+  let confirmed = false;
+  while (pending()?.hash === p.hash) {
+    try {
+      if (!confirmed) {
+        const rc = await rpc(L1, "eth_getTransactionReceipt", [p.hash]);
+        if (rc && BigInt(rc.status) === 0n) return finish("Fehlgeschlagen, das ETH ist noch auf Sepolia.", false);
+        if (rc) { confirmed = true; set("s1", "done"); set("s2", "now"); load(); }
+      }
+      if (confirmed) {
+        const head = Number(await rpc(L2, "eth_blockNumber"));
+        while (p.next <= head) {
+          const to = Math.min(p.next + 199, head); // oeffentlicher RPC: hoechstens 200 Bloecke pro Abfrage
+          const logs = await rpc(L2, "eth_getLogs", [{ address: L2_BRIDGE, fromBlock: hex(p.next), toBlock: hex(to), topics: [FINALIZED, "0x" + p.from.slice(2).toLowerCase().padStart(64, "0")] }]);
+          if (logs.some((l) => BigInt(l.data.slice(0, 66)) === BigInt(p.amount))) return finish(fmt(BigInt(p.amount)) + " ETH angekommen!", true);
+          p.next = to + 1;
+          if (pending()?.hash === p.hash) localStorage.setItem(KEY, JSON.stringify(p));
+          await sleep(100);
+        }
+      }
+    } catch { /* RPC-Aussetzer: beim naechsten Durchgang nochmal */ }
+    if (Date.now() - p.at > 15 * 60_000) $("tNote").textContent = "Dauert länger als üblich. Bitte nicht nochmal senden, sondern zuerst die Transaktion ansehen.";
+    await sleep(4000);
+  }
+}
+function finish(title, ok) {
+  localStorage.removeItem(KEY);
+  $("tTitle").textContent = title; $("tNote").textContent = "";
+  $("s1").className = ok ? "done" : ""; $("s2").className = ok ? "done" : "";
+  render(); load();
+}
+
+$("connect").onclick = connect;
+$("go").onclick = () => (account ? bridge() : connect());
+$("amount").oninput = render;
+$("max").onclick = () => { $("amount").value = bal1 > MAX_RESERVE ? fmt(bal1 - MAX_RESERVE) : ""; render(); };
+$("tClose").onclick = () => {
+  if (pending() && !confirm("Die Überweisung läuft weiter, wird hier aber nicht mehr angezeigt. Schliessen?")) return;
+  localStorage.removeItem(KEY); $("track").hidden = true; render();
+};
+$("addNet").onclick = async () => {
+  if (!wallet()) return connect();
+  try {
+    await wallet().request({ method: "wallet_addEthereumChain", params: [{ chainId: L2.id, chainName: "Base Sepolia", rpcUrls: [L2.rpc], blockExplorerUrls: [L2.scan], nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 } }] });
+    await wallet().request({ method: "wallet_switchEthereumChain", params: [{ chainId: L2.id }] });
+  } catch (e) { say(reason(e), true); }
+};
+wallet()?.on?.("accountsChanged", (a) => setAccount(a[0]));
+wallet()?.request({ method: "eth_accounts" }).then((a) => a[0] && setAccount(a[0])).catch(() => {});
+setInterval(() => { if (account && !busy && !document.hidden) refresh().catch(() => {}); }, 20000);
+render(); track();
+</script>
+</body>
+</html>

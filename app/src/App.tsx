@@ -18,6 +18,8 @@ import { Modal, PageSkeleton } from "./components/common";
 import { PixelIcon, type PixelIconName } from "./components/PixelIcons";
 import { SettingsModal } from "./components/SettingsModal";
 import { sfx } from "./sfx";
+import { fmtEth } from "./format";
+import { AutoSettle } from "./components/AutoSettle";
 
 // Code-Splitting: schwere Seiten erst bei Bedarf laden + per Hover vorladen
 const loadPetPage = () => import("./pages/PetPage");
@@ -162,7 +164,7 @@ function Wallet() {
       title="Klicken zum Abmelden"
     >
       <PixelIcon name="fox" size={14} /> {address!.slice(0, 6)}…{address!.slice(-4)}
-      {bal && <span className="muted"> · {Number(formatEther(bal.value)).toFixed(3)} ETH</span>}
+      {bal && <span className="muted"> · {fmtEth(bal.value)} ETH</span>}
     </button>
   );
 }
@@ -413,6 +415,7 @@ function Shell() {
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WinPopup />
+      <AutoSettle />
       <LevelUpPopup />
     </div>
   );

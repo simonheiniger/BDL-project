@@ -35,7 +35,7 @@ Es muss **nichts installiert oder konfiguriert** werden ausser MetaMask.
 3. **Ohne eigenes Haus** sichtbar: Galerie, Marktplatz, Arena (Turniere, Sieger), Minispiele-Übersicht.
 4. **Eigenes Pet:** Pets können nur in einem freien Platz eines Hauses entstehen (das Haus ist das physische Objekt).
    → Gerne prägen wir Ihnen ein Haus auf Ihre Adresse – kurze Nachricht mit der Wallet-Adresse genügt.
-   Danach: **„🥚 Ei kaufen“** (0.01 ETH) → **Glücksrad drehen** → Pet schlüpft mit zufälliger Seltenheit.
+   Danach: **„🥚 Ei kaufen“** (0.0001 ETH) → **Glücksrad drehen** → Pet schlüpft mit zufälliger Seltenheit.
 5. **Pflegen** (Pet-Seite → „❤️ Pflegen“) braucht einen NFC-Scan des Hauses. Ohne physischen Chip:
    Handy koppeln (siehe nächster Abschnitt) oder die Demo in unserer Präsentation ansehen.
 6. Weiteres zum Ausprobieren: **Minispiele** (z. B. Quiz mit Erklärungen, XP per signiertem Gutschein),
@@ -113,7 +113,7 @@ Gegen Base Sepolia statt lokal: `cd app && npm run dev:base` (Login mit MetaMask
 ### Tests
 
 ```bash
-cd contracts && npx hardhat test     # 90 Tests: Einheiten, E2E, Migration, Hunger, Namen, Gas mit 32 Turnier-Teilnehmern
+cd contracts && npx hardhat test     # 108 Tests: Einheiten, E2E, Migration, Hunger, Namen, Gas mit 32 Turnier-Teilnehmern
 cd checkin && npm test               # Geohash
 node sim/balance-sim.mjs             # Balancing-Tabellen
 ```

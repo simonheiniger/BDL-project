@@ -38,6 +38,7 @@ import { sfx, vibrate } from "../sfx";
 import { getPlayerName } from "../playerNames";
 import { useSelectedPet } from "./Companion";
 import { MobileWardrobeModal } from "./MobileWardrobeModal";
+import { fmtEth } from "../format";
 
 type ShopSub = "egg" | "boxes" | "market" | "fusion" | "more";
 
@@ -640,8 +641,8 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
 }
 
 const MAX_UINT96 = (1n << 96n) - 1n;
-const GAS_STATION_MAX = parseEther("0.15");
-const GAS_MIN_BUFFER = parseEther("0.00025");
+const GAS_STATION_MAX = parseEther("0.0015");
+const GAS_MIN_BUFFER = parseEther("0.00001");
 
 function parseEthInput(raw: string): { clean: string; wei: bigint } | null {
   const clean = raw.replace(/\s*eth\s*$/i, "").replace(",", ".").trim();
@@ -664,9 +665,9 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const { data: phoneBal } = useBalance({ address: caretakerAddress(), chainId });
   const [marketTab, setMarketTab] = useState<"listings" | "offers" | "sell">("listings");
   const [sellPetId, setSellPetId] = useSelectedPet();
-  const [priceStr, setPriceStr] = useState("0.02");
+  const [priceStr, setPriceStr] = useState("0.0002");
   const [offerPetId, setOfferPetId] = useState("");
-  const [offerEth, setOfferEth] = useState("0.03");
+  const [offerEth, setOfferEth] = useState("0.0003");
   const [offerDays, setOfferDays] = useState<1 | 3 | 7>(3);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -973,7 +974,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
                     kind: "err",
                     text: t("shop.offersLowPhoneBal", {
                       amount: clean,
-                      bal: Number(formatEther(phoneBal.value)).toFixed(3),
+                      bal: fmtEth(phoneBal.value),
                     }),
                   });
                   return;

@@ -5,6 +5,7 @@ import path from "path";
 import { deploySuite, writeAppFiles } from "./deploy";
 import { SEED_DIR } from "./lib";
 import { readSnapshot } from "./snapshot";
+import { enableJournal, retry } from "./journal";
 
 /**
  * Umzug auf neue Contracts OHNE Verlust (z.B. nach neuen Spielregeln, die einen Neu-Deploy brauchen):
@@ -25,6 +26,7 @@ import { readSnapshot } from "./snapshot";
  * Wiederherstellen aus Datei (alte Chain existiert nicht mehr, z.B. nach einem Reset oder fuer ein neues Netz):
  *   SNAPSHOT=seeds/migration-24888-<zeit>.json npx hardhat run scripts/migrate.ts --network localhost
  *   npx hardhat run scripts/verify-snapshot.ts --network localhost     (gleiche Env-Variablen: Soll/Ist-Vergleich)
+ *   Bricht der Lauf ab (RPC-Fehler, ETH leer): gleichen Befehl nochmal starten, er setzt fort (scripts/journal.ts).
  *   OWNER_MAP=0xAlt=0xNeu,...   Besitzer mit verlorener Wallet auf eine neue Adresse umziehen
  *
  * Nicht uebernommen: offene Marktplatz-Angebote, laufende Turniere, ETH in alten Pet-Rucksaecken und
@@ -324,6 +326,9 @@ async function main() {
     throw new Error(`Ungeschluepfte Eier: Pet #${snap.eggs.join(", #")} – zuerst ausbrueten (oder ALLOW_EGGS=1)`);
   }
 
+  // Aus Datei: nach einem Abbruch einfach nochmal starten, es geht an derselben Stelle weiter
+  const finish = process.env.SNAPSHOT ? await enableJournal(`migrate ${process.env.SNAPSHOT}`) : () => {};
+
   const { addresses, pets, houses, cosmetics, trophy, names } = await deploySuite();
   const [me] = await ethers.getSigners();
   const send = async (p: Promise<{ wait: () => Promise<unknown> }>) => (await p).wait();
@@ -337,7 +342,7 @@ async function main() {
   const newAccount = new Map<string, string>(); // altes TBA -> neues TBA
   for (const s of snap.pets) {
     await send(any(pets).importPet(s.owner, s.id, s.pet));
-    newAccount.set(s.oldAccount.toLowerCase(), await any(pets).accountOf(s.id));
+    newAccount.set(s.oldAccount.toLowerCase(), await retry(() => any(pets).accountOf(s.id)));
     await send(any(houses).importResident(s.id, s.houseId, s.mood));
   }
   console.log(`✓ ${snap.pets.length} Pets inkl. Bewohner und Zufriedenheit`);
@@ -407,6 +412,7 @@ async function main() {
   console.log("✓ Import-Funktionen gesperrt");
 
   await writeAppFiles(chainId, addresses);
+  finish();
 
   const eth = snap.pets.filter((s) => BigInt(s.eth) > 0n);
   if (eth.length || snap.pending.length) {

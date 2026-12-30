@@ -6,6 +6,7 @@ import { wardrobeItemsTransfer, loadPet, useChainQuery, useInventory, useMyPets,
 import { Modal, NftCard, StatBars, StatusBanner, TxStatus } from "../components/common";
 import { PixelIcon } from "../components/PixelIcons";
 import { sfx } from "../sfx";
+import { fmtEth } from "../format";
 
 const MIN_LEVEL = 5;
 const TIER_RANK: Record<string, number> = { Common: 0, Rare: 1, Epic: 2, Legendary: 3 };
@@ -398,7 +399,7 @@ export default function Fusion() {
                 <strong>Wird automatisch aus {burn.name} gerettet:</strong>{" "}
                 <strong>{burnInv.cosmetics.reduce((a, x) => a + Number(x.amount), 0)}</strong> Kleidungsteile ·{" "}
                 <strong>{burnInv.trophies.length}</strong> Trophäen ·{" "}
-                <strong>{(Number(burnInv.eth) / 1e18).toFixed(4)} ETH</strong>
+                <strong>{fmtEth(BigInt(burnInv.eth))} ETH</strong>
               </div>
             )}
           </div>

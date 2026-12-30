@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "crons": [{ "path": "/api/reveal?settle=1", "schedule": "0 4 * * *" }],
   "rewrites": [
     {
       "source": "/((?!api/|assets/|gallery/|firebase-messaging-sw\\.js|manifest\\.webmanifest|apple-touch-icon\\.png|icon\\.svg|bdl-pets\\.apk).*)",

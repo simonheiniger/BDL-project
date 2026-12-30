@@ -4,7 +4,7 @@ import { loadFixture, time } from "@nomicfoundation/hardhat-network-helpers";
 
 const WEEK = 7 * 24 * 3600;
 const EPOCH = 1767571200;
-const FEE = ethers.parseEther("0.001");
+const FEE = ethers.parseEther("0.00001");
 
 describe("WeeklyLeague", function () {
   async function deployFixture() {

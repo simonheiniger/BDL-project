@@ -68,9 +68,9 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     uint256 public constant PRODUCT_SPEEDUP = 4;
 
     /// @notice Gebuehr pro Pflegeaktion (wird mit `interact` mitgeschickt, bleibt im Contract)
-    uint256 public careFee = 0.0002 ether;
+    uint256 public careFee = 0.000002 ether;
     /// @notice Preis pro Pflegeprodukt
-    uint256 public productPrice = 0.001 ether;
+    uint256 public productPrice = 0.00001 ether;
     /// @notice Pflegeprodukte pro Besitzer: eines verkuerzt den Cooldown einer Pflege auf 1/PRODUCT_SPEEDUP
     mapping(address => uint256) public careProducts;
     /// @dev Pflegen pro Aktion im laufenden Tagesfenster (Fenster = Pet.dayStart)
@@ -660,7 +660,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     // ------------------------------------------------------------------ Wiederbeleben
 
     /// @notice Preis fuers Wiederbeleben eines verhungerten Pets (bleibt im Contract, Owner kann abheben)
-    uint256 public revivePrice = 100 ether;
+    uint256 public revivePrice = 0.0005 ether;
 
     /// @notice Verhungertes Pet zurueckholen: es wacht als Baby (Level 2) mit voller Zufriedenheit auf, die
     ///         Stats bleiben wie beim Tod, die Hunger-Uhr beginnt neu. Nur der Besitzer, nur gegen `revivePrice`.

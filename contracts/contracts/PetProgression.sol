@@ -92,14 +92,14 @@ contract PetProgression is EIP712, Ownable, ReentrancyGuard {
     uint256 public constant STREAK_BONUS_XP = 50;
     uint256 public constant DUEL_FEE_BP = 500; // 5 % Plattform-Fee bei bezahlten Duellen
     uint256 public constant MAX_PLAYDATE_TTL = 1 hours;
-    uint256 public constant MAX_CARETAKER_STAKE = 0.05 ether; // Sicherheitslimit fuer Handy-Caretaker bei 1v1-Duellen
+    uint256 public constant MAX_CARETAKER_STAKE = 0.0005 ether; // Sicherheitslimit fuer Handy-Caretaker bei 1v1-Duellen
 
     IPetProgressionTarget public immutable pets;
     IPetHouseView public immutable houses;
     ICosmeticsMinter public cosmetics2;
     address public signer;
 
-    uint256[3] public battleFee = [0.0005 ether, 0.001 ether, 0.002 ether];
+    uint256[3] public battleFee = [uint256(0.000005 ether), 0.00001 ether, 0.00002 ether];
     uint256 public playdateFee = 0;
 
     // Item-IDs in Cosmetics2 (0 = kein Item konfiguriert)

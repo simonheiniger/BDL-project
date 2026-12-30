@@ -78,7 +78,7 @@ export default function PetPage() {
   const phone = usePhoneStatus();
   const canCare = !!scan || (phone.online && !!housing && phone.houses.includes(Number(housing.houseId)));
   const [awake, setAwake] = useState(search.has("nfc"));
-  const [price, setPrice] = useState("0.05");
+  const [price, setPrice] = useState("0.0005");
   const [tab, setTab] = useState<PetTab>("care");
 
   const { careInfo, cooldownSec } = useCareMeta(id, view ? Number(view.pet.level) : undefined, address);

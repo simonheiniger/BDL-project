@@ -29,7 +29,7 @@ contract WeeklyLeague is ERC721, EIP712, Ownable, ReentrancyGuard {
     /// @notice Woche 0 beginnt Montag, 5. Januar 2026, 00:00 UTC (gleich wie api/_challenge.ts)
     uint256 public constant EPOCH = 1767571200;
     uint256 public constant TREASURY_BP = 1000; // 10 % Plattform
-    uint256 public constant MAX_ENTRY_FEE = 0.1 ether;
+    uint256 public constant MAX_ENTRY_FEE = 0.001 ether;
 
     bytes32 public constant SETTLE_TYPEHASH = keccak256(
         "Settlement(uint256 week,uint8 game,uint256 trophy1,uint256 trophy2,uint256 trophy3,uint256 pot1,uint256 pot2,uint256 pot3)"
@@ -44,7 +44,7 @@ contract WeeklyLeague is ERC721, EIP712, Ownable, ReentrancyGuard {
 
     ILeaguePets public immutable pets;
     address public signer;
-    uint256 public entryFee = 0.001 ether;
+    uint256 public entryFee = 0.00001 ether;
     bool public potEnabled = true;
 
     mapping(uint256 => uint256) public pot; // week -> Preisgeld

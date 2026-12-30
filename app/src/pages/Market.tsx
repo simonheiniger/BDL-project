@@ -18,7 +18,7 @@ import { PixelIcon } from "../components/PixelIcons";
 import { getPlayerName } from "../playerNames";
 
 type SortMode = "newest" | "priceAsc" | "priceDesc" | "levelDesc";
-const PRICE_PRESETS = ["0.01", "0.05", "0.1", "0.5"] as const;
+const PRICE_PRESETS = ["0.0001", "0.0005", "0.001", "0.005"] as const;
 
 export default function Market() {
   const { address } = useAccount();
@@ -29,7 +29,7 @@ export default function Market() {
   const tx = useTx();
   const [sort, setSort] = useState<SortMode>("newest");
   const [sellPetId, setSellPetId] = usePreferredPetId();
-  const [sellPrice, setSellPrice] = useState("0.05");
+  const [sellPrice, setSellPrice] = useState("0.0005");
   const [sellErr, setSellErr] = useState<string | null>(null);
 
   const { data: myPetIds } = useMyPets();
@@ -95,7 +95,7 @@ export default function Market() {
       priceWei = parseEther(cleanPrice);
       if (priceWei <= 0n) throw new Error("Preis muss grösser als 0 sein.");
     } catch {
-      setSellErr("Bitte einen gültigen Preis > 0 ETH eingeben (z. B. 0.05 oder 100).");
+      setSellErr("Bitte einen gültigen Preis > 0 ETH eingeben (z. B. 0.0005).");
       return;
     }
 
@@ -283,7 +283,7 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
   const chainId = useChainId();
   const qc = useQueryClient();
   const [targetId, setTargetId] = useState("");
-  const [offerEth, setOfferEth] = useState("0.03");
+  const [offerEth, setOfferEth] = useState("0.0003");
   const [durationSec, setDurationSec] = useState<bigint>(3n * 86400n);
   const [err, setErr] = useState<string | null>(null);
 
@@ -317,7 +317,7 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
       wei = parseEther(clean);
       if (wei <= 0n) throw new Error();
     } catch {
-      setErr("Bitte einen gültigen Betrag > 0 ETH eingeben (z. B. 0.03 oder 100).");
+      setErr("Bitte einen gültigen Betrag > 0 ETH eingeben (z. B. 0.0003).");
       return;
     }
     const st = await readPetAccountState(pc, selectedTarget.account);

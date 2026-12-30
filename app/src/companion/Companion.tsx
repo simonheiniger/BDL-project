@@ -65,6 +65,7 @@ import {
   subscribePlayerTopics,
   type AlertMode,
 } from "./turnierPush";
+import { fmtEth } from "../format";
 
 /** Im Safari-Fenster (nicht vom Home-Bildschirm gestartet) */
 const inSafariTab = () =>
@@ -1323,7 +1324,7 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
 }
 
 /** Unter diesem Betrag lohnt das Zuruecksenden nicht (Gas-Kosten) */
-const SWEEP_MIN = 100_000_000_000_000n; // 0.0001 ETH
+const SWEEP_MIN = 5_000_000_000_000n; // 0.000005 ETH
 
 /** Restguthaben dieses Handys an ein verbundenes Konto zuruecksenden (vor Handywechsel / Abmelden) */
 function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?: bigint; onDone: () => void }) {
@@ -1342,7 +1343,7 @@ function SweepButtons({ owners, balance, onDone }: { owners: Address[]; balance?
     try {
       const chain = config.chains.find((x) => x.id === chainId)!;
       const sent = await sweepToOwner({ pc, chain, to });
-      setMsg({ ok: true, text: t("sweep.sent", { amount: Number(formatEther(sent)).toFixed(4), to: getPlayerName(to) }) });
+      setMsg({ ok: true, text: t("sweep.sent", { amount: fmtEth(sent), to: getPlayerName(to) }) });
       setConfirm(null);
       onDone();
     } catch (e) {
@@ -1533,7 +1534,7 @@ export default function Companion() {
                 title={t("app.balance")}
               >
                 <PixelIcon name="coin" size={13} />
-                <span>{bal ? `${Number(formatEther(bal.value)).toFixed(3)}` : "…"}</span>
+                <span>{bal ? `${fmtEth(bal.value)}` : "…"}</span>
               </button>
               <button
                 type="button"
@@ -1775,7 +1776,7 @@ export default function Companion() {
                       <div className="row between">
                         <span className="small">{t("menu.currentBalance")}</span>
                         <strong className="pixel-font ok-text">
-                          {bal ? `${Number(formatEther(bal.value)).toFixed(4)} ETH` : "…"}
+                          {bal ? `${fmtEth(bal.value)} ETH` : "…"}
                         </strong>
                       </div>
                       <p className="xs muted mt-1 mb-0">{t("menu.balanceHint")}</p>
@@ -1835,7 +1836,7 @@ export default function Companion() {
                                   <Trans
                                     t={t}
                                     i18nKey="menu.logoutFunds"
-                                    values={{ amount: Number(formatEther(bal.value)).toFixed(4) }}
+                                    values={{ amount: fmtEth(bal.value) }}
                                     components={{ b: <strong />, i: <em /> }}
                                   />
                                 </span>
