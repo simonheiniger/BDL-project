@@ -203,7 +203,7 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
         <div className="row between">
           <h3 className="mb-0">{t("shop.eggTitle")}</h3>
           {mintPrice !== undefined && (
-            <span className="badge gold">{t("shop.eggPrice", { price: formatEther(mintPrice) })}</span>
+            <span className="badge gold" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>{t("shop.eggPrice", { price: formatEther(mintPrice) })}</span>
           )}
         </div>
         {freeHouses.length === 0 ? (
@@ -217,7 +217,7 @@ function MobileEggSection({ owner, pets, houses }: { owner: Address; pets: PetVi
               disabled={!!busy || mintPrice === undefined}
               onClick={() => buyEgg(h.id)}
             >
-              {t("shop.eggBuy", { id: h.id.toString(), price: mintPrice !== undefined ? formatEther(mintPrice) : "…" })}
+              {t("shop.eggBuy", { id: h.id.toString() })}
             </button>
           ))
         )}
