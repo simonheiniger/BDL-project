@@ -127,7 +127,7 @@ function WinDialog({ win, onClose }: { win: Win; onClose: () => void }) {
         </div>
         <h2 className="win-title">Gewonnen!</h2>
         <p className="win-sub">
-          <strong>{data?.view?.name ?? `Pet #${win.petId}`}</strong> hat Turnier #{win.tid.toString()}
+          <strong>{data?.view?.name ?? "Dein Pet"}</strong> hat Turnier #{win.tid.toString()}
           {data ? (
             <>
               {" "}

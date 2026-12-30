@@ -173,7 +173,7 @@ export default function Boxen() {
               const box = boxes.find((b) => b.source === t.source && b.id === t.boxId);
               if (!box) return null;
               const targetPet = pets.find((p) => p.id === t.petId);
-              const petName = targetPet?.name ?? `Pet #${t.petId}`;
+              const petName = targetPet?.name ?? "Pet";
               return (
                 <div key={`${t.source}:${t.id}`} className={`unopened-box giftbox-${box.id}`}>
                   <div className="giftbox-art small shaking" aria-hidden>

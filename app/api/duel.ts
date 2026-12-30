@@ -321,7 +321,7 @@ export async function POST(request: Request): Promise<Response> {
     const rawTarget = typeof body.targetAddress === "string" ? body.targetAddress.trim() : "";
     const targetAddress = /^0x[0-9a-fA-F]{40}$/.test(rawTarget) ? rawTarget.toLowerCase() : null;
     const targetName = typeof body.targetName === "string" && body.targetName.trim() ? body.targetName.trim().slice(0, 40) : null;
-    const creatorName = typeof body.creatorName === "string" && body.creatorName.trim() ? body.creatorName.trim().slice(0, 40) : `Pet #${body.creatorPet}`;
+    const creatorName = typeof body.creatorName === "string" && body.creatorName.trim() ? body.creatorName.trim().slice(0, 40) : "Pet";
     const creatorAddress =
       typeof body.creatorAddress === "string" && /^0x[0-9a-fA-F]{40}$/.test(body.creatorAddress)
         ? body.creatorAddress.toLowerCase()

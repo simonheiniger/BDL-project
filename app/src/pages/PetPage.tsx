@@ -129,7 +129,7 @@ export default function PetPage() {
   const navigate = useNavigate();
 
   if (isLoading) return <p className="muted">Lade Pet…</p>;
-  if (!view || !c) return <StatusBanner kind="err">Pet #{idParam} existiert nicht (evtl. verschmolzen oder ungültige Nummer).</StatusBanner>;
+  if (!view || !c) return <StatusBanner kind="err">Dieses Pet existiert nicht (evtl. verschmolzen).</StatusBanner>;
 
   const { pet } = view;
   const cdLeft =
@@ -212,7 +212,7 @@ export default function PetPage() {
                 </button>
               )}
               <div className="xs muted">
-                Token #{view.id.toString()} · {Number(pet.fusionCount)}× verschmolzen ·{" "}
+                {Number(pet.fusionCount)}× verschmolzen ·{" "}
                 {isOwner ? (view.dead ? "Gehörte dir" : "Gehört dir") : `${view.dead ? "Gehörte" : "Besitzer"} ${short(view.owner)}`}
               </div>
             </div>

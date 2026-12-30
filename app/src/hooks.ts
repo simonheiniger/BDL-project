@@ -238,6 +238,22 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, wor
   return m;
 }
 
+/** NFT-Nummer aus dem Contract-Namen entfernen ("Cyan-Fuchs #19" -> "Cyan-Fuchs"); sichtbar bleibt sie nur im Steckbrief */
+export const withoutNumber = (name: string) => name.replace(/ #\d+$/, "");
+
+/** Bei ueberlastetem RPC nochmal versuchen, sonst stuende statt des Rufnamens die Tierart da */
+async function retryRead<T>(fn: () => Promise<T>): Promise<T | null> {
+  for (let i = 0; i < 3; i++) {
+    if (i > 0) await new Promise((res) => setTimeout(res, 600 * i));
+    try {
+      return await fn();
+    } catch {
+      /* naechster Versuch */
+    }
+  }
+  return null;
+}
+
 export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promise<PetView | null> {
   const [owner, pet, account, worn] = await Promise.all([
     read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null),
@@ -250,9 +266,10 @@ export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promi
   const names = c.PetNames;
   const [meta, nick, named] = await Promise.all([
     petMeta(pc, c, id, pet, worn),
-    names && !egg ? read<string>(pc, names.address, names.abi, "nameOf", [id]).catch(() => null) : null,
-    names && !egg ? read<boolean>(pc, names.address, names.abi, "isNamed", [id]).catch(() => false) : false,
+    names && !egg ? retryRead(() => read<string>(pc, names.address, names.abi, "nameOf", [id])) : null,
+    names && !egg ? retryRead(() => read<boolean>(pc, names.address, names.abi, "isNamed", [id])) : false,
   ]);
+  const kind = withoutNumber(meta.name);
   return {
     id,
     owner,
@@ -260,9 +277,9 @@ export async function loadPet(pc: PublicClient, c: Contracts, id: bigint): Promi
     pet,
     ...meta,
     // Zufallsnamen sind ASCII (Kruemel -> Krümel); eigene Namen unveraendert lassen
-    name: nick ? (named ? nick : prettyDe(nick)) : meta.name,
-    kind: meta.name,
-    named,
+    name: nick ? (named ? nick : prettyDe(nick)) : kind,
+    kind,
+    named: !!named,
     egg,
     dead: !egg && Number(pet.level) === 0,
     worn,

@@ -259,7 +259,7 @@ export default function Market() {
           ) : (
             <div key={l.id.toString()} className="card">
               <p className="muted small mb-0">
-                Lade Pet #{l.id.toString()}… ({formatEther(l.price)} ETH)
+                Lade Pet… ({formatEther(l.price)} ETH)
               </p>
             </div>
           ),
@@ -380,7 +380,7 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
               <div className="row" style={{ gap: 10 }}>
                 {o.pet && <img src={o.pet.image} alt={o.pet.name} width={44} height={44} className="pixel" />}
                 <div>
-                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId}`}</strong>
+                  <strong className="small">{o.pet?.name ?? "Pet"}</strong>
                   <div className="xs muted">
                     <strong style={{ color: "var(--accent)" }}>{formatEther(o.amount)} ETH</strong> · von {getPlayerName(o.buyer)}
                   </div>
@@ -475,7 +475,7 @@ function PcOffersPanel({ address, tx }: { address: Address; tx: ReturnType<typeo
                 <div className="row" style={{ gap: 10 }}>
                   {o.pet && <img src={o.pet.image} alt={o.pet.name} width={40} height={40} className="pixel" />}
                   <div>
-                    <strong className="small">{o.pet?.name ?? `Pet #${o.petId}`}</strong>
+                    <strong className="small">{o.pet?.name ?? "Pet"}</strong>
                     <div className="xs muted">
                       {formatEther(o.amount)} ETH {expired ? "· Abgelaufen" : ""}
                     </div>

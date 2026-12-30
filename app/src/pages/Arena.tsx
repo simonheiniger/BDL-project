@@ -725,7 +725,7 @@ function ArenaEvents() {
                   <div className="pixel-font small">Dein Pet hat gewonnen!</div>
                   <div className="xs">
                     <Link to={`/pet/${t.winnerPet}`}>
-                      {data.petNames[t.winnerPet.toString()] ?? `Pet #${t.winnerPet.toString()}`}
+                      {data.petNames[t.winnerPet.toString()] ?? "Pet"}
                     </Link>{" "}
                     siegt in <strong>{data.challenges[t.challenge]?.name}</strong> · Urkunde & Preisgeld im Rucksack
                   </div>
@@ -737,7 +737,7 @@ function ArenaEvents() {
                 <StatusBanner kind="ok">
                   <strong>Sieger:</strong>{" "}
                   <Link to={`/pet/${t.winnerPet}`}>
-                    {data.petNames[t.winnerPet.toString()] ?? `Pet #${t.winnerPet.toString()}`}
+                    {data.petNames[t.winnerPet.toString()] ?? "Pet"}
                   </Link>{" "}
                   in der Disziplin <strong>{data.challenges[t.challenge]?.name}</strong>!
                 </StatusBanner>
@@ -762,7 +762,7 @@ function ArenaEvents() {
                     {t.entries.map((e, i) => {
                       const isWinner = t.status === 3 && e.petId === t.winnerPet;
                       const isMine = e.player.toLowerCase() === address?.toLowerCase();
-                      const label = data.petNames[e.petId.toString()] ?? `Pet #${e.petId.toString()}`;
+                      const label = data.petNames[e.petId.toString()] ?? "Pet";
                       return (
                         <tr key={e.petId.toString()} className={isWinner ? "winner" : isMine ? "mine" : ""}>
                           <td>

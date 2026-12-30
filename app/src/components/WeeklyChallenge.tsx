@@ -455,7 +455,7 @@ export function WeeklyChallenge({
           const claimableXp = claimableNow.reduce((sum, x) => sum + x, 0);
           return remChunks.length === 0 ? (
             <div key={e.petId} className="badge ok">
-              {t("weekly.alreadyClaimed")} · {boardPets?.[e.petId]?.name ?? `#${e.petId}`}
+              {t("weekly.alreadyClaimed")} · {boardPets?.[e.petId]?.name ?? "Pet"}
             </div>
           ) : claimableNow.length === 0 ? (
             <div key={e.petId} className="badge gold">
@@ -495,7 +495,7 @@ export function WeeklyChallenge({
                     <span className="weekly-rank">{e.rank}</span>
                     {bp?.image ? <img src={bp.image} alt="" className="pixel weekly-avatar" /> : <span className="weekly-avatar" />}
                     <span className="grow weekly-name">
-                      {bp?.name ?? `#${e.petId}`}
+                      {bp?.name ?? "Pet"}
                       {nick ? <span className="xs muted"> · {nick}</span> : null}
                       {isMine(e.petId) && <span className="badge ok">{t("weekly.mine")}</span>}
                     </span>
@@ -517,7 +517,7 @@ export function WeeklyChallenge({
           <div className="row wrap" style={{ gap: 8, marginTop: 6 }}>
             {data.prev.top.map((e) => (
               <span key={e.petId} className={`weekly-podium top${e.rank}`}>
-                <PixelIcon name="trophy" size={12} /> {e.rank}. {boardPets?.[e.petId]?.name ?? `#${e.petId}`} ·{" "}
+                <PixelIcon name="trophy" size={12} /> {e.rank}. {boardPets?.[e.petId]?.name ?? "Pet"} ·{" "}
                 {t("weekly.points", { score: e.score })}
               </span>
             ))}

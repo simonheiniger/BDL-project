@@ -453,7 +453,7 @@ function MobileBoxesSection({ owner, pets }: { owner: Address; pets: PetView[] }
               const box = boxes.find((b) => b.source === tk.source && b.id === tk.boxId);
               const targetPet = pets.find((p) => p.id === tk.petId);
               if (!box) return null;
-              const petName = targetPet?.name ?? `Pet #${tk.petId.toString()}`;
+              const petName = targetPet?.name ?? "Pet";
               return (
                 <div key={`${tk.source}-${tk.id.toString()}`} className={`unopened-box giftbox-${box.id}`}>
                   <div className="giftbox-art small shaking" aria-hidden>
@@ -772,7 +772,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
               <div className="row" style={{ gap: 8 }}>
                 {o.pet && <img src={o.pet.image} alt={o.pet.name} width={40} height={40} className="pixel" />}
                 <div>
-                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId.toString()}`}</strong>
+                  <strong className="small">{o.pet?.name ?? "Pet"}</strong>
                   <div className="xs muted">
                     {t("shop.offersFrom", { who: getPlayerName(o.buyer), amount: formatEther(o.amount) })}
                   </div>
@@ -1008,7 +1008,7 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
               <div className="row" style={{ gap: 8 }}>
                 {o.pet && <img src={o.pet.image} alt={o.pet.name} width={36} height={36} className="pixel" />}
                 <div>
-                  <strong className="small">{o.pet?.name ?? `Pet #${o.petId.toString()}`}</strong>
+                  <strong className="small">{o.pet?.name ?? "Pet"}</strong>
                   <div className="xs muted">
                     {formatEther(o.amount)} ETH {o.expiresAt <= nowSec ? `· ${t("shop.offersExpired")}` : ""}
                   </div>

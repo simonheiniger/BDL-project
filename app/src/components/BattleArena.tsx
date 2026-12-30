@@ -401,7 +401,7 @@ function EndlessBoard({
                     <span className="weekly-avatar" />
                   )}
                   <span className="grow weekly-name">
-                    {info?.name ?? `#${e.petId}`}
+                    {info?.name ?? "Pet"}
                     {nick ? <span className="xs muted"> · {nick}</span> : null}
                   </span>
                   <strong className="weekly-score">{t("endless.row", { wave: e.wave, kills: e.kills })}</strong>
@@ -421,7 +421,7 @@ function EndlessBoard({
             <span className="xs muted">{t("endless.lastWeek")}:</span>
             {visiblePrev.map((e) => (
               <span key={e.petId} className={`weekly-podium top${e.rank}`}>
-                <PixelIcon name="trophy" size={12} /> {e.rank}. {names?.[e.petId]?.name ?? `#${e.petId}`} ·{" "}
+                <PixelIcon name="trophy" size={12} /> {e.rank}. {names?.[e.petId]?.name ?? "Pet"} ·{" "}
                 {t("endless.row", { wave: e.wave, kills: e.kills })}
               </span>
             ))}

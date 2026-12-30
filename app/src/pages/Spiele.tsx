@@ -465,7 +465,7 @@ export default function Spiele() {
                     )}
                     <span>
                       {singleTarget
-                        ? `+${pendingXp} XP für ${singleTarget[1].view?.name ?? `Pet #${singleTarget[0]}`} einlösen`
+                        ? `+${pendingXp} XP für ${singleTarget[1].view?.name ?? "dein Pet"} einlösen`
                         : `+${pendingXp} XP einlösen (${voucherPets.length} Pets)`}
                     </span>
                   </button>
@@ -490,7 +490,7 @@ export default function Spiele() {
                     title="Dieses Pet auswählen"
                   >
                     {info.view && <img src={info.view.image} alt="" className="pixel" width={20} height={20} />}
-                    <strong>{info.view?.name ?? `Pet #${pid}`}</strong>
+                    <strong>{info.view?.name ?? "Pet"}</strong>
                     <span className="voucher-pet-xp">+{info.xp} XP</span>
                     <span className="xs muted">({info.count})</span>
                   </button>

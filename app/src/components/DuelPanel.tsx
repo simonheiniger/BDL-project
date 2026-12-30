@@ -6,7 +6,7 @@ import { useChainId, usePublicClient, useSignMessage } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address, type TransactionReceipt } from "viem";
 import { useContracts } from "../contracts";
 import { config } from "../wagmi";
-import { friendlyError, loadPet, useChainQuery, useTx, type PetView } from "../hooks";
+import { friendlyError, loadPet, useChainQuery, useTx, type PetView, withoutNumber } from "../hooks";
 import { caretakerAddress, caretakerKey, ensureGas, sendAsCaretaker } from "../caretaker";
 import { privateKeyToAccount } from "viem/accounts";
 import { API_BASE } from "../native";
@@ -740,7 +740,7 @@ export function DuelPanel({
     setInfo(null);
     const creatorInfo = duelData?.petsById[d.creatorPet.toString()];
     const m = duelData?.meta[d.id.toString()];
-    const oppName = creatorInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+    const oppName = creatorInfo?.name ?? withoutNumber(m?.creatorName ?? "Pet");
     const stakeEth = formatEther(d.stake);
     try {
       const seedRes = await fetch(`${API_BASE}/api/duel`, {
@@ -1128,7 +1128,7 @@ export function DuelPanel({
                   const creatorPetInfo = duelData?.petsById[d.creatorPet.toString()];
                   const targetedToMe = !!m?.targetAddress && m.targetAddress.toLowerCase() === owner.toLowerCase();
                   const targetedToOther = !!m?.targetAddress && !targetedToMe && !mine;
-                  const creatorPetName = creatorPetInfo?.name ?? m?.creatorName ?? `Pet #${d.creatorPet.toString()}`;
+                  const creatorPetName = creatorPetInfo?.name ?? withoutNumber(m?.creatorName ?? "Pet");
                   const creatorNick = nickOf(d.creator);
                   const creatorLabel = creatorNick ? `${creatorNick} · ${creatorPetName}` : creatorPetName;
                   const myScore = myScores[d.id.toString()];
@@ -1225,7 +1225,7 @@ export function DuelPanel({
                               d.winnerPet === d.creatorPet ? d.creator : d.winnerPet === d.challengerPet ? d.challenger : null;
                             const iWon = !!winnerOwner && winnerOwner.toLowerCase() === owner.toLowerCase();
                             const wName = duelData?.petsById[wId]?.name;
-                            return <span className={`badge ${iWon ? "ok" : "danger"}`}>{iWon ? t("hub.win") : t("hub.winner", { name: wName ?? `#${wId}` })}</span>;
+                            return <span className={`badge ${iWon ? "ok" : "danger"}`}>{iWon ? t("hub.win") : t("hub.winner", { name: wName ?? "Pet" })}</span>;
                           })()
                         ) : d.status === 4 ? (
                           <span className="badge">{t("hub.cancelled")}</span>
