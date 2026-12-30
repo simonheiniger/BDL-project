@@ -4,6 +4,7 @@ import i18n, { fmtDate } from "../i18n";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, type Address } from "viem";
+import { ownedHouseIds, petIdsInHouse } from "../chainData";
 import { privateKeyToAccount } from "viem/accounts";
 import { ACTIONS, STAT_NAMES, useContracts } from "../contracts";
 import { config } from "../wagmi";
@@ -923,17 +924,7 @@ function OwnerCareView({ owner, scanTick }: { owner: Address; scanTick: number }
           if (h.occupants < tierInfo(h.tier).capacity) targets.push({ id: h.id, tier: h.tier });
         } else {
           // Fremdes Haus: erstes lebendes Gastgeber-Pet finden
-          const logs = await pc.getContractEvents({
-            address: c.PetHouse.address,
-            abi: c.PetHouse.abi,
-            eventName: "MovedIn",
-            args: { houseId: h.id },
-            fromBlock: 0n,
-          });
-          const candIds = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
-          for (const cid of candIds) {
-            const cur = (await pc.readContract({ ...c.PetHouse, functionName: "houseOf", args: [cid] })) as bigint;
-            if (cur !== h.id) continue;
+          for (const cid of await petIdsInHouse(pc, c, h.id)) {
             const hv = await loadPet(pc, c, cid);
             if (hv && !hv.egg && !hv.dead) {
               playdateHosts.push({ house: h, key: s.key, hostPet: hv });
@@ -1276,15 +1267,7 @@ function NfcHousesList({ owners, scanTick }: { owners: Address[]; scanTick: numb
       const seen = new Set<string>();
       const out: HouseView[] = [];
       for (const owner of owners) {
-        const logs = await pc.getContractEvents({
-          address: c.PetHouse.address,
-          abi: c.PetHouse.abi,
-          eventName: "Transfer",
-          args: { to: owner },
-          fromBlock: 0n,
-        });
-        for (const l of logs) {
-          const hid = (l as unknown as { args: { tokenId: bigint } }).args.tokenId;
+        for (const hid of await ownedHouseIds(pc, c, owner)) {
           const k = hid.toString();
           if (seen.has(k)) continue;
           seen.add(k);

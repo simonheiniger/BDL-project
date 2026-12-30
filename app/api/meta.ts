@@ -1,21 +1,20 @@
 // Pet-Metadaten (tokenURI) mit geteiltem CDN-Cache.
-// tokenURI rendert die Pixel-Art on-chain (~0.4 s pro Pet, der Kurs-Node arbeitet seriell). Ohne Cache zahlt das
+// tokenURI rendert die Pixel-Art on-chain (~0.4 s pro Pet, ~13 Mio. Gas pro eth_call). Ohne Cache zahlt das
 // jeder Besucher selbst. Hier rendert der erste Besucher, alle weiteren bekommen das Ergebnis vom Vercel-CDN.
 // Die URL enthaelt den Aussehens-Schluessel k (DNA, Level, angezogene Items, ...): aendert sich das Pet, aendert
 // sich die URL -> Antwort darf "fuer immer" gecacht werden.
 
 import { readFileSync } from "node:fs";
-import { createPublicClient, http, type Abi, type Address } from "viem";
+import { type Abi, type Address } from "viem";
+import { CHAIN_ID, clientFor } from "./_chain.js";
 
-const UPSTREAM = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
-const CHAIN = "24888";
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
-const dep = deployments[CHAIN] ?? {};
+const dep = deployments[String(CHAIN_ID)] ?? {};
 const pets = dep.PetNFT as Address | undefined;
 const renderer = dep.PetRenderer as Address | undefined;
 const wardrobe = dep.Wardrobe as Address | undefined;
-const pc = createPublicClient({ transport: http(UPSTREAM, { timeout: 20_000 }) });
+const pc = clientFor(CHAIN_ID);
 
 const CORS = { "access-control-allow-origin": "*" };
 const json = (body: unknown, status: number, cache: string) =>

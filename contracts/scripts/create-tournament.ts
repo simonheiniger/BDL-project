@@ -28,7 +28,7 @@ async function main() {
   console.log(`Turnier #${tid} in Zone ${geohash}, ${minutes} min, Fee ${ethers.formatEther(fee)} ETH (tx ${rc!.hash})`);
   console.log(`Seed geheim gespeichert in seeds/${chainId}-${tid}.txt`);
 
-  if (chainId === 24888n) {
+  if (chainId === 84532n) {
     const app = process.env.APP_URL ?? "https://bdl-project.vercel.app";
     const res = await fetch(`${app}/api/notify-tournament`, {
       method: "POST",

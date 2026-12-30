@@ -8,7 +8,7 @@ import { upgradeRenderer, updateAppFiles } from "./renderer";
  * PetNFT.setRenderer() umschalten. DNA, Stats, Besitz und Inventar bleiben unveraendert.
  * Braucht den Kleiderschrank (Wardrobe) aus deployments.json – auf einem alten Stand zuerst deploy-wardrobe.ts.
  *
- *   npx hardhat run scripts/upgrade-renderer.ts --network bdl
+ *   npx hardhat run scripts/upgrade-renderer.ts --network baseSepolia
  */
 async function main() {
   const { pets, chainId } = await load();

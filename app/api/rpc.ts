@@ -1,11 +1,9 @@
-// RPC-Proxy: Die App laeuft auf Vercel ueber https, die Kurs-RPC nur ueber http.
-// Browser blockieren https -> http (Mixed Content), darum leitet diese Function serverseitig weiter.
-// Lese-Methoden plus eth_sendRawTransaction: bereits signierte Transaktionen (Pflege vom iPhone in Safari, das
-// http-RPCs auf https-Seiten blockiert). Die Signatur entsteht im Browser; der Proxy kann nichts selbst ausloesen.
-// eth_sendTransaction bleibt gesperrt: der Hardhat-Node hat entsperrte Konten, das waere ein offenes Tor
-// ("Be nice to our Testnet"). MetaMask schickt seine Transaktionen weiterhin direkt an die RPC.
+// RPC-Proxy: Reserve fuer die App, wenn der oeffentliche RPC das Limit pro IP erreicht oder ausfaellt (siehe src/wagmi.ts).
+// Mit BASE_RPC_URL laeuft er ueber einen eigenen Zugang, dessen Schluessel so nie im Browser landet.
+// Lese-Methoden plus eth_sendRawTransaction: bereits signierte Transaktionen. Die Signatur entsteht im Browser bzw. in
+// der Handy-App; der Proxy kann nichts selbst ausloesen.
+import { RPC_URL as UPSTREAM } from "./_chain.js";
 
-const UPSTREAM = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
 const ALLOWED = new Set([
   "eth_chainId",
   "eth_blockNumber",

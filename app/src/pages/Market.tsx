@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, type Address } from "viem";
+import { activeListings } from "../chainData";
 import { ITEM_EMOJI, ZERO, useContracts } from "../contracts";
 import { loadPet, useChainQuery, useInventory, useMyPets, usePreferredPetId, useTx, type PetView } from "../hooks";
 import {
@@ -42,21 +43,7 @@ export default function Market() {
   // Nur Angebote (schnell); Pet-Bild und Rucksack laden danach pro Karte parallel nach
   const { data: offers, isLoading } = useChainQuery(
     ["listings"],
-    async (pc, c) => {
-      const logs = await pc.getContractEvents({ ...c.Marketplace, eventName: "Listed", fromBlock: 0n });
-      const ids = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
-      const rows = await Promise.all(
-        ids.map(async (id) => {
-          const [seller, price, accountState] = (await pc.readContract({
-            ...c.Marketplace,
-            functionName: "listings",
-            args: [id],
-          })) as [Address, bigint, bigint];
-          return { id, seller, price, accountState };
-        }),
-      );
-      return rows.filter((r) => r.seller !== ZERO);
-    },
+    activeListings,
     true,
     { perBlock: false },
   );

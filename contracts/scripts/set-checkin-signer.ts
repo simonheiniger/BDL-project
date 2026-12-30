@@ -4,7 +4,7 @@ import { load } from "./lib";
  * Check-in-Signer der Arena austauschen (nur Owner). Eigener Key statt Deploy-Key:
  * Wer den Check-in-Key hat, kann nur Check-ins faelschen – nicht die Contracts steuern.
  *
- *   CHECKIN_ADDRESS=0x... npx hardhat run scripts/set-checkin-signer.ts --network bdl
+ *   CHECKIN_ADDRESS=0x... npx hardhat run scripts/set-checkin-signer.ts --network baseSepolia
  */
 async function main() {
   const { arena } = await load();

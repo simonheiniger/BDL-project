@@ -7,6 +7,7 @@ import { loadScan, scanExpiry, signScan } from "./scan";
 import { getPcPair, requestScanSignature } from "./relay";
 import { API_BASE } from "./native";
 import { ensureWalletChain } from "./wagmi";
+import { ownedHouseIds, ownedPetIds, petIdsInHouse } from "./chainData";
 
 const ACTIVE_PET_KEY = "bdl.activePetId";
 
@@ -82,7 +83,7 @@ function writePersisted(storageKey: string, data: unknown) {
 
 /**
  * Lese-Query, die bei jedem neuen Block neu laedt (Blocknummer im Query-Key).
- * Bewusst ohne Multicall: der Hardhat-Node hat keinen Multicall3-Contract.
+ * Gleichzeitige Lesezugriffe buendelt viem per Multicall3 (siehe wagmi.ts).
  * perBlock=false: teure Abfragen nicht bei jedem fremden Block neu starten (sonst wird ein langer Fetch nie fertig),
  * sondern gueltig halten; eigene Tx invalidieren ohnehin alles (useTx).
  * persistKey: zeigt letzten Stand sofort aus localStorage (Stale-While-Revalidate) und aktualisiert im Hintergrund.
@@ -122,27 +123,13 @@ export function useChainQuery<T>(
 const read = <T>(pc: PublicClient, address: Address, abi: Abi, functionName: string, args: unknown[] = []) =>
   pc.readContract({ address, abi, functionName, args }) as Promise<T>;
 
-/** Eigene Pets ueber Transfer-Events finden (PetNFT ist bewusst nicht ERC721Enumerable -> billigere Transfers) */
+/** Eigene Pets (PetNFT ist bewusst nicht ERC721Enumerable -> billigere Transfers; Suche ueber alle Nummern) */
 export function useMyPets(owner?: Address) {
   const { address: me } = useAccount();
   const address = owner ?? me;
   return useChainQuery(
     ["myPets", address],
-    async (pc, c) => {
-      const logs = await pc.getContractEvents({
-        address: c.PetNFT.address,
-        abi: c.PetNFT.abi,
-        eventName: "Transfer",
-        args: { to: address },
-        fromBlock: 0n,
-      });
-      const ids = [...new Set(logs.map((l) => (l as unknown as { args: { tokenId: bigint } }).args.tokenId))];
-      const owners = await Promise.all(
-        ids.map((id) => read<Address>(pc, c.PetNFT.address, c.PetNFT.abi, "ownerOf", [id]).catch(() => null)),
-      );
-      const owned = ids.filter((_, k) => owners[k]?.toLowerCase() === address!.toLowerCase());
-      return owned.sort((a, b) => Number(a - b));
-    },
+    (pc, c) => ownedPetIds(pc, c, address!),
     !!address,
     { persistKey: address ? `myPets:${address.toLowerCase()}` : undefined },
   );
@@ -224,7 +211,8 @@ async function petMeta(pc: PublicClient, c: Contracts, id: bigint, pet: Pet, wor
     (await fetch(`${API_BASE}/api/meta?id=${id}&k=${encodeURIComponent(key)}`)
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)) ??
-    (await read<string>(pc, c.PetNFT.address, c.PetNFT.abi, "tokenURI", [id]).then((uri) =>
+    // Eigenes Gas-Limit = nicht in den Multicall buendeln (Rendern braucht ~13 Mio. Gas pro Pet; Obergrenze 2^24)
+    (await (pc.readContract({ ...c.PetNFT, functionName: "tokenURI", args: [id], gas: 16_700_000n } as never) as Promise<string>).then((uri) =>
       JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(uri.split(",")[1]), (ch) => ch.charCodeAt(0)))),
     ));
   // Wurde das Pet zwischen getPet und tokenURI ausgebruetet (Reveal-Bot ist schnell), passt das Bild nicht zum
@@ -300,22 +288,14 @@ export function useHouse(id: bigint | undefined) {
   return useChainQuery(["house", id?.toString()], (pc, c) => loadHouse(pc, c, id!), id !== undefined && id > 0n);
 }
 
-/** Eigene Haeuser (Transfer-Events wie bei den Pets) */
+/** Eigene Haeuser */
 export function useMyHouses() {
   const { address } = useAccount();
   return useChainQuery(
     ["myHouses", address],
     async (pc, c) => {
-      const logs = await pc.getContractEvents({
-        address: c.PetHouse.address,
-        abi: c.PetHouse.abi,
-        eventName: "Transfer",
-        args: { to: address },
-        fromBlock: 0n,
-      });
-      const ids = [...new Set(logs.map((l) => (l as unknown as { args: { tokenId: bigint } }).args.tokenId))];
-      const houses = await Promise.all(ids.map((id) => loadHouse(pc, c, id)));
-      return houses.filter((h): h is HouseView => !!h && h.owner.toLowerCase() === address!.toLowerCase()).sort((a, b) => Number(a.id - b.id));
+      const houses = await Promise.all((await ownedHouseIds(pc, c, address!)).map((id) => loadHouse(pc, c, id)));
+      return houses.filter((h): h is HouseView => !!h);
     },
     !!address,
     { persistKey: address ? `myHouses:${address.toLowerCase()}` : undefined },
@@ -355,18 +335,11 @@ export function usePetHousing(petId: bigint | undefined) {
   );
 }
 
-/** Pets, die in einem Haus wohnen (Event-Log: MovedIn minus MovedOut, danach gegen houseOf geprueft) */
+/** Pets, die in einem Haus wohnen */
 export function useHousePets(houseId: bigint | undefined) {
   return useChainQuery(
     ["housePets", houseId?.toString()],
-    async (pc, c) => {
-      const a = c.PetHouse;
-      const logs = await pc.getContractEvents({ address: a.address, abi: a.abi, eventName: "MovedIn", args: { houseId }, fromBlock: 0n });
-      const ids = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
-      const homes = await Promise.all(ids.map((id) => read<bigint>(pc, a.address, a.abi, "houseOf", [id])));
-      const inside = ids.filter((_, k) => homes[k] === houseId);
-      return inside.sort((x, y) => Number(x - y));
-    },
+    (pc, c) => petIdsInHouse(pc, c, houseId!),
     houseId !== undefined && houseId > 0n,
   );
 }
@@ -802,7 +775,7 @@ export function useCareMeta(petId: bigint | undefined, level: number | undefined
 /** Transaktion senden + auf Receipt warten + UI-Status (pending/Erfolg/Fehler) */
 /**
  * Auf die Quittung warten, indem direkt danach gefragt wird (jede Sekunde, max. 3 Minuten).
- * viem.waitForTransactionReceipt prueft nur bei neuen Bloecken – die Kurs-Chain erzeugt aber nur bei neuen
+ * viem.waitForTransactionReceipt prueft nur bei neuen Bloecken – ein lokaler Hardhat-Node erzeugt aber nur bei neuen
  * Transaktionen einen Block. Kam die erste Abfrage zu frueh, wartete die App sonst ewig.
  */
 export async function waitReceipt(pc: PublicClient, hash: `0x${string}`) {

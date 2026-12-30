@@ -27,7 +27,7 @@ function saveSeen(key: string, ids: string[]) {
 }
 
 /**
- * Sieger-Popup: erscheint auf jeder Seite, sobald eines deiner Pets ein Turnier gewonnen hat (Arena-Event Settled).
+ * Sieger-Popup: erscheint auf jeder Seite, sobald eines deiner Pets ein Turnier gewonnen hat (Arena.tournaments).
  * Jeder Sieg wird pro Browser nur einmal gefeiert. Beim allerersten Besuch nur der neueste Sieg, aeltere gelten als gesehen.
  */
 export function WinPopup() {
@@ -40,13 +40,28 @@ export function WinPopup() {
     ["arenaWins", myPetIds?.join(",")],
     async (pc, c) => {
       const mine = new Set(myPetIds!.map(String));
-      const logs = await pc.getContractEvents({ ...c.Arena, eventName: "Settled", fromBlock: 0n });
-      return logs
-        .map((l) => {
-          const a = (l as unknown as { args: { id: bigint; winnerPet: bigint; challenge: number; trophyId: bigint } }).args;
-          return { tid: a.id, petId: a.winnerPet, challenge: Number(a.challenge), trophyId: a.trophyId };
-        })
-        .filter((w) => mine.has(w.petId.toString()));
+      const count = (await pc.readContract({ ...c.Arena, functionName: "tournamentCount" })) as bigint;
+      const rows = await Promise.all(
+        Array.from({ length: Number(count) }, async (_, i) => {
+          const tid = BigInt(i + 1);
+          const r = (await pc.readContract({ ...c.Arena, functionName: "tournaments", args: [tid] })) as readonly unknown[];
+          return { tid, challenge: Number(r[9]), petId: r[10] as bigint };
+        }),
+      );
+      const won = rows.filter((w) => mine.has(w.petId.toString()));
+      if (won.length === 0) return [];
+      // Urkunde zum Turnier: die neueste gewinnt (uebernommene Urkunden tragen Turniernummern der alten Chain)
+      const supply = (await pc.readContract({ ...c.Trophy, functionName: "totalSupply" })) as bigint;
+      const trophyOf = new Map<string, bigint>();
+      const trophies = await Promise.all(
+        Array.from({ length: Number(supply) }, async (_, i) => {
+          const id = (await pc.readContract({ ...c.Trophy, functionName: "tokenByIndex", args: [BigInt(i)] })) as bigint;
+          const info = (await pc.readContract({ ...c.Trophy, functionName: "info", args: [id] })) as readonly unknown[];
+          return { id, tid: String(info[0]) };
+        }),
+      );
+      for (const x of trophies) trophyOf.set(x.tid, x.id);
+      return won.map((w) => ({ ...w, trophyId: trophyOf.get(w.tid.toString()) ?? 0n }));
     },
     !!myPetIds && myPetIds.length > 0,
   );

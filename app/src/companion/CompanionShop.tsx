@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBalance, useChainId, usePublicClient } from "wagmi";
 import { formatEther, parseEther, parseEventLogs, type Address } from "viem";
+import { activeListings } from "../chainData";
 import { BOX2_STYLE, BOX_STYLE, RARITY, useContracts } from "../contracts";
 import { config } from "../wagmi";
 import { fusePreview } from "../gamemath";
@@ -685,22 +686,9 @@ function MobileMarketSection({ owner, pets }: { owner: Address; pets: PetView[] 
   const { data: marketData } = useChainQuery(
     ["companionMarket", owner],
     async (pub, ct) => {
-      const logs = await pub.getContractEvents({
-        address: ct.Marketplace.address,
-        abi: ct.Marketplace.abi,
-        eventName: "Listed",
-        fromBlock: 0n,
-      });
-      const petIds = [...new Set(logs.map((l) => (l as unknown as { args: { petId: bigint } }).args.petId))];
       const rows = (
         await Promise.all(
-          petIds.map(async (petId) => {
-            const [seller, price, state] = (await pub.readContract({
-              ...ct.Marketplace,
-              functionName: "listings",
-              args: [petId],
-            })) as [Address, bigint, bigint];
-            if (seller === "0x0000000000000000000000000000000000000000") return null;
+          (await activeListings(pub, ct)).map(async ({ id: petId, seller, price, accountState: state }) => {
             const view = await loadPet(pub, ct, petId);
             if (!view || view.owner.toLowerCase() !== seller.toLowerCase()) return null;
             return { petId, seller, price, state, view };

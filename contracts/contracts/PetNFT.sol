@@ -96,6 +96,8 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     /// @notice owner -> caretaker -> Ablaufzeit. Der Caretaker (z.B. Handy-App-Schluessel) darf NUR `interact` aufrufen.
     ///         An den Besitzer gebunden: nach einem Verkauf hat der Caretaker beim neuen Besitzer keine Rechte.
     mapping(address => mapping(address => uint64)) public caretakerUntil;
+    /// @dev Je freigegebene Handys eines Besitzers (auch widerrufene) -> auffindbar ohne Event-Suche
+    mapping(address => address[]) private _caretakers;
 
     uint256 private _nextId = 1;
     mapping(uint256 => Pet) private _pets;
@@ -318,7 +320,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     /// @notice Handy-Freigabe (Caretaker) uebernehmen, damit gekoppelte Handys weiter pflegen koennen
     function importCaretaker(address owner_, address caretaker, uint64 until) external onlyOwner {
         if (migrationClosed) revert MigrationClosed();
-        caretakerUntil[owner_][caretaker] = until;
+        _setCaretaker(owner_, caretaker, until);
         emit CaretakerSet(owner_, caretaker, until);
     }
 
@@ -407,7 +409,7 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function authorizeCaretaker(address caretaker, uint64 until) external payable {
         if (caretaker == address(0) || caretaker == msg.sender) revert InvalidCaretaker();
         if (until <= block.timestamp || until > block.timestamp + MAX_CARETAKER_TTL) revert InvalidExpiry();
-        caretakerUntil[msg.sender][caretaker] = until;
+        _setCaretaker(msg.sender, caretaker, until);
         emit CaretakerSet(msg.sender, caretaker, until);
         if (msg.value > 0) {
             (bool ok, ) = payable(caretaker).call{value: msg.value}("");
@@ -418,6 +420,16 @@ contract PetNFT is ERC721, Ownable, ReentrancyGuard {
     function revokeCaretaker(address caretaker) external {
         delete caretakerUntil[msg.sender][caretaker];
         emit CaretakerSet(msg.sender, caretaker, 0);
+    }
+
+    function _setCaretaker(address owner_, address caretaker, uint64 until) private {
+        if (caretakerUntil[owner_][caretaker] == 0) _caretakers[owner_].push(caretaker);
+        caretakerUntil[owner_][caretaker] = until;
+    }
+
+    /// @notice Alle je freigegebenen Handys (Duplikate moeglich); gueltig ist, was `caretakerUntil` sagt
+    function caretakersOf(address owner_) external view returns (address[] memory) {
+        return _caretakers[owner_];
     }
 
     function isCaretaker(address owner_, address who) public view returns (bool) {

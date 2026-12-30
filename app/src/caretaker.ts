@@ -1,5 +1,6 @@
-import { readRpc } from "./wagmi";
-import { createWalletClient, http, type Abi, type Address, type Chain, type Hex, type PublicClient } from "viem";
+import { live } from "./wagmi";
+import { allPetIds } from "./chainData";
+import { createWalletClient, http, parseAbi, type Abi, type Address, type Chain, type Hex, type PublicClient } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Contracts } from "./contracts";
 import { waitReceipt } from "./hooks";
@@ -43,14 +44,13 @@ export type Grant = { owner: Address; until: number };
 
 /** Alle Besitzer, die diesen Schluessel (noch) berechtigt haben – gegen den aktuellen Contract-Stand geprueft */
 export async function loadGrants(pc: PublicClient, c: Contracts, who: Address): Promise<Grant[]> {
-  const logs = await pc.getContractEvents({
-    address: c.PetNFT.address,
-    abi: c.PetNFT.abi,
-    eventName: "CaretakerSet",
-    args: { caretaker: who },
-    fromBlock: 0n,
-  });
-  const owners = [...new Set(logs.map((l) => (l as unknown as { args: { owner: Address } }).args.owner))];
+  // Nur Pet-Besitzer koennen etwas zum Pflegen freigegeben haben
+  const all = await Promise.all(
+    (await allPetIds(pc, c)).map((id) =>
+      (pc.readContract({ ...c.PetNFT, functionName: "ownerOf", args: [id] }) as Promise<Address>).catch(() => null),
+    ),
+  );
+  const owners = [...new Set(all.filter((o): o is Address => !!o))];
   const now = Math.floor(Date.now() / 1000);
   const untils = await Promise.all(
     owners.map((owner) =>
@@ -77,7 +77,7 @@ const GAS_MIN_FOR_TX = 250_000_000_000_000n; // 0.00025 ETH Mindest-Puffer fuer 
  * erst spaeter generisch mit "Zu wenig TEST-ETH" zu scheitern.
  */
 export async function ensureGas(pc: PublicClient, chain: Chain, who: Address, value: bigint) {
-  if (chain.id !== 24888) return;
+  if (chain.id !== live.id) return;
   const balance = await pc.getBalance({ address: who });
   if (balance >= GAS_LOW + value) return;
   let apiErr: string | null = null;
@@ -161,8 +161,7 @@ export async function sendAsCaretaker(args: {
   const wallet = createWalletClient({
     account,
     chain: args.chain,
-    // Im Browser (iPhone, https) blockiert Safari die http-RPC -> ueber den Vercel-Proxy senden; App: direkt
-    transport: http((args.chain.id === 24888 && readRpc) || args.chain.rpcUrls.default.http[0]),
+    transport: http(args.chain.rpcUrls.default.http[0]),
   });
   const hash = await wallet.writeContract({
     address: args.target.address,
@@ -207,11 +206,20 @@ export async function sweepToOwner(args: { pc: PublicClient; chain: Chain; to: A
   const wallet = createWalletClient({
     account,
     chain: args.chain,
-    transport: http((args.chain.id === 24888 && readRpc) || args.chain.rpcUrls.default.http[0]),
+    transport: http(args.chain.rpcUrls.default.http[0]),
   });
   const [balance, gasPrice] = await Promise.all([args.pc.getBalance({ address: account.address }), args.pc.getGasPrice()]);
   const gas = 21_000n; // reine ETH-Ueberweisung an eine Wallet
-  const value = balance - gas * gasPrice;
+  // Base verrechnet zusaetzlich eine L1-Gebuehr, die im Gaspreis nicht steckt (Reserve: doppelt)
+  const l1Fee = await args.pc
+    .readContract({
+      address: "0x420000000000000000000000000000000000000F",
+      abi: parseAbi(["function getL1FeeUpperBound(uint256 unsignedTxSize) view returns (uint256)"]),
+      functionName: "getL1FeeUpperBound",
+      args: [120n],
+    })
+    .catch(() => 0n);
+  const value = balance - gas * gasPrice - 2n * l1Fee;
   if (value <= 0n) throw new Error("Kein Guthaben zum Zurücksenden");
   const hash = await wallet.sendTransaction({ to: args.to, value, gas, gasPrice });
   const rc = await waitReceipt(args.pc, hash);

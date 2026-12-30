@@ -20,7 +20,7 @@ Bild und Eigenschaften werden **vollständig on-chain** aus der DNA erzeugt.
 | **Pet-Galerie** | https://bdl-project.vercel.app/galerie |
 | **Quellcode** | https://github.com/simonheiniger/BDL-project |
 | **Präsentation** | `docs/praesentation/index.html` (siehe unten) |
-| **Blockchain** | Kurs-Testnetz, chainId `24888`, RPC `http://185.48.228.49:8545` |
+| **Blockchain** | Base Sepolia (öffentliches Testnetz), chainId `84532`, RPC `https://sepolia.base.org` |
 
 ---
 
@@ -28,10 +28,10 @@ Bild und Eigenschaften werden **vollständig on-chain** aus der DNA erzeugt.
 
 Es muss **nichts installiert oder konfiguriert** werden ausser MetaMask.
 
-1. **MetaMask** im Browser (Chrome/Firefox/Brave) installieren und einen Account des Kurs-Testnetzes importieren
+1. **MetaMask** im Browser (Chrome/Firefox/Brave) installieren und einen Test-Account anlegen
    (oder einen neuen Account mit etwas Test-ETH versorgen).
-2. https://bdl-project.vercel.app öffnen → **„Wallet verbinden“**. Die App schlägt das Netz *BDL Testnet* selbst vor;
-   manuell: Netzwerkname `BDL Testnet`, RPC `http://185.48.228.49:8545`, Chain-ID `24888`, Symbol `ETH`.
+2. https://bdl-project.vercel.app öffnen → **„Wallet verbinden“**. Die App schlägt das Netz *Base Sepolia* selbst vor;
+   manuell: Netzwerkname `Base Sepolia`, RPC `https://sepolia.base.org`, Chain-ID `84532`, Symbol `ETH`.
 3. **Ohne eigenes Haus** sichtbar: Galerie, Marktplatz, Arena (Turniere, Sieger), Minispiele-Übersicht.
 4. **Eigenes Pet:** Pets können nur in einem freien Platz eines Hauses entstehen (das Haus ist das physische Objekt).
    → Gerne prägen wir Ihnen ein Haus auf Ihre Adresse – kurze Nachricht mit der Wallet-Adresse genügt.
@@ -68,7 +68,7 @@ Das Handy erhält einen eigenen Schlüssel, der **nur pflegen** darf (`authorize
 | **Handy** | Android-App (Capacitor) bzw. iPhone in Safari; Caretaker-Delegation nur für Pflege |
 | **Namen** | Zufallsname ab Schlüpfen, einmal pro Pet frei umbenennbar (`PetNames`) |
 
-Contract-Adressen (Kurs-Testnetz): `app/src/contracts/deployments.json`, Schlüssel `24888` – z. B. PetNFT
+Contract-Adressen: `app/src/contracts/deployments.json`, Schlüssel `84532` (Stand Dezember 2026 noch nicht deployt; `24888` = altes, zurückgesetztes Kurs-Testnetz) – z. B. PetNFT
 `0xdbF1CB4087c7c39E4Cf2da730D5Dfd2d4CDD4f49`.
 
 ---
@@ -108,7 +108,7 @@ cd ../checkin && npm start                                 # Check-in-Service
 cd app && npm run dev                                      # http://localhost:5173 → „Demo-Wallet“
 ```
 
-Gegen das Kurs-Testnetz statt lokal: `cd app && npm run dev:bdl` (Login mit MetaMask).
+Gegen Base Sepolia statt lokal: `cd app && npm run dev:base` (Login mit MetaMask).
 
 ### Tests
 
@@ -126,7 +126,7 @@ Für das Ausprobieren der Live-App ist **keine Konfiguration nötig**. Nur für 
 
 | Datei / Variable | Zweck |
 |---|---|
-| `contracts/.env` (Vorlage `.env.example`) | `BDL_RPC_URL`, `PRIVATE_KEY` eines Test-Accounts für Deploy/Migration |
+| `contracts/.env` (Vorlage `.env.example`) | `BASE_RPC_URL` (optional), `PRIVATE_KEY` eines Test-Accounts für Deploy/Migration |
 | `app/.env.production` | Produktionswerte der App (Testnetz, Lesen über `/api/rpc`) – im Repo |
 | Vercel-Env `CHECKIN_PRIVATE_KEY`, `GAME_PRIVATE_KEY`, `REVEAL_PRIVATE_KEY` | Eigene Schlüssel für Check-in, Spiele-Gutscheine und Reveal-Bot (nie der Deploy-Key) |
 | Vercel-Env Upstash/KV-Redis | Speicher für die Handy-Kopplung (`/api/relay`) |
@@ -150,7 +150,7 @@ Mit `python3 docs/praesentation/serve.py` läuft sie unter http://localhost:8000
   Sieger), NFC-Chip (nur für den Hausbesitzer gültig, Einmal-Nonce, ≤ 1 h).
 - **Reentrancy/Front-Running/Replay:** `nonReentrant` + Pull-Payments, `expectedState` beim Kauf, EIP-712 mit Nonce
   und Ablaufzeit.
-- **Zufall:** Blockhash/Commit-Reveal – auf dem Kurs-Testnetz ausreichend, im Mainnet wäre Chainlink VRF nötig.
+- **Zufall:** Blockhash/Commit-Reveal – auf einem Testnetz ausreichend, im Mainnet wäre Chainlink VRF nötig.
 - **Admin:** Owner kann Aussehen, Gebühren und Signer ändern, aber nie Pets, Items oder Spielerguthaben.
   Nächster Schritt: Multisig/Timelock.
 - **Privacy:** Kein GPS on-chain (nur Geohash-Zone); NFC-Schlüssel nur im URL-Fragment. Pet-Namen sind öffentlich.

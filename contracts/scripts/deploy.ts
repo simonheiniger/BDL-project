@@ -7,7 +7,7 @@ import path from "path";
  * Deployt alle Contracts und schreibt Adressen + ABIs nach app/src/contracts/ (fuer das Frontend).
  *
  *   npx hardhat run scripts/deploy.ts --network localhost
- *   npx hardhat run scripts/deploy.ts --network bdl
+ *   npx hardhat run scripts/deploy.ts --network baseSepolia
  *
  * Env (optional):
  *   COOLDOWN       Sekunden zwischen Aktionen   (Default 0 = Demo; Produktion 14400 = 4h)
@@ -25,7 +25,7 @@ export async function deploySuite() {
   const cooldown = BigInt(process.env.COOLDOWN ?? "0");
   const maxPerDay = BigInt(process.env.MAX_PER_DAY ?? "1000");
   // Echte Signer-Keys (contracts/.env) nur auf dem Testnetz; lokal signieren die Dev-Server mit den Hardhat-Testkeys
-  const live = network.name === "bdl";
+  const live = network.name === "baseSepolia";
   const checkinSigner = (live && process.env.CHECKIN_ADDRESS) || HARDHAT_ACCOUNT_5;
   const gameSigner = (live && process.env.GAME_ADDRESS) || HARDHAT_ACCOUNT_6;
   console.log(`Deploy auf ${network.name} (chainId ${chainId}) als ${deployer.address}`);

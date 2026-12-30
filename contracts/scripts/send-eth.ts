@@ -3,7 +3,7 @@ import { ethers, network } from "hardhat";
 /**
  * TEST-ETH an Mitspieler verteilen (vom Account in contracts/.env).
  *
- *   TO=0xabc...,0xdef... AMOUNT=2 npx hardhat run scripts/send-eth.ts --network bdl
+ *   TO=0xabc...,0xdef... AMOUNT=2 npx hardhat run scripts/send-eth.ts --network baseSepolia
  */
 async function main() {
   const to = (process.env.TO ?? "").split(",").map((a) => a.trim()).filter(Boolean);

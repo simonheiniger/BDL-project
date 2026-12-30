@@ -7,7 +7,7 @@ import { WARDROBE_ITEMS } from "./items";
  * Fuegt alle neuen Items aus WARDROBE_ITEMS zu Cosmetics2 hinzu und aktualisiert die Geschenkbox-Pools (GiftBoxes2).
  * Idempotent: ueberspringt bereits existierende Item-IDs.
  *
- *   npx hardhat run scripts/add-wardrobe-items.ts --network bdl
+ *   npx hardhat run scripts/add-wardrobe-items.ts --network baseSepolia
  */
 async function main() {
   const net = await ethers.provider.getNetwork();

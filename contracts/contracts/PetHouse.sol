@@ -51,6 +51,8 @@ contract PetHouse is ERC721, EIP712, Ownable {
     /// @notice Zusaetzliche Adressen, die Haeuser praegen duerfen (z.B. Teammitglied an der Druckstation).
     ///         Nur der Owner verwaltet die Liste -> Minter koennen keine weiteren Minter ernennen.
     mapping(address => bool) public minters;
+    /// @dev Je eingetragene Minter (auch entfernte) -> auffindbar ohne Event-Suche
+    address[] private _minterLog;
     /// @notice Umzug vom alten Contract abgeschlossen -> import* gesperrt (einmalig, nicht umkehrbar)
     bool public migrationClosed;
 
@@ -82,8 +84,14 @@ contract PetHouse is ERC721, EIP712, Ownable {
     }
 
     function setMinter(address minter, bool allowed) external onlyOwner {
+        if (allowed && !minters[minter]) _minterLog.push(minter);
         minters[minter] = allowed;
         emit MinterSet(minter, allowed);
+    }
+
+    /// @notice Alle je eingetragenen Minter (Duplikate moeglich); gueltig ist, was `minters` sagt
+    function minterLog() external view returns (address[] memory) {
+        return _minterLog;
     }
 
     function canMint(address who) public view returns (bool) {

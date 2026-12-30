@@ -4,7 +4,7 @@ import { updateAppFiles } from "./renderer";
 
 /**
  * Wochen-Liga (Preisgeld-Pot + soulbound Wochen-Trophaeen) neben dem laufenden Deployment nachruesten:
- *   npx hardhat run scripts/deploy-league.ts --network bdl
+ *   npx hardhat run scripts/deploy-league.ts --network baseSepolia
  * Signer = Spiele-Server (GAME_ADDRESS, gleicher Schluessel wie PetGames/PetProgression).
  */
 async function main() {

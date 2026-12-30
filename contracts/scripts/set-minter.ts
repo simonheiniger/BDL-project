@@ -3,8 +3,8 @@ import { load } from "./lib";
 
 /**
  * Admin (Minter) fuer PetHouse eintragen oder entziehen – nur der Owner (Deployer-Key).
- *   ADMIN=0xDeineAdresse npx hardhat run scripts/set-minter.ts --network bdl
- *   ADMIN=0x... REMOVE=1 npx hardhat run scripts/set-minter.ts --network bdl
+ *   ADMIN=0xDeineAdresse npx hardhat run scripts/set-minter.ts --network baseSepolia
+ *   ADMIN=0x... REMOVE=1 npx hardhat run scripts/set-minter.ts --network baseSepolia
  */
 async function main() {
   const { houses } = await load();

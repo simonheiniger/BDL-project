@@ -8,8 +8,8 @@ import { load, SEED_DIR, TIER_NAMES, chipUrl } from "./lib";
  * Pro Haus wird ein Chip-Schluessel erzeugt; on-chain steht nur seine Adresse. Die URL (mit privatem Schluessel im
  * Fragment) wird in contracts/seeds/houses-<chain>.csv gespeichert (gitignored!) und auf den NFC-Sticker geschrieben.
  *
- *   TIER=2 COUNT=3 npx hardhat run scripts/mint-houses.ts --network bdl        # 3x Cottage
- *   TIERS=0,0,1,4 TO=0xSpieler APP_URL=https://meine-app.vercel.app npx hardhat run scripts/mint-houses.ts --network bdl
+ *   TIER=2 COUNT=3 npx hardhat run scripts/mint-houses.ts --network baseSepolia        # 3x Cottage
+ *   TIERS=0,0,1,4 TO=0xSpieler APP_URL=https://meine-app.vercel.app npx hardhat run scripts/mint-houses.ts --network baseSepolia
  *
  * Stufen: 0 Huette (1 Platz) · 1 Bauernhaus (2) · 2 Cottage (3) · 3 Herrenhaus (4) · 4 Villa (5)
  */

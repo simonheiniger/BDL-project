@@ -7,7 +7,7 @@ import { upgradeRenderer, updateAppFiles } from "./renderer";
  * Kleiderschrank auf einem bestehenden Deployment nachruesten (ohne Migration der Pets):
  *   Cosmetics2 + 17 Items, Wardrobe, GiftBoxes2 + Boxen, dann neuer Renderer, der den Kleiderschrank mitzeichnet.
  *
- *   npx hardhat run scripts/deploy-wardrobe.ts --network bdl
+ *   npx hardhat run scripts/deploy-wardrobe.ts --network baseSepolia
  */
 async function main() {
   const { pets, chainId } = await load();

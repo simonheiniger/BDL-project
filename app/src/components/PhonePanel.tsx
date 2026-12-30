@@ -20,36 +20,19 @@ export function useActiveCaretaker() {
   return useChainQuery<{ phone: Address; until: number } | null>(
     ["activeCaretaker", address],
     async (pc, c) => {
-      const logs = await pc.getContractEvents({
-        address: c.PetNFT.address,
-        abi: c.PetNFT.abi,
-        eventName: "CaretakerSet",
-        args: { owner: address },
-        fromBlock: 0n,
+      const phones = [
+        ...new Set((await pc.readContract({ ...c.PetNFT, functionName: "caretakersOf", args: [address] })) as Address[]),
+      ];
+      const untils = await Promise.all(
+        phones.map((phone) => pc.readContract({ ...c.PetNFT, functionName: "caretakerUntil", args: [address, phone] }) as Promise<bigint>),
+      );
+      // Zuletzt freigegeben = laengste Gueltigkeit (Freigaben gelten immer gleich lang)
+      let best: { phone: Address; until: number } | null = null;
+      phones.forEach((phone, i) => {
+        const until = Number(untils[i]);
+        if (until > Date.now() / 1000 && until > (best?.until ?? 0)) best = { phone, until };
       });
-      const seen = new Set<string>();
-      const candidates: Address[] = [];
-      for (let i = logs.length - 1; i >= 0; i--) {
-        const who = (logs[i] as unknown as { args: { caretaker: Address } }).args.caretaker;
-        const low = who.toLowerCase();
-        if (!seen.has(low)) {
-          seen.add(low);
-          candidates.push(who);
-        }
-      }
-      const now = Math.floor(Date.now() / 1000);
-      for (const phone of candidates) {
-        const until = Number(
-          (await pc.readContract({
-            address: c.PetNFT.address,
-            abi: c.PetNFT.abi,
-            functionName: "caretakerUntil",
-            args: [address, phone],
-          })) as bigint,
-        );
-        if (until > now) return { phone, until };
-      }
-      return null;
+      return best;
     },
     !!address,
   );

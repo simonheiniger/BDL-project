@@ -5,26 +5,23 @@
 // Missbrauchsschutz: nur on-chain freigegebene Handys, deren Besitzer mind. 1 Pet hat; nur wenn das Handy fast leer
 // ist; Tageslimit pro Handy und pro Besitzer. Das ETH geht immer an das freigegebene Handy, nie an den Anfragenden.
 //
-// Env: GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BDL_RPC_URL, Redis wie api/relay.ts
+// Env: GAS_STATION_PRIVATE_KEY (sonst REVEAL_PRIVATE_KEY), optional BASE_RPC_URL, Redis wie api/relay.ts
 import { readFileSync } from "node:fs";
 import {
-  createPublicClient,
   createWalletClient,
   formatEther,
   http,
   isAddress,
-  parseAbiItem,
   parseEther,
   type Abi,
   type Address,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { CHAIN_ID, RPC_URL, chainOf, clientFor } from "./_chain.js";
 
 const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356"; // Hardhat-Test-Key #7 (nur lokal)
 const RAW = (process.env.GAS_STATION_PRIVATE_KEY ?? process.env.REVEAL_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
 const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
-const RPC = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
-const CHAIN_ID = 24888;
 
 const TOP_UP = parseEther("0.01"); // Standard-Aufladung fuer Pflege, Boss-Gebuehren & Duelle
 const LOW = parseEther("0.002"); // Standard-Schwelle: rechtzeitig nachfuellen
@@ -90,7 +87,7 @@ export async function GET(request: Request): Promise<Response> {
   if (!KEY) return json({ configured: false }, 200, request);
   const address = privateKeyToAccount(KEY).address;
   try {
-    const balance = await createPublicClient({ transport: http(RPC) }).getBalance({ address });
+    const balance = await clientFor(CHAIN_ID).getBalance({ address });
     return json({ configured: true, address, balance: formatEther(balance) }, 200, request);
   } catch (e) {
     return json({ configured: true, address, error: (e as Error).message.split("\n")[0] }, 200, request);
@@ -120,7 +117,7 @@ async function handle(request: Request): Promise<Response> {
   }
   const caretaker = body.caretaker;
   if (typeof caretaker !== "string" || !isAddress(caretaker)) return json({ error: "ungueltige Handy-Adresse" }, 400, request);
-  if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf dem BDL-Testnetz" }, 400, request);
+  if (Number(body.chainId ?? CHAIN_ID) !== CHAIN_ID) return json({ error: "Tankstelle nur auf Base Sepolia" }, 400, request);
 
   let needed = 0n;
   if (typeof body.neededWei === "string" && /^\d+$/.test(body.neededWei)) {
@@ -130,29 +127,24 @@ async function handle(request: Request): Promise<Response> {
   const threshold = needed > 0n ? (needed + GAS_BUFFER > LOW ? needed + GAS_BUFFER : LOW) : LOW;
 
   const pets = { address: deployments[String(CHAIN_ID)].PetNFT as Address, abi: abis.PetNFT };
-  const pc = createPublicClient({ transport: http(RPC) });
+  const pc = clientFor(CHAIN_ID);
 
   const balance = await pc.getBalance({ address: caretaker });
   if (balance >= threshold) return json({ ok: true, skipped: "genug Guthaben", balance: formatEther(balance) }, 200, request);
 
-  // Freigaben dieses Handys: Besitzer aus den Events, gegen den aktuellen Contract-Stand geprueft
-  const logs = await pc.getLogs({
-    address: pets.address,
-    event: parseAbiItem("event CaretakerSet(address indexed owner, address indexed caretaker, uint64 until)"),
-    args: { caretaker },
-    fromBlock: 0n,
-  });
+  // Freigaben dieses Handys: unter allen Pet-Besitzern suchen
+  const total = (await pc.readContract({ ...pets, functionName: "totalMinted" })) as bigint;
+  const petOwners = await Promise.all(
+    Array.from({ length: Number(total) }, (_, i) =>
+      (pc.readContract({ ...pets, functionName: "ownerOf", args: [BigInt(i + 1)] }) as Promise<Address>).catch(() => null),
+    ),
+  );
+  const candidates = [...new Set(petOwners.filter((o): o is Address => !!o))]; // hat also mind. 1 Pet
+  const untils = await Promise.all(
+    candidates.map((o) => pc.readContract({ ...pets, functionName: "caretakerUntil", args: [o, caretaker] }) as Promise<bigint>),
+  );
   const now = BigInt(Math.floor(Date.now() / 1000));
-  let owner: Address | null = null;
-  for (const o of new Set(logs.map((l) => l.args.owner as Address))) {
-    const until = (await pc.readContract({ ...pets, functionName: "caretakerUntil", args: [o, caretaker] })) as bigint;
-    if (until <= now) continue;
-    const petCount = (await pc.readContract({ ...pets, functionName: "balanceOf", args: [o] })) as bigint;
-    if (petCount > 0n) {
-      owner = o;
-      break;
-    }
-  }
+  const owner = candidates.find((_, i) => untils[i] > now);
   if (!owner) return json({ code: "GAS_NOT_AUTHORIZED", error: "Handy ist nicht (mehr) freigegeben" }, 403, request);
 
   const day = Math.floor(Date.now() / 86_400_000);
@@ -172,8 +164,8 @@ async function handle(request: Request): Promise<Response> {
   if (stationBal < amount + GAS_BUFFER) {
     return json({ code: "GAS_EMPTY", error: "Gas-Tankstelle hat nicht genug Test-ETH" }, 503, request);
   }
-  const wallet = createWalletClient({ account, transport: http(RPC) });
-  const chain = { id: CHAIN_ID, name: "BDL", nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } };
+  const wallet = createWalletClient({ account, transport: http(RPC_URL) });
+  const chain = chainOf(CHAIN_ID);
   const hash = await wallet.sendTransaction({ chain, to: caretaker, value: amount });
   const rc = await pc.waitForTransactionReceipt({ hash, timeout: 60_000 });
   if (rc.status !== "success") return json({ code: "GAS_FAILED", error: "Aufladen fehlgeschlagen" }, 500, request);

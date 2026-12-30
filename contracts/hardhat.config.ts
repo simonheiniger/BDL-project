@@ -2,14 +2,16 @@ import { HardhatUserConfig } from "hardhat/config";
 import "@nomicfoundation/hardhat-toolbox";
 import "dotenv/config";
 
-const { BDL_RPC_URL, PRIVATE_KEY } = process.env;
+const { BASE_RPC_URL, PRIVATE_KEY } = process.env;
+// LOCAL_CHAIN_ID=84532: lokaler Node, der sich wie das oeffentliche Netz ausgibt (App im Modus "base" testen)
+const localChainId = Number(process.env.LOCAL_CHAIN_ID ?? 31337);
 
 const config: HardhatUserConfig = {
   solidity: {
     version: "0.8.24",
     settings: {
       optimizer: { enabled: true, runs: 200 },
-      // "paris" = kein PUSH0 -> laeuft sicher auch auf aelteren Hardhat-Nodes (Kurs-Testnetz)
+      // "paris" = kein PUSH0 -> laeuft auch auf aelteren Nodes
       evmVersion: "paris",
       viaIR: true,
     },
@@ -23,11 +25,12 @@ const config: HardhatUserConfig = {
     },
   },
   networks: {
-    hardhat: { chainId: 31337, accounts: { count: 40 } },
-    localhost: { url: "http://127.0.0.1:8545", chainId: 31337 },
-    bdl: {
-      url: BDL_RPC_URL ?? "http://127.0.0.1:8545",
-      chainId: 24888,
+    hardhat: { chainId: localChainId, accounts: { count: 40 } },
+    localhost: { url: process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545", chainId: localChainId },
+    // Oeffentliches Spiel-Netz (Testnetz)
+    baseSepolia: {
+      url: BASE_RPC_URL || "https://sepolia.base.org",
+      chainId: 84532,
       accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
     },
   },

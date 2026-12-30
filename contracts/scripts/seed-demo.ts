@@ -9,13 +9,13 @@ import { load, SEED_DIR, TIER_NAMES, chipUrl, signScan } from "./lib";
  *   #3 Lv 1 (Ei)    #4 Lv 3 (Baby)    #5 Lv 15 (Held, nur lokal – ~800 Transaktionen)
  *
  *   npx hardhat run scripts/seed-demo.ts --network localhost
- *   LEGEND=1 ... --network bdl   (Held-Pet auch auf dem Testnetz)
+ *   LEGEND=1 ... --network baseSepolia   (Held-Pet auch auf dem Testnetz)
  */
 async function main() {
   const { pets, cosmetics, houses, gifts, chainId } = await load();
   const [me] = await ethers.getSigners();
   const price = await pets.mintPrice();
-  const legend = network.name !== "bdl" || process.env.LEGEND === "1";
+  const legend = network.name !== "baseSepolia" || process.env.LEGEND === "1";
 
   // Haeuser: Villa (5 Plaetze) fuer alle Demo-Pets, Huette zum Vergleich. Chip-URLs landen in seeds/ (gitignored).
   const tags: Record<string, string> = {};

@@ -16,7 +16,7 @@ import { readSnapshot } from "./snapshot";
  *      Kleiderschrank-Items + Outfits, Accessoires in Wallets, Siegerurkunden, Handy-Freigaben, Haus-Minter
  *   4. Import-Funktionen fuer immer sperren (closeMigration)
  *
- *   npx hardhat run scripts/migrate.ts --network bdl
+ *   npx hardhat run scripts/migrate.ts --network baseSepolia
  *
  * Probelauf ohne Risiko: Testnetz lokal forken und dort migrieren
  *   npx hardhat node --fork http://<bdl-rpc>:8545

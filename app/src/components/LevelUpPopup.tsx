@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccount, useChainId, usePublicClient } from "wagmi";
 import type { Address } from "viem";
+import { ownedPetIds } from "../chainData";
 import { useContracts, type Pet } from "../contracts";
 import { MAX_LEVEL, totalXp, xpToNext } from "../gamemath";
 import { loadPet, useChainQuery, type PetView } from "../hooks";
@@ -88,23 +89,7 @@ export function LevelUpPopup({ owners }: { owners?: Address[] }) {
     async (pub, ct) => {
       const out: { owner: Address; id: bigint; level: number; xp: number; dna: bigint }[] = [];
       for (const owner of ownerList) {
-        const logs = await pub.getContractEvents({
-          address: ct.PetNFT.address,
-          abi: ct.PetNFT.abi,
-          eventName: "Transfer",
-          args: { to: owner },
-          fromBlock: 0n,
-        });
-        const ids = [...new Set(logs.map((l) => (l as unknown as { args: { tokenId: bigint } }).args.tokenId))];
-        if (ids.length === 0) continue;
-        const ownedChecks = await Promise.all(
-          ids.map((id) =>
-            (pub.readContract({ ...ct.PetNFT, functionName: "ownerOf", args: [id] }) as Promise<Address>).catch(
-              () => null,
-            ),
-          ),
-        );
-        const ownedIds = ids.filter((_, i) => ownedChecks[i]?.toLowerCase() === owner.toLowerCase());
+        const ownedIds = await ownedPetIds(pub, ct, owner);
         const pets = await Promise.all(
           ownedIds.map((id) =>
             (pub.readContract({ ...ct.PetNFT, functionName: "getPet", args: [id] }) as Promise<Pet>).catch(() => null),

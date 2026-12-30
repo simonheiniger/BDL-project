@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAccount, useChainId, useConnect } from "wagmi";
-import { bdl, demoWallet, local } from "../wagmi";
+import { IS_LIVE, addChainParams, demoWallet, live, local } from "../wagmi";
 import { formatEther, parseEventLogs } from "viem";
 import { Link } from "react-router-dom";
 import { useContracts } from "../contracts";
@@ -45,20 +45,8 @@ function WelcomeScreen() {
 
   async function addNetwork() {
     try {
-      const rpcUrl =
-        location.protocol === "https:" ? `${location.origin}/api/rpc` : bdl.rpcUrls.default.http[0];
-      await eth!.request({
-        method: "wallet_addEthereumChain",
-        params: [
-          {
-            chainId: `0x${bdl.id.toString(16)}`,
-            chainName: "BDL-Test",
-            nativeCurrency: { name: "Test-Ether", symbol: "ETH", decimals: 18 },
-            rpcUrls: [rpcUrl],
-          },
-        ],
-      });
-      setMsg({ kind: "ok", text: "Netzwerk „BDL-Test“ wurde in MetaMask eingerichtet! Du kannst jetzt verbinden." });
+      await eth!.request({ method: "wallet_addEthereumChain", params: [addChainParams(live)] });
+      setMsg({ kind: "ok", text: `Netzwerk „${live.name}“ wurde in MetaMask eingerichtet! Du kannst jetzt verbinden.` });
     } catch (e) {
       setMsg({ kind: "err", text: (e as Error).message });
     }
@@ -137,11 +125,11 @@ function WelcomeScreen() {
             <div className="grow small">
               <div className="row between wrap">
                 <div>
-                  <strong>Kurs-Testnetz hinzufügen & Test-ETH holen</strong>
-                  <div className="muted">Ein Klick richtet das kostenlose Testnetz in MetaMask ein. Test-ETH gibt es im Kurs.</div>
+                  <strong>Testnetz hinzufügen & Test-ETH holen</strong>
+                  <div className="muted">Ein Klick richtet das kostenlose Testnetz in MetaMask ein. Test-ETH ist gratis (z. B. über einen Base-Sepolia-Faucet).</div>
                 </div>
                 <button className="btn secondary small" disabled={!eth} onClick={addNetwork}>
-                  BDL-Test hinzufügen
+                  {live.name} hinzufügen
                 </button>
               </div>
             </div>
@@ -163,7 +151,7 @@ function WelcomeScreen() {
                   >
                     Mit MetaMask starten
                   </button>
-                  {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && (
+                  {!IS_LIVE && (
                     <button
                       className="btn ghost small"
                       disabled={isPending}

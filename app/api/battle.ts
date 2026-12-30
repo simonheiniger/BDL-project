@@ -29,6 +29,7 @@ import {
   weeklyXpChunks,
 } from "./_challenge.js";
 import { kv, pairs } from "./_kv.js";
+import { clientFor } from "./_chain.js";
 
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
 const RAW = (process.env.GAME_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
@@ -41,7 +42,6 @@ const endlessKey = (chainId: number, week: number) => `bdl:endless:${chainId}:${
 const CLAIM_TTL_S = 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
-const RPC_URL = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
 const petExistsAbi = parseAbi(["function exists(uint256 tokenId) view returns (bool)"]);
 
 /** Entfernt geloeschte/verbrannte Pets aus einem Endlos-Leaderboard (Redis ZSET) und gibt nur existierende zurueck. */
@@ -53,7 +53,7 @@ async function filterExistingPets(
   const petNft = deployments[String(chainId)]?.PetNFT as Address | undefined;
   if (!petNft || list.length === 0) return list;
   try {
-    const client = createPublicClient({ transport: http(RPC_URL) });
+    const client = clientFor(chainId);
     const checks = await Promise.all(
       list.map(async (p) => {
         try {

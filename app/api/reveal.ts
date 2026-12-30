@@ -4,10 +4,11 @@
 // sendet, aendert nichts am Ergebnis (beide Funktionen darf jeder aufrufen, Item/Stats gehen immer ans Pet).
 // Der Bot kann also nichts manipulieren – er bezahlt nur das Gas.
 //
-// Env: REVEAL_PRIVATE_KEY (eigener Key NUR fuer Reveals, mit etwas Test-ETH fuer Gas), optional BDL_RPC_URL
+// Env: REVEAL_PRIVATE_KEY (eigener Key NUR fuer Reveals, mit etwas Test-ETH fuer Gas), optional BASE_RPC_URL
 import { readFileSync } from "node:fs";
-import { createPublicClient, createWalletClient, formatEther, http, parseEventLogs, type Abi, type Address, type Hash } from "viem";
+import { createWalletClient, formatEther, http, parseEventLogs, type Abi, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { CHAIN_ID, RPC, chainOf, clientFor, recentLogs } from "./_chain.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #7. Auf Vercel MUSS REVEAL_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356";
@@ -15,10 +16,6 @@ const DEV_KEY = "0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4
 const RAW = (process.env.REVEAL_PRIVATE_KEY ?? (process.env.VERCEL ? "" : DEV_KEY)).trim();
 const KEY = (RAW && !RAW.startsWith("0x") ? `0x${RAW}` : RAW) as `0x${string}`;
 
-const RPC: Record<number, string | undefined> = {
-  24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
-  31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
-};
 const GAS_LIMIT = 2_000_000n;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
@@ -41,7 +38,7 @@ export async function GET(): Promise<Response> {
   if (!KEY) return json({ configured: false });
   const address = privateKeyToAccount(KEY).address;
   try {
-    const balance = await createPublicClient({ transport: http(RPC[24888]) }).getBalance({ address });
+    const balance = await clientFor(CHAIN_ID).getBalance({ address });
     return json({ configured: true, address, balance: formatEther(balance) });
   } catch (e) {
     return json({ configured: true, address, error: (e as Error).message.split("\n")[0] });
@@ -80,7 +77,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "invalid json" }, 400);
   }
   const kind = body.kind === "egg" || body.kind === "box" || body.kind === "box2" ? (body.kind as Kind) : null;
-  const chainId = Number(body.chainId ?? 24888);
+  const chainId = Number(body.chainId ?? CHAIN_ID);
   if (!kind || typeof body.id !== "string" || !/^\d{1,20}$/.test(body.id)) return json({ error: "kind, id erforderlich" }, 400);
   const id = BigInt(body.id);
   const rpc = RPC[chainId];
@@ -90,9 +87,9 @@ export async function POST(request: Request): Promise<Response> {
   const abi = abis[spec.contract];
 
   const account = privateKeyToAccount(KEY);
-  const pc = createPublicClient({ transport: http(rpc) });
+  const pc = clientFor(chainId);
   const wc = createWalletClient({ account, transport: http(rpc) });
-  const chain = { id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [rpc] } } };
+  const chain = chainOf(chainId);
 
   try {
     // Commit-Block lesen; 0 bzw. "opened" = schon enthuellt -> Ergebnis aus dem Event holen
@@ -105,13 +102,15 @@ export async function POST(request: Request): Promise<Response> {
       commit = t[3] ? 0n : BigInt(t[1]);
     }
     if (commit === 0n) {
-      const logs = await pc.getContractEvents({ address, abi, eventName: spec.done, args: { [spec.idArg]: id }, fromBlock: 0n });
+      const logs = await recentLogs(pc, (range) =>
+        pc.getContractEvents({ address, abi, eventName: spec.done, args: { [spec.idArg]: id }, ...range }),
+      );
       const last = logs.at(-1) as { args: Record<string, unknown>; transactionHash: Hash } | undefined;
       if (!last) return json({ error: kind === "egg" ? "kein Ei" : "Ticket schon geöffnet" }, 409);
       return json(toResult(kind, last.transactionHash, last.args));
     }
 
-    // Die Kurs-Chain (Hardhat-Node) erzeugt Bloecke nur bei neuen Transaktionen. Liegt der Kauf im letzten Block,
+    // Liegt der Kauf im letzten Block (lokal: Hardhat erzeugt Bloecke nur bei neuen Transaktionen),
     // wuerde eine Simulation "TooEarly" melden – die Reveal-Tx selbst landet aber im naechsten Block und darf das.
     // Dann ohne Simulation und mit festem Gas-Limit senden (ungenutztes Gas wird nicht berechnet).
     const idle = (await pc.getBlockNumber()) <= commit;

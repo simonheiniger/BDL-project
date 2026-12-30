@@ -6,7 +6,7 @@ import { updateAppFiles } from "./renderer";
  * Rufnamen auf einem bestehenden Deployment nachruesten (ohne Migration der Pets):
  *   PetNames neben dem laufenden PetNFT deployen und in deployments.json + abis.json eintragen.
  *
- *   npx hardhat run scripts/deploy-names.ts --network bdl
+ *   npx hardhat run scripts/deploy-names.ts --network baseSepolia
  */
 async function main() {
   const { pets, chainId } = await load();

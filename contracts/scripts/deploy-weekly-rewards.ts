@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 /**
  * Deployed WeeklyRewards modular an bestehende Contracts (KEINE Migration von PetNFT/PetProgression noetig!):
- *   npx hardhat run scripts/deploy-weekly-rewards.ts --network bdl
+ *   npx hardhat run scripts/deploy-weekly-rewards.ts --network baseSepolia
  *
  * Setzt:
  *   - PetNFT.setGameContract(weeklyRewards, true)

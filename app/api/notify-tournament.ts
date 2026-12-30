@@ -5,13 +5,12 @@
 //   turniere-alle (ohne Zone) -> "Neues Turnier"              (Handys mit Einstellung "Alle")
 // Die Handy-App meldet sich selbst bei den Themen an (src/companion/turnierPush.ts); der Server speichert nichts.
 //
-// Env: FIREBASE_SERVICE_ACCOUNT (JSON des Dienstkontos), optional BDL_RPC_URL
+// Env: FIREBASE_SERVICE_ACCOUNT (JSON des Dienstkontos), optional BASE_RPC_URL
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createPublicClient, decodeEventLog, hexToString, http, isHash, parseAbiItem, type Address } from "viem";
 
-const RPC_URL = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
-const CHAIN_ID = 24888;
+import { CHAIN_ID, clientFor } from "./_chain.js";
 const MAX_AGE_S = 15 * 60; // nur frische Turniere melden -> alte Hashes koennen keine Nachrichten ausloesen
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
@@ -110,7 +109,7 @@ const fmt = (sec: number) =>
 export async function POST(request: Request): Promise<Response> {
   const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!rawSa) return json({ error: "Push nicht konfiguriert (FIREBASE_SERVICE_ACCOUNT fehlt)" }, 500);
-  if (!ARENA) return json({ error: "kein Arena-Deployment fuer chainId 24888" }, 500);
+  if (!ARENA) return json({ error: `kein Arena-Deployment fuer chainId ${CHAIN_ID}` }, 500);
   let sa: ServiceAccount;
   try {
     sa = JSON.parse(rawSa);
@@ -142,7 +141,7 @@ export async function POST(request: Request): Promise<Response> {
   const txHash = payload.txHash;
   if (!txHash || !isHash(txHash)) return json({ error: "txHash erforderlich" }, 400);
 
-  const client = createPublicClient({ transport: http(RPC_URL) });
+  const client = clientFor(CHAIN_ID);
   const receipt = await client.getTransactionReceipt({ hash: txHash }).catch(() => null);
   if (!receipt || receipt.status !== "success") return json({ error: "Transaktion nicht gefunden oder fehlgeschlagen" }, 404);
 

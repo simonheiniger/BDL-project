@@ -3,7 +3,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { useAccount, useChainId, useConnect, useDisconnect, useSwitchChain, useBalance } from "wagmi";
 import { formatEther } from "viem";
 import { useContracts } from "./contracts";
-import { config, local, demoWallet, ensureWalletChain } from "./wagmi";
+import { IS_LIVE, config, local, demoWallet, ensureWalletChain } from "./wagmi";
 import { useChainQuery } from "./hooks";
 import Home from "./pages/Home";
 import PhonePage, { PhoneSigner } from "./pages/Phone";
@@ -136,7 +136,7 @@ function Wallet() {
         <button className="btn primary small" disabled={isPending} onClick={() => connect({ connector: connectors[0] })}>
           <PixelIcon name="fox" size={14} /> Verbinden
         </button>
-        {import.meta.env.VITE_DEFAULT_CHAIN !== "24888" && (
+        {!IS_LIVE && (
           <button
             className="btn ghost small"
             disabled={isPending}

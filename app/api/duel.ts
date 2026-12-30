@@ -4,6 +4,7 @@ import { createSign, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createPublicClient, http, keccak256, toBytes, verifyMessage, type Abi, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { RPC, clientFor } from "./_chain.js";
 
 const URL_ = process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
 const TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
@@ -29,10 +30,6 @@ const DUEL_GAME_META: Record<number, { label: string; focusStat: number }> = {
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
-const RPC: Record<number, string | undefined> = {
-  24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
-  31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
-};
 
 /** Text, den Konto oder Handy fuer "meine Duell-Punkte" signieren (gleich in src/components/DuelPanel.tsx) */
 const myScoresMessage = (owner: string, until: number) =>
@@ -43,7 +40,7 @@ async function mayViewScores(chainId: number, owner: Address, signer: Address): 
   if (owner.toLowerCase() === signer.toLowerCase()) return true;
   const pets = deployments[String(chainId)]?.PetNFT as Address | undefined;
   if (!pets || !RPC[chainId]) return false;
-  const until = (await createPublicClient({ transport: http(RPC[chainId]) }).readContract({
+  const until = (await clientFor(chainId).readContract({
     address: pets,
     abi: abis.PetNFT,
     functionName: "caretakerUntil",

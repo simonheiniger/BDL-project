@@ -125,13 +125,9 @@ export default function Admin() {
   );
   const isDev = !!isMinter;
   const { data: minters } = useChainQuery(["minters"], async (pc, c) => {
-    const logs = await pc.getContractEvents({ ...c.PetHouse, eventName: "MinterSet", fromBlock: 0n });
-    const state = new Map<string, boolean>();
-    for (const l of logs) {
-      const a = (l as unknown as { args: { minter: Address; allowed: boolean } }).args;
-      state.set(a.minter, a.allowed);
-    }
-    return [...state].filter(([, on]) => on).map(([a]) => a as Address);
+    const log = [...new Set((await pc.readContract({ ...c.PetHouse, functionName: "minterLog" })) as Address[])];
+    const on = await Promise.all(log.map((a) => pc.readContract({ ...c.PetHouse, functionName: "minters", args: [a] }) as Promise<boolean>));
+    return log.filter((_, i) => on[i]);
   });
   const [newAdmin, setNewAdmin] = useState("");
   const { data: maxLevelInfo } = useMaxLevel();

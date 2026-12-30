@@ -30,7 +30,7 @@ Verkaufte Pets verlassen ihr Haus; ein Haus ist nur übertragbar, wenn es leer i
 
 ```bash
 cd contracts
-TIERS=0,2,4 npx hardhat run scripts/mint-houses.ts --network bdl   # Häuser prägen, URLs -> seeds/houses-<chain>.csv (gitignored)
+TIERS=0,2,4 npx hardhat run scripts/mint-houses.ts --network baseSepolia   # Häuser prägen, URLs -> seeds/houses-<chain>.csv (gitignored)
 cd ../hardware && ./render.sh                                      # STLs nach hardware/out/
 ```
 
@@ -49,7 +49,7 @@ cd contracts && npx hardhat node --hostname 0.0.0.0          # Terminal 1
 npx hardhat run scripts/deploy.ts --network localhost         # schreibt app/src/contracts/*.json
 npx hardhat run scripts/seed-demo.ts --network localhost      # 3 Pets, zwei auf Lv 5, Cosmetics
 # Kleiderschrank auf einem aelteren Deployment nachruesten (zweiter Shop + Wardrobe + zweite Box-Reihe + Renderer):
-# npx hardhat run scripts/deploy-wardrobe.ts --network bdl
+# npx hardhat run scripts/deploy-wardrobe.ts --network baseSepolia
 MINUTES=60 npx hardhat run scripts/create-tournament.ts --network localhost
 
 # 4) Check-in-Service + App
@@ -63,21 +63,23 @@ cd ../contracts && TID=1 FORCE_END=1 npx hardhat run scripts/settle.ts --network
 In der App: **Demo-Wallet** (unlocked Hardhat-Account, nur lokal; `?demo=1` / `?demo=2` = weitere Accounts)
 oder **MetaMask** (Hardhat-Netz `http://127.0.0.1:8545`, chainId 31337).
 
-## Kurs-Testnetz (chainId 24888)
+## Öffentliches Netz: Base Sepolia (chainId 84532)
 
-RPC: `http://185.48.228.49:8545`. Aktuelles Deployment: Adressen in `app/src/contracts/deployments.json` (Key `24888`).
+RPC: `https://sepolia.base.org` (25 Anfragen/s pro IP, `eth_getLogs` nur über 200 Blöcke). Darum liest die App Bestände direkt aus dem Contract-Stand (`app/src/chainData.ts`), gebündelt per Multicall3, statt Events ab Block 0 zu suchen. Netz-Definition: `app/src/wagmi.ts` (App) und `app/api/_chain.ts` (Functions). Adressen: `app/src/contracts/deployments.json`, Key `84532`.
+
+Spielstand vom alten Kurs-Testnetz (24888, zurückgesetzt) übernehmen: `SNAPSHOT=seeds/migration-24888-<zeit>.json npx hardhat run scripts/migrate.ts --network …`, danach `scripts/verify-snapshot.ts`.
 
 ```bash
-# contracts/.env: BDL_RPC_URL + PRIVATE_KEY eines TEST-Accounts (gitignored)
+# contracts/.env: PRIVATE_KEY (optional BASE_RPC_URL) eines TEST-Accounts (gitignored)
 cd contracts
 CHECKIN_ADDRESS=<Adresse zum PRIVATE_KEY> COOLDOWN=0 MAX_PER_DAY=1000 \
-  npx hardhat run scripts/deploy.ts --network bdl
-npx hardhat run scripts/seed-demo.ts --network bdl
-MINUTES=10 npx hardhat run scripts/create-tournament.ts --network bdl
-TID=<id> npx hardhat run scripts/settle.ts --network bdl     # nach Turnierende
+  npx hardhat run scripts/deploy.ts --network baseSepolia
+npx hardhat run scripts/seed-demo.ts --network baseSepolia
+MINUTES=10 npx hardhat run scripts/create-tournament.ts --network baseSepolia
+TID=<id> npx hardhat run scripts/settle.ts --network baseSepolia     # nach Turnierende
 
-cd ../checkin && npm run start:bdl     # Check-in-Service gegen Testnetz (Key aus contracts/.env)
-cd ../app && npm run dev:bdl           # App auf Testnetz, Login nur via MetaMask (Netz "BDL-Test")
+cd ../checkin && npm run start:base    # Check-in-Service gegen Testnetz (Key aus contracts/.env)
+cd ../app && npm run dev:base          # App auf Testnetz, Login nur via MetaMask (Netz "Base Sepolia")
 ```
 
 Produktionswerte statt Demo: `COOLDOWN=14400 MAX_PER_DAY=6`.
@@ -88,18 +90,18 @@ Die App (`app/`) läuft als statische Seite + zwei Vercel-Functions:
 
 | Function | Zweck |
 |---|---|
-| `api/rpc.ts` | https→http-Proxy zur Kurs-RPC (Browser blockieren Mixed Content). Nur Lese-Methoden – Transaktionen gehen über MetaMask direkt an die RPC. |
+| `api/rpc.ts` | Reserve-RPC für die App, falls der öffentliche RPC ausfällt oder drosselt. Nur Lese-Methoden und fertig signierte Transaktionen. |
 | `api/checkin.ts` | Geofence-Check-in (wie `checkin/server.js`), signiert mit eigenem Check-in-Key. |
 | `api/reveal.ts` | Reveal-Bot: sendet nach dem Kauf `PetNFT.hatch` / `GiftBoxes.open` und zahlt das Gas → Ei/Box brauchen nur **ein** MetaMask-Popup. Zufall bleibt der Hash des Kauf-Blocks, der Bot kann das Ergebnis nicht beeinflussen. Ohne Bot fällt die App auf die eigene Wallet zurück. |
 
 Einrichtung:
 1. Vercel → *Add New Project* → GitHub-Repo `BDL-project` importieren, **Root Directory `app`** (Framework Vite wird erkannt).
-2. Environment Variable **`CHECKIN_PRIVATE_KEY`** setzen (Wert aus `contracts/.env`, nur Check-in-Key, nie den Deploy-Key). Optional `BDL_RPC_URL`.
+2. Environment Variable **`CHECKIN_PRIVATE_KEY`** setzen (Wert aus `contracts/.env`, nur Check-in-Key, nie den Deploy-Key). Optional `BASE_RPC_URL` (eigener RPC-Zugang).
    Für den Reveal-Bot zusätzlich **`REVEAL_PRIVATE_KEY`** (eigener Key nur fürs Ausbrüten/Öffnen) und dessen Adresse mit etwas Test-ETH für Gas versorgen (`scripts/send-eth.ts`).
 3. Deploy. Danach baut jeder Push auf `main` automatisch neu.
 
-Konfiguration für Produktion: `app/.env.production` (Testnetz fest, Lesen über `/api/rpc`), SPA-Routing: `app/vercel.json`.
-Check-in-Signer wechseln: `CHECKIN_ADDRESS=0x… npx hardhat run scripts/set-checkin-signer.ts --network bdl`.
+Konfiguration für Produktion: `app/.env.production` (fest auf Base Sepolia), SPA-Routing: `app/vercel.json`.
+Check-in-Signer wechseln: `CHECKIN_ADDRESS=0x… npx hardhat run scripts/set-checkin-signer.ts --network baseSepolia`.
 
 ## Tests
 
@@ -152,12 +154,12 @@ cd app
 APP_URL=https://<deine-vercel-domain> npm run native:build   # Web-App bauen, Android-Projekt synchronisieren, App-Link eintragen
 npm run native:apk                                            # android/app/build/outputs/apk/debug/app-debug.apk
 ```
-`APP_URL` ist die Domain der PC-App (Relay `/api/relay` und Lese-Proxy `/api/rpc`); dieselbe Domain steht auch in den Chip-URLs (`APP_URL` beim Haus-Minten). Pflege-Transaktionen gehen direkt an die Kurs-RPC (`VITE_BDL_RPC_URL`, http – in der App erlaubt).
+`APP_URL` ist die Domain der PC-App (Relay `/api/relay` und Lese-Proxy `/api/rpc`); dieselbe Domain steht auch in den Chip-URLs (`APP_URL` beim Haus-Minten). Pflege-Transaktionen gehen direkt an den RPC von Base Sepolia.
 Damit ein Chip-Scan die App ohne Auswahldialog öffnet, muss `https://<domain>/.well-known/assetlinks.json` den SHA-256-Fingerabdruck des APK-Zertifikats enthalten (Digital Asset Links, Paket `ch.zhaw.bdl.pets`); ohne das fragt Android einmalig „Öffnen mit“.
 
 **Turnier-Benachrichtigungen (Push, Firebase Cloud Messaging):** Nach `Arena.createTournament` (Arena-Seite oder `scripts/create-tournament.ts`) ruft der Aufrufer `/api/notify-tournament` mit dem Transaktions-Hash auf. Die Function liest das `TournamentCreated`-Event selbst aus der Chain (nur Turniere jünger als 15 min) und sendet über die FCM-HTTP-v1-API an zwei Themen: `zone-<4 Zeichen Geohash>` („Turnier in deiner Nähe!“, ca. 20–40 km) und `turniere-alle` ohne diese Zone („Neues Turnier“). Die Handy-App meldet sich im Tab „Einstellungen“ selbst an (Alle / Nur in der Nähe / Aus, `src/companion/turnierPush.ts`); die Zone kommt vom Standort beim Öffnen der App. Der Server speichert keine Geräte. Setup: Firebase-Projekt (Spark-Tarif, gratis), `android/app/google-services.json` (nicht geheim, im Repo) und der Dienstkonto-Schlüssel als Vercel-Env `FIREBASE_SERVICE_ACCOUNT` (geheim, nie ins Repo). Nur Android-App mit Google-Play-Diensten; iPhone/PC bekommen keine Push-Nachrichten.
 
-**Contracts neu deployen** (neue Funktionen `authorizeCaretaker`/`revokeCaretaker` in `PetNFT`): `npx hardhat run scripts/deploy.ts --network bdl`. Integrationstest des Handy-Wegs gegen einen lokalen Node: `npx hardhat node`, deploy mit `--network localhost`, dann `cd app && npx tsx scripts/e2e-caretaker.ts`.
+**Contracts neu deployen** (neue Funktionen `authorizeCaretaker`/`revokeCaretaker` in `PetNFT`): `npx hardhat run scripts/deploy.ts --network baseSepolia`. Integrationstest des Handy-Wegs gegen einen lokalen Node: `npx hardhat node`, deploy mit `--network localhost`, dann `cd app && npx tsx scripts/e2e-caretaker.ts`.
 
 ## Entwickler-Tool: Häuser definieren (`/admin`)
 
@@ -169,7 +171,7 @@ Nur der Owner des `PetHouse`-Contracts (Deployer-Wallet) kann Häuser prägen (`
 
 Ein-/Auslagern der Tiere und Pflege laufen in der Handy-App (Caretaker darf `interact`, `moveIn`, `moveOut`). **`PetHouse` hat sich geändert → Contracts neu deployen.**
 
-**Weitere Admins:** Der Owner trägt sie in `/admin` unter „Admins“ ein (oder `ADMIN=0x… npx hardhat run scripts/set-minter.ts --network bdl`). Admins dürfen Häuser prägen, aber keine weiteren Admins ernennen. Contract-Funktionen: `setMinter`, `canMint`.
+**Weitere Admins:** Der Owner trägt sie in `/admin` unter „Admins“ ein (oder `ADMIN=0x… npx hardhat run scripts/set-minter.ts --network baseSepolia`). Admins dürfen Häuser prägen, aber keine weiteren Admins ernennen. Contract-Funktionen: `setMinter`, `canMint`.
 
 ## Mehrsprachigkeit (i18n)
 

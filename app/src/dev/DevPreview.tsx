@@ -12,8 +12,9 @@ import type { BossDifficulty } from "../../api/_battle";
 import "../i18n";
 import "../styles.css";
 
-const CHAIN = "24888";
-const RPC = import.meta.env.VITE_BDL_RPC_URL ?? "http://185.48.228.49:8545";
+// Lokaler Node (npx hardhat node + scripts/deploy.ts)
+const CHAIN = "31337";
+const RPC = import.meta.env.VITE_LOCAL_RPC_URL ?? "http://127.0.0.1:8545";
 const renderer = {
   address: (deployments as Record<string, Record<string, string>>)[CHAIN].PetRenderer as Address,
   abi: (abis as Record<string, unknown>).PetRenderer as Abi,

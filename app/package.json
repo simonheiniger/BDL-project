@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host",
-    "dev:bdl": "vite --host --mode bdl",
+    "dev:base": "vite --host --mode base",
     "native:build": "node scripts/native-prepare.mjs",
     "native:apk": "cd android && ./gradlew assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk ../public/bdl-pets.apk",
     "dev:native": "vite --host --mode native --port 5173 --strictPort",

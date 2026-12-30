@@ -75,6 +75,7 @@ import {
   type WeeklyGame,
 } from "./_challenge.js";
 import { kv, pairs } from "./_kv.js";
+import { RPC, clientFor } from "./_chain.js";
 
 // Lokal (Hardhat): oeffentlicher Test-Key #6. Auf Vercel MUSS GAME_PRIVATE_KEY gesetzt sein.
 const DEV_KEY = "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e";
@@ -86,10 +87,6 @@ const VOUCHER_TTL_S = 7 * 24 * 3600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
 const abis = JSON.parse(readFileSync(new URL("../src/contracts/abis.json", import.meta.url), "utf8")) as Record<string, Abi>;
-const RPC: Record<number, string | undefined> = {
-  24888: process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545",
-  31337: process.env.VERCEL ? undefined : (process.env.LOCAL_RPC_URL ?? "http://127.0.0.1:8545"),
-};
 
 // guesses/unique: nur Zahlen-Code – bisherige Versuche (versiegelt, der Geheimcode verlaesst nie den Server) und
 // ob alle Ziffern verschieden sind
@@ -303,7 +300,7 @@ async function handle(request: Request): Promise<Response> {
     if (!league || !RPC[chainId]) return json({ error: `keine Wochen-Liga auf Chain ${chainId}` }, 400);
     const week = weekIndex() - 1;
     const board = await topOf(chainId, week, 50);
-    const pc = createPublicClient({ transport: http(RPC[chainId]) });
+    const pc = clientFor(chainId);
     const entered = await Promise.all(
       board.map((e) =>
         pc.readContract({ address: league, abi: abis.WeeklyLeague, functionName: "entered", args: [BigInt(week), BigInt(e.petId)] }),

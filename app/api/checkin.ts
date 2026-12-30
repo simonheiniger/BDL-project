@@ -2,14 +2,13 @@
 // Prueft, ob der Spieler in der Turnier-Zone ist, und signiert dann EIP-712 fuer Arena.join().
 // Der Standort selbst geht nie on-chain und wird nicht gespeichert.
 //
-// Env: CHECKIN_PRIVATE_KEY (eigener Key, NICHT der Deploy-Key), optional BDL_RPC_URL, DEMO_BYPASS=1
+// Env: CHECKIN_PRIVATE_KEY (eigener Key, NICHT der Deploy-Key), optional BASE_RPC_URL, DEMO_BYPASS=1
 import { readFileSync } from "node:fs";
 import { createPublicClient, http, isAddress, hexToString, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { encodeGeohash } from "./_geohash.js";
+import { CHAIN_ID, clientFor } from "./_chain.js";
 
-const RPC_URL = process.env.BDL_RPC_URL ?? "http://185.48.228.49:8545";
-const CHAIN_ID = 24888;
 const VALIDITY_S = 600;
 
 const deployments = JSON.parse(readFileSync(new URL("../src/contracts/deployments.json", import.meta.url), "utf8"));
@@ -44,7 +43,7 @@ export async function POST(request: Request): Promise<Response> {
   const raw = process.env.CHECKIN_PRIVATE_KEY?.trim(); // Copy-Paste-Fehler abfangen (Leerzeichen, fehlendes 0x)
   const key = (raw && !raw.startsWith("0x") ? `0x${raw}` : raw) as `0x${string}` | undefined;
   if (!key) return json({ error: "Check-in nicht konfiguriert (CHECKIN_PRIVATE_KEY fehlt)" }, 500);
-  if (!ARENA) return json({ error: "kein Arena-Deployment fuer chainId 24888" }, 500);
+  if (!ARENA) return json({ error: `kein Arena-Deployment fuer chainId ${CHAIN_ID}` }, 500);
 
   let body: { player?: string; petId?: number; tournamentId?: number; lat?: number; lon?: number };
   try {
@@ -57,7 +56,7 @@ export async function POST(request: Request): Promise<Response> {
     return json({ error: "player, petId, tournamentId erforderlich" }, 400);
   }
 
-  const client = createPublicClient({ transport: http(RPC_URL) });
+  const client = clientFor(CHAIN_ID);
   const [zoneHex, start, end, , , , , , status] = await client.readContract({
     address: ARENA,
     abi: arenaAbi,

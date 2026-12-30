@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 
 /**
  * Deployed PetProgression modular an bestehende Contracts (KEINE Migration von PetNFT/PetHouse noetig!):
- *   npx hardhat run scripts/deploy-progression.ts --network bdl
+ *   npx hardhat run scripts/deploy-progression.ts --network baseSepolia
  *
  * Setzt:
  *   - PetNFT.setGames(progression)

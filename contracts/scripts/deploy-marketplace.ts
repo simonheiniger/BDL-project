@@ -6,7 +6,7 @@ import { updateAppFiles } from "./renderer";
  * Neuen Marketplace (mit Kaufangeboten / Offers) deployen, ohne Pets oder Haeuser zu migrieren.
  * Aktualisiert deployments.json + abis.json automatisch.
  *
- *   npx hardhat run scripts/deploy-marketplace.ts --network bdl
+ *   npx hardhat run scripts/deploy-marketplace.ts --network baseSepolia
  */
 async function main() {
   const { pets, chainId } = await load();
